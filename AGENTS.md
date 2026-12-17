@@ -4,10 +4,9 @@
 
 ## 当前状态
 
-- 截至 2026-12-17，仓库基于初始提交，仅有 `README.md`、`LICENSE`（Apache-2.0）、`.gitignore` 和本资料结构。
-- 尚无应用源码、构建配置、依赖清单、数据库 schema、测试、CI 或部署配置。
-- `.gitignore` 使用 Java/JVM 模板，但语言、框架和架构均未确认。
-- 文档中标注“待确认/待补充”的内容都是未决问题，不代表已批准的需求或已实现的能力。
+- 截至 2026-12-17，已完成产品基线与系统架构定稿（多租户 SaaS 4S 店车行集团 ERP，Java 21 + Spring Boot 3.x 模块化单体 + MyBatis-Plus + Flyway + MySQL 8.0 + Redis + Vue 3 双端 + Docker / 阿里云生产拓扑），详见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `docs/design-docs/`。
+- 尚无应用源码、构建配置、数据库迁移脚本、自动化测试或部署脚本；具体功能产品规格（`docs/product-specs/`）待按模块细化并审批。
+- 文档中标注“待确认/待补充”的内容仍是未决问题，不代表已批准的需求或已实现的能力。
 
 ## 查询知识时的资料入口
 

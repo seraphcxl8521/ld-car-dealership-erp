@@ -1,38 +1,239 @@
 # Architecture
 
-> 职责：记录已确认的系统结构、模块边界、依赖关系和数据归属。
-> 当前状态：尚未确定（基线日期：2026-12-17）。
+> 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17）；应用源码尚未初始化。
 
-## 已核实现状
+## 1. 系统上下文与定位
 
-- 仓库处于初始提交阶段，只有 `README.md`、`LICENSE`（Apache-2.0）、`.gitignore` 和文档骨架。
-- 没有应用源码、构建脚本、依赖清单、数据库 schema/迁移、接口定义或部署配置。
-- `.gitignore` 包含 `.class`、BlueJ 文件、`.jar/.war/.ear` 和 JVM 日志等规则，只能说明它采用了 Java/JVM 风格的模板，不能据此确认实现语言或框架。
-- 目前没有可描述的运行时组件或架构边界。
+`ld-car-dealership-erp` 是面向汽车经销商集团的**多租户 SaaS ERP 系统**，覆盖 **4S 店新车经销 + 售后维保一体化**业务：
 
-## 待确认的架构决策
+- **租户模型**：1 个车行集团 = 1 个租户（`tenant_id`）；集团下设大区/品牌事业部（可选）→ 4S 门店（`store_id`）→ 部门/岗位。
+- **规划策略**：全模块一次规划、分批上线；一期架构完整打通**售前主线（整车采购 → 入库/调拨 → 销售订单 → 电子签章 → 收款 → 放车交车）**、**售后主线（接车环检 → 维保工单 → 配件领料 → 结算收款）**与**业务财务台账**。
+- **多端协同**：PC Web（租户 ERP 后台 + 轻量 SaaS 平台运营端）与移动端 H5/小程序（库管扫码入库/盘点、售后接车拍照环检、销售移动跟进）共用同一套后端 REST API。
 
-| 主题 | 当前状态 | 确认后更新到 |
+```mermaid
+flowchart TB
+    subgraph Clients["客户端"]
+        AdminWeb["Vue 3 PC 后台<br/>(租户 ERP + 平台运营)"]
+        MobileApp["Vue 3 移动端 H5 / 小程序<br/>(扫码入库 / 接车环检 / 销售)"]
+    end
+
+    subgraph AliyunEdge["阿里云接入层"]
+        ALB["ALB / SLB (HTTPS)"]
+        OSS["阿里云 OSS (私有桶)<br/>STS 直传 / 短时签名访问"]
+    end
+
+    subgraph CoreApp["Spring Boot 模块化单体 (Docker / ECS)"]
+        API["REST API & Auth Gateway<br/>(RBAC + 数据权限 + 多租户上下文)"]
+        Modules["业务域模块<br/>组织权限 | 主数据 | 整车 | 销售 | 售后配件 | 用户运营CRM | 财务 | 审批 | 平台运营"]
+        Integration["外部集成适配层 + Outbox 调度"]
+        API --> Modules --> Integration
+    end
+
+    subgraph DataLayer["数据与缓存 (VPC 内网)"]
+        MySQL[("RDS MySQL 8.0<br/>共享库共享表 tenant_id + store_id")]
+        Redis[("Tair Redis<br/>会话 / 权限缓存 / 分布式锁")]
+    end
+
+    subgraph External["一期外部系统"]
+        WeComDing["企业微信 / 钉钉<br/>(扫码登录 + 组织同步)"]
+        ESign["电子签章<br/>(购车合同 / 维保委托书)"]
+        Pay["聚合支付 / POS<br/>(收款 / 退款 / 对账)"]
+        OCR["行驶证 / VIN OCR"]
+    end
+
+    AdminWeb --> ALB
+    MobileApp --> ALB
+    AdminWeb -. "STS 直传/预览" .-> OSS
+    MobileApp -. "STS 直传/预览" .-> OSS
+    ALB --> API
+    Modules --> MySQL
+    Modules --> Redis
+    Integration --> OSS
+    Integration --> WeComDing
+    Integration --> ESign
+    Integration --> Pay
+    Integration --> OCR
+```
+
+## 2. 技术栈总览
+
+| 层级 | 选型 | 说明 |
 | --- | --- | --- |
-| 应用形态与模块划分 | 待确认 | 本文“模块与边界” |
-| 语言、框架与构建工具 | 待确认 | 本文和对应开发命令文档 |
-| 数据存储、schema 归属与迁移方式 | 待确认 | 本文、[db-schema.md](docs/generated/db-schema.md) |
-| 认证、授权、租户/门店隔离模型 | 待确认 | 本文、[SECURITY.md](docs/SECURITY.md) |
-| 外部系统与集成边界 | 待确认 | 本文、`docs/design-docs/` 中的设计文档 |
-| 部署拓扑、可观测性与恢复方案 | 待确认 | 本文、[RELIABILITY.md](docs/RELIABILITY.md) |
+| 后端语言与框架 | Java 21 + Spring Boot 3.x | 虚拟线程友好、LTS 长期支持 |
+| 持久层与迁移 | MyBatis-Plus + Flyway + MapStruct | MyBatis-Plus 负责租户与数据权限拦截；Flyway 管理 SQL 版本迁移 |
+| 主数据库 | MySQL 8.0（生产：阿里云 RDS MySQL 8.0） | 共享库共享表多租户，InnoDB 强事务 |
+| 缓存与锁 | Redis（生产：阿里云 Tair Redis 版） | Token/黑名单、权限缓存、分布式锁（防车源/配件超卖） |
+| 对象存储 | S3 兼容（本地 MinIO / 生产阿里云 OSS） | 私有桶存环检照、合同、证件，客户端 STS 直传 |
+| 异步与可靠事件 | Spring ApplicationEvent + MySQL 本地事件表（Outbox） | 一期不引入独立 MQ，降低容器与运维复杂度 |
+| PC 前端 | Vue 3 + TypeScript + Vite + Pinia + Element Plus | 详见 [docs/FRONTEND.md](docs/FRONTEND.md) |
+| 移动端 | Vue 3 + TypeScript + Vant / uni-app | 覆盖 H5 与小程序，复用类型与 API 契约 |
+| 容器与部署 | Docker Compose（开发/测试/生产起步）+ 阿里云 ACR/ECS/ALB | 详见 [docs/RELIABILITY.md](docs/RELIABILITY.md) |
 
-## 定稿后需要写清的内容
+## 3. 应用形态与模块划分（Modular Monolith）
 
-1. **系统上下文：** 使用者和外部系统、职责边界、主要输入输出。
-2. **模块与职责：** 每个模块负责什么、不负责什么、允许依赖哪些模块。
-3. **数据与一致性：** 数据归属、事务边界、跨模块一致性方式和迁移责任。
-4. **接口与集成：** API、事件、第三方依赖、超时与失败处理。
-5. **横切约束：** 权限、审计、可观测性、配置和密钥管理，链接到 `SECURITY.md` 与 `RELIABILITY.md`。
-6. **运行与仓库布局：** 源码目录、构建产物、环境差异和部署单元。
-7. **设计决策链接：** 重大取舍登记在 `docs/design-docs/`，这里只保留结论摘要和链接。
+后端采用**模块化单体**（Maven 多模块工程），按业务域强隔离打包为单个 Spring Boot 服务运行，兼顾 ERP 重事务强一致性与 Docker 运维简洁性，同时在代码层保留未来按域拆分为独立服务的边界。
+
+### 3.1 模块清单与职责边界
+
+| 模块名 | 类型 | 核心职责 | 不负责 |
+| --- | --- | --- | --- |
+| `erp-common` | 共享内核 | 通用异常、统一响应、基础枚举、Tenant/Store 上下文、脱敏与工具类 | 任何具体业务逻辑或表实体 |
+| `erp-infra` | 基础设施 | MyBatis-Plus 租户/数据权限拦截器、Redis/分布式锁、OSS/MinIO 客户端、Outbox 调度器、审计切面 | 业务规则判断 |
+| `erp-platform` | 平台运营域 | SaaS 租户开通、套餐/配额、租户初始化、平台级配置 | 租户内部业务单据 |
+| `erp-iam` | 组织与权限域 | 集团/大区/门店/部门组织树、员工账号、RBAC（菜单/按钮/API）、数据权限规则、企微/钉钉登录与组织同步 | 业务审批单细节 |
+| `erp-master` | 主数据域 | 品牌/车系/车型配置、仓库/库位、供应商、配件目录、**集团共享客户档案与车辆档案（VIN 车籍/维保履历）** | 库存数量变更与资金流水 |
+| `erp-approval` | 审批引擎域 | 轻量可配置多级审批规则（按角色/门店/金额阈值）、审批任务流转、审批结果事件回调 | 具体业务单据的状态落库 |
+| `erp-vehicle` | 整车进销存域 | 整车采购订单、入库（VIN 扫码）、在库状态机、PDI 检查、库龄统计、**跨门店调拨单** | 客户销售报价与收款 |
+| `erp-sales` | 新车销售域 | 报价与新车销售订单、锁车/解车、精品/金融保险附加项、电子合同签署、交车放行 | 整车底账修改（调用 `erp-vehicle` API）与线索运营 |
+| `erp-crm` | 用户运营域 | 二级获客渠道与市场活动归因、轻量线索池与撞单提示、购车后全周期维保提醒/续保/年检/关怀规则引擎、双轨触达与维保预约闭环 | 销售成交单据与工单施工执行（通过领域事件订阅联动） |
+| `erp-aftersales` | 售后与配件域 | 接车环检（OCR+拍照）、维保工单、工时项目、配件采购/入库/盘点/跨店调拨、工单领料/退料、完工质检 | 最终资金实收（调用 `erp-finance`） |
+| `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、单车成本与毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
+| `erp-integration` | 外部集成域 | 统一外部适配层（企微/钉钉、电子签章、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关 | 业务状态机决策 |
+| `erp-bootstrap` | 启动装配层 | Spring Boot 启动入口、全局配置、Flyway 迁移脚本聚合、OpenAPI 文档 | 业务逻辑 |
+
+### 3.2 模块依赖规则（强约束）
+
+```mermaid
+flowchart TD
+    Boot["erp-bootstrap"] --> Platform["erp-platform"]
+    Boot --> IAM["erp-iam"]
+    Boot --> Sales["erp-sales"]
+    Boot --> CRM["erp-crm"]
+    Boot --> Aftersales["erp-aftersales"]
+    Boot --> Finance["erp-finance"]
+    Boot --> Vehicle["erp-vehicle"]
+
+    Sales --> Vehicle
+    Sales --> Finance
+    Sales --> Master["erp-master"]
+    Sales --> Approval["erp-approval"]
+    Sales --> Integration["erp-integration"]
+
+    CRM --> Master
+    CRM --> Integration
+
+    Aftersales --> Finance
+    Aftersales --> Master
+    Aftersales --> Approval
+    Aftersales --> Integration
+
+    Vehicle --> Master
+    Vehicle --> Approval
+    Finance --> Master
+    Finance --> Approval
+    Finance --> Integration
+    IAM --> Integration
+
+    Platform --> Infra["erp-infra"]
+    IAM --> Infra
+    Master --> Infra
+    Approval --> Infra
+    Vehicle --> Infra
+    Sales --> Infra
+    CRM --> Infra
+    Aftersales --> Infra
+    Finance --> Infra
+    Integration --> Infra
+    Infra --> Common["erp-common"]
+```
+
+1. **禁止跨模块直连对方数据库表或 Mapper**：模块间只能通过对方暴露的 Java Service/Facade 接口或领域事件通信。
+2. **禁止循环依赖**：例如 `erp-sales` 可调用 `erp-vehicle` 锁车/放车，`erp-vehicle` 不得反向依赖 `erp-sales`；状态回传通过领域事件解耦。
+3. **审批与回调反向解耦**：`erp-approval` 和 `erp-integration`（支付/签章异步回调）不依赖具体业务模块，统一发布领域事件（或经 Outbox 投递）由各业务模块订阅消费。
+
+## 4. 数据归属、多租户隔离与一致性
+
+详细决策论证见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md)。
+
+### 4.1 多租户与门店数据归属矩阵
+
+所有业务表均位于同一 MySQL 数据库（共享库共享表），按归属层级分为三类：
+
+| 数据级别 | 必含隔离字段 | 集团内可见与操作边界 | 典型表/实体 |
+| --- | --- | --- | --- |
+| 平台级 | 无 `tenant_id` | 仅 `erp-platform` 管理员可访问 | 租户表、套餐表、全局字典 |
+| 租户级（集团共享） | `tenant_id` | 同租户内跨门店共享读取与协作，严禁跨租户访问 | 组织架构、品牌/车型主数据、配件目录、**客户档案、车辆档案（VIN）及维保履历** |
+| 门店级（独立核算） | `tenant_id` + `store_id` | 默认按门店隔离；整车/配件库存允许集团视角只读查询与跨店调拨；销售/工单/财务单据按门店严格隔离 | 整车库存、配件库存、调拨单、销售订单、维保工单、应收应付、收退款流水、发票记录 |
+
+### 4.2 强隔离实现机制
+- **请求上下文**：网关/拦截器从已校验的 Token 中提取 `tenant_id`、`user_id`、`current_store_id` 与数据权限范围（`ALL_TENANT` / `REGION` / `STORE` / `SELF`），写入 `TenantContext`（请求结束必须清理）。严禁信任前端请求体/URL 参数中传入的 `tenant_id`。
+- **ORM 自动注入**：MyBatis-Plus `TenantLineInnerInterceptor` 对所有租户表自动拼接 `tenant_id = ?`；`DataPermissionInterceptor` 对门店级单据表自动拼接 `store_id IN (...)` 或 `owner_id = ?`。
+- **异步与定时任务**：Outbox 消费者和定时任务执行前必须显式恢复任务载荷中的 `tenant_id` 上下文，禁止无上下文裸跑业务查询。
+
+### 4.3 事务边界与并发控制
+- **核心本地强事务**：在单体进程内使用 `@Transactional` 保证关键状态与库存/账务原子更新（如：销售订单锁车 + 整车状态改为 `LOCKED`；工单领料 + 配件库存扣减与流水写入）。
+- **防超卖并发控制**：整车（按 `VIN`）和配件（按 `store_id + part_id`）库存扣减/锁定采用 **Redis 分布式锁 + 数据库乐观锁（`version`）或条件更新（`WHERE stock >= qty`）** 双重防护。
+- **跨外部系统一致性（Outbox）**：凡涉及外部调用（电子签章发起、企微同步、支付结果通知下游），在本地业务事务内同时写入 `sys_outbox_event` 表，由后台调度器异步投递并支持指数退避重试与死信告警，详见 [ADR-002](docs/design-docs/002-external-integrations-and-outbox.md)。
+
+### 4.4 数据规模演进与分库分表预留约束
+- 演进顺序：**RDS 读写分离与冷数据归档 → 大租户按 `tenant_id` 动态路由独立库 → 按业务域垂直分库 → 阿里云 PolarDB-X / ShardingSphere 按 `tenant_id` 水平分片**（详见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md)）。
+- 一期建表与编码必须遵守 5 条约束：**禁用自增主键（统一 Snowflake/TSID `BIGINT`）、`tenant_id` 作为核心联合索引最左前缀、禁用数据库物理外键与跨模块 SQL JOIN、业务唯一索引包含 `tenant_id`、严禁跨租户写事务**。
+
+## 5. 核心业务状态机与审批边界
+
+以下高风险单据强制采用显式状态机管理，禁止直接任意修改状态字段：
+
+1. **整车库存状态机**：`IN_TRANSIT（在途）` → `IN_STOCK（在库）` ⇄ `TRANSFER_LOCKED（调拨锁定）` / `SALES_LOCKED（销售锁定）` → `PDI_PASSED（PDI合格）` → `DELIVERED（已交车）`。
+2. **新车销售订单状态机**：`DRAFT` → `PENDING_APPROVAL（特价/政策审批）` → `SIGNED（已签电子合同）` → `DEPOSIT_PAID（已付定金）` → `FULL_PAID（已结清）` → `DELIVERY_APPROVED（放车审批通过）` → `DELIVERED（已交车）`（任意未交车阶段可经审批流转至 `REFUNDING` → `CANCELLED`）。
+3. **售后维保工单状态机**：`RECEPTION（接车环检）` → `ESTIMATED（已报价）` → `DISPATCHED（已派工/领料）` → `IN_REPAIR（施工中）` → `QC_PASSED（质检通过）` → `SETTLED（已结算收款）` → `CLOSED（已离厂）`（折让/免单需触发审批）。
+4. **必须触发审批与审计的高风险动作**：销售特价/超额让利、退定/退款、整车跨店调拨、大额采购、财务未全额到账特批放车、售后工单折让/免单、库存盘盈盘亏核销。
+
+## 6. 外部系统与集成边界
+
+所有第三方集成统一收口在 `erp-integration`，通过接口隔离厂商差异，详见 [ADR-002](docs/design-docs/002-external-integrations-and-outbox.md)：
+
+| 外部系统 | 一期场景 | 关键架构约束 |
+| --- | --- | --- |
+| 企业微信 / 钉钉 | 扫码登录、部门与员工定时/事件增量同步 | 外部组织通过映射表绑定本地 `tenant_id` 与门店，保留本地账号回退能力 |
+| 电子签章 | 购车合同、售后维保委托书在线签署与归档 | 异步回调必须验签 + 幂等；签署完成的 PDF 同步转存至我方私有 OSS 桶归档 |
+| 聚合支付 / POS | 定金、尾款、售后结算收款与原路退款、日终对账 | 统一支付单号（防重复支付）；回调验签 + 幂等锁；定时拉取对账单核对长短款 |
+| 行驶证 / VIN OCR | 售后接车识别车牌/VIN/车主、整车入库扫码识别 | 客户端先直传 OSS 或通过受限代理识别；超时严格熔断，支持人工手动录入降级 |
+| 阿里云 OSS（MinIO） | 环检照片、证件、合同存储 | 私有桶；前端通过后端签发的 STS / 预签名 URL 直传，不消耗 ECS 带宽 |
+
+## 7. 仓库布局（Monorepo）
+
+```text
+ld-car-dealership-erp/
+├── backend/                     # Java 21 + Spring Boot 3.x Maven 多模块后端
+│   ├── pom.xml
+│   ├── erp-common/
+│   ├── erp-infra/
+│   ├── erp-platform/
+│   ├── erp-iam/
+│   ├── erp-master/
+│   ├── erp-approval/
+│   ├── erp-vehicle/
+│   ├── erp-sales/
+│   ├── erp-crm/
+│   ├── erp-aftersales/
+│   ├── erp-finance/
+│   ├── erp-integration/
+│   └── erp-bootstrap/           # 启动类、application-*.yml、db/migration (Flyway)
+├── frontend-admin/              # Vue 3 + TS + Element Plus (PC 租户后台 + 平台运营端)
+├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (移动端 H5 / 小程序)
+├── deploy/                      # Dockerfile、docker-compose.yml、Nginx 配置、环境变量模板
+├── docs/                        # 产品规格、设计决策、安全、可靠性、前端与质量文档
+├── ARCHITECTURE.md
+└── AGENTS.md
+```
+
+## 8. 横切约束与关联文档
+
+- **安全、权限与敏感数据**：[docs/SECURITY.md](docs/SECURITY.md)
+- **阿里云与 Docker 部署、备份与故障处理**：[docs/RELIABILITY.md](docs/RELIABILITY.md)
+- **前端工程、双端架构与交互约束**：[docs/FRONTEND.md](docs/FRONTEND.md)
+- **产品背景、用户角色与业务取舍**：[docs/PRODUCT_SENSE.md](docs/PRODUCT_SENSE.md)
+- **数据库 Schema 自动生成契约**：[docs/generated/db-schema.md](docs/generated/db-schema.md)
+- **核心架构决策（ADR）**：
+  - [ADR-001: 模块化单体与多租户共享表隔离模型](docs/design-docs/001-modular-monolith-and-multi-tenancy.md)
+  - [ADR-002: 外部集成适配层、OSS 直传与本地事件表（Outbox）](docs/design-docs/002-external-integrations-and-outbox.md)
+  - [ADR-003: 数据库核心模型设计（ER 图与分域表清单）](docs/design-docs/003-core-database-model.md)
+  - [ADR-004: 全链路操作审计与业务追溯体系](docs/design-docs/004-audit-trail-and-traceability.md)
+  - [ADR-005: 用户运营体系（获客渠道归因与购车后全周期维保关怀）](docs/design-docs/005-crm-acquisition-and-lifecycle-care.md)
 
 ## 更新规则
 
-- 模块职责、依赖方向、数据归属、集成方式或运行拓扑变化时，必须更新本文。
-- 长期原则写在 [core-beliefs.md](docs/design-docs/core-beliefs.md)，具体取舍写在对应的设计文档，本文不重复长篇论证。
-- 未确认的候选方案不得写成当前架构；可以列为“待确认”。
+- 模块职责、依赖方向、数据归属、集成方式或运行拓扑变化时，必须同步更新本文。
+- 长期原则写在 [docs/design-docs/core-beliefs.md](docs/design-docs/core-beliefs.md)，具体取舍论证写在 `docs/design-docs/`，本文保留结论摘要和链接。
+- 未确认的候选方案不得写成当前架构；必须明确标为“待确认”或“二期预留”。
