@@ -2,7 +2,7 @@
 
 面向多门店 4S 店车行集团的**多租户 SaaS ERP 系统**，覆盖 **整车进销存 → 新车销售 → 售后维保与配件 FIFO → 业务财务与月结锁账 → 用户运营 CRM → 全链路审计与权限风控** 一体化管理。
 
-> **当前状态（2026-12-17）**：已完成 v1 系统架构定稿、5 篇核心 ADR、6 份 `Approved` 产品规格与全套架构/业务流程图；下一步进入 Monorepo 工程脚手架、Docker Compose 与 Flyway 初始化 SQL 落地阶段。
+> **当前状态（2026-12-17）**：已完成 v1 系统架构定稿、5 篇核心 ADR、6 份 `Approved` 产品规格，以及全套离线交互式架构总览与 6 大核心业务域 7 泳道流程图（含统一门户）；下一步进入 Monorepo 工程脚手架、Docker Compose 与 Flyway 初始化 SQL 落地阶段。
 
 ## 技术栈与部署
 
@@ -37,12 +37,23 @@ ld-car-dealership-erp/
 └── AGENTS.md             # 仓库知识地图与协作约定
 ```
 
+## 离线交互式流程图（零依赖，双击即看）
+
+仓库内置纯前端离线交互式图表（位于 `docs/diagrams/`），无需启动服务，直接用浏览器打开即可用于评审与汇报：
+
+- **业务流程统一门户**：[docs/diagrams/flows-portal.html](docs/diagrams/flows-portal.html)（支持顶部标签与快捷键 `1`–`6` 秒切 6 大业务域 7 泳道图、场景路径高亮及点击节点查看风控与系统联动详情）
+- **系统架构全景总览**：[docs/diagrams/architecture-overview.html](docs/diagrams/architecture-overview.html)（分层架构、13 个 Maven 模块依赖与数据表归属交互视图）
+- **单域业务泳道图（`docs/diagrams/interactive/`）**：
+  - [01 新车销售全流程](docs/diagrams/interactive/01-sales-flow.html) · [02 售后维保与配件 FIFO](docs/diagrams/interactive/02-aftersales-flow.html) · [03 采购与验收入库](docs/diagrams/interactive/03-procurement-flow.html)
+  - [04 业务财务与对账月结](docs/diagrams/interactive/04-finance-flow.html) · [05 商品目录与盘点预警](docs/diagrams/interactive/05-catalog-inventory-flow.html) · [06 IAM 安全与 CRM 运营](docs/diagrams/interactive/06-iam-crm-flow.html)
+- **Mermaid 源码文档**：[docs/diagrams/mermaid/](docs/diagrams/index.md#2-mermaid-源码文档mermaid)（支持 GitHub / IDE 原生渲染）
+
 ## 文档导航
 
 | 主题 | 文档入口 |
 | --- | --- |
 | 系统整体架构与模块边界 | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| 整体架构图与 5 大业务流程图 | [docs/diagrams/index.md](docs/diagrams/index.md)（含离线交互页 [architecture-overview.html](docs/diagrams/architecture-overview.html)） |
+| 整体架构图与 6 大业务流程图 | [docs/diagrams/index.md](docs/diagrams/index.md)（含离线门户 [flows-portal.html](docs/diagrams/flows-portal.html) 与架构总览 [architecture-overview.html](docs/diagrams/architecture-overview.html)） |
 | 架构决策记录（ADR-001 ~ 005） | [docs/design-docs/index.md](docs/design-docs/index.md) |
 | 已批准产品规格（6 大核心域） | [docs/product-specs/index.md](docs/product-specs/index.md) |
 | 产品背景与角色定义 | [docs/PRODUCT_SENSE.md](docs/PRODUCT_SENSE.md) |

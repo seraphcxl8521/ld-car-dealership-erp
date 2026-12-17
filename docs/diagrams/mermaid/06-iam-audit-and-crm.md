@@ -1,6 +1,6 @@
 # 06. 权限隔离、全链路审计与 CRM 用户运营闭环图
 
-> 对应权威文档：[iam-and-permissions.md](../product-specs/iam-and-permissions.md)、[ADR-004](../design-docs/004-audit-trail-and-traceability.md)、[ADR-005](../design-docs/005-crm-acquisition-and-lifecycle-care.md)
+> 对应权威文档：[iam-and-permissions.md](../../product-specs/iam-and-permissions.md)、[ADR-004](../../design-docs/004-audit-trail-and-traceability.md)、[ADR-005](../../design-docs/005-crm-acquisition-and-lifecycle-care.md)
 
 ## 1. 五重权限防护、企微同步与 SaaS 限时支持授权流程
 

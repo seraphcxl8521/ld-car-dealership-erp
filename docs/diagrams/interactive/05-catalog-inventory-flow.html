@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>商品目录治理、扫码盲盘与库存预警业务泳道图 · ld-car-dealership-erp</title>
+<style>
+  :root {
+    --page-bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-subtle: #f1f5f9;
+    --fg: #0f172a;
+    --fg-secondary: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --primary: #2563eb;
+    --primary-soft: #eff6ff;
+    --primary-border: #bfdbfe;
+
+    --lane-groupcat: #0284c7;
+    --lane-groupcat-bg: #f0f9ff;
+    --lane-gm: #d97706;
+    --lane-gm-bg: #fffbeb;
+    --lane-advisor: #2563eb;
+    --lane-advisor-bg: #eff6ff;
+    --lane-vehwh: #059669;
+    --lane-vehwh-bg: #ecfdf5;
+    --lane-partwh: #7c3aed;
+    --lane-partwh-bg: #f5f3ff;
+    --lane-finance: #e11d48;
+    --lane-finance-bg: #fff1f2;
+    --lane-system: #4f46e5;
+    --lane-system-bg: #eef2ff;
+
+    --danger: #dc2626;
+    --radius: 10px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--page-bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+
+  .app-shell { max-width: 1680px; margin: 0 auto; padding: 18px 20px 32px; }
+
+  .top-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .title-block h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; display: flex; align-items: center; gap: 10px; }
+  .badge-version { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-border); }
+  .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+
+  .controls-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .scenario-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .scenario-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .seg-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg-secondary);
+    padding: 6px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm);
+  }
+  .seg-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .seg-btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
+  .seg-btn .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.85; }
+
+  .tool-actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn { border: 1px solid var(--border); background: var(--surface); color: var(--fg-secondary); padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .icon-btn:hover { border-color: var(--border-strong); background: var(--surface-subtle); }
+  .zoom-val { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); min-width: 40px; text-align: center; }
+
+  .scenario-banner {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 14px; background: var(--surface); border: 1px solid var(--border); border-left: 3.5px solid var(--primary);
+    border-radius: 8px; margin-bottom: 12px; font-size: 12.5px; box-shadow: var(--shadow-sm);
+  }
+  .scenario-banner strong { color: var(--fg); }
+  .scenario-banner .desc { color: var(--fg-secondary); }
+  .kpi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kpi-chip { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface-subtle); color: var(--fg-secondary); border: 1px solid var(--border); }
+
+  .board-frame { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); overflow: hidden; }
+  .board-scroll { overflow-x: auto; overflow-y: visible; padding: 14px; background-image: radial-gradient(#e2e8f0 0.8px, transparent 0.8px); background-size: 18px 18px; }
+  .board-canvas { position: relative; min-width: 1480px; transform-origin: top left; transition: transform 0.15s ease; }
+
+  .phase-header-grid { display: grid; grid-template-columns: 152px repeat(7, minmax(176px, 1fr)); gap: 12px; margin-bottom: 10px; position: relative; z-index: 2; }
+  .corner-cell { display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+  .phase-pill { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--primary); border-radius: 8px; padding: 7px 10px; box-shadow: var(--shadow-sm); }
+  .phase-pill.phase-exception { border-top-color: var(--danger); background: #fff8f8; }
+  .phase-num { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--primary); letter-spacing: 0.04em; }
+  .phase-pill.phase-exception .phase-num { color: var(--danger); }
+  .phase-name { font-size: 13px; font-weight: 700; color: var(--fg); margin-top: 1px; }
+  .phase-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .lanes-stack { display: flex; flex-direction: column; gap: 8px; position: relative; z-index: 2; }
+  .lane-row {
+    display: grid; grid-template-columns: 152px repeat(7, minmax(176px, 1fr)); gap: 12px;
+    align-items: stretch; min-height: 92px; border-radius: 9px; border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.88); padding: 8px 10px 8px 8px;
+  }
+  .lane-row[data-lane="groupcat"] { border-left: 4px solid var(--lane-groupcat); background: linear-gradient(90deg, var(--lane-groupcat-bg) 0, var(--lane-groupcat-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="gm"]       { border-left: 4px solid var(--lane-gm);       background: linear-gradient(90deg, var(--lane-gm-bg) 0, var(--lane-gm-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="advisor"]  { border-left: 4px solid var(--lane-advisor);  background: linear-gradient(90deg, var(--lane-advisor-bg) 0, var(--lane-advisor-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="vehwh"]    { border-left: 4px solid var(--lane-vehwh);    background: linear-gradient(90deg, var(--lane-vehwh-bg) 0, var(--lane-vehwh-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="partwh"]   { border-left: 4px solid var(--lane-partwh);   background: linear-gradient(90deg, var(--lane-partwh-bg) 0, var(--lane-partwh-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="finance"]  { border-left: 4px solid var(--lane-finance);  background: linear-gradient(90deg, var(--lane-finance-bg) 0, var(--lane-finance-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="system"]   { border-left: 4px solid var(--lane-system);   background: linear-gradient(90deg, var(--lane-system-bg) 0, var(--lane-system-bg) 156px, rgba(248,250,255,0.92) 156px); }
+
+  .lane-label { display: flex; flex-direction: column; justify-content: center; padding: 6px 10px 6px 8px; border-right: 1px dashed var(--border-strong); }
+  .lane-title { font-size: 13px; font-weight: 700; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+  .lane-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .lane-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .lane-cell { display: flex; align-items: center; justify-content: center; padding: 3px 2px; position: relative; }
+  .lane-cell.exception-col { background: rgba(254, 242, 242, 0.45); border-radius: 8px; }
+
+  .node-card {
+    width: 100%; min-height: 70px; background: var(--surface); border: 1.5px solid var(--border-strong);
+    border-radius: 9px; padding: 8px 10px; cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.18s ease;
+    box-shadow: var(--shadow-sm); position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-align: left;
+  }
+  .node-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--primary); z-index: 5; }
+  .node-card.selected { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2), var(--shadow-md); z-index: 6; }
+  .node-card.dimmed { opacity: 0.24; filter: grayscale(40%); }
+  .node-card.node-approval { border-color: #f59e0b; background: #fffdf5; }
+  .node-card.node-exception { border-style: dashed; border-color: #ef4444; background: #fffafa; }
+  .node-card.node-system { border-color: #818cf8; background: #fafaff; }
+  .node-card.node-gate { border-width: 2px; border-color: #4f46e5; background: linear-gradient(180deg, #eef2ff 0%, #ffffff 100%); }
+
+  .node-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .node-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--surface-subtle); color: var(--fg-secondary); white-space: nowrap; }
+  .node-approval .node-tag { background: #fef3c7; color: #b45309; }
+  .node-exception .node-tag { background: #fee2e2; color: #b91c1c; }
+  .node-system .node-tag, .node-gate .node-tag { background: #e0e7ff; color: #3730a3; }
+
+  .node-step-id { font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  .node-title { font-size: 12.5px; font-weight: 700; color: var(--fg); line-height: 1.3; }
+  .node-sub { font-size: 11px; color: var(--muted); line-height: 1.3; }
+
+  .edges-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+  .edge-path { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.18s ease, stroke-width 0.18s ease; }
+  .edge-path.dimmed { opacity: 0.1; }
+  .edge-path.highlighted { stroke-width: 2.6 !important; opacity: 1 !important; }
+  .edge-label-bg { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1; rx: 4; ry: 4; }
+  .edge-label-text { font-size: 10px; font-weight: 600; fill: #475569; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  .edge-label-group.dimmed { opacity: 0.1; }
+
+  .legend-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface-subtle); font-size: 11.5px; color: var(--muted);
+  }
+  .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-line { width: 22px; height: 0; border-top: 2px solid #64748b; }
+  .legend-line.dashed { border-top-style: dashed; border-top-color: #dc2626; }
+  .legend-line.dotted { border-top-style: dotted; border-top-color: #4f46e5; border-top-width: 2.5px; }
+  .legend-box { width: 14px; height: 11px; border-radius: 3px; border: 1.5px solid #f59e0b; background: #fffdf5; }
+  .legend-box.sys { border-color: #818cf8; background: #fafaff; }
+
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.22); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40; }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .detail-drawer {
+    position: fixed; top: 0; right: 0; width: 420px; max-width: 92vw; height: 100%;
+    background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg);
+    transform: translateX(100%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 50; display: flex; flex-direction: column;
+  }
+  .detail-drawer.open { transform: translateX(0); }
+  .drawer-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: var(--surface-subtle); }
+  .drawer-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .drawer-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+  .drawer-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--fg); }
+  .close-btn { border: 1px solid var(--border); background: var(--surface); color: var(--muted); width: 28px; height: 28px; border-radius: 7px; font-size: 16px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+  .close-btn:hover { color: var(--fg); border-color: var(--border-strong); }
+
+  .drawer-body { padding: 16px 18px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+  .detail-section { border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; background: var(--surface); }
+  .detail-section h4 { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .detail-section p { margin: 0; font-size: 13px; color: var(--fg-secondary); }
+  .detail-list { margin: 0; padding-left: 16px; color: var(--fg-secondary); font-size: 12.5px; }
+  .detail-list li { margin-bottom: 4px; }
+  .detail-list li:last-child { margin-bottom: 0; }
+  .state-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; padding: 2px 7px; border-radius: 5px; background: #f1f5f9; color: #1e293b; border: 1px solid #e2e8f0; }
+  .state-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 5px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+
+  @media print {
+    .controls-row, .drawer-backdrop, .detail-drawer { display: none !important; }
+    .board-scroll { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="top-bar">
+    <div class="title-block">
+      <h1>
+        商品目录治理、扫码盲盘与库存预警业务泳道图
+        <span class="badge-version">v1.0 · 7 泳道端到端</span>
+      </h1>
+      <p class="subtitle">覆盖「集团统一 SKU 目录与上下架审批 → 门店限价区间自主定价 → 套餐 BOM 自动展开 → 整车/配件移动端扫码盲盘与 FIFO 二级核销 → 库龄/安全库存/呆滞件三类预警与跨店优先消化」· 点击任意节点查看详情</p>
+    </div>
+  </header>
+
+  <div class="controls-row">
+    <div class="scenario-bar" role="tablist" aria-label="业务场景高亮切换">
+      <span class="scenario-label">场景路径高亮：</span>
+      <button class="seg-btn active" data-scenario="all"><span class="dot"></span>全览（目录 + 盲盘 + 预警）</button>
+      <button class="seg-btn" data-scenario="catalog_bom"><span class="dot"></span>SKU 审批 + 门店限价 + 套餐 BOM 展开</button>
+      <button class="seg-btn" data-scenario="stocktake_fifo"><span class="dot"></span>整车/配件扫码盲盘 + 二级审批 FIFO 核销</button>
+      <button class="seg-btn" data-scenario="alerts_exc"><span class="dot"></span>三类库存预警 + 呆滞件优先调拨 + 边界保护</button>
+    </div>
+    <div class="tool-actions">
+      <button class="icon-btn" id="btnZoomOut" title="缩小">－</button>
+      <span class="zoom-val" id="zoomLabel">100%</span>
+      <button class="icon-btn" id="btnZoomIn" title="放大">＋</button>
+      <button class="icon-btn" id="btnReset" title="重置选中与缩放">重置视角</button>
+    </div>
+  </div>
+
+  <div class="scenario-banner">
+    <div>
+      <strong id="bannerTitle">全览模式</strong>：
+      <span class="desc" id="bannerDesc">展示集团统一商品编码治理、门店限价定价、套餐 BOM 展开、移动端扫码盲盘 FIFO 核销，以及库龄/安全库存/呆滞件三类预警与跨店消化全链路。</span>
+    </div>
+    <div class="kpi-chips">
+      <span class="kpi-chip">全集团统一 SKU 编码</span>
+      <span class="kpi-chip">盲盘防抄数 + FIFO 守恒</span>
+      <span class="kpi-chip">下架库存清零保护</span>
+      <span class="kpi-chip">呆滞件跨店优先消化</span>
+    </div>
+  </div>
+
+  <main class="board-frame">
+    <div class="board-scroll">
+      <div class="board-canvas" id="boardCanvas">
+        <div class="phase-header-grid" id="phaseHeader"></div>
+        <div class="lanes-stack" id="lanesStack"></div>
+        <svg class="edges-layer" id="edgesSvg"></svg>
+      </div>
+    </div>
+    <footer class="legend-bar">
+      <div class="legend-items">
+        <span class="legend-item"><span class="legend-line"></span>主流程流转</span>
+        <span class="legend-item"><span class="legend-line dashed"></span>超限特价 / 冻结急领 / 预警调拨 / 下架拦截</span>
+        <span class="legend-item"><span class="legend-line dotted"></span>系统卡控 / BOM展开 / FIFO 核销 / 定时预警</span>
+        <span class="legend-item"><span class="legend-box"></span>审批卡控节点</span>
+        <span class="legend-item"><span class="legend-box sys"></span>ERP 商品与库存引擎</span>
+      </div>
+      <div>提示：点击任意卡片展开右侧规则与系统联动详情 · 按 <kbd>Esc</kbd> 关闭详情</div>
+    </footer>
+  </main>
+</div>
+
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="detail-drawer" id="detailDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="drawer-badges" id="drawerBadges"></div>
+      <h2 class="drawer-title" id="drawerTitle">节点详情</h2>
+    </div>
+    <button class="close-btn" id="btnCloseDrawer" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<script>
+(function () {
+  const PHASES = [
+    { col: 1, num: "STAGE 01", name: "目录提报与定价", sub: "统一编码 · 门店限价" },
+    { col: 2, num: "STAGE 02", name: "集团审批与套餐", sub: "上下架审批 · BOM 维护" },
+    { col: 3, num: "STAGE 03", name: "业务消费展开", sub: "下单展开 BOM · 价快照" },
+    { col: 4, num: "STAGE 04", name: "扫码盲盘启动", sub: "局部冻结 · 隐藏账面数" },
+    { col: 5, num: "STAGE 05", name: "差异审批核销", sub: "二级审批 · FIFO 精确核销" },
+    { col: 6, num: "STAGE 06", name: "三类库存预警", sub: "库龄 · 安全库存 · 呆滞件" },
+    { col: 7, num: "GOVERNANCE", name: "异常与跨店消化", sub: "急领 · 优先调拨 · 拦截", isException: true }
+  ];
+
+  const LANES = [
+    { id: "groupcat", name: "集团商品管理员", desc: "统一编码 / 审批 / 套餐BOM", color: "#0284c7" },
+    { id: "gm",       name: "门店总经理",     desc: "门店定价 / 盘点一级审批",   color: "#d97706" },
+    { id: "advisor",  name: "销售 / 服务顾问", desc: "选套餐下单 / 促售老库龄",   color: "#2563eb" },
+    { id: "vehwh",    name: "整车库管",       desc: "整车扫 VIN 盲盘 / 库龄调拨", color: "#059669" },
+    { id: "partwh",   name: "配件库管",       desc: "提报 SKU / 盲盘 / 补货调拨", color: "#7c3aed" },
+    { id: "finance",  name: "门店财务",       desc: "盘点二级审批 / 损益入账",   color: "#e11d48" },
+    { id: "system",   name: "ERP 商品库存引擎", desc: "⚡ 卡控 / BOM / FIFO / 预警", color: "#4f46e5" }
+  ];
+
+  const SCENARIOS = {
+    all: {
+      title: "全览模式",
+      desc: "展示集团统一商品编码治理、门店限价定价、套餐 BOM 展开、移动端扫码盲盘 FIFO 核销，以及库龄/安全库存/呆滞件三类预警与跨店消化全链路。",
+      nodes: null
+    },
+    catalog_bom: {
+      title: "SKU 上下架集团审批 + 门店限价定价 + 套餐 BOM 展开",
+      desc: "门店提报 SKU 上下架须集团商品管理员审批生效（有库存或被 BOM 引用时拦截下架）；门店在集团限价区间内自主调价立即生效，低于下限拦截报批；套餐下单/开单自动按 BOM 展开并固化价格快照，100% 复用底层 FIFO 扣减。",
+      nodes: ["pw_propose","gc_approve","sys_catalog_guard","gm_price","sys_price_guard","gc_bundle","adv_order_bom","sys_bom_expand","gc_special_apr"]
+    },
+    stocktake_fifo: {
+      title: "整车 / 配件移动端扫码盲盘 + 二级审批 FIFO 核销",
+      desc: "发起盘点时局部冻结范围内配件 SKU，移动端隐藏账面数执行扫码盲盘 → 自动比对盘盈/盘亏/库位不符并解冻非差异项 → 店长 + 财务二级审批 → 盘盈按最近批次建 ADJUST_IN、盘亏按 FIFO 顺序逐批扣减精确核算损益。",
+      nodes: ["vw_blind","pw_blind","sys_freeze_diff","gm_st_apr","fin_st_apr","sys_fifo_adjust","pw_urgent_unfreeze"]
+    },
+    alerts_exc: {
+      title: "三类库存预警 + 呆滞件跨店优先消化 + 边界拦截",
+      desc: "每日自动计算整车库龄（>60天黄/>90天红）、配件安全库存补货建议与 >180 天呆滞件打标；缺件门店查库时优先推荐从持有呆滞件的门店一键跨店调拨消化；同步覆盖盘点冻结期急领移出与下架保护。",
+      nodes: ["sys_alerts","vw_age_action","pw_replenish","adv_promo","sys_stagnant_rec","pw_urgent_unfreeze","gc_special_apr","sys_catalog_guard"]
+    }
+  };
+
+  const NODES = [
+    // Col 1
+    {
+      id: "gm_price", lane: "gm", col: 1, step: "01B", tag: "自主定价",
+      title: "门店在限价区间内自主定价", sub: "维护 store_retail_price_cents，立即生效",
+      summary: "各 4S 店可在集团配置的指导价上下限（min_retail_price ~ max_retail_price）内自由维护本店零售价，立即生效并记审计。",
+      rules: [
+        "例：指导价 500 元、区间 450–550 元，设 480 元立即生效；设 400 元被拦截需报集团特价审批。",
+        "后续门店调价不影响已创建订单（订单固化当时价格快照）。"
+      ],
+      states: ["mst_store_sku_price 生效"],
+      tech: ["mst_store_sku_price", "sys_audit_log"]
+    },
+    {
+      id: "pw_propose", lane: "partwh", col: 1, step: "01A", tag: "SKU 提报",
+      title: "门店发起 SKU 新增 / 上下架提报", sub: "严禁私自建私有编码或绕过集团上下架",
+      summary: "门店端仅可提交「新增 SKU / 申请上架 / 申请下架」提报单（SKU_CATALOG_CHANGE），杜绝各店私建编码导致集团查库与调拨失效。",
+      rules: [
+        "集团审批通过前，新 SKU 不可被采购、入库或销售。",
+        "整车车型、配件精品、组合套餐均为租户级统一编码。"
+      ],
+      states: ["提报单 → PENDING_APPROVAL"],
+      tech: ["mst_part", "apr_instance (SKU_CATALOG_CHANGE)"]
+    },
+    {
+      id: "sys_price_guard", lane: "system", col: 1, step: "⚡", tag: "限价校验", type: "gate",
+      title: "限价区间硬校验 & 审计留痕", sub: "区间内直通生效；低于下限拦截转特批",
+      summary: "实时校验门店设定价格是否落在集团允许区间内：合规立即生效并写审计，低于 min_retail_price_cents 硬拦截并引导提交集团特价审批。",
+      rules: [
+        "防止门店无底线乱降价破坏集团价格体系。"
+      ],
+      states: ["合规生效 / 超限拦截"],
+      tech: ["mst_store_sku_price", "sys_audit_log"]
+    },
+
+    // Col 2
+    {
+      id: "gc_approve", lane: "groupcat", col: 2, step: "02A", tag: "集团审批", type: "approval",
+      title: "集团审批 SKU 上下架生效", sub: "审批通过全集团可见可用，统一编码",
+      summary: "集团商品/采购管理员审核门店提报的新增或上下架申请，审批通过后统一发布至全集团租户目录。",
+      rules: [
+        "全集团同一配件严格唯一件号，是跨店查库与调拨的前提。"
+      ],
+      states: ["APPROVED → 全集团目录生效"],
+      tech: ["mst_vehicle_model", "mst_part", "apr_instance"]
+    },
+    {
+      id: "gc_bundle", lane: "groupcat", col: 2, step: "02B", tag: "套餐 BOM",
+      title: "维护精品礼包 & 保养套餐 BOM", sub: "VEHICLE_ACCESSORY_PACK / MAINTENANCE_PACK",
+      summary: "集团维护新车精品大礼包与售后单次保养套餐的 BOM 清单（mst_bundle_item），上下架同样走集团审批。",
+      rules: [
+        "如「基础小保养套餐 = 全合成机油4L + 原厂机滤1个 + 垫片1个 + 标准工时」。",
+        "一期不做跨店多次储值计次卡与递延收入摊销。"
+      ],
+      states: ["发布 mst_bundle + mst_bundle_item"],
+      tech: ["mst_bundle", "mst_bundle_item"]
+    },
+    {
+      id: "sys_catalog_guard", lane: "system", col: 2, step: "⚡", tag: "下架保护", type: "gate",
+      title: "库存清零 & BOM 引用下架保护", sub: "仍有库存/在途/套餐引用时拦截直接下架",
+      summary: "任一门店仍有在库库存（on_hand_qty > 0 或在库整车）、未完结单据或某套餐 BOM 仍引用该配件时，拦截直接停用下架。",
+      rules: [
+        "有库存时仅允许标记「停止新采购」，待全集团库存清零后方可正式下架。",
+        "被 BOM 引用时提示先调整或下架对应 mst_bundle。"
+      ],
+      states: ["拦截直接下架 → 允许停止新采购"],
+      tech: ["mst_part", "mst_bundle_item", "aft_part_stock"]
+    },
+
+    // Col 3
+    {
+      id: "adv_order_bom", lane: "advisor", col: 3, step: "03", tag: "套餐消费",
+      title: "销售/售后选组合套餐下单开单", sub: "选中 1 个礼包或保养套餐一键带出明细",
+      summary: "销售顾问创建新车订单选中精品大礼包，或服务顾问开维保工单选中基础小保养套餐，提升报价效率与客单价。",
+      rules: [
+        "下单瞬间固化当时有效零售价快照，不受后续调价影响。"
+      ],
+      states: ["sal_order / aft_work_order 选套餐"],
+      tech: ["sal_order_item", "aft_work_order"]
+    },
+    {
+      id: "sys_bom_expand", lane: "system", col: 3, step: "⚡", tag: "BOM 展开", type: "system",
+      title: "自动按 BOM 展开 & 复用 FIFO", sub: "展开标准配件与工时，固化价格快照",
+      summary: "自动按 mst_bundle_item 展开为底层标准 mst_part 与工时明细并分摊售价，出库与毛利 100% 复用标准 FIFO 领料链路，不另建组合库存台账。",
+      rules: [
+        "工单/单车毛利精确扣除机油、机滤或贴膜的实际 FIFO 批次成本。",
+        "无独立组合库存，彻底消除拆包拼包账实不符。"
+      ],
+      states: ["BOM 展开 → 底层 FIFO 扣减"],
+      tech: ["mst_bundle_item", "aft_part_stock_batch"]
+    },
+
+    // Col 4
+    {
+      id: "vw_blind", lane: "vehwh", col: 4, step: "04A", tag: "整车盲盘",
+      title: "整车移动端逐台扫 VIN 盲盘", sub: "隐藏系统 VIN 列表与库位，逐台实盘扫码",
+      summary: "按门店/仓库发起整车盘点单，盘点界面隐藏账面 VIN 与库位提示，库管逐台扫码录入实际在库 VIN 与当前库位。",
+      rules: [
+        "杜绝明盘照抄账面数，精准识别账有实无、实有账无及库位不符。"
+      ],
+      states: ["veh_stocktake_order → 实盘提交"],
+      tech: ["veh_stocktake_order", "veh_stocktake_item"]
+    },
+    {
+      id: "pw_blind", lane: "partwh", col: 4, step: "04B", tag: "配件盲盘",
+      title: "配件移动端扫码盲盘录入", sub: "按仓/分类/抽盘发起，隐藏 on_hand_qty",
+      summary: "支持按仓库、分类或抽盘清单发起配件盘点，移动端隐藏账面数量，库管扫码清点录入实盘数量后提交比对。",
+      rules: [
+        "仅冻结本次盘点涵盖的 SKU，不影响未纳入盘点配件的正常领料。"
+      ],
+      states: ["aft_part_stocktake_order → 实盘提交"],
+      tech: ["aft_part_stocktake_order", "aft_part_stocktake_item"]
+    },
+    {
+      id: "sys_freeze_diff", lane: "system", col: 4, step: "⚡", tag: "冻结与比对", type: "system",
+      title: "局部冻结 SKU & 自动算盈亏", sub: "is_frozen=true 防并发；自动解冻无差异项",
+      summary: "配件盘点启动时对范围内 SKU 置 is_frozen = true 防领料/入库干扰；提交后自动比对盘盈/盘亏及 FIFO 估算差异额，无差异 SKU 立即自动解冻。",
+      rules: [
+        "整车自动识别盘亏（账有实无）、盘盈（实有账无）与库位不符。"
+      ],
+      states: ["冻结 → 比对差异 → 非差异自动解冻"],
+      tech: ["aft_part_stock (is_frozen)", "veh_stocktake_item"]
+    },
+
+    // Col 5
+    {
+      id: "gm_st_apr", lane: "gm", col: 5, step: "05A", tag: "一级审批", type: "approval",
+      title: "门店总经理盘盈盘亏一级审批", sub: "核查丢件/多件原因，严禁库管私自调平",
+      summary: "门店总经理审核整车与配件盘点差异报告与核查说明，杜绝库管直接改库存掩盖丢件或私卖。",
+      rules: [
+        "审批驳回可退回重新复盘核对。"
+      ],
+      states: ["一级审批通过 → 流转财务"],
+      tech: ["apr_instance"]
+    },
+    {
+      id: "fin_st_apr", lane: "finance", col: 5, step: "05B", tag: "二级审批", type: "approval",
+      title: "门店财务盘盈盘亏二级审批", sub: "核对 FIFO 盘亏成本损益，批准自动过账",
+      summary: "门店财务复核盘盈入账成本与按 FIFO 计算的盘亏金额，审批通过后触发系统自动核销过账并计入财务损益。",
+      rules: [
+        "双人二级审批，保障资产盘点内控合规。"
+      ],
+      states: ["二级审批通过 → 自动过账"],
+      tech: ["apr_instance", "财务损益记录"]
+    },
+    {
+      id: "sys_fifo_adjust", lane: "system", col: 5, step: "⚡", tag: "FIFO 核销", type: "gate",
+      title: "盘盈建 ADJUST_IN / 盘亏按 FIFO 扣批", sub: "写不可变 STOCK_ADJUST 流水与强审计",
+      summary: "二级审批通过自动过账：盘盈按最近有效批次成本（无则取 ref_cost_cents）建 ADJUST_IN 新批；盘亏按 received_at ASC 逐批扣减精确算盘亏额；整车库位不符自动修正。",
+      rules: [
+        "例：B1(2件×100)+B2(5件×120)盘亏3件 → 扣B1全部2件(200)+B2 1件(120)=精确盘亏320元。",
+        "写不可变 STOCK_ADJUST(IN/OUT) 流水与全量 sys_audit_log。"
+      ],
+      states: ["STOCK_ADJUST 过账 · 解冻完结"],
+      tech: ["aft_part_stock_batch", "aft_part_stock_txn", "sys_audit_log"]
+    },
+
+    // Col 6
+    {
+      id: "adv_promo", lane: "advisor", col: 6, step: "06C", tag: "促售老库龄",
+      title: "展厅重点促售 >60/90 天老库龄车", sub: "看板高亮长库龄现车，优先推荐成交",
+      summary: "销售团队通过门店看板关注黄色（>60天）与红色（>90天）库龄预警车源，配合门店政策优先消化回笼资金。",
+      rules: [
+        "缩短单车资金占用周期，降低库融利息成本。"
+      ],
+      states: ["优先推售消化"],
+      tech: ["库龄看板"]
+    },
+    {
+      id: "vw_age_action", lane: "vehwh", col: 6, step: "06A", tag: "库龄调拨",
+      title: "响应整车库龄预警发起跨店调拨", sub: "长库龄积压车一键调拨至畅销门店",
+      summary: "整车库管与门店管理者依据 >60/90 天库龄预警，一键将积压车源发起跨门店调拨单调往紧缺门店销售。",
+      rules: [
+        "调拨过程保持集团成本守恒，自动生成内部往来。"
+      ],
+      states: ["一键发起 veh_transfer_order"],
+      tech: ["veh_transfer_order"]
+    },
+    {
+      id: "pw_replenish", lane: "partwh", col: 6, step: "06B", tag: "补货响应",
+      title: "响应安全库存预警一键补货/调拨", sub: "建议量 = max_safety - available - 在途",
+      summary: "配件库管收到 available_qty < min_safety_qty 预警后，按系统计算的精准补货建议量一键转跨店调拨单或采购单。",
+      rules: [
+        "优先查看集团呆滞件推荐列表，再决定是否外部采购。"
+      ],
+      states: ["一键转调拨单 / 采购单"],
+      tech: ["aft_part_transfer_order", "aft_part_purchase_order"]
+    },
+    {
+      id: "sys_alerts", lane: "system", col: 6, step: "⚡", tag: "三类预警引擎", type: "system",
+      title: "库龄 / 安全库存 / 呆滞件每日扫描", sub: "库龄>60·90天 / <安全下限 / >180天无动销",
+      summary: "每日定时任务自动扫描三类库存风险：① 整车库龄（DATEDIFF(NOW, inbound_at)）黄红预警；② 配件低于安全下限算补货建议；③ 超过 180 天无出库动销自动打标呆滞件。",
+      rules: [
+        "每次领料/调出自动刷新 aft_part_stock.last_outbound_at 保证呆滞判断实时准确。"
+      ],
+      states: ["三类预警实时推送看板"],
+      tech: ["inbound_at", "min/max_safety_qty", "last_outbound_at"]
+    },
+
+    // Col 7 (Governance & Exception Zone)
+    {
+      id: "gc_special_apr", lane: "groupcat", col: 7, step: "E1", tag: "特价/下架治理", type: "approval",
+      title: "超限特价审批 & 停止新采购处置", sub: "审批低于限价下限请求；处置有库存停采SKU",
+      summary: "处理门店突破集团最低限价的特价审批；对有库存暂不可下架的 SKU 批准标记「停止新采购」，待各店清零后再正式下架。",
+      rules: [
+        "兼顾区域市场灵活性与集团商品管控底线。"
+      ],
+      states: ["特价放行 / 标记停止新采购"],
+      tech: ["apr_instance", "mst_store_sku_price"]
+    },
+    {
+      id: "pw_urgent_unfreeze", lane: "partwh", col: 7, step: "E2", tag: "冻结期急领", type: "exception",
+      title: "盘点冻结期突发紧急领料处置", sub: "先实盘该 SKU 并移出盘点单，不阻断维修",
+      summary: "盘点冻结期间售后工单急需领用某已冻结 SKU 时，库管优先完成该单品实盘并将其移出盘点范围，即时解冻保障车间施工不中断。",
+      rules: [
+        "未纳入盘点单的 SKU 全程不受冻结影响。"
+      ],
+      states: ["实盘移出 → 即时解冻发料"],
+      tech: ["aft_part_stocktake_item", "is_frozen"]
+    },
+    {
+      id: "sys_stagnant_rec", lane: "system", col: 7, step: "⚡", tag: "呆滞优先消化", type: "gate",
+      title: "缺件查库优先推荐呆滞件门店调拨", sub: "集团内自动撮合消化 >180天呆滞库存",
+      summary: "任一门店触发安全库存预警或售后缺件查库时，系统优先置顶推荐持有呆滞件（>180天无动销）的兄弟门店，一键生成平价跨店调拨单。",
+      rules: [
+        "例：A 店 P2 低于下限 5 件，B 店有 10 件 210 天呆滞，系统优先推荐从 B 店调拨，盘活集团沉淀资金。"
+      ],
+      states: ["呆滞优先撮合 → 一键跨店调拨"],
+      tech: ["aft_part_stock (last_outbound_at)", "aft_part_transfer_order"]
+    }
+  ];
+
+  const EDGES = [
+    // Stage 1-2 Catalog & Pricing
+    { from: "pw_propose", to: "gc_approve", kind: "main", label: "上报集团审批" },
+    { from: "gc_approve", to: "sys_catalog_guard", kind: "sys", label: "下架校验" },
+    { from: "gc_approve", to: "gm_price", kind: "main", label: "下发指导限价" },
+    { from: "gm_price", to: "sys_price_guard", kind: "sys", label: "区间校验" },
+    { from: "sys_price_guard", to: "gc_special_apr", kind: "branch", label: "低于下限报批" },
+    { from: "sys_catalog_guard", to: "gc_special_apr", kind: "branch", label: "有库存停采购" },
+
+    // Stage 2-3 BOM
+    { from: "gc_approve", to: "gc_bundle", kind: "main", label: "组合打包" },
+    { from: "gc_bundle", to: "adv_order_bom", kind: "main", label: "发布套餐" },
+    { from: "adv_order_bom", to: "sys_bom_expand", kind: "sys", label: "展开BOM+价快照" },
+
+    // Stage 4-5 Blind Stocktake
+    { from: "vw_blind", to: "sys_freeze_diff", kind: "sys", label: "比对VIN/库位" },
+    { from: "pw_blind", to: "sys_freeze_diff", kind: "sys", label: "冻结+盲盘比对" },
+    { from: "sys_freeze_diff", to: "gm_st_apr", kind: "main", label: "差异提报一级审" },
+    { from: "gm_st_apr", to: "fin_st_apr", kind: "main", label: "流转财务二级审" },
+    { from: "fin_st_apr", to: "sys_fifo_adjust", kind: "sys", label: "审批过账核销" },
+    { from: "pw_blind", to: "pw_urgent_unfreeze", kind: "branch", label: "冻结期急领" },
+    { from: "pw_urgent_unfreeze", to: "sys_freeze_diff", kind: "branch", label: "实盘移出解冻" },
+
+    // Stage 6-7 Alerts & Stagnant
+    { from: "sys_alerts", to: "vw_age_action", kind: "sys", label: "库龄>60/90天" },
+    { from: "sys_alerts", to: "adv_promo", kind: "sys", label: "看板高亮促售" },
+    { from: "sys_alerts", to: "pw_replenish", kind: "sys", label: "<安全下限" },
+    { from: "sys_alerts", to: "sys_stagnant_rec", kind: "sys", label: ">180天呆滞打标" },
+    { from: "pw_replenish", to: "sys_stagnant_rec", kind: "branch", label: "查集团呆滞件" },
+    { from: "sys_stagnant_rec", to: "pw_replenish", kind: "branch", label: "优先推荐调拨" }
+  ];
+
+  let currentScenario = "all";
+  let selectedNodeId = null;
+  let currentZoom = 1;
+
+  const phaseHeaderEl = document.getElementById("phaseHeader");
+  const lanesStackEl = document.getElementById("lanesStack");
+  const edgesSvgEl = document.getElementById("edgesSvg");
+  const boardCanvasEl = document.getElementById("boardCanvas");
+  const bannerTitleEl = document.getElementById("bannerTitle");
+  const bannerDescEl = document.getElementById("bannerDesc");
+  const zoomLabelEl = document.getElementById("zoomLabel");
+  const drawerEl = document.getElementById("detailDrawer");
+  const drawerBackdropEl = document.getElementById("drawerBackdrop");
+  const drawerBadgesEl = document.getElementById("drawerBadges");
+  const drawerTitleEl = document.getElementById("drawerTitle");
+  const drawerBodyEl = document.getElementById("drawerBody");
+
+  const nodeMap = new Map(NODES.map(n => [n.id, n]));
+  const laneMap = new Map(LANES.map(l => [l.id, l]));
+  const phaseMap = new Map(PHASES.map(p => [p.col, p]));
+
+  function renderGrid() {
+    phaseHeaderEl.innerHTML = `<div class="corner-cell">角色泳道 \\ 业务阶段</div>` +
+      PHASES.map(p => `
+        <div class="phase-pill ${p.isException ? 'phase-exception' : ''}">
+          <div class="phase-num">${p.num}</div>
+          <div class="phase-name">${p.name}</div>
+          <div class="phase-sub">${p.sub}</div>
+        </div>
+      `).join("");
+
+    lanesStackEl.innerHTML = LANES.map(lane => {
+      const cells = PHASES.map(phase => {
+        const node = NODES.find(n => n.lane === lane.id && n.col === phase.col);
+        const cls = phase.isException ? "lane-cell exception-col" : "lane-cell";
+        if (!node) return `<div class="${cls}"></div>`;
+        const typeCls = node.type ? `node-${node.type}` : "";
+        return `
+          <div class="${cls}">
+            <button type="button" class="node-card ${typeCls}" data-node-id="${node.id}">
+              <div class="node-top">
+                <span class="node-tag">${node.tag}</span>
+                <span class="node-step-id">${node.step}</span>
+              </div>
+              <div class="node-title">${node.title}</div>
+              <div class="node-sub">${node.sub}</div>
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="lane-row" data-lane="${lane.id}">
+          <div class="lane-label">
+            <div class="lane-title">
+              <span class="lane-dot" style="background:${lane.color}"></span>
+              <span>${lane.name}</span>
+            </div>
+            <div class="lane-desc">${lane.desc}</div>
+          </div>
+          ${cells}
+        </div>
+      `;
+    }).join("");
+
+    lanesStackEl.querySelectorAll(".node-card").forEach(btn => {
+      btn.addEventListener("click", () => openNodeDetail(btn.getAttribute("data-node-id")));
+    });
+  }
+
+  function getBox(id) {
+    const el = lanesStackEl.querySelector(`[data-node-id="${id}"]`);
+    if (!el) return null;
+    const canvasRect = boardCanvasEl.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const scale = currentZoom || 1;
+    return {
+      x: (r.left - canvasRect.left) / scale,
+      y: (r.top - canvasRect.top) / scale,
+      w: r.width / scale,
+      h: r.height / scale
+    };
+  }
+
+  function renderEdges() {
+    const w = boardCanvasEl.scrollWidth;
+    const h = boardCanvasEl.scrollHeight;
+    edgesSvgEl.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    edgesSvgEl.setAttribute("width", w);
+    edgesSvgEl.setAttribute("height", h);
+
+    const defs = `
+      <defs>
+        <marker id="arrow-main" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />
+        </marker>
+        <marker id="arrow-main-hi" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb" />
+        </marker>
+        <marker id="arrow-branch" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626" />
+        </marker>
+        <marker id="arrow-sys" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5" />
+        </marker>
+      </defs>
+    `;
+
+    let pathsHtml = "";
+    let labelsHtml = "";
+
+    EDGES.forEach((edge, idx) => {
+      const a = getBox(edge.from);
+      const b = getBox(edge.to);
+      if (!a || !b) return;
+
+      const sameCol = Math.abs((a.x + a.w / 2) - (b.x + b.w / 2)) < 20;
+      const sameRow = Math.abs((a.y + a.h / 2) - (b.y + b.h / 2)) < 20;
+      const rev = EDGES.some(o => o.from === edge.to && o.to === edge.from);
+
+      let d = "";
+      let lx = 0, ly = 0;
+
+      if (sameCol) {
+        const goDown = b.y > a.y;
+        const x1 = a.x + a.w / 2;
+        const y1 = goDown ? a.y + a.h : a.y;
+        const x2 = b.x + b.w / 2;
+        const y2 = goDown ? b.y : b.y + b.h;
+        if (Math.abs(y2 - y1) > 120) {
+          const offsetSide = goDown ? 10 : -10;
+          const cx = goDown ? a.x + a.w + 12 : a.x - 12;
+          const sx = goDown ? a.x + a.w : a.x;
+          const ex = goDown ? b.x + b.w : b.x;
+          d = `M ${sx} ${a.y + a.h / 2} C ${cx + offsetSide} ${a.y + a.h / 2}, ${cx + offsetSide} ${b.y + b.h / 2}, ${ex} ${b.y + b.h / 2}`;
+          lx = cx + offsetSide;
+          ly = (a.y + b.y + a.h) / 2;
+        } else {
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          lx = x1;
+          ly = (y1 + y2) / 2;
+        }
+      } else if (sameRow && Math.abs(b.x - a.x) < 260) {
+        const goRight = b.x > a.x;
+        const yShift = rev ? (goRight ? -10 : 10) : 0;
+        const x1 = goRight ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2 + yShift;
+        const x2 = goRight ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2 + yShift;
+        d = `M ${x1} ${y1} L ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = y1 + (goRight ? -10 : 12);
+      } else if (sameRow) {
+        const archY = Math.min(a.y, b.y) - 14;
+        const xStart = a.x + a.w * 0.72;
+        const xEnd = b.x + b.w * 0.28;
+        d = `M ${xStart} ${a.y} Q ${(xStart + xEnd) / 2} ${archY - 14}, ${xEnd} ${b.y}`;
+        lx = (xStart + xEnd) / 2;
+        ly = archY - 6;
+      } else {
+        const goRight = b.x > a.x;
+        const yShift = rev ? (goRight ? -10 : 10) : 0;
+        const x1 = goRight ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2 + yShift;
+        const x2 = goRight ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2 + yShift;
+        const dx = Math.max(24, Math.abs(x2 - x1) * 0.42);
+        const c1x = goRight ? x1 + dx : x1 - dx;
+        const c2x = goRight ? x2 - dx : x2 + dx;
+        d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = (y1 + y2) / 2 + (rev ? (goRight ? -10 : 12) : -4);
+      }
+
+      let stroke = "#64748b";
+      let dash = "";
+      let marker = "url(#arrow-main)";
+      if (edge.kind === "branch") { stroke = "#dc2626"; dash = "5,4"; marker = "url(#arrow-branch)"; }
+      else if (edge.kind === "sys") { stroke = "#4f46e5"; dash = "2.5,3.5"; marker = "url(#arrow-sys)"; }
+
+      pathsHtml += `<path class="edge-path" data-edge-idx="${idx}" data-from="${edge.from}" data-to="${edge.to}" data-kind="${edge.kind}" d="${d}" stroke="${stroke}" stroke-width="1.7" ${dash ? `stroke-dasharray="${dash}"` : ""} marker-end="${marker}" />`;
+
+      if (edge.label) {
+        const textW = edge.label.length * 10.5 + 10;
+        labelsHtml += `
+          <g class="edge-label-group" data-edge-idx="${idx}" data-from="${edge.from}" data-to="${edge.to}">
+            <rect class="edge-label-bg" x="${lx - textW / 2}" y="${ly - 8}" width="${textW}" height="16" />
+            <text class="edge-label-text" x="${lx}" y="${ly + 3.5}" text-anchor="middle">${edge.label}</text>
+          </g>
+        `;
+      }
+    });
+
+    edgesSvgEl.innerHTML = defs + pathsHtml + labelsHtml;
+    applyHighlighting();
+  }
+
+  function applyHighlighting() {
+    const scenario = SCENARIOS[currentScenario];
+    const activeSet = scenario.nodes ? new Set(scenario.nodes) : null;
+    bannerTitleEl.textContent = scenario.title;
+    bannerDescEl.textContent = scenario.desc;
+
+    lanesStackEl.querySelectorAll(".node-card").forEach(el => {
+      const id = el.getAttribute("data-node-id");
+      el.classList.toggle("selected", id === selectedNodeId);
+      el.classList.toggle("dimmed", activeSet ? !activeSet.has(id) : false);
+    });
+
+    edgesSvgEl.querySelectorAll(".edge-path").forEach(path => {
+      const from = path.getAttribute("data-from");
+      const to = path.getAttribute("data-to");
+      const kind = path.getAttribute("data-kind");
+      const inScenario = !activeSet || (activeSet.has(from) && activeSet.has(to));
+      const touchesSelected = selectedNodeId && (from === selectedNodeId || to === selectedNodeId);
+
+      path.classList.toggle("dimmed", !inScenario);
+      path.classList.toggle("highlighted", Boolean(touchesSelected) || (Boolean(activeSet) && inScenario));
+      if (kind === "main") {
+        const hi = touchesSelected || (activeSet && inScenario);
+        path.setAttribute("stroke", hi ? "#2563eb" : "#64748b");
+        path.setAttribute("marker-end", hi ? "url(#arrow-main-hi)" : "url(#arrow-main)");
+      }
+    });
+
+    edgesSvgEl.querySelectorAll(".edge-label-group").forEach(g => {
+      const from = g.getAttribute("data-from");
+      const to = g.getAttribute("data-to");
+      g.classList.toggle("dimmed", activeSet ? !(activeSet.has(from) && activeSet.has(to)) : false);
+    });
+  }
+
+  function openNodeDetail(id) {
+    const node = nodeMap.get(id);
+    if (!node) return;
+    selectedNodeId = id;
+    applyHighlighting();
+
+    const lane = laneMap.get(node.lane);
+    const phase = phaseMap.get(node.col);
+
+    drawerBadgesEl.innerHTML = `
+      <span class="drawer-badge" style="background:${lane.color}18;color:${lane.color}">${lane.name}</span>
+      <span class="drawer-badge">${phase.name}</span>
+      <span class="drawer-badge" style="background:#f1f5f9;color:#475569">${node.tag}</span>
+    `;
+    drawerTitleEl.textContent = `${node.step === '⚡' ? '⚡ ' : node.step + ' · '}${node.title}`;
+
+    const upstream = EDGES.filter(e => e.to === id).map(e => nodeMap.get(e.from)?.title).filter(Boolean);
+    const downstream = EDGES.filter(e => e.from === id).map(e => nodeMap.get(e.to)?.title).filter(Boolean);
+
+    drawerBodyEl.innerHTML = `
+      <div class="detail-section">
+        <h4>业务说明</h4>
+        <p>${node.summary}</p>
+      </div>
+      <div class="detail-section">
+        <h4>核心风控与业务规则</h4>
+        <ul class="detail-list">${node.rules.map(r => `<li>${r}</li>`).join("")}</ul>
+      </div>
+      <div class="detail-section">
+        <h4>状态流转</h4>
+        <div class="state-chip-row">${node.states.map(s => `<span class="state-chip">${s}</span>`).join("")}</div>
+      </div>
+      <div class="detail-section">
+        <h4>关联模块 / 核心表与事件</h4>
+        <div class="state-chip-row">${node.tech.map(t => `<span class="code-chip">${t}</span>`).join("")}</div>
+      </div>
+      <div class="detail-section">
+        <h4>上下游衔接</h4>
+        <ul class="detail-list">
+          <li><strong>前置步骤：</strong>${upstream.length ? upstream.join("、") : "流程起点"}</li>
+          <li><strong>后续流向：</strong>${downstream.length ? downstream.join("、") : "流程终点 / 闭环"}</li>
+        </ul>
+      </div>
+    `;
+
+    drawerEl.classList.add("open");
+    drawerEl.setAttribute("aria-hidden", "false");
+    drawerBackdropEl.classList.add("open");
+  }
+
+  function closeDrawer() {
+    selectedNodeId = null;
+    drawerEl.classList.remove("open");
+    drawerEl.setAttribute("aria-hidden", "true");
+    drawerBackdropEl.classList.remove("open");
+    applyHighlighting();
+  }
+
+  function setZoom(val) {
+    currentZoom = Math.min(1.25, Math.max(0.7, Number(val.toFixed(2))));
+    boardCanvasEl.style.transform = `scale(${currentZoom})`;
+    zoomLabelEl.textContent = `${Math.round(currentZoom * 100)}%`;
+  }
+
+  document.querySelectorAll(".seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentScenario = btn.getAttribute("data-scenario");
+      applyHighlighting();
+    });
+  });
+
+  document.getElementById("btnZoomIn").addEventListener("click", () => setZoom(currentZoom + 0.1));
+  document.getElementById("btnZoomOut").addEventListener("click", () => setZoom(currentZoom - 0.1));
+  document.getElementById("btnReset").addEventListener("click", () => {
+    setZoom(1);
+    currentScenario = "all";
+    document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-scenario") === "all"));
+    closeDrawer();
+  });
+  document.getElementById("btnCloseDrawer").addEventListener("click", closeDrawer);
+  drawerBackdropEl.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(renderEdges, 80);
+  });
+
+  renderGrid();
+  requestAnimationFrame(() => requestAnimationFrame(renderEdges));
+})();
+</script>
+</body>
+</html>

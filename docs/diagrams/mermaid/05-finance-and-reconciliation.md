@@ -1,6 +1,6 @@
 # 05. 业务财务、支付对账与月结锁账流程图
 
-> 对应权威文档：[finance-and-reconciliation.md](../product-specs/finance-and-reconciliation.md)、[ADR-002](../design-docs/002-external-integrations-and-outbox.md)
+> 对应权威文档：[finance-and-reconciliation.md](../../product-specs/finance-and-reconciliation.md)、[ADR-002](../../design-docs/002-external-integrations-and-outbox.md)
 
 ## 1. 多渠道收付款、线下转账双步确认与跨店内部抵消流程
 

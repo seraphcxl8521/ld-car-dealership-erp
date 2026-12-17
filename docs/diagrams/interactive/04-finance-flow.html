@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>业务财务、支付对账与月结锁账业务泳道图 · ld-car-dealership-erp</title>
+<style>
+  :root {
+    --page-bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-subtle: #f1f5f9;
+    --fg: #0f172a;
+    --fg-secondary: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --primary: #2563eb;
+    --primary-soft: #eff6ff;
+    --primary-border: #bfdbfe;
+
+    --lane-biz: #2563eb;
+    --lane-biz-bg: #eff6ff;
+    --lane-ext: #0284c7;
+    --lane-ext-bg: #f0f9ff;
+    --lane-channel: #0891b2;
+    --lane-channel-bg: #ecfeff;
+    --lane-cashier: #059669;
+    --lane-cashier-bg: #ecfdf5;
+    --lane-accountant: #e11d48;
+    --lane-accountant-bg: #fff1f2;
+    --lane-groupfin: #d97706;
+    --lane-groupfin-bg: #fffbeb;
+    --lane-system: #4f46e5;
+    --lane-system-bg: #eef2ff;
+
+    --danger: #dc2626;
+    --radius: 10px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--page-bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+
+  .app-shell { max-width: 1680px; margin: 0 auto; padding: 18px 20px 32px; }
+
+  .top-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .title-block h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; display: flex; align-items: center; gap: 10px; }
+  .badge-version { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-border); }
+  .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+
+  .controls-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .scenario-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .scenario-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .seg-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg-secondary);
+    padding: 6px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm);
+  }
+  .seg-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .seg-btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
+  .seg-btn .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.85; }
+
+  .tool-actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn { border: 1px solid var(--border); background: var(--surface); color: var(--fg-secondary); padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .icon-btn:hover { border-color: var(--border-strong); background: var(--surface-subtle); }
+  .zoom-val { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); min-width: 40px; text-align: center; }
+
+  .scenario-banner {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 14px; background: var(--surface); border: 1px solid var(--border); border-left: 3.5px solid var(--primary);
+    border-radius: 8px; margin-bottom: 12px; font-size: 12.5px; box-shadow: var(--shadow-sm);
+  }
+  .scenario-banner strong { color: var(--fg); }
+  .scenario-banner .desc { color: var(--fg-secondary); }
+  .kpi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kpi-chip { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface-subtle); color: var(--fg-secondary); border: 1px solid var(--border); }
+
+  .board-frame { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); overflow: hidden; }
+  .board-scroll { overflow-x: auto; overflow-y: visible; padding: 14px; background-image: radial-gradient(#e2e8f0 0.8px, transparent 0.8px); background-size: 18px 18px; }
+  .board-canvas { position: relative; min-width: 1480px; transform-origin: top left; transition: transform 0.15s ease; }
+
+  .phase-header-grid { display: grid; grid-template-columns: 152px repeat(7, minmax(176px, 1fr)); gap: 12px; margin-bottom: 10px; position: relative; z-index: 2; }
+  .corner-cell { display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+  .phase-pill { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--primary); border-radius: 8px; padding: 7px 10px; box-shadow: var(--shadow-sm); }
+  .phase-pill.phase-exception { border-top-color: var(--danger); background: #fff8f8; }
+  .phase-num { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--primary); letter-spacing: 0.04em; }
+  .phase-pill.phase-exception .phase-num { color: var(--danger); }
+  .phase-name { font-size: 13px; font-weight: 700; color: var(--fg); margin-top: 1px; }
+  .phase-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .lanes-stack { display: flex; flex-direction: column; gap: 8px; position: relative; z-index: 2; }
+  .lane-row {
+    display: grid; grid-template-columns: 152px repeat(7, minmax(176px, 1fr)); gap: 12px;
+    align-items: stretch; min-height: 92px; border-radius: 9px; border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.88); padding: 8px 10px 8px 8px;
+  }
+  .lane-row[data-lane="biz"]        { border-left: 4px solid var(--lane-biz);        background: linear-gradient(90deg, var(--lane-biz-bg) 0, var(--lane-biz-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="ext"]        { border-left: 4px solid var(--lane-ext);        background: linear-gradient(90deg, var(--lane-ext-bg) 0, var(--lane-ext-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="channel"]    { border-left: 4px solid var(--lane-channel);    background: linear-gradient(90deg, var(--lane-channel-bg) 0, var(--lane-channel-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="cashier"]    { border-left: 4px solid var(--lane-cashier);    background: linear-gradient(90deg, var(--lane-cashier-bg) 0, var(--lane-cashier-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="accountant"] { border-left: 4px solid var(--lane-accountant); background: linear-gradient(90deg, var(--lane-accountant-bg) 0, var(--lane-accountant-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="groupfin"]   { border-left: 4px solid var(--lane-groupfin);   background: linear-gradient(90deg, var(--lane-groupfin-bg) 0, var(--lane-groupfin-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="system"]     { border-left: 4px solid var(--lane-system);     background: linear-gradient(90deg, var(--lane-system-bg) 0, var(--lane-system-bg) 156px, rgba(248,250,255,0.92) 156px); }
+
+  .lane-label { display: flex; flex-direction: column; justify-content: center; padding: 6px 10px 6px 8px; border-right: 1px dashed var(--border-strong); }
+  .lane-title { font-size: 13px; font-weight: 700; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+  .lane-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .lane-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .lane-cell { display: flex; align-items: center; justify-content: center; padding: 3px 2px; position: relative; }
+  .lane-cell.exception-col { background: rgba(254, 242, 242, 0.45); border-radius: 8px; }
+
+  .node-card {
+    width: 100%; min-height: 70px; background: var(--surface); border: 1.5px solid var(--border-strong);
+    border-radius: 9px; padding: 8px 10px; cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.18s ease;
+    box-shadow: var(--shadow-sm); position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-align: left;
+  }
+  .node-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--primary); z-index: 5; }
+  .node-card.selected { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2), var(--shadow-md); z-index: 6; }
+  .node-card.dimmed { opacity: 0.24; filter: grayscale(40%); }
+  .node-card.node-approval { border-color: #f59e0b; background: #fffdf5; }
+  .node-card.node-exception { border-style: dashed; border-color: #ef4444; background: #fffafa; }
+  .node-card.node-system { border-color: #818cf8; background: #fafaff; }
+  .node-card.node-gate { border-width: 2px; border-color: #4f46e5; background: linear-gradient(180deg, #eef2ff 0%, #ffffff 100%); }
+
+  .node-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .node-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--surface-subtle); color: var(--fg-secondary); white-space: nowrap; }
+  .node-approval .node-tag { background: #fef3c7; color: #b45309; }
+  .node-exception .node-tag { background: #fee2e2; color: #b91c1c; }
+  .node-system .node-tag, .node-gate .node-tag { background: #e0e7ff; color: #3730a3; }
+
+  .node-step-id { font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  .node-title { font-size: 12.5px; font-weight: 700; color: var(--fg); line-height: 1.3; }
+  .node-sub { font-size: 11px; color: var(--muted); line-height: 1.3; }
+
+  .edges-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+  .edge-path { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.18s ease, stroke-width 0.18s ease; }
+  .edge-path.dimmed { opacity: 0.1; }
+  .edge-path.highlighted { stroke-width: 2.6 !important; opacity: 1 !important; }
+  .edge-label-bg { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1; rx: 4; ry: 4; }
+  .edge-label-text { font-size: 10px; font-weight: 600; fill: #475569; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  .edge-label-group.dimmed { opacity: 0.1; }
+
+  .legend-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface-subtle); font-size: 11.5px; color: var(--muted);
+  }
+  .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-line { width: 22px; height: 0; border-top: 2px solid #64748b; }
+  .legend-line.dashed { border-top-style: dashed; border-top-color: #dc2626; }
+  .legend-line.dotted { border-top-style: dotted; border-top-color: #4f46e5; border-top-width: 2.5px; }
+  .legend-box { width: 14px; height: 11px; border-radius: 3px; border: 1.5px solid #f59e0b; background: #fffdf5; }
+  .legend-box.sys { border-color: #818cf8; background: #fafaff; }
+
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.22); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40; }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .detail-drawer {
+    position: fixed; top: 0; right: 0; width: 420px; max-width: 92vw; height: 100%;
+    background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg);
+    transform: translateX(100%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 50; display: flex; flex-direction: column;
+  }
+  .detail-drawer.open { transform: translateX(0); }
+  .drawer-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: var(--surface-subtle); }
+  .drawer-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .drawer-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+  .drawer-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--fg); }
+  .close-btn { border: 1px solid var(--border); background: var(--surface); color: var(--muted); width: 28px; height: 28px; border-radius: 7px; font-size: 16px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+  .close-btn:hover { color: var(--fg); border-color: var(--border-strong); }
+
+  .drawer-body { padding: 16px 18px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+  .detail-section { border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; background: var(--surface); }
+  .detail-section h4 { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .detail-section p { margin: 0; font-size: 13px; color: var(--fg-secondary); }
+  .detail-list { margin: 0; padding-left: 16px; color: var(--fg-secondary); font-size: 12.5px; }
+  .detail-list li { margin-bottom: 4px; }
+  .detail-list li:last-child { margin-bottom: 0; }
+  .state-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; padding: 2px 7px; border-radius: 5px; background: #f1f5f9; color: #1e293b; border: 1px solid #e2e8f0; }
+  .state-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 5px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+
+  @media print {
+    .controls-row, .drawer-backdrop, .detail-drawer { display: none !important; }
+    .board-scroll { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="top-bar">
+    <div class="title-block">
+      <h1>
+        业务财务、支付对账与月结锁账业务泳道图
+        <span class="badge-version">v1.0 · 7 泳道端到端</span>
+      </h1>
+      <p class="subtitle">覆盖「AR/AP 建账与跨店内部往来 → 线上幂等收款 / 公户双步复核 → 挂账核销与毛利开票 → T-1 日终对账与长短款闭环 → 月结锁账与金蝶/用友导出」及退款/反关账风控 · 点击任意节点查看详情</p>
+    </div>
+  </header>
+
+  <div class="controls-row">
+    <div class="scenario-bar" role="tablist" aria-label="业务场景高亮切换">
+      <span class="scenario-label">场景路径高亮：</span>
+      <button class="seg-btn active" data-scenario="all"><span class="dot"></span>全览（财务全闭环）</button>
+      <button class="seg-btn" data-scenario="receipt_confirm"><span class="dot"></span>多渠道收款 + 公户双步防骗 + 内部抵消</button>
+      <button class="seg-btn" data-scenario="recon_close"><span class="dot"></span>T-1 日终对账 → 差异清零 → 月结锁账与导出</button>
+      <button class="seg-btn" data-scenario="exception"><span class="dot"></span>原路退款 / 跨月退款 / 集团审批反关账</button>
+    </div>
+    <div class="tool-actions">
+      <button class="icon-btn" id="btnZoomOut" title="缩小">－</button>
+      <span class="zoom-val" id="zoomLabel">100%</span>
+      <button class="icon-btn" id="btnZoomIn" title="放大">＋</button>
+      <button class="icon-btn" id="btnReset" title="重置选中与缩放">重置视角</button>
+    </div>
+  </div>
+
+  <div class="scenario-banner">
+    <div>
+      <strong id="bannerTitle">全览模式</strong>：
+      <span class="desc" id="bannerDesc">展示从业务应收应付、多渠道收付款防骗、T-1 自动化对账长短款闭环到按门店按月关账锁死与金蝶/用友凭证导出的完整业财体系。</span>
+    </div>
+    <div class="kpi-chips">
+      <span class="kpi-chip">全链路 BIGINT(分) 不可变流水</span>
+      <span class="kpi-chip">线上重复入账 = 0</span>
+      <span class="kpi-chip">已关账期零篡改</span>
+      <span class="kpi-chip">金蝶 / 用友标准底稿</span>
+    </div>
+  </div>
+
+  <main class="board-frame">
+    <div class="board-scroll">
+      <div class="board-canvas" id="boardCanvas">
+        <div class="phase-header-grid" id="phaseHeader"></div>
+        <div class="lanes-stack" id="lanesStack"></div>
+        <svg class="edges-layer" id="edgesSvg"></svg>
+      </div>
+    </div>
+    <footer class="legend-bar">
+      <div class="legend-items">
+        <span class="legend-item"><span class="legend-line"></span>主流程流转</span>
+        <span class="legend-item"><span class="legend-line dashed"></span>长短款调账 / 退款 / 反关账异常分支</span>
+        <span class="legend-item"><span class="legend-line dotted"></span>系统幂等 / 自动对账 / 内部抵消 / 强审计</span>
+        <span class="legend-item"><span class="legend-box"></span>审批卡控节点</span>
+        <span class="legend-item"><span class="legend-box sys"></span>ERP 财务引擎与审计</span>
+      </div>
+      <div>提示：点击任意卡片展开右侧规则与系统联动详情 · 按 <kbd>Esc</kbd> 关闭详情</div>
+    </footer>
+  </main>
+</div>
+
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="detail-drawer" id="detailDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="drawer-badges" id="drawerBadges"></div>
+      <h2 class="drawer-title" id="drawerTitle">节点详情</h2>
+    </div>
+    <button class="close-btn" id="btnCloseDrawer" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<script>
+(function () {
+  const PHASES = [
+    { col: 1, num: "STAGE 01", name: "应收应付建账", sub: "AR/AP · 跨店内部往来" },
+    { col: 2, num: "STAGE 02", name: "多渠道收付款", sub: "线上幂等 · 公户双步复核" },
+    { col: 3, num: "STAGE 03", name: "挂账与开票", sub: "批量核销 · 发票 · 毛利" },
+    { col: 4, num: "STAGE 04", name: "T-1 日终对账", sub: "自动拉账单 · 逐笔比对" },
+    { col: 5, num: "STAGE 05", name: "差异与抵消", sub: "补单/调账 · 集团合并抵消" },
+    { col: 6, num: "STAGE 06", name: "月结锁账导出", sub: "按月关账 · 金蝶/用友导出" },
+    { col: 7, num: "EXCEPTION", name: "退款与反关账", sub: "原路退 · 跨月 · 反关账审批", isException: true }
+  ];
+
+  const LANES = [
+    { id: "biz",        name: "业务端（销/售/采）", desc: "收款制单 / 调拨 / 退款申请", color: "#2563eb" },
+    { id: "ext",        name: "客户 / 往来方",     desc: "车主 / 银行 / 保险 / 供应商", color: "#0284c7" },
+    { id: "channel",    name: "支付 / POS 通道",   desc: "聚合扫码 / POS / T-1 账单",  color: "#0891b2" },
+    { id: "cashier",    name: "门店出纳",          desc: "网银双步复核 / 对公付款",     color: "#059669" },
+    { id: "accountant", name: "门店财务会计",      desc: "核销 / 开票 / 补单 / 关账",   color: "#e11d48" },
+    { id: "groupfin",   name: "集团财务主管",      desc: "调账审批 / 合并报表 / 反关账", color: "#d97706" },
+    { id: "system",     name: "ERP 财务引擎 & 审计", desc: "⚡ 不可变流水 / 锁账 / 审计", color: "#4f46e5" }
+  ];
+
+  const SCENARIOS = {
+    all: {
+      title: "全览模式",
+      desc: "展示从业务应收应付、多渠道收付款防骗、T-1 自动化对账长短款闭环到按门店按月关账锁死与金蝶/用友凭证导出的完整业财体系。",
+      nodes: null
+    },
+    receipt_confirm: {
+      title: "多渠道收款 + 公户双步防骗 + 跨店内部抵消",
+      desc: "单笔应收支持扫码/POS/转账组合收款：线上通过签名回调幂等入账；公户转账须「制单传回单 → 出纳核对网银确认」双步防骗放车；跨店调拨自动生内部应收应付，集团合并报表自动抵消。",
+      nodes: ["b_gen_arap","sys_arap_init","c_pay","ch_callback","b_offline_create","ca_confirm","sys_txn_idem","c_settle_ext","ac_batch_ar","ca_pay_ap","sys_margin","gf_approve_diff","sys_elim_gate"]
+    },
+    recon_close: {
+      title: "T-1 日终对账 → 差异清零 → 月结锁账与金蝶/用友导出",
+      desc: "每日凌晨自动拉取 T-1 通道账单逐笔比对：长款财务核交易号一键补单，短款/金额不符经主管审批调账；清零全部 OPEN 差异后执行按门店按月关账（CLOSED 防篡改），一键导出金蝶/用友凭证底稿并写敏感审计。",
+      nodes: ["sys_txn_idem","ch_bill","sys_t1_recon","ac_fix_long","gf_approve_diff","sys_elim_gate","ac_close_export","sys_lock_audit"]
+    },
+    exception: {
+      title: "原路退款 / 违约金 / 跨月退款 / 集团审批反关账",
+      desc: "覆盖 3 类财务高风险风控：① 退款审批 + 违约金核算 + 线上原路退回（已开票必先红冲）；② 上月已关账订单本月退订，流水记入当前未关账的本月账期；③ 历史账期确需调整须集团财务主管审批反关账（REOPENED）。",
+      nodes: ["ac_close_export","sys_lock_audit","b_refund_req","ac_reopen_req","gf_approve_reopen","ch_refund","ca_refund_out","c_recv_refund","sys_cross_month"]
+    }
+  };
+
+  const NODES = [
+    // Col 1
+    {
+      id: "b_gen_arap", lane: "biz", col: 1, step: "01", tag: "业财触发",
+      title: "销售/售后/采购单 & 调拨收货", sub: "新车订单、维保拆单、采购入库、跨店调拨",
+      summary: "业务模块在签约、售后质检拆单、采购验收或跨店调拨收货时，调用 erp-finance 统一接口生成对应应收（AR）或应付（AP）。",
+      rules: [
+        "单笔应收支持多笔组合收款（如 20 万首付 = 微信 5 万 + POS 5 万 + 公户转账 10 万）。",
+        "跨店调拨默认按原采购/FIFO 成本平价划转（加价调拨须集团审批）。"
+      ],
+      states: ["生成 fin_receivable / fin_payable"],
+      tech: ["erp-sales", "erp-aftersales", "erp-vehicle"]
+    },
+    {
+      id: "sys_arap_init", lane: "system", col: 1, step: "⚡", tag: "分精度建账", type: "system",
+      title: "BIGINT(分)建账 & 跨店内部往来", sub: "调出自动生内部应收 / 调入生内部应付",
+      summary: "全链路金额严格采用 BIGINT（分）存储杜绝浮点误差；跨门店调拨收货后，自动为调出门店生成内部应收（INTERNAL_STORE）及调入门店内部应付。",
+      rules: [
+        "单店经营报表保留内部往来与绩效考核，集团合并报表自动抵消防虚增收入。",
+        "资金流水 fin_payment_txn 严格只追加不删改。"
+      ],
+      states: ["AR/AP 建账 · 内部往来成对生成"],
+      tech: ["fin_receivable", "fin_payable", "INTERNAL_STORE"]
+    },
+
+    // Col 2
+    {
+      id: "b_offline_create", lane: "biz", col: 2, step: "02B", tag: "线下制单",
+      title: "提交公户转账 / 现金收款单", sub: "状态 PENDING_CASHIER_CONFIRM + 传回单",
+      summary: "销售顾问或收银员提交公户银行转账或现金收款单，强制上传银行回单/收据照片至私有 OSS，此时不计入实收。",
+      rules: [
+        "未出纳复核前，订单 paid_amount_cents 不增加，系统硬拦截放车或放行。",
+        "彻底杜绝销售凭假转账截图骗取放车的风险。"
+      ],
+      states: ["PENDING_CASHIER_CONFIRM"],
+      tech: ["fin_payment_order", "voucher_file_id (OSS)"]
+    },
+    {
+      id: "c_pay", lane: "ext", col: 2, step: "02", tag: "组合付款",
+      title: "客户多渠道组合支付", sub: "聚合微信/支付宝、POS 刷卡、公户转账、现金",
+      summary: "购车或维保客户通过任意组合支付方式缴纳定金、首付、尾款或自费维修款。",
+      rules: [
+        "统一支付单号防重复支付，每笔实收自动累加至应收单 received_cents。"
+      ],
+      states: ["发起支付"],
+      tech: ["fin_payment_order"]
+    },
+    {
+      id: "ch_callback", lane: "channel", col: 2, step: "02A", tag: "线上回调",
+      title: "聚合支付 / POS 签名异步回调", sub: "实时推送支付成功通知与渠道交易号",
+      summary: "聚合微信/支付宝与 POS 终端完成收款后，异步回调至 erp-integration 统一网关触发自动入账。",
+      rules: [
+        "支持财务主动查单补单，并由次日 T-1 自动对账兜底。"
+      ],
+      states: ["回调送达 → SUCCESS"],
+      tech: ["erp-integration (Pay/POS)"]
+    },
+    {
+      id: "ca_confirm", lane: "cashier", col: 2, step: "03", tag: "双步复核", type: "approval",
+      title: "出纳核对网银 / 现金确认到账", sub: "核实真实到账后确认，不符则驳回",
+      summary: "门店出纳登录企业网银核对真实到账流水（或现金盘点），确认无误点击「确认到账」（记录 confirmed_by / confirmed_at），不符则驳回并写原因。",
+      rules: [
+        "确认瞬间同事务写入不可变 fin_payment_txn(IN) 并推进销售订单或工单状态。",
+        "驳回单置 REJECTED，不计入实收余额。"
+      ],
+      states: ["PENDING_CASHIER_CONFIRM → SUCCESS / REJECTED"],
+      tech: ["confirmed_by", "fin_payment_txn (IN)"]
+    },
+    {
+      id: "sys_txn_idem", lane: "system", col: 2, step: "⚡", tag: "幂等不可变", type: "gate",
+      title: "回调验签幂等 & 不可变资金流水", sub: "ext_callback_log 防重 + 累加实收推进业务",
+      summary: "通过唯一键 (provider, external_event_id) 与支付单乐观锁确保并发回调仅入账一次；写入只追加不删改的 fin_payment_txn(IN) 并推进订单/工单状态。",
+      rules: [
+        "线上收款重复入账数 = 0。",
+        "同事务更新 fin_receivable.received_cents 与业务单据支付状态。"
+      ],
+      states: ["写 fin_payment_txn(IN) → 推进业务"],
+      tech: ["ext_callback_log", "fin_payment_txn", "乐观锁"]
+    },
+
+    // Col 3
+    {
+      id: "c_settle_ext", lane: "ext", col: 3, step: "04A", tag: "机构回款",
+      title: "按揭放款 / 保险月结 / 索赔回款", sub: "银行、保险公司、主机厂公户打款",
+      summary: "按揭放车后的银行贷款尾款、事故车保险公司月结理赔款、主机厂三包索赔结算款集中打入门店公户。",
+      rules: [
+        "回款前对应应收单保留 UNPAID 挂账与账龄追踪（30/60/90/180天+）。"
+      ],
+      states: ["机构公户回款"],
+      tech: ["fin_receivable (UNPAID)"]
+    },
+    {
+      id: "ca_pay_ap", lane: "cashier", col: 3, step: "04B", tag: "应付付款",
+      title: "对公支付供应商货款 & 传回单", sub: "核销整车/配件应付，写资金流出流水",
+      summary: "出纳核对整车入库应付、配件含税应付（已自动扣减采购退货红字）后办理对公付款，上传回单写入 fin_payment_txn(OUT) 核销应付。",
+      rules: [
+        "应付账龄表按供应商维度清晰展示到期与超期应付款。"
+      ],
+      states: ["fin_payable → PAID", "写 fin_payment_txn(OUT)"],
+      tech: ["fin_payable", "fin_payment_txn (OUT)"]
+    },
+    {
+      id: "ac_batch_ar", lane: "accountant", col: 3, step: "04", tag: "核销与开票",
+      title: "挂账批量核销 & 发票登记", sub: "按机构勾选多笔应收核销；登记机动车/增票",
+      summary: "财务按银行/保险公司/主机厂维度勾选多笔挂账应收批量核销（支持部分核销与尾差审批）；同步登记机动车统一发票、增专/增普发票及扫描件（OSS）。",
+      rules: [
+        "已开票单据在反结算或退车前，系统强制校验发票已先红冲/作废。"
+      ],
+      states: ["挂账批量 PAID · 发票归档"],
+      tech: ["fin_receivable", "fin_invoice_record"]
+    },
+    {
+      id: "sys_margin", lane: "system", col: 3, step: "⚡", tag: "实时毛利", type: "system",
+      title: "单车综合毛利 & 售后 FIFO 毛利", sub: "自动汇总实收、采购/PDI/FIFO成本与返利",
+      summary: "自动计算单车综合毛利（非赠品实收 − 采购/运费/PDI/精品FIFO实际成本 + 返利冲减）与售后工单毛利（工时配件实收 − 严格 FIFO 批次成本）。",
+      rules: [
+        "所有成本项均可下钻追溯至具体采购单、VIN 与 FIFO 领料批次。"
+      ],
+      states: ["实时经营毛利台账"],
+      tech: ["fin_vehicle_cost_item", "fifo_cost_total_cents"]
+    },
+
+    // Col 4
+    {
+      id: "ch_bill", lane: "channel", col: 4, step: "05A", tag: "通道账单",
+      title: "支付通道生成 T-1 日终对账单", sub: "聚合支付与 POS 商户昨日全量交易明细",
+      summary: "各支付通道与 POS 机构在次日凌晨生成前一日（T-1）清算对账单文件供 ERP 拉取比对。",
+      rules: [
+        "若外部通道维护导致拉取失败，支持财务手动上传通道账单 CSV 触发对账。"
+      ],
+      states: ["T-1 账单就绪"],
+      tech: ["支付通道对账接口 / CSV"]
+    },
+    {
+      id: "sys_t1_recon", lane: "system", col: 4, step: "⚡", tag: "自动对账", type: "system",
+      title: "凌晨 T-1 自动对账 & 差异识别", sub: "逐笔比对 fin_payment_txn，失败退避重试",
+      summary: "每日凌晨定时任务按门店 + 支付通道拉取 T-1 账单逐笔比对本地资金流水，生成对账批次与差异清单（长款 / 短款 / 金额不一致）。",
+      rules: [
+        "拉取失败经 Outbox/调度器指数退避重试，连败 >3 次自动告警财务。",
+        "完全一致置 MATCHED，存在差异标记 OPEN 待处理。"
+      ],
+      states: ["MATCHED / OPEN (长款·短款·金额不符)"],
+      tech: ["fin_reconciliation_batch", "fin_reconciliation_diff"]
+    },
+
+    // Col 5
+    {
+      id: "ac_fix_long", lane: "accountant", col: 5, step: "06A", tag: "长款补单",
+      title: "长款（通道有/本地无）一键补单", sub: "核对交易号自动补齐支付单、流水与应收",
+      summary: "多因回调异常导致的长款（CHANNEL_ONLY），财务核对通道交易号后点击「一键补单入账」，自动补齐支付单与资金流水并核销应收，差异置 RESOLVED。",
+      rules: [
+        "一键闭环，无需人工手工录账，避免重复或漏核销。"
+      ],
+      states: ["CHANNEL_ONLY: OPEN → RESOLVED"],
+      tech: ["fin_reconciliation_diff", "一键补单"]
+    },
+    {
+      id: "gf_approve_diff", lane: "groupfin", col: 5, step: "06B", tag: "审批与合并", type: "approval",
+      title: "短款调账审批 & 集团合并报表", sub: "短款/金额不符须主管审批；查看抵消后合并利润",
+      summary: "短款（LOCAL_ONLY）或金额不一致（AMOUNT_MISMATCH）须财务提交核查说明并经财务主管审批后调账或申诉；集团财务查看自动抵消内部往来后的合并经营报表。",
+      rules: [
+        "所有手工调账审批与原因同步写入不可篡改审计日志。"
+      ],
+      states: ["短款/不符 → RESOLVED · 合并报表"],
+      tech: ["apr_instance", "sys_audit_log"]
+    },
+    {
+      id: "sys_elim_gate", lane: "system", col: 5, step: "⚡", tag: "抵消与卡控", type: "gate",
+      title: "集团内部抵消 & 关账前置校验", sub: "自动抵消 INTERNAL_STORE；未清差异拦截关账",
+      summary: "集团合并报表自动抵消全部 INTERNAL_STORE 内部往来与内部加价；执行月结关账前，系统强制校验当月无 OPEN 对账差异且无待复核转账单。",
+      rules: [
+        "只要存在 1 笔 OPEN 对账差异，系统即硬拦截当月关账并列出未清项。"
+      ],
+      states: ["内部往来自动抵消 · 无 OPEN 差异放行"],
+      tech: ["fin_reconciliation_diff", "fin_accounting_period"]
+    },
+
+    // Col 6
+    {
+      id: "ac_close_export", lane: "accountant", col: 6, step: "07", tag: "关账与导出",
+      title: "门店按月关账 & 导出金蝶/用友底稿", sub: "账期置 CLOSED；一键导出凭证/毛利/账龄表",
+      summary: "次月初核对无误后执行本门店该账期（如 2026-12）关账；一键导出金蝶/用友标准凭证导入底稿、资金流水、应收应付账龄表与单车/售后毛利表。",
+      rules: [
+        "一期通过标准化凭证底稿对接金蝶/用友，不内建复杂会计总账。",
+        "导出金额分转元精确到两位小数，与账本 100% 一致。"
+      ],
+      states: ["fin_accounting_period: CLOSED"],
+      tech: ["fin_accounting_period", "金蝶/用友标准模板"]
+    },
+    {
+      id: "sys_lock_audit", lane: "system", col: 6, step: "⚡", tag: "锁账与导出审计", type: "gate",
+      title: "已关账期防篡改 & 敏感导出审计", sub: "拦截历史账期修改/反结算；写 SENSITIVE_READ",
+      summary: "账期 CLOSED 后，应用层全面拦截落在该账期内的收退款、反结算、成本调整、开票登记与库存补录；每次财务导出强制写入 SENSITIVE_READ 审计（含操作人/账期/行数）。",
+      rules: [
+        "确保月底出完报表后与金蝶/用友总账 100% 锁定一致，零事后篡改。"
+      ],
+      states: ["历史账期硬锁死 · 导出强审计"],
+      tech: ["fin_accounting_period", "sys_audit_log (SENSITIVE_READ)"]
+    },
+
+    // Col 7 (Exception Zone)
+    {
+      id: "b_refund_req", lane: "biz", col: 7, step: "E1", tag: "退款申请", type: "exception",
+      title: "发起退定 / 退车 / 反结算退款", sub: "生成 fin_refund_order，填违约金扣款",
+      summary: "业务端发起销售退定/退车或售后反结算差额退款申请，明确原收款额与客户违约金（penalty_cents）。",
+      rules: [
+        "实退金额 = 原收款额 − penalty_cents，违约金自动计入营业外收入台账。"
+      ],
+      states: ["新建 fin_refund_order"],
+      tech: ["fin_refund_order"]
+    },
+    {
+      id: "c_recv_refund", lane: "ext", col: 7, step: "E5", tag: "收到退款", type: "exception",
+      title: "客户原路收到退款（余款）", sub: "线上原路退回原账户 / 线下公户退回",
+      summary: "客户原路收到全额退款或扣除违约金后的余款，完成资金闭环。",
+      rules: [
+        "强制原路退回原则，杜绝资金体外循环与洗钱风险。"
+      ],
+      states: ["退款到账完结"],
+      tech: ["fin_payment_txn (OUT)"]
+    },
+    {
+      id: "ch_refund", lane: "channel", col: 7, step: "E4A", tag: "原路退回", type: "exception",
+      title: "支付通道原路退回 / 争议处理", sub: "线上通道自动原路退款并回执",
+      summary: "聚合微信/支付宝与 POS 渠道执行原路退款并返回退款成功回执；同步承接短款争议申诉处理。",
+      rules: [
+        "退款成功回调幂等写入 fin_payment_txn(OUT)。"
+      ],
+      states: ["通道退款 SUCCESS"],
+      tech: ["erp-integration (Refund)"]
+    },
+    {
+      id: "ca_refund_out", lane: "cashier", col: 7, step: "E4B", tag: "线下退款", type: "exception",
+      title: "线下转账退款打款 & 传回单", sub: "出纳打款上传回单后写资金流出流水",
+      summary: "原收款为公户转账或现金的退款，由出纳按审批金额打款并上传银行退款回单，确认后写入不可变 fin_payment_txn(OUT)。",
+      rules: [
+        "未上传回单确认前不视为退款完成，不解锁关联订单。"
+      ],
+      states: ["写 fin_payment_txn (OUT)"],
+      tech: ["fin_payment_txn (OUT)", "OSS 回单"]
+    },
+    {
+      id: "ac_reopen_req", lane: "accountant", col: 7, step: "E2", tag: "红冲/反关账", type: "exception",
+      title: "发票红冲校验 & 申请反关账", sub: "已开票必先红冲；调整历史账期提反关账",
+      summary: "退车或反结算前核验并登记发票红冲/作废；若确需调整已关账历史账期数据，向集团财务主管发起反关账申请。",
+      rules: [
+        "常规跨月退款无需反关账，直接记入本月未关账账期。"
+      ],
+      states: ["发票红冲 / 提反关账申请"],
+      tech: ["fin_invoice_record", "fin_accounting_period"]
+    },
+    {
+      id: "gf_approve_reopen", lane: "groupfin", col: 7, step: "E3", tag: "高危审批", type: "approval",
+      title: "退款审批 & 集团审批反关账", sub: "审批退订扣款；仅集团财务主管可批 REOPENED",
+      summary: "审批大额退款与违约金方案；历史已关账期的反关账权限严格收敛在集团财务主管，审批通过后账期回退 REOPENED。",
+      rules: [
+        "门店财务无权私自反关账，保障集团财报严肃性。"
+      ],
+      states: ["CLOSED → REOPENED / 放行退款"],
+      tech: ["apr_instance", "fin_accounting_period"]
+    },
+    {
+      id: "sys_cross_month", lane: "system", col: 7, step: "⚡", tag: "跨月与强审计", type: "system",
+      title: "跨月退款记本月 & 全量强审计", sub: "绝不回改上月流水；反关账全量记字段 Diff",
+      summary: "上月已关账订单在本月发生退订退款时，退款流水与红字单据严格记入当前未关账的本月账期；反关账原因及后续全部修改同事务写入 sys_audit_log。",
+      rules: [
+        "满足企业会计准则与内控稽核要求，历史已关账流水永不被静默篡改。"
+      ],
+      states: ["跨月归当期 · 100% 强审计"],
+      tech: ["sys_audit_log", "fin_accounting_period"]
+    }
+  ];
+
+  const EDGES = [
+    // Stage 1
+    { from: "b_gen_arap", to: "sys_arap_init", kind: "sys", label: "分精度建账" },
+    { from: "b_gen_arap", to: "c_pay", kind: "main", label: "通知付款" },
+    { from: "b_gen_arap", to: "b_offline_create", kind: "branch", label: "公户转账/现金" },
+
+    // Stage 2
+    { from: "c_pay", to: "ch_callback", kind: "main", label: "扫码/POS" },
+    { from: "ch_callback", to: "sys_txn_idem", kind: "sys", label: "签名幂等入账" },
+    { from: "b_offline_create", to: "ca_confirm", kind: "main", label: "回单待复核" },
+    { from: "ca_confirm", to: "sys_txn_idem", kind: "sys", label: "确认到账" },
+
+    // Stage 3
+    { from: "c_settle_ext", to: "ac_batch_ar", kind: "main", label: "机构公户回款" },
+    { from: "sys_txn_idem", to: "sys_margin", kind: "sys", label: "实收归集" },
+    { from: "ac_batch_ar", to: "sys_margin", kind: "sys", label: "核销与发票" },
+    { from: "ca_pay_ap", to: "sys_margin", kind: "sys", label: "应付核销" },
+
+    // Stage 4
+    { from: "ch_callback", to: "ch_bill", kind: "main", label: "次日出账单" },
+    { from: "ch_bill", to: "sys_t1_recon", kind: "sys", label: "凌晨拉取T-1" },
+    { from: "sys_txn_idem", to: "sys_t1_recon", kind: "sys", label: "逐笔比对流水" },
+
+    // Stage 5
+    { from: "sys_t1_recon", to: "ac_fix_long", kind: "branch", label: "长款CHANNEL_ONLY" },
+    { from: "sys_t1_recon", to: "gf_approve_diff", kind: "branch", label: "短款/金额不符" },
+    { from: "ac_fix_long", to: "sys_elim_gate", kind: "main", label: "一键补单RESOLVED" },
+    { from: "gf_approve_diff", to: "sys_elim_gate", kind: "main", label: "调账RESOLVED" },
+    { from: "sys_arap_init", to: "sys_elim_gate", kind: "sys", label: "抵消INTERNAL_STORE" },
+
+    // Stage 6
+    { from: "sys_elim_gate", to: "ac_close_export", kind: "main", label: "无OPEN差异放行" },
+    { from: "ac_close_export", to: "sys_lock_audit", kind: "sys", label: "关账锁死+导出审计" },
+
+    // Stage 7 Exception
+    { from: "b_refund_req", to: "ac_reopen_req", kind: "branch", label: "校验红冲" },
+    { from: "ac_close_export", to: "ac_reopen_req", kind: "branch", label: "需调历史账期" },
+    { from: "ac_reopen_req", to: "gf_approve_reopen", kind: "branch", label: "集团主管审批" },
+    { from: "gf_approve_reopen", to: "ch_refund", kind: "branch", label: "线上原路退" },
+    { from: "gf_approve_reopen", to: "ca_refund_out", kind: "branch", label: "线下打款退" },
+    { from: "ch_refund", to: "c_recv_refund", kind: "branch" },
+    { from: "ca_refund_out", to: "c_recv_refund", kind: "branch" },
+    { from: "gf_approve_reopen", to: "sys_cross_month", kind: "sys", label: "REOPENED/跨月记当期" }
+  ];
+
+  let currentScenario = "all";
+  let selectedNodeId = null;
+  let currentZoom = 1;
+
+  const phaseHeaderEl = document.getElementById("phaseHeader");
+  const lanesStackEl = document.getElementById("lanesStack");
+  const edgesSvgEl = document.getElementById("edgesSvg");
+  const boardCanvasEl = document.getElementById("boardCanvas");
+  const bannerTitleEl = document.getElementById("bannerTitle");
+  const bannerDescEl = document.getElementById("bannerDesc");
+  const zoomLabelEl = document.getElementById("zoomLabel");
+  const drawerEl = document.getElementById("detailDrawer");
+  const drawerBackdropEl = document.getElementById("drawerBackdrop");
+  const drawerBadgesEl = document.getElementById("drawerBadges");
+  const drawerTitleEl = document.getElementById("drawerTitle");
+  const drawerBodyEl = document.getElementById("drawerBody");
+
+  const nodeMap = new Map(NODES.map(n => [n.id, n]));
+  const laneMap = new Map(LANES.map(l => [l.id, l]));
+  const phaseMap = new Map(PHASES.map(p => [p.col, p]));
+
+  function renderGrid() {
+    phaseHeaderEl.innerHTML = `<div class="corner-cell">角色泳道 \\ 业务阶段</div>` +
+      PHASES.map(p => `
+        <div class="phase-pill ${p.isException ? 'phase-exception' : ''}">
+          <div class="phase-num">${p.num}</div>
+          <div class="phase-name">${p.name}</div>
+          <div class="phase-sub">${p.sub}</div>
+        </div>
+      `).join("");
+
+    lanesStackEl.innerHTML = LANES.map(lane => {
+      const cells = PHASES.map(phase => {
+        const node = NODES.find(n => n.lane === lane.id && n.col === phase.col);
+        const cls = phase.isException ? "lane-cell exception-col" : "lane-cell";
+        if (!node) return `<div class="${cls}"></div>`;
+        const typeCls = node.type ? `node-${node.type}` : "";
+        return `
+          <div class="${cls}">
+            <button type="button" class="node-card ${typeCls}" data-node-id="${node.id}">
+              <div class="node-top">
+                <span class="node-tag">${node.tag}</span>
+                <span class="node-step-id">${node.step}</span>
+              </div>
+              <div class="node-title">${node.title}</div>
+              <div class="node-sub">${node.sub}</div>
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="lane-row" data-lane="${lane.id}">
+          <div class="lane-label">
+            <div class="lane-title">
+              <span class="lane-dot" style="background:${lane.color}"></span>
+              <span>${lane.name}</span>
+            </div>
+            <div class="lane-desc">${lane.desc}</div>
+          </div>
+          ${cells}
+        </div>
+      `;
+    }).join("");
+
+    lanesStackEl.querySelectorAll(".node-card").forEach(btn => {
+      btn.addEventListener("click", () => openNodeDetail(btn.getAttribute("data-node-id")));
+    });
+  }
+
+  function getBox(id) {
+    const el = lanesStackEl.querySelector(`[data-node-id="${id}"]`);
+    if (!el) return null;
+    const canvasRect = boardCanvasEl.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const scale = currentZoom || 1;
+    return {
+      x: (r.left - canvasRect.left) / scale,
+      y: (r.top - canvasRect.top) / scale,
+      w: r.width / scale,
+      h: r.height / scale
+    };
+  }
+
+  function renderEdges() {
+    const w = boardCanvasEl.scrollWidth;
+    const h = boardCanvasEl.scrollHeight;
+    edgesSvgEl.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    edgesSvgEl.setAttribute("width", w);
+    edgesSvgEl.setAttribute("height", h);
+
+    const defs = `
+      <defs>
+        <marker id="arrow-main" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />
+        </marker>
+        <marker id="arrow-main-hi" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb" />
+        </marker>
+        <marker id="arrow-branch" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626" />
+        </marker>
+        <marker id="arrow-sys" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5" />
+        </marker>
+      </defs>
+    `;
+
+    let pathsHtml = "";
+    let labelsHtml = "";
+
+    EDGES.forEach((edge, idx) => {
+      const a = getBox(edge.from);
+      const b = getBox(edge.to);
+      if (!a || !b) return;
+
+      const sameCol = Math.abs((a.x + a.w / 2) - (b.x + b.w / 2)) < 20;
+      const sameRow = Math.abs((a.y + a.h / 2) - (b.y + b.h / 2)) < 20;
+
+      let d = "";
+      let lx = 0, ly = 0;
+
+      if (sameCol) {
+        const goDown = b.y > a.y;
+        const x1 = a.x + a.w / 2;
+        const y1 = goDown ? a.y + a.h : a.y;
+        const x2 = b.x + b.w / 2;
+        const y2 = goDown ? b.y : b.y + b.h;
+        if (Math.abs(y2 - y1) > 120) {
+          const offsetSide = goDown ? 10 : -10;
+          const cx = goDown ? a.x + a.w + 12 : a.x - 12;
+          const sx = goDown ? a.x + a.w : a.x;
+          const ex = goDown ? b.x + b.w : b.x;
+          d = `M ${sx} ${a.y + a.h / 2} C ${cx + offsetSide} ${a.y + a.h / 2}, ${cx + offsetSide} ${b.y + b.h / 2}, ${ex} ${b.y + b.h / 2}`;
+          lx = cx + offsetSide;
+          ly = (a.y + b.y + a.h) / 2;
+        } else {
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          lx = x1;
+          ly = (y1 + y2) / 2;
+        }
+      } else if (sameRow && Math.abs(b.x - a.x) < 260) {
+        const goRight = b.x > a.x;
+        const x1 = goRight ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2;
+        const x2 = goRight ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2;
+        d = `M ${x1} ${y1} L ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = y1 - 10;
+      } else if (sameRow) {
+        const archY = Math.min(a.y, b.y) - 14;
+        const xStart = a.x + a.w * 0.72;
+        const xEnd = b.x + b.w * 0.28;
+        d = `M ${xStart} ${a.y} Q ${(xStart + xEnd) / 2} ${archY - 14}, ${xEnd} ${b.y}`;
+        lx = (xStart + xEnd) / 2;
+        ly = archY - 6;
+      } else {
+        const goRight = b.x > a.x;
+        const x1 = goRight ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2;
+        const x2 = goRight ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2;
+        const dx = Math.max(24, Math.abs(x2 - x1) * 0.42);
+        const c1x = goRight ? x1 + dx : x1 - dx;
+        const c2x = goRight ? x2 - dx : x2 + dx;
+        d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = (y1 + y2) / 2 - 4;
+      }
+
+      let stroke = "#64748b";
+      let dash = "";
+      let marker = "url(#arrow-main)";
+      if (edge.kind === "branch") { stroke = "#dc2626"; dash = "5,4"; marker = "url(#arrow-branch)"; }
+      else if (edge.kind === "sys") { stroke = "#4f46e5"; dash = "2.5,3.5"; marker = "url(#arrow-sys)"; }
+
+      pathsHtml += `<path class="edge-path" data-edge-idx="${idx}" data-from="${edge.from}" data-to="${edge.to}" data-kind="${edge.kind}" d="${d}" stroke="${stroke}" stroke-width="1.7" ${dash ? `stroke-dasharray="${dash}"` : ""} marker-end="${marker}" />`;
+
+      if (edge.label) {
+        const textW = edge.label.length * 10.5 + 10;
+        labelsHtml += `
+          <g class="edge-label-group" data-edge-idx="${idx}" data-from="${edge.from}" data-to="${edge.to}">
+            <rect class="edge-label-bg" x="${lx - textW / 2}" y="${ly - 8}" width="${textW}" height="16" />
+            <text class="edge-label-text" x="${lx}" y="${ly + 3.5}" text-anchor="middle">${edge.label}</text>
+          </g>
+        `;
+      }
+    });
+
+    edgesSvgEl.innerHTML = defs + pathsHtml + labelsHtml;
+    applyHighlighting();
+  }
+
+  function applyHighlighting() {
+    const scenario = SCENARIOS[currentScenario];
+    const activeSet = scenario.nodes ? new Set(scenario.nodes) : null;
+    bannerTitleEl.textContent = scenario.title;
+    bannerDescEl.textContent = scenario.desc;
+
+    lanesStackEl.querySelectorAll(".node-card").forEach(el => {
+      const id = el.getAttribute("data-node-id");
+      el.classList.toggle("selected", id === selectedNodeId);
+      el.classList.toggle("dimmed", activeSet ? !activeSet.has(id) : false);
+    });
+
+    edgesSvgEl.querySelectorAll(".edge-path").forEach(path => {
+      const from = path.getAttribute("data-from");
+      const to = path.getAttribute("data-to");
+      const kind = path.getAttribute("data-kind");
+      const inScenario = !activeSet || (activeSet.has(from) && activeSet.has(to));
+      const touchesSelected = selectedNodeId && (from === selectedNodeId || to === selectedNodeId);
+
+      path.classList.toggle("dimmed", !inScenario);
+      path.classList.toggle("highlighted", Boolean(touchesSelected) || (Boolean(activeSet) && inScenario));
+      if (kind === "main") {
+        const hi = touchesSelected || (activeSet && inScenario);
+        path.setAttribute("stroke", hi ? "#2563eb" : "#64748b");
+        path.setAttribute("marker-end", hi ? "url(#arrow-main-hi)" : "url(#arrow-main)");
+      }
+    });
+
+    edgesSvgEl.querySelectorAll(".edge-label-group").forEach(g => {
+      const from = g.getAttribute("data-from");
+      const to = g.getAttribute("data-to");
+      g.classList.toggle("dimmed", activeSet ? !(activeSet.has(from) && activeSet.has(to)) : false);
+    });
+  }
+
+  function openNodeDetail(id) {
+    const node = nodeMap.get(id);
+    if (!node) return;
+    selectedNodeId = id;
+    applyHighlighting();
+
+    const lane = laneMap.get(node.lane);
+    const phase = phaseMap.get(node.col);
+
+    drawerBadgesEl.innerHTML = `
+      <span class="drawer-badge" style="background:${lane.color}18;color:${lane.color}">${lane.name}</span>
+      <span class="drawer-badge">${phase.name}</span>
+      <span class="drawer-badge" style="background:#f1f5f9;color:#475569">${node.tag}</span>
+    `;
+    drawerTitleEl.textContent = `${node.step === '⚡' ? '⚡ ' : node.step + ' · '}${node.title}`;
+
+    const upstream = EDGES.filter(e => e.to === id).map(e => nodeMap.get(e.from)?.title).filter(Boolean);
+    const downstream = EDGES.filter(e => e.from === id).map(e => nodeMap.get(e.to)?.title).filter(Boolean);
+
+    drawerBodyEl.innerHTML = `
+      <div class="detail-section">
+        <h4>业务说明</h4>
+        <p>${node.summary}</p>
+      </div>
+      <div class="detail-section">
+        <h4>核心风控与业务规则</h4>
+        <ul class="detail-list">${node.rules.map(r => `<li>${r}</li>`).join("")}</ul>
+      </div>
+      <div class="detail-section">
+        <h4>状态流转</h4>
+        <div class="state-chip-row">${node.states.map(s => `<span class="state-chip">${s}</span>`).join("")}</div>
+      </div>
+      <div class="detail-section">
+        <h4>关联模块 / 核心表与事件</h4>
+        <div class="state-chip-row">${node.tech.map(t => `<span class="code-chip">${t}</span>`).join("")}</div>
+      </div>
+      <div class="detail-section">
+        <h4>上下游衔接</h4>
+        <ul class="detail-list">
+          <li><strong>前置步骤：</strong>${upstream.length ? upstream.join("、") : "流程起点"}</li>
+          <li><strong>后续流向：</strong>${downstream.length ? downstream.join("、") : "流程终点 / 闭环"}</li>
+        </ul>
+      </div>
+    `;
+
+    drawerEl.classList.add("open");
+    drawerEl.setAttribute("aria-hidden", "false");
+    drawerBackdropEl.classList.add("open");
+  }
+
+  function closeDrawer() {
+    selectedNodeId = null;
+    drawerEl.classList.remove("open");
+    drawerEl.setAttribute("aria-hidden", "true");
+    drawerBackdropEl.classList.remove("open");
+    applyHighlighting();
+  }
+
+  function setZoom(val) {
+    currentZoom = Math.min(1.25, Math.max(0.7, Number(val.toFixed(2))));
+    boardCanvasEl.style.transform = `scale(${currentZoom})`;
+    zoomLabelEl.textContent = `${Math.round(currentZoom * 100)}%`;
+  }
+
+  document.querySelectorAll(".seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentScenario = btn.getAttribute("data-scenario");
+      applyHighlighting();
+    });
+  });
+
+  document.getElementById("btnZoomIn").addEventListener("click", () => setZoom(currentZoom + 0.1));
+  document.getElementById("btnZoomOut").addEventListener("click", () => setZoom(currentZoom - 0.1));
+  document.getElementById("btnReset").addEventListener("click", () => {
+    setZoom(1);
+    currentScenario = "all";
+    document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-scenario") === "all"));
+    closeDrawer();
+  });
+  document.getElementById("btnCloseDrawer").addEventListener("click", closeDrawer);
+  drawerBackdropEl.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(renderEdges, 80);
+  });
+
+  renderGrid();
+  requestAnimationFrame(() => requestAnimationFrame(renderEdges));
+})();
+</script>
+</body>
+</html>

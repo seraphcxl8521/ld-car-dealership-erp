@@ -1,6 +1,6 @@
 # 02. 采购与验收入库流程图（整车 VIN + 配件 FIFO）
 
-> 对应权威文档：[procurement-and-inbound.md](../product-specs/procurement-and-inbound.md)、[catalog-and-inventory.md](../product-specs/catalog-and-inventory.md)
+> 对应权威文档：[procurement-and-inbound.md](../../product-specs/procurement-and-inbound.md)、[catalog-and-inventory.md](../../product-specs/catalog-and-inventory.md)
 
 ## 1. 整车采购、在途验车、质损隔离与合格证质押流程
 
