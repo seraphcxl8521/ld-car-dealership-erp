@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ld-car-dealership-erp 架构与关键流程全景图（v1）</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --fg: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --primary: #2563eb;
+    --primary-soft: #eff6ff;
+    --c1: #2563eb;
+    --c2: #059669;
+    --c3: #d97706;
+    --c4: #7c3aed;
+    --c5: #dc2626;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --fg: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --primary: #3b82f6;
+      --primary-soft: #1e3a8a33;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .container {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 20px 24px 40px;
+  }
+  .top-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+  .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+  .nav-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .nav-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--fg);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .nav-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .nav-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .panel { display: none; flex-direction: column; gap: 14px; }
+  .panel.active { display: flex; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .tag {
+    font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--muted);
+    background: var(--surface-2);
+    padding: 2px 8px;
+    border-radius: 5px;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 900px) { .grid-5, .grid-4, .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .grid-5, .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+
+  .box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .box.clickable { cursor: pointer; }
+  .box.clickable:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .box.selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); background: var(--primary-soft); }
+  .box-h { font-weight: 600; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .box-p { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+  .code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    background: var(--surface-2);
+    color: var(--muted);
+    padding: 1px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  .strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 9px 12px;
+    background: var(--surface-2);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+  .pill {
+    font-size: 11.5px;
+    font-weight: 500;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 2px 9px;
+    border-radius: 999px;
+  }
+  .sec-label { font-size: 11.5px; font-weight: 600; color: var(--muted); margin: 12px 0 6px; }
+
+  .detail-box {
+    background: var(--surface);
+    border: 1.5px solid var(--primary);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .detail-box ul { margin: 8px 0 0; padding-left: 18px; }
+  .detail-box li { margin-bottom: 4px; }
+
+  .flow-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .step {
+    flex: 1 1 160px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    position: relative;
+  }
+  .step-num {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--primary);
+    padding: 1px 6px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+  }
+  .step-title { font-weight: 700; font-size: 12.5px; margin-bottom: 4px; }
+  .step-body { font-size: 11.5px; color: var(--muted); }
+  .branch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+  @media (max-width: 680px) { .branch-grid { grid-template-columns: 1fr; } }
+  .rule-box {
+    background: var(--surface-2);
+    border-left: 3px solid var(--primary);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .rule-box.warn { border-left-color: var(--c3); }
+  .rule-box.danger { border-left-color: var(--c5); }
+  .rule-box.ok { border-left-color: var(--c2); }
+  .rule-title { font-weight: 700; font-size: 12px; margin-bottom: 4px; }
+  .rule-text { font-size: 11.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="top-header">
+    <div>
+      <h1>ld-car-dealership-erp 整体架构与核心业务流程全景图（v1）</h1>
+      <p class="subtitle">4S 店车行集团多租户 SaaS ERP · Java 21 + Spring Boot 3.x 模块化单体 · MySQL 8.0 + Redis · Vue 3 双端 · 阿里云生产拓扑</p>
+    </div>
+    <span class="tag">Offline Interactive Overview · 2026-12-17</span>
+  </div>
+
+  <div class="nav-tabs">
+    <button class="nav-btn active" onclick="showTab('t1', this)">01 整体系统架构</button>
+    <button class="nav-btn" onclick="showTab('t2', this)">02 采购与验收入库</button>
+    <button class="nav-btn" onclick="showTab('t3', this)">03 新车销售全流程</button>
+    <button class="nav-btn" onclick="showTab('t4', this)">04 售后与配件 FIFO</button>
+    <button class="nav-btn" onclick="showTab('t5', this)">05 财务、对账与锁账</button>
+    <button class="nav-btn" onclick="showTab('t6', this)">06 权限、审计与 CRM</button>
+  </div>
+
+  <!-- TAB 1: 整体架构 -->
+  <div class="panel active" id="t1">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title"><span class="dot" style="background:var(--c1)"></span>L1 客户端双端与阿里云接入层</span>
+        <span class="tag">Vue 3 + TS · ALB/SLB (HTTPS + ICP备案) · OSS 私有桶 STS 直传</span>
+      </div>
+      <div class="grid-3">
+        <div class="box clickable" onclick="showDetail('admin', this)">
+          <div class="box-h">PC 管理后台 <span class="code">frontend-admin</span></div>
+          <div class="box-p">Vue 3 + Element Plus · 租户 ERP 后台 + SaaS 平台运营端，支持多门店视角切换</div>
+        </div>
+        <div class="box clickable" onclick="showDetail('mobile', this)">
+          <div class="box-h">移动端 H5 / 小程序 <span class="code">frontend-mobile</span></div>
+          <div class="box-p">Vue 3 + Vant/uni-app · 扫码验车/盘点、OCR 环检拍照、移动审批与线索跟进</div>
+        </div>
+        <div class="box clickable" onclick="showDetail('edge', this)">
+          <div class="box-h">阿里云 ALB + OSS 直传 <span class="code">HTTPS / STS</span></div>
+          <div class="box-p">ALB 终止 HTTPS → ECS；环检照/证件/合同通过预签名 URL 直传私有 OSS</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title"><span class="dot" style="background:var(--c2)"></span>L2 Spring Boot 3.x 模块化单体（13 个 Maven 模块 · 点击查看详情）</span>
+        <span class="tag">Docker / 阿里云 ECS + ACR · 禁止跨模块直连表 · 单向依赖</span>
+      </div>
+      <div class="strip">
+        <span class="pill">🚦 防刷防机器人：Redis+Lua 按用户限流 · 高敏日配额 · 滑块挑战/冻结告警</span>
+        <span class="pill">🔒 租户隔离：Token 解析 tenant_id + MP 拦截器</span>
+        <span class="pill">🛡️ 权限护栏：自建+企微/钉钉 · RBAC + DataScope</span>
+        <span class="pill">👁️ 字段安全：底价裁剪 null · PII 脱敏/明文强审计</span>
+        <span class="pill">📜 全链路追溯：@AuditLog 字段级 Diff + VIN 生命周期</span>
+      </div>
+      <div class="sec-label">核心业务域（售前 · 售后 · 供应链 · 用户运营 · 财务）</div>
+      <div class="grid-5">
+        <div class="box clickable" onclick="showDetail('crm', this)"><div class="box-h">用户运营 <span class="code">erp-crm</span></div><div class="box-p">二级渠道归因、撞单提示、全周期维保关怀与预约</div></div>
+        <div class="box clickable" onclick="showDetail('veh', this)"><div class="box-h">整车进销存 <span class="code">erp-vehicle</span></div><div class="box-p">自采/集采、在途 VIN、质损隔离、合格证质押与盲盘</div></div>
+        <div class="box clickable" onclick="showDetail('sal', this)"><div class="box-h">新车销售 <span class="code">erp-sales</span></div><div class="box-p">现车24h暂锁/期货、意向金、签章、PDI联动与放车</div></div>
+        <div class="box clickable" onclick="showDetail('aft', this)"><div class="box-h">售后与配件 <span class="code">erp-aftersales</span></div><div class="box-p">全量委托书签章、增项确认、严格 FIFO 领退料、拆单结算</div></div>
+        <div class="box clickable" onclick="showDetail('fin', this)"><div class="box-h">业务财务 <span class="code">erp-finance</span></div><div class="box-p">出纳复核、单车毛利、内部抵消、T-1 对账与月结锁账</div></div>
+      </div>
+      <div class="sec-label">集团支撑域 & 平台运营域</div>
+      <div class="grid-4">
+        <div class="box clickable" onclick="showDetail('mst', this)"><div class="box-h">主数据与目录 <span class="code">erp-master</span></div><div class="box-p">SKU 上下架集团审批、门店限价定价、BOM 套餐、共享车籍</div></div>
+        <div class="box clickable" onclick="showDetail('apr', this)"><div class="box-h">轻量审批引擎 <span class="code">erp-approval</span></div><div class="box-p">按门店/角色/金额阈值配置多级审批，无重型 BPMN</div></div>
+        <div class="box clickable" onclick="showDetail('iam', this)"><div class="box-h">组织与权限 <span class="code">erp-iam</span></div><div class="box-p">组织树+门店表、跨店兼岗动态合并、企微同步与秒级踢下线</div></div>
+        <div class="box clickable" onclick="showDetail('plt', this)"><div class="box-h">SaaS 平台运营 <span class="code">erp-platform</span></div><div class="box-p">租户开通配额；默认零可见 + 租户主动限时支持代登授权</div></div>
+      </div>
+      <div class="sec-label">基础设施与外部集成层</div>
+      <div class="grid-4">
+        <div class="box clickable" onclick="showDetail('ext', this)"><div class="box-h">外部集成适配 <span class="code">erp-integration</span></div><div class="box-p">企微/钉钉、电子签章、聚合支付、OCR、验签幂等</div></div>
+        <div class="box clickable" onclick="showDetail('inf', this)"><div class="box-h">技术底座 <span class="code">erp-infra</span></div><div class="box-p">MP拦截器、Redis锁与防刷限流、Outbox调度、@AuditLog</div></div>
+        <div class="box clickable" onclick="showDetail('com', this)"><div class="box-h">共享内核 <span class="code">erp-common</span></div><div class="box-p">TenantContext、Snowflake ID、金额分工具、异常码</div></div>
+        <div class="box clickable" onclick="showDetail('boot', this)"><div class="box-h">启动装配层 <span class="code">erp-bootstrap</span></div><div class="box-p">Spring Boot 入口、Flyway 迁移、OpenAPI 与探针</div></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title"><span class="dot" style="background:var(--c4)"></span>L3 数据存储层（阿里云 VPC 内网 · 禁公网）</span>
+          <span class="tag">本地 Docker Compose 一键映射</span>
+        </div>
+        <div class="grid-3">
+          <div class="box clickable" onclick="showDetail('mysql', this)"><div class="box-h">RDS MySQL 8.0</div><div class="box-p">共享库共享表、Snowflake 主键、BIGINT 分、按月分区审计、预留大租户独立库</div></div>
+          <div class="box clickable" onclick="showDetail('redis', this)"><div class="box-h">Tair Redis</div><div class="box-p">PC/移动会话、权限缓存、VIN 与配件分布式锁防超卖</div></div>
+          <div class="box clickable" onclick="showDetail('oss', this)"><div class="box-h">阿里云 OSS / MinIO</div><div class="box-p">私有桶存环检照/合同/证件；审计冷数据 WORM 存 5 年</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title"><span class="dot" style="background:var(--c3)"></span>L4 一期外部系统集成（固定 EIP 白名单）</span>
+          <span class="tag">超时熔断 + 验签幂等 + 降级</span>
+        </div>
+        <div class="grid-2">
+          <div class="box"><div class="box-h">企业微信 / 钉钉</div><div class="box-p">扫码登录、部门/离职同步、外部客户关怀消息</div></div>
+          <div class="box"><div class="box-h">第三方电子签章</div><div class="box-p">购车合同/补充协议、全量维保委托书签章归档</div></div>
+          <div class="box"><div class="box-h">聚合支付 / POS</div><div class="box-p">定金/尾款/售后收款、原路退款、T-1 自动对账</div></div>
+          <div class="box"><div class="box-h">行驶证/VIN OCR & 短信</div><div class="box-p">移动端接车与验车识别（超时手录降级）、阿里云短信</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-box" id="mod-detail">
+      <div class="box-h"><span id="d-title">点击上方任意模块卡片，查看职责边界、核心表与关键约束</span><span class="code" id="d-code">docs/diagrams/</span></div>
+      <ul id="d-list">
+        <li>本页为单文件离线可交互视图，对应仓库 <code>docs/diagrams/01~06*.md</code> Mermaid 源码与全部 6 份 <code>Approved</code> 产品规格。</li>
+        <li>点击顶部导航按钮可切换查看采购、销售、售后 FIFO、业务财务及权限/审计/CRM 完整业务流程图。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- TAB 2: 采购与验收入库 -->
+  <div class="panel" id="t2">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title"><span class="dot" style="background:var(--c1)"></span>整车采购、在途验车、质损隔离与合格证质押流程</span>
+        <span class="tag">docs/product-specs/procurement-and-inbound.md</span>
+      </div>
+      <div class="flow-row">
+        <div class="step"><span class="step-num">1</span><div class="step-title">门店自采 / 集团集采</div><div class="step-body">veh_purchase_order，超金额阈值触发多级审批；集采支持直发门店仓或入总仓调拨</div></div>
+        <div class="step"><span class="step-num">2</span><div class="step-title">发运在途 VIN 导入</div><div class="step-body">批量导入主机厂 VIN 清单生成 IN_TRANSIT，期货销售订单此时可预配车</div></div>
+        <div class="step"><span class="step-num">3</span><div class="step-title">移动端扫码验车拍照</div><div class="step-body">板车到店库管扫 VIN / OCR 铭牌，外观内饰里程照片 STS 直传私有 OSS</div></div>
+        <div class="step"><span class="step-num">4</span><div class="step-title">正常 / 质损隔离入库</div><div class="step-body">无损直接 IN_STOCK 算库龄；运输质损置 DAMAGED_LOCKED 强制禁止销售锁车，严重质损拒收</div></div>
+        <div class="step"><span class="step-num">5</span><div class="step-title">合格证质押 & 挂应付</div><div class="step-body">成本写入 fin_vehicle_cost_item、挂 fin_payable；追踪 cert_status(PLEDGED→REDEEMED) 及 7 天到期预警</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title"><span class="dot" style="background:var(--c2)"></span>配件分批验收、不含税 FIFO 批次入账与采购退货</span>
+        <span class="tag">aft_part_purchase_order / aft_part_stock_batch</span>
+      </div>
+      <div class="flow-row">
+        <div class="step"><span class="step-num">1</span><div class="step-title">补货 / 急采审批</div><div class="step-body">支持安全库存预警转单与售后缺件急采（关联 source_wo_id）</div></div>
+        <div class="step"><span class="step-num">2</span><div class="step-title">多次分批到货验收</div><div class="step-body">严格校验 received_qty + this_qty &lt;= qty，禁止无单超收</div></div>
+        <div class="step"><span class="step-num">3</span><div class="step-title">不含税+运费建 FIFO 批</div><div class="step-body">生成独立 aft_part_stock_batch，unit_cost_cents 按不含税单价+运费分摊精确入账</div></div>
+        <div class="step"><span class="step-num">4</span><div class="step-title">按含税额挂供应商应付</div><div class="step-body">按本次实收含税总额+运费生成 fin_payable，同步写不可变 PURCHASE_IN 流水</div></div>
+      </div>
+      <div class="branch-grid">
+        <div class="rule-box warn"><div class="rule-title">按原批次采购退货卡控</div><div class="rule-text">错件/次品退供应商必须指定原入库 batch_id，且退货量不得超过 remaining_qty（已被工单领走的配件禁止直接退给供应商）；退货同步写 PURCHASE_RETURN 流水并冲减应付。</div></div>
+        <div class="rule-box ok"><div class="rule-title">SKU 目录与盲盘治理</div><div class="rule-text">所有 SKU 新增与上下架须门店提报集团审批；门店在集团限价区间内自主定价；月度整车/配件采用移动端扫码盲盘 + 店长/财务二级审批按 FIFO 核销。</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: 新车销售全流程 -->
+  <div class="panel" id="t3">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title"><span class="dot" style="background:var(--c2)"></span>新车销售端到端主线（现车 / 期货双模式）</span>
+        <span class="tag">docs/product-specs/vehicle-sales-flow.md</span>
+      </div>
+      <div class="flow-row">
+        <div class="step"><span class="step-num">1</span><div class="step-title">线索转化与建单</div><div class="step-body">crm_lead 固化二级渠道归因；建 sal_order 支持现车 SPOT 与期货 PRE_ORDER + 精品礼包 BOM 展开</div></div>
+        <div class="step"><span class="step-num">2</span><div class="step-title">24h 暂锁 / 意向金</div><div class="step-body">现车未付定暂锁 24h 超时自动释放防占库；谈价阶段允许先收可退意向金</div></div>
+        <div class="step"><span class="step-num">3</span><div class="step-title">特价审批 + 电子签章</div><div class="step-body">低于底价走多级审批；签完电子购车合同转存私有 OSS，实收定金（意向金自动抵扣）转长期锁车</div></div>
+        <div class="step"><span class="step-num">4</span><div class="step-title">派发 PDI 内部工单</div><div class="step-body">一键派发售后 PDI_INSTALL 工单，按 FIFO 领精品施工，质检通过回写 pdi_status=PASSED 与真实精品成本</div></div>
+        <div class="step"><span class="step-num">5</span><div class="step-title">财务/特批放车交车</div><div class="step-body">全款 100% 结清；按揭首付结清+批复函+特批放车（贷款尾款挂账）；强卡合格证在店/已赎回</div></div>
+        <div class="step"><span class="step-num">6</span><div class="step-title">转档、毛利与关怀</div><div class="step-body">自动建集团车籍 mst_customer_vehicle、核算单车综合毛利、发布交车事件生成首保/回访任务</div></div>
+      </div>
+      <div class="branch-grid">
+        <div class="rule-box warn"><div class="rule-title">签约后变更（换 VIN / 改价 / 增减精品）</div><div class="rule-text">必须走变更审批并重算应收；涉及合同金额或 VIN 变更须发起电子补充协议（SUPPLEMENT）；换 VIN 在同一本地事务内原子释放旧车并锁定新车，全程写字段级 Diff 审计。</div></div>
+        <div class="rule-box danger"><div class="rule-title">退订与违约金核算</div><div class="rule-text">统一走 fin_refund_order 退款审批：意向金/门店原因全额原路退回；客户单方违约记录 penalty_cents 扣除违约金后退余款，成功后自动解锁 VIN 并作废未完工 PDI。</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: 售后与配件 FIFO -->
+  <div class="panel" id="t4">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title"><span class="dot" style="background:var(--c3)"></span>售后维保工单与配件严格 FIFO 闭环</span>
+        <span class="tag">docs/product-specs/aftersales-workorder-and-parts-fifo.md</span>
+      </div>
+      <div class="flow-row">
+        <div class="step"><span class="step-num">1</span><div class="step-title">预约/OCR 接车环检</div><div class="step-body">预约一键带入，外部车 OCR 扫行驶证自动建集团车籍，环检照直传私有 OSS</div></div>
+        <div class="step"><span class="step-num">2</span><div class="step-title">全量强制电子签章</div><div class="step-body">所有外部客户工单开工前强制完成第三方《维保委托书》电子签章，未签禁派工领料</div></div>
+        <div class="step"><span class="step-num">3</span><div class="step-title">增项线上确认卡控</div><div class="step-body">拆检新增项目标记 is_addendum，须推送客户线上确认/补签后才解锁新增配件发料</div></div>
+        <div class="step"><span class="step-num">4</span><div class="step-title">严格 FIFO 领退料</div><div class="step-body">严禁负库存；按 received_at ASC 逐批扣减，退料按原批次倒序回补；缺件一键查集团库存转调拨/急采</div></div>
+        <div class="step"><span class="step-num">5</span><div class="step-title">质检与多付费方拆单</div><div class="step-body">技师/质检分离；按明细拆分为 客户自费 / 保险理赔 / 主机厂索赔 / 店内承担 独立应收单</div></div>
+        <div class="step"><span class="step-num">6</span><div class="step-title">结清挂账离厂 & 联动</div><div class="step-body">自费结清+定损/索赔单归档放车，保险/厂家月结挂账；发事件更新最近服务门店与3天回访</div></div>
+      </div>
+      <div class="branch-grid">
+        <div class="rule-box danger"><div class="rule-title">反结算红冲硬卡控</div><div class="rule-text">已结算工单锁死只读，禁止直接修改；算错账须先红冲发票，再经售后经理 + 财务二级审批退回 QC_PASSED 重结，差额补收或原路退款并同步强审计。</div></div>
+        <div class="rule-box ok"><div class="rule-title">质保返修与呆滞件消化</div><div class="rule-text">返修工单强制关联原工单 orig_wo_id，费用归属 STORE_INTERNAL 计入质量考核；缺件查集团库时优先推荐持有 180 天呆滞件的门店调拨消化。</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: 财务、对账与锁账 -->
+  <div class="panel" id="t5">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title"><span class="dot" style="background:var(--c4)"></span>业务财务、支付对账与按月锁账闭环</span>
+        <span class="tag">docs/product-specs/finance-and-reconciliation.md</span>
+      </div>
+      <div class="flow-row">
+        <div class="step"><span class="step-num">1</span><div class="step-title">线上自动 / 线下双步确认</div><div class="step-body">聚合支付/POS 验签幂等自动入账；公户银行转账/现金须传回单并经出纳核对网银点击“确认到账”</div></div>
+        <div class="step"><span class="step-num">2</span><div class="step-title">不可变流水 & 挂账核销</div><div class="step-body">金额全链路 BIGINT(分)，fin_payment_txn 只追加禁删改；支持按揭/保险/索赔/供应商批量核销</div></div>
+        <div class="step"><span class="step-num">3</span><div class="step-title">跨店调拨内部往来抵消</div><div class="step-body">调拨收货自动生成内部应收/应付；单店计考核，集团合并报表自动抵消不虚增总收入</div></div>
+        <div class="step"><span class="step-num">4</span><div class="step-title">T-1 自动对账闭环</div><div class="step-body">每日凌晨拉通道账单比对：长款一键补单入账；短款/金额不符须财务主管审批调账或申诉</div></div>
+        <div class="step"><span class="step-num">5</span><div class="step-title">按门店按月关账 & 导出</div><div class="step-body">存在 OPEN 差异拦截关账；关账后锁死账期（反关账须集团财务审批）；导出金蝶/用友凭证底稿记审计</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 6: 权限、审计与 CRM -->
+  <div class="panel" id="t6">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title"><span class="dot" style="background:var(--c5)"></span>五重权限防护、全链路审计与 CRM 用户运营闭环</span>
+        <span class="tag">iam-and-permissions.md · ADR-004 · ADR-005</span>
+      </div>
+      <div class="grid-3">
+        <div class="box">
+          <div class="box-h">五重权限防护、防机器人限流与限时支持授权</div>
+          <div class="box-p">
+            1. <b>防刷防机器人（零额外 WAF 成本）</b>：Redis+Lua 按 tenant+user+endpoint 三级限流 + 高敏日配额（防低频拖库），三阶处置：429 → 行为滑块挑战 → 冻结 30min 秒级踢下线并企微告警<br/>
+            2. Token 解析唯一 tenant_id + MP 拦截器；企微/钉钉离职递增 token_version 踢下线<br/>
+            3. 跨店兼岗动态合并；底价裁剪 null；PII 脱敏 + 看明文强审计<br/>
+            4. SaaS 平台默认零可见，须租户主动开 2h 授权（plt_support_grant）并记 IMPERSONATED
+          </div>
+        </div>
+        <div class="box">
+          <div class="box-h">全链路字段级 Diff 审计 & 5年归档</div>
+          <div class="box-p">
+            • 全部写操作 + 高敏读（导出/打印/看明文/查底价）进 sys_audit_log；普通列表走 SLS<br/>
+            • @AuditLog 自动记录 changed_fields + 脱敏快照 + 可读摘要 + VIN<br/>
+            • 核心写同事务零丢失；失败/越权独立事务留痕<br/>
+            • Append-only 禁删改；MySQL 按月分区热存 12 个月 → 阿里云 OSS WORM 归档 5 年
+          </div>
+        </div>
+        <div class="box">
+          <div class="box-h">用户运营 CRM：归因 + 全周期关怀</div>
+          <div class="box-p">
+            • 二级渠道与市场活动固化到客户首次来源 + 订单成交归因，核算全链路 ROI<br/>
+            • 交车/完工事件驱动：首保、定保（时间+日均里程）、续保、年检、回访、生日、流失预警<br/>
+            • 按“最近服务门店”单一归属 + 周期唯一键防多店撞车骚扰<br/>
+            • 双轨触达：顾问回访直转预约 + 短信/企微 Outbox 外发（带 DND 退订与 7 天频控）
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DETAILS = {
+  admin: { title: 'PC 管理后台（frontend-admin）', code: 'Vue 3 + Element Plus', items: ['承载租户 ERP 业务后台与轻量 SaaS 平台运营端，支持顶部多门店视角切换（X-Store-Id）。', '前端权限码仅作视图显隐，所有接口鉴权、数据范围与底价裁剪一律在服务端执行。', '封装统一 OSS 直传组件与单据操作时间轴组件。'] },
+  mobile: { title: '移动端 H5 / 小程序（frontend-mobile）', code: 'Vue 3 + Vant / uni-app', items: ['覆盖整车扫码验车/盲盘、配件扫码领退料/盲盘、售后 OCR 环检拍照与移动审批。', '环检大图经预签名 URL / STS 直传私有 OSS，不占 ECS 带宽；OCR 超时支持人工手录降级。'] },
+  edge: { title: '阿里云接入层（ALB + OSS 私有桶）', code: 'HTTPS + ICP 备案 + EIP', items: ['ALB 终止 HTTPS 并按 /actuator/health/readiness 做双机滚动发布健康检查。', 'OSS 强制私有读写，展示证件/合同/环检照前后端鉴权签发 5–15 分钟短时 URL。'] },
+  crm: { title: '用户运营域（erp-crm）', code: 'crm_ · 8张核心表', items: ['管理二级获客渠道/活动、线索池与集团撞单提示，贯通成交 ROI。', '订阅交车与工单离厂事件，驱动全周期维保/续保/年检/关怀规则与双轨触达（防骚扰频控+退订）。'] },
+  veh: { title: '整车进销存域（erp-vehicle）', code: 'veh_ · 8张核心表', items: ['一车一档 VIN 序列化台账：覆盖自采/集采、在途 VIN、质损强制隔离、合格证银行质押追踪、24h 暂锁超时释放、跨店调拨与扫码盲盘。'] },
+  sal: { title: '新车销售域（erp-sales）', code: 'sal_ · 4张核心表', items: ['现车/期货双模式、可退意向金转抵定金、电子购车合同/补充协议签章、一键派发售后 PDI+精品内部工单、全款结清与按揭特批放车。'] },
+  aft: { title: '售后与配件 FIFO 域（erp-aftersales）', code: 'aft_ · 12张核心表', items: ['移动端 OCR 环检、全量强制电子签章《维保委托书》、施工增项线上确认、严格零负库存 FIFO 批次领退料、缺件跨店调拨、多付费方拆单结算与二级审批反结算。'] },
+  fin: { title: '业务财务与对账域（erp-finance）', code: 'fin_ · 10张核心表', items: ['BIGINT 分存储 + 不可变资金流水；线下公户转账出纳复核到账；单车/工单精准毛利；跨店内部往来集团合并抵消；T-1 自动对账、按月关账与金蝶/用友凭证底稿导出。'] },
+  mst: { title: '主数据与商品目录域（erp-master）', code: 'mst_ · 10张核心表', items: ['全集团统一 SKU 编码，SKU 新增/上下架须门店提报集团审批；门店在限价区间内自主定价；支持精品礼包与保养套餐 BOM 展开；集团共享客户与车辆档案。'] },
+  apr: { title: '轻量审批引擎域（erp-approval）', code: 'apr_ · 3张核心表', items: ['按业务类型、门店与金额/让利阈值配置多级角色审批，零重型 BPMN 依赖，结果通过领域事件解耦回传。'] },
+  iam: { title: '组织与权限域（erp-iam）', code: 'sys_ · 10张核心表', items: ['通用组织树（tree_path）+ 门店商业表；支持全集团角色与门店专属角色动态合并；企微/钉钉同步不覆盖本地角色，离职递增 token_version 秒级踢下线。'] },
+  plt: { title: 'SaaS 平台运营域（erp-platform）', code: 'plt_ · 3张核心表', items: ['租户开通、套餐配额管理；默认对租户业务零可见，排查须凭租户主动开启的限时技术支持授权（plt_support_grant）并记 IMPERSONATED 审计。'] },
+  ext: { title: '外部集成适配域（erp-integration）', code: 'ext_ · 2张核心表', items: ['统一 SPI 收口企微/钉钉、电子签章、聚合支付/POS、行驶证/VIN OCR；租户密钥 AES-GCM 加密入库，回调强制验签 + 全局幂等防重。'] },
+  inf: { title: '技术底座（erp-infra）', code: '限流防刷 + Outbox + Audit', items: ['MyBatis-Plus 租户/数据权限拦截器、Redis 分布式锁、Transactional Outbox 调度器、@AuditLog 字段级 Diff 与脱敏序列化器。', '内置基于 Redis+Lua 的三级限流与防机器人护栏（按 user_id 防误杀门店共享 IP、高敏接口小时/日配额、429→滑块验证→冻结踢下线告警）。'] },
+  com: { title: '共享内核（erp-common）', code: '零业务依赖', items: ['TenantContext、Snowflake/TSID 有序 ID、金额分工具类、统一异常与响应契约。'] },
+  boot: { title: '启动装配层（erp-bootstrap）', code: 'Flyway + OpenAPI', items: ['单进程打包 Spring Boot 3.x 应用、版本化 Flyway SQL 迁移脚本与 Actuator 健康检查。'] },
+  mysql: { title: '阿里云 RDS MySQL 8.0（本地 Docker）', code: '共享库共享表 + 演进预留', items: ['Snowflake BIGINT 主键、tenant_id 最左前缀索引、禁用外键、delete_token 防唯一键冲突。', '四阶段演进：读写分离归档 → 大租户独立库 → 按域垂直分库 → PolarDB-X 按 tenant_id 水平分片。'] },
+  redis: { title: '阿里云 Tair Redis（本地 Docker）', code: 'VPC 内网主从', items: ['双端 Token 会话/黑名单、权限缓存、VIN 锁车与配件 FIFO 领料分布式互斥锁。'] },
+  oss: { title: '阿里云 OSS 私有桶（本地 MinIO）', code: 'S3 兼容 + WORM', items: ['环检照/证件/合同私有桶 STS 直传；超 12 个月审计分区压缩归档并开启 WORM 5 年不可删改保护。'] }
+};
+
+function showTab(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+function showDetail(key, el) {
+  document.querySelectorAll('.box.selected').forEach(b => b.classList.remove('selected'));
+  if (el) el.classList.add('selected');
+  const d = DETAILS[key];
+  if (!d) return;
+  document.getElementById('d-title').textContent = d.title;
+  document.getElementById('d-code').textContent = d.code;
+  document.getElementById('d-list').innerHTML = d.items.map(i => `<li>${i}</li>`).join('');
+}
+</script>
+</body>
+</html>
