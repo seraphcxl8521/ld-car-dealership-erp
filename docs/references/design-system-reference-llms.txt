@@ -1,0 +1,32 @@
+design-system-reference-llms.txt
+================================
+
+STATUS
+Placeholder. No design-system source has been selected or collected for this repository.
+
+PROJECT USAGE
+Unconfirmed. The repository has no visual design, component library, or frontend implementation yet.
+
+PURPOSE
+When this project adopts a design system, store a concise, LLM-friendly reference here for agents and developers.
+
+SOURCE METADATA TO FILL
+- Title:
+- URL:
+- Version or commit:
+- Retrieved at:
+- Scope:
+
+CONTENT TO ADD
+- Design tokens: color, typography, spacing, radius, elevation, motion.
+- Components, variants, sizes, and states.
+- Layout and responsive rules.
+- Accessibility requirements.
+- Content and interaction rules.
+- Clear do / do-not examples.
+
+UPDATE RULES
+- Replace this placeholder only after a real source is chosen.
+- Keep source metadata and retrieval date.
+- Put generic external guidance here; put project-specific decisions in docs/DESIGN.md.
+- Never include secrets or private credentials.

@@ -1,0 +1,31 @@
+nixpacks-llms.txt
+=================
+
+STATUS
+Placeholder. Nixpacks has not been confirmed as part of this project's build or deployment stack.
+
+PROJECT USAGE
+Unconfirmed. The repository contains no Nixpacks configuration or deployment files.
+
+PURPOSE
+If the project adopts Nixpacks, keep an LLM-friendly reference for its supported behavior and project-specific configuration here.
+
+SOURCE METADATA TO FILL
+- Title:
+- URL:
+- Nixpacks version:
+- Retrieved at:
+- Scope:
+
+CONTENT TO ADD
+- Supported Nixpacks version and pinned runtime versions.
+- Relevant build and start commands.
+- Environment-variable contract (names and meaning only; never secret values).
+- Ports, health checks, volumes, and persistent-storage constraints.
+- Deployment caveats and unsupported cases.
+
+UPDATE RULES
+- Replace this placeholder only after Nixpacks is actually adopted.
+- Keep source metadata and retrieval date.
+- Put operational decisions and runbooks in docs/RELIABILITY.md.
+- Never include tokens, credentials, or real environment values.

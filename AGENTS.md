@@ -1,0 +1,98 @@
+# AGENTS.md
+
+本文件是 `ld-car-dealership-erp` 的仓库级工作约定和知识入口。查询项目知识时，先按下面的结构定位资料，再读取对应文档；不要只凭仓库名、文件名或经验猜测。
+
+## 当前状态
+
+- 截至 2026-12-17，仓库基于初始提交，仅有 `README.md`、`LICENSE`（Apache-2.0）、`.gitignore` 和本资料结构。
+- 尚无应用源码、构建配置、依赖清单、数据库 schema、测试、CI 或部署配置。
+- `.gitignore` 使用 Java/JVM 模板，但语言、框架和架构均未确认。
+- 文档中标注“待确认/待补充”的内容都是未决问题，不代表已批准的需求或已实现的能力。
+
+## 查询知识时的资料入口
+
+```text
+AGENTS.md
+ARCHITECTURE.md
+docs/
+├── design-docs/
+│   ├── index.md
+│   ├── core-beliefs.md
+│   └── ...
+├── exec-plans/
+│   ├── active/
+│   ├── completed/
+│   └── tech-debt-tracker.md
+├── generated/
+│   └── db-schema.md
+├── product-specs/
+│   ├── index.md
+│   ├── new-user-onboarding.md
+│   └── ...
+├── references/
+│   ├── design-system-reference-llms.txt
+│   ├── nixpacks-llms.txt
+│   └── uv-llms.txt
+├── DESIGN.md
+├── FRONTEND.md
+├── PLANS.md
+├── PRODUCT_SENSE.md
+├── QUALITY_SCORE.md
+├── RELIABILITY.md
+└── SECURITY.md
+```
+
+`docs/exec-plans/active/` 和 `docs/exec-plans/completed/` 通过 `.gitkeep` 保留在 Git 中；新增计划文件后目录仍需保留。
+
+### 按问题定位文档
+
+| 要查询的内容 | 首要入口 | 使用说明 |
+| --- | --- | --- |
+| 全局约定、资料地图 | `AGENTS.md` | 先读本文件，再进入具体文档 |
+| 系统结构、模块边界、依赖与数据归属 | [ARCHITECTURE.md](ARCHITECTURE.md) | 已确认的架构事实与约束 |
+| 设计决策索引 | [docs/design-docs/index.md](docs/design-docs/index.md) | 先查索引，再读对应设计文档 |
+| 长期设计信念与取舍原则 | [docs/design-docs/core-beliefs.md](docs/design-docs/core-beliefs.md) | 不替代具体设计决策或产品规格 |
+| 当前执行计划与进度 | `docs/exec-plans/active/` | 只把其中的内容视为进行中的工作 |
+| 已完成计划、结果与验证记录 | `docs/exec-plans/completed/` | 用于查历史决策和交付证据 |
+| 技术债 | [docs/exec-plans/tech-debt-tracker.md](docs/exec-plans/tech-debt-tracker.md) | 查已知问题、影响和下一步 |
+| 数据库结构 | [docs/generated/db-schema.md](docs/generated/db-schema.md) | 只作为生成快照读取，不手工修改 |
+| 产品需求总览 | [docs/product-specs/index.md](docs/product-specs/index.md) | 先看规格列表和状态 |
+| 新用户引导需求 | [docs/product-specs/new-user-onboarding.md](docs/product-specs/new-user-onboarding.md) | 当前为待补模板，需求尚未确认 |
+| 外部设计系统、构建工具参考 | `docs/references/` | 包含 `design-system-reference-llms.txt`、`nixpacks-llms.txt`、`uv-llms.txt`；当前均为待补占位，先确认项目是否实际采用 |
+| 视觉、交互与内容设计规范 | [docs/DESIGN.md](docs/DESIGN.md) | 项目级设计约定 |
+| 前端技术选型与实现约定 | [docs/FRONTEND.md](docs/FRONTEND.md) | 前端架构、状态、测试与边界 |
+| 计划的写法、模板与归档规则 | [docs/PLANS.md](docs/PLANS.md) | 新建或迁移执行计划前必读 |
+| 产品判断、优先级与领域背景 | [docs/PRODUCT_SENSE.md](docs/PRODUCT_SENSE.md) | 用户、场景、价值与取舍依据 |
+| 质量基线、验收证据与缺口 | [docs/QUALITY_SCORE.md](docs/QUALITY_SCORE.md) | 查已执行的验证和未验证项 |
+| 部署、运维、监控与恢复 | [docs/RELIABILITY.md](docs/RELIABILITY.md) | 环境、发布、备份、故障处理 |
+| 安全、隐私、权限与敏感数据 | [docs/SECURITY.md](docs/SECURITY.md) | 安全约束、待确认项和审查清单 |
+
+## 查询与判断规则
+
+1. **先索引，后细节。** 对设计决策和产品需求，先查 `index.md`；对执行状态，先查 `docs/exec-plans/active/`；不要直接假设某个文件或能力存在。
+2. **区分事实来源。**
+   - 当前已实现的行为：源码、配置、迁移文件，以及由其生成的 `docs/generated/db-schema.md`。
+   - 已确认的目标行为：状态为 `Approved` 的产品规格或设计文档。
+   - 进行中的工作：`docs/exec-plans/active/` 中的计划。
+   - 未决内容：标为“待确认/待补充”的条目，不得当成需求或实现事实。
+3. **文档冲突不要静默选择。** 对比状态、更新日期和关联提交/Issue，明确记录冲突并修正权威文档；无法判断时向负责人确认。
+4. **代码与约束冲突按风险报告。** `docs/SECURITY.md` 中的安全基线优先于实现便利；若实现违反它，应视为待修复问题，而不是反向改写安全要求。
+5. **资料缺失就说明缺失。** 先给出最接近的文档入口和已知事实，再把缺失项记录到对应文档；不要编造未确认的架构、产品规则或数据库结构。
+6. **生成物不手改。** `docs/generated/db-schema.md` 必须由实际 schema 或明确的生成命令产生；不得把它当作手工设计稿。
+7. **避免复制粘贴。** 每个主题保留一个权威文档，其他位置只链接它并说明差异。
+
+## 常见任务的最短查阅路径
+
+- **新功能或需求变更：** `docs/product-specs/index.md` → 对应规格 → `docs/design-docs/index.md` → `ARCHITECTURE.md` → `docs/SECURITY.md` → `docs/QUALITY_SCORE.md` → `docs/PLANS.md`。
+- **缺陷修复：** `docs/exec-plans/active/` / `completed/` → `ARCHITECTURE.md` → 源码与测试 → `docs/QUALITY_SCORE.md`；涉及数据时查 `docs/generated/db-schema.md`。
+- **前端或交互改动：** `docs/DESIGN.md` → `docs/FRONTEND.md` → 对应产品规格 → `docs/QUALITY_SCORE.md`。
+- **部署、备份或故障处理：** `docs/RELIABILITY.md` → `docs/SECURITY.md` → `docs/generated/db-schema.md`。
+
+## 资料维护约定
+
+- 架构、产品、设计、前端、质量、可靠性或安全约束发生变化时，在同一次改动中更新对应权威文档。
+- 执行计划使用 `YYYY-MM-DD-<short-slug>.md` 命名；完成后先补充结果和验证证据，再从 `active/` 移到 `completed/`。
+- 明确暂缓的已知问题记入 `docs/exec-plans/tech-debt-tracker.md`，写清影响、状态和下一步；解决时附上验证结果。
+- `docs/references/` 中的参考文件补充来源 URL、版本/提交和获取日期；未被项目采用的参考必须明确标注。
+- 文档、日志和示例中不得出现真实密钥、token、密码、`.env` 值或敏感个人数据。
+- 当占位内容被真实事实替代时，同步更新本文件中的“当前状态”和相关索引。
