@@ -18,6 +18,10 @@ docs/
 │   ├── index.md
 │   ├── core-beliefs.md
 │   └── ...
+├── diagrams/
+│   ├── index.md
+│   ├── architecture-overview.html
+│   └── 01~06-*.md
 ├── exec-plans/
 │   ├── active/
 │   ├── completed/
@@ -49,6 +53,7 @@ docs/
 | --- | --- | --- |
 | 全局约定、资料地图 | `AGENTS.md` | 先读本文件，再进入具体文档 |
 | 系统结构、模块边界、依赖与数据归属 | [ARCHITECTURE.md](ARCHITECTURE.md) | 已确认的架构事实与约束 |
+| 整体架构图与关键业务流程图 | [docs/diagrams/index.md](docs/diagrams/index.md) | 6 张 Mermaid 源码图 + 离线交互 HTML 汇总页 |
 | 设计决策索引 | [docs/design-docs/index.md](docs/design-docs/index.md) | 先查索引，再读对应设计文档 |
 | 长期设计信念与取舍原则 | [docs/design-docs/core-beliefs.md](docs/design-docs/core-beliefs.md) | 不替代具体设计决策或产品规格 |
 | 当前执行计划与进度 | `docs/exec-plans/active/` | 只把其中的内容视为进行中的工作 |

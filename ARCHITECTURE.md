@@ -24,7 +24,7 @@ flowchart TB
     end
 
     subgraph CoreApp["Spring Boot 模块化单体 (Docker / ECS)"]
-        API["REST API & Auth Gateway<br/>(RBAC + 数据权限 + 多租户上下文)"]
+        API["REST API & Auth Gateway<br/>(限流防机器人 + RBAC + 数据权限 + 多租户上下文)"]
         Modules["业务域模块<br/>组织权限 | 主数据 | 整车 | 销售 | 售后配件 | 用户运营CRM | 财务 | 审批 | 平台运营"]
         Integration["外部集成适配层 + Outbox 调度"]
         API --> Modules --> Integration
@@ -79,7 +79,7 @@ flowchart TB
 | 模块名 | 类型 | 核心职责 | 不负责 |
 | --- | --- | --- | --- |
 | `erp-common` | 共享内核 | 通用异常、统一响应、基础枚举、Tenant/Store 上下文、脱敏与工具类 | 任何具体业务逻辑或表实体 |
-| `erp-infra` | 基础设施 | MyBatis-Plus 租户/数据权限拦截器、Redis/分布式锁、OSS/MinIO 客户端、Outbox 调度器、审计切面 | 业务规则判断 |
+| `erp-infra` | 基础设施 | MyBatis-Plus 租户/数据权限拦截器、Redis 分布式锁与防机器人滑动窗口限流/人机风控、OSS/MinIO 客户端、Outbox 调度器、审计切面 | 业务规则判断 |
 | `erp-platform` | 平台运营域 | SaaS 租户开通、套餐/配额、租户初始化、平台级配置 | 租户内部业务单据 |
 | `erp-iam` | 组织与权限域 | 集团/大区/门店/部门组织树、员工账号、RBAC（菜单/按钮/API）、数据权限规则、企微/钉钉登录与组织同步 | 业务审批单细节 |
 | `erp-master` | 主数据域 | 品牌/车系/车型配置、仓库/库位、供应商、配件目录、**集团共享客户档案与车辆档案（VIN 车籍/维保履历）** | 库存数量变更与资金流水 |
@@ -220,6 +220,7 @@ ld-car-dealership-erp/
 
 ## 8. 横切约束与关联文档
 
+- **整体架构图与关键业务流程图**：[docs/diagrams/index.md](docs/diagrams/index.md)（含离线交互演示页 [architecture-overview.html](docs/diagrams/architecture-overview.html)）
 - **安全、权限与敏感数据**：[docs/SECURITY.md](docs/SECURITY.md)
 - **阿里云与 Docker 部署、备份与故障处理**：[docs/RELIABILITY.md](docs/RELIABILITY.md)
 - **前端工程、双端架构与交互约束**：[docs/FRONTEND.md](docs/FRONTEND.md)
