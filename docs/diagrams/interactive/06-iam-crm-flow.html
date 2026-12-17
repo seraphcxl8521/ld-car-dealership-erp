@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IAM 权限安全、全链路审计与 CRM 全周期运营业务泳道图 · ld-car-dealership-erp</title>
+<style>
+  :root {
+    --page-bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-subtle: #f1f5f9;
+    --fg: #0f172a;
+    --fg-secondary: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --primary: #2563eb;
+    --primary-soft: #eff6ff;
+    --primary-border: #bfdbfe;
+
+    --lane-platform: #0f766e;
+    --lane-platform-bg: #f0fdfa;
+    --lane-admin: #d97706;
+    --lane-admin-bg: #fffbeb;
+    --lane-staff: #2563eb;
+    --lane-staff-bg: #eff6ff;
+    --lane-crm: #7c3aed;
+    --lane-crm-bg: #f5f3ff;
+    --lane-customer: #0284c7;
+    --lane-customer-bg: #f0f9ff;
+    --lane-extch: #059669;
+    --lane-extch-bg: #ecfdf5;
+    --lane-system: #4f46e5;
+    --lane-system-bg: #eef2ff;
+
+    --danger: #dc2626;
+    --radius: 10px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--page-bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+
+  .app-shell { max-width: 1680px; margin: 0 auto; padding: 18px 20px 32px; }
+
+  .top-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .title-block h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; display: flex; align-items: center; gap: 10px; }
+  .badge-version { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-border); }
+  .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+
+  .controls-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .scenario-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .scenario-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .seg-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg-secondary);
+    padding: 6px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm);
+  }
+  .seg-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .seg-btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
+  .seg-btn .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.85; }
+
+  .tool-actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn { border: 1px solid var(--border); background: var(--surface); color: var(--fg-secondary); padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .icon-btn:hover { border-color: var(--border-strong); background: var(--surface-subtle); }
+  .zoom-val { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); min-width: 40px; text-align: center; }
+
+  .scenario-banner {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 14px; background: var(--surface); border: 1px solid var(--border); border-left: 3.5px solid var(--primary);
+    border-radius: 8px; margin-bottom: 12px; font-size: 12.5px; box-shadow: var(--shadow-sm);
+  }
+  .scenario-banner strong { color: var(--fg); }
+  .scenario-banner .desc { color: var(--fg-secondary); }
+  .kpi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kpi-chip { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface-subtle); color: var(--fg-secondary); border: 1px solid var(--border); }
+
+  .board-frame { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); overflow: hidden; }
+  .board-scroll { overflow-x: auto; overflow-y: visible; padding: 14px; background-image: radial-gradient(#e2e8f0 0.8px, transparent 0.8px); background-size: 18px 18px; }
+  .board-canvas { position: relative; min-width: 1480px; transform-origin: top left; transition: transform 0.15s ease; }
+
+  .phase-header-grid { display: grid; grid-template-columns: 152px repeat(7, minmax(176px, 1fr)); gap: 12px; margin-bottom: 10px; position: relative; z-index: 2; }
+  .corner-cell { display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+  .phase-pill { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--primary); border-radius: 8px; padding: 7px 10px; box-shadow: var(--shadow-sm); }
+  .phase-pill.phase-exception { border-top-color: var(--danger); background: #fff8f8; }
+  .phase-num { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--primary); letter-spacing: 0.04em; }
+  .phase-pill.phase-exception .phase-num { color: var(--danger); }
+  .phase-name { font-size: 13px; font-weight: 700; color: var(--fg); margin-top: 1px; }
+  .phase-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .lanes-stack { display: flex; flex-direction: column; gap: 8px; position: relative; z-index: 2; }
+  .lane-row {
+    display: grid; grid-template-columns: 152px repeat(7, minmax(176px, 1fr)); gap: 12px;
+    align-items: stretch; min-height: 92px; border-radius: 9px; border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.88); padding: 8px 10px 8px 8px;
+  }
+  .lane-row[data-lane="platform"] { border-left: 4px solid var(--lane-platform); background: linear-gradient(90deg, var(--lane-platform-bg) 0, var(--lane-platform-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="admin"]    { border-left: 4px solid var(--lane-admin);    background: linear-gradient(90deg, var(--lane-admin-bg) 0, var(--lane-admin-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="staff"]    { border-left: 4px solid var(--lane-staff);    background: linear-gradient(90deg, var(--lane-staff-bg) 0, var(--lane-staff-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="crm"]      { border-left: 4px solid var(--lane-crm);      background: linear-gradient(90deg, var(--lane-crm-bg) 0, var(--lane-crm-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="customer"] { border-left: 4px solid var(--lane-customer); background: linear-gradient(90deg, var(--lane-customer-bg) 0, var(--lane-customer-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="extch"]    { border-left: 4px solid var(--lane-extch);    background: linear-gradient(90deg, var(--lane-extch-bg) 0, var(--lane-extch-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="system"]   { border-left: 4px solid var(--lane-system);   background: linear-gradient(90deg, var(--lane-system-bg) 0, var(--lane-system-bg) 156px, rgba(248,250,255,0.92) 156px); }
+
+  .lane-label { display: flex; flex-direction: column; justify-content: center; padding: 6px 10px 6px 8px; border-right: 1px dashed var(--border-strong); }
+  .lane-title { font-size: 13px; font-weight: 700; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+  .lane-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .lane-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .lane-cell { display: flex; align-items: center; justify-content: center; padding: 3px 2px; position: relative; }
+  .lane-cell.exception-col { background: rgba(254, 242, 242, 0.45); border-radius: 8px; }
+
+  .node-card {
+    width: 100%; min-height: 70px; background: var(--surface); border: 1.5px solid var(--border-strong);
+    border-radius: 9px; padding: 8px 10px; cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.18s ease;
+    box-shadow: var(--shadow-sm); position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-align: left;
+  }
+  .node-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--primary); z-index: 5; }
+  .node-card.selected { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2), var(--shadow-md); z-index: 6; }
+  .node-card.dimmed { opacity: 0.24; filter: grayscale(40%); }
+  .node-card.node-approval { border-color: #f59e0b; background: #fffdf5; }
+  .node-card.node-exception { border-style: dashed; border-color: #ef4444; background: #fffafa; }
+  .node-card.node-system { border-color: #818cf8; background: #fafaff; }
+  .node-card.node-gate { border-width: 2px; border-color: #4f46e5; background: linear-gradient(180deg, #eef2ff 0%, #ffffff 100%); }
+
+  .node-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .node-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--surface-subtle); color: var(--fg-secondary); white-space: nowrap; }
+  .node-approval .node-tag { background: #fef3c7; color: #b45309; }
+  .node-exception .node-tag { background: #fee2e2; color: #b91c1c; }
+  .node-system .node-tag, .node-gate .node-tag { background: #e0e7ff; color: #3730a3; }
+
+  .node-step-id { font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  .node-title { font-size: 12.5px; font-weight: 700; color: var(--fg); line-height: 1.3; }
+  .node-sub { font-size: 11px; color: var(--muted); line-height: 1.3; }
+
+  .edges-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+  .edge-path { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.18s ease, stroke-width 0.18s ease; }
+  .edge-path.dimmed { opacity: 0.1; }
+  .edge-path.highlighted { stroke-width: 2.6 !important; opacity: 1 !important; }
+  .edge-label-bg { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1; rx: 4; ry: 4; }
+  .edge-label-text { font-size: 10px; font-weight: 600; fill: #475569; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  .edge-label-group.dimmed { opacity: 0.1; }
+
+  .legend-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface-subtle); font-size: 11.5px; color: var(--muted);
+  }
+  .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-line { width: 22px; height: 0; border-top: 2px solid #64748b; }
+  .legend-line.dashed { border-top-style: dashed; border-top-color: #dc2626; }
+  .legend-line.dotted { border-top-style: dotted; border-top-color: #4f46e5; border-top-width: 2.5px; }
+  .legend-box { width: 14px; height: 11px; border-radius: 3px; border: 1.5px solid #f59e0b; background: #fffdf5; }
+  .legend-box.sys { border-color: #818cf8; background: #fafaff; }
+
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.22); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40; }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .detail-drawer {
+    position: fixed; top: 0; right: 0; width: 420px; max-width: 92vw; height: 100%;
+    background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg);
+    transform: translateX(100%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 50; display: flex; flex-direction: column;
+  }
+  .detail-drawer.open { transform: translateX(0); }
+  .drawer-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: var(--surface-subtle); }
+  .drawer-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .drawer-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+  .drawer-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--fg); }
+  .close-btn { border: 1px solid var(--border); background: var(--surface); color: var(--muted); width: 28px; height: 28px; border-radius: 7px; font-size: 16px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+  .close-btn:hover { color: var(--fg); border-color: var(--border-strong); }
+
+  .drawer-body { padding: 16px 18px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+  .detail-section { border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; background: var(--surface); }
+  .detail-section h4 { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .detail-section p { margin: 0; font-size: 13px; color: var(--fg-secondary); }
+  .detail-list { margin: 0; padding-left: 16px; color: var(--fg-secondary); font-size: 12.5px; }
+  .detail-list li { margin-bottom: 4px; }
+  .detail-list li:last-child { margin-bottom: 0; }
+  .state-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; padding: 2px 7px; border-radius: 5px; background: #f1f5f9; color: #1e293b; border: 1px solid #e2e8f0; }
+  .state-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 5px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+
+  @media print {
+    .controls-row, .drawer-backdrop, .detail-drawer { display: none !important; }
+    .board-scroll { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="top-bar">
+    <div class="title-block">
+      <h1>
+        IAM 权限安全、全链路审计与 CRM 全周期运营泳道图
+        <span class="badge-version">v1.0 · 7 泳道端到端</span>
+      </h1>
+      <p class="subtitle">覆盖「多租户五重防护与跨店兼岗 → 企微同步与离职秒级熔断 → SaaS 限时支持授权与热冷分层审计 → CRM 二级渠道归因与防撞单 → 事件驱动全周期关怀、单一归属与双轨触达」· 点击任意节点查看详情</p>
+    </div>
+  </header>
+
+  <div class="controls-row">
+    <div class="scenario-bar" role="tablist" aria-label="业务场景高亮切换">
+      <span class="scenario-label">场景路径高亮：</span>
+      <button class="seg-btn active" data-scenario="all"><span class="dot"></span>全览（安全底座 + CRM 增长）</button>
+      <button class="seg-btn" data-scenario="iam_security"><span class="dot"></span>五重权限 + 跨店兼岗 + 企微同步与防机器人</button>
+      <button class="seg-btn" data-scenario="audit_support"><span class="dot"></span>SaaS 限时支持授权 + 热冷分层不可篡改审计</button>
+      <button class="seg-btn" data-scenario="crm_lifecycle"><span class="dot"></span>CRM 获客归因 + 事件驱动全周期关怀闭环</button>
+    </div>
+    <div class="tool-actions">
+      <button class="icon-btn" id="btnZoomOut" title="缩小">－</button>
+      <span class="zoom-val" id="zoomLabel">100%</span>
+      <button class="icon-btn" id="btnZoomIn" title="放大">＋</button>
+      <button class="icon-btn" id="btnReset" title="重置选中与缩放">重置视角</button>
+    </div>
+  </div>
+
+  <div class="scenario-banner">
+    <div>
+      <strong id="bannerTitle">全览模式</strong>：
+      <span class="desc" id="bannerDesc">左半区展示多租户五重权限、企微同步离职秒踢、SaaS 限时支持授权与热冷审计底座；右半区展示 CRM 获客归因、交车/离厂事件驱动全周期关怀与双轨触达闭环。</span>
+    </div>
+    <div class="kpi-chips">
+      <span class="kpi-chip">五重权限隔离</span>
+      <span class="kpi-chip">底价无权返 null</span>
+      <span class="kpi-chip">审计热存12月 + WORM 5年</span>
+      <span class="kpi-chip">单一归属 + 7天频控</span>
+    </div>
+  </div>
+
+  <main class="board-frame">
+    <div class="board-scroll">
+      <div class="board-canvas" id="boardCanvas">
+        <div class="phase-header-grid" id="phaseHeader"></div>
+        <div class="lanes-stack" id="lanesStack"></div>
+        <svg class="edges-layer" id="edgesSvg"></svg>
+      </div>
+    </div>
+    <footer class="legend-bar">
+      <div class="legend-items">
+        <span class="legend-item"><span class="legend-line"></span>主流程流转</span>
+        <span class="legend-item"><span class="legend-line dashed"></span>越权拦截 / 拖库冻结 / 撤销授权 / 频控拦截</span>
+        <span class="legend-item"><span class="legend-line dotted"></span>五重校验 / 审计归档 / 领域事件驱动</span>
+        <span class="legend-item"><span class="legend-box"></span>授权与治理节点</span>
+        <span class="legend-item"><span class="legend-box sys"></span>安全网关 / 审计 / CRM 引擎</span>
+      </div>
+      <div>提示：点击任意卡片展开右侧规则与系统联动详情 · 按 <kbd>Esc</kbd> 关闭详情</div>
+    </footer>
+  </main>
+</div>
+
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="detail-drawer" id="detailDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="drawer-badges" id="drawerBadges"></div>
+      <h2 class="drawer-title" id="drawerTitle">节点详情</h2>
+    </div>
+    <button class="close-btn" id="btnCloseDrawer" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<script>
+(function () {
+  const PHASES = [
+    { col: 1, num: "IAM 01", name: "租户与组织同步", sub: "9大角色 · 企微离职秒踢" },
+    { col: 2, num: "IAM 02", name: "五重权限与防刷", sub: "兼岗合并 · 底价裁剪" },
+    { col: 3, num: "AUDIT 03", name: "审计与支持授权", sub: "限时授权 · 热冷WORM" },
+    { col: 4, num: "CRM 04", name: "获客归因线索池", sub: "二级渠道 · 集团防撞单" },
+    { col: 5, num: "CRM 05", name: "全周期关怀引擎", sub: "事件驱动 · 单一归属" },
+    { col: 6, num: "CRM 06", name: "双轨触达与预约", sub: "人工转预约 · DND频控" },
+    { col: 7, num: "SECURITY", name: "安全拦截与风控", sub: "403越权 · 冻结 · 拦截", isException: true }
+  ];
+
+  const LANES = [
+    { id: "platform", name: "SaaS 平台运营",   desc: "租户开通 / 限时排障",     color: "#0f766e" },
+    { id: "admin",    name: "集团管理员",       desc: "角色自治 / 授权 / 告警",  color: "#d97706" },
+    { id: "staff",    name: "业务员工（各岗）", desc: "多店兼岗 / 看明文 / 线索", color: "#2563eb" },
+    { id: "crm",      name: "客服 / 服务顾问",  desc: "回访跟进 / 一键建预约",   color: "#7c3aed" },
+    { id: "customer", name: "车主 / 潜客",      desc: "留资购车 / 预约 / DND",   color: "#0284c7" },
+    { id: "extch",    name: "企微 / 钉钉 / 短信", desc: "组织同步 / 消息外发",   color: "#059669" },
+    { id: "system",   name: "安全审计与CRM引擎", desc: "⚡ 五重防护/审计/规则",  color: "#4f46e5" }
+  ];
+
+  const SCENARIOS = {
+    all: {
+      title: "全览模式",
+      desc: "左半区展示多租户五重权限、企微同步离职秒踢、SaaS 限时支持授权与热冷审计底座；右半区展示 CRM 获客归因、交车/离厂事件驱动全周期关怀与双轨触达闭环。",
+      nodes: null
+    },
+    iam_security: {
+      title: "IAM 五重权限防护 + 跨店兼岗 + 企微离职秒踢 + 三阶防机器人",
+      desc: "开通租户初始化 9 大角色；企微/钉钉同步组织但不覆盖 ERP 本地角色，员工离职秒级递增 token_version 踢下线；API 经过五重防护（租户/会话/兼岗角色合并/DataScope/底价返 null + PII 审计）及三阶防刷限流。",
+      nodes: ["plt_onboard","ext_wecom_sync","adm_roles","sys_sync_kick","stf_login_switch","sys_five_layers","sys_risk_block","adm_alert"]
+    },
+    audit_support: {
+      title: "SaaS 平台默认隔离 + 租户限时支持授权 + 热冷分层不可篡改审计",
+      desc: "平台运营默认 403 零业务可见；需排障时由集团管理员主动开启限时只读授权（默认 2h），支持会话全程标 IMPERSONATED 写入租户审计日志并可一键撤销；核心写同事务落库热存 12 月 + OSS WORM 5 年归档。",
+      nodes: ["plt_support","adm_grant","sys_audit_tier","sys_risk_block","adm_alert"]
+    },
+    crm_lifecycle: {
+      title: "CRM 二级渠道归因 + 交车/离厂事件驱动 + 单一归属双轨关怀",
+      desc: "二级渠道与活动录入线索（集团撞单高亮）→ 成交固化双维度 ROI 归因 → 交车与工单离厂发布领域事件驱动 8 类规则 + 日均里程推算 → 集团单一归属（最近服务门店）幂等防重 → 人工转预约直通环检 & 过 DND/7天频控后 Outbox 异步发短信/企微。",
+      nodes: ["cust_lead","stf_lead","sys_crm_attr","sys_care_engine","crm_followup","ext_sms_push","cust_care_appt","sys_dnd_block"]
+    }
+  };
+
+  const NODES = [
+    // Col 1
+    {
+      id: "plt_onboard", lane: "platform", col: 1, step: "01", tag: "租户初始化",
+      title: "开通车行租户 & 初始化 9 角色", sub: "配置套餐配额，创建初始 GROUP_ADMIN",
+      summary: "SaaS 平台运营开通新集团租户，自动初始化 9 套内置角色模板（集团管理/财务/大区/店长/展厅/销售/SA/库管/门店财务）。",
+      rules: [
+        "系统禁止停用或移除租户内最后一个有效 GROUP_ADMIN，防自锁。",
+        "无公开自注册，员工仅通过企微/钉钉或管理员开通。"
+      ],
+      states: ["租户就绪 · 9 角色模板初始化"],
+      tech: ["erp-platform", "sys_role"]
+    },
+    {
+      id: "adm_roles", lane: "admin", col: 1, step: "02", tag: "角色自治",
+      title: "维护门店组织树与业务角色", sub: "支持全集团角色(scope=0) + 门店专属角色",
+      summary: "集团管理员在 ERP 后台自治维护员工业务角色、门店兼岗范围（scope_store_id）及审批规则，与企微组织同步职责分离。",
+      rules: [
+        "角色变更立即失效 Redis 权限缓存并按需递增 token_version，最迟下一次请求生效。"
+      ],
+      states: ["本地角色自治生效"],
+      tech: ["sys_org_unit", "sys_user_role"]
+    },
+    {
+      id: "ext_wecom_sync", lane: "extch", col: 1, step: "02A", tag: "企微/钉钉源",
+      title: "企微 / 钉钉组织与离职增量同步", sub: "部门树与在职状态权威源 + 扫码登录",
+      summary: "企微/钉钉作为部门树、员工基础信息与在职/离职状态的权威源，通过定时同步与事件回调推送变更。",
+      rules: [
+        "严格遵循「同步不覆盖原则」：绝不覆盖老员工在 ERP 中已配置的本地业务角色。",
+        "仅对首次同步的新员工按部门映射规则赋初始最小角色。"
+      ],
+      states: ["组织同步 / 扫码认证"],
+      tech: ["erp-integration (WeCom/Ding)"]
+    },
+    {
+      id: "sys_sync_kick", lane: "system", col: 1, step: "⚡", tag: "离职秒踢", type: "gate",
+      title: "离职同步秒级踢下线熔断", sub: "RESIGNED + 递增 token_version + 清 Redis",
+      summary: "同步检测到员工离职或被禁用时，同事务置状态为 RESIGNED/DISABLED、递增 token_version 并清除 PC/移动端全部 Refresh Token，实现秒级强制下线。",
+      rules: [
+        "PC 与移动端独立会话同时失效，下一次请求立即返回 401。",
+        "全程写入 sys_audit_log。"
+      ],
+      states: ["PC + 移动端秒级 401 下线"],
+      tech: ["sys_user (token_version)", "Redis Session"]
+    },
+
+    // Col 2
+    {
+      id: "stf_login_switch", lane: "staff", col: 2, step: "03", tag: "兼岗切换",
+      title: "多端登录 / 跨店兼岗切换 / 看明文", sub: "带 X-Store-Id 切视角；点看客户明文 PII",
+      summary: "员工在 PC/移动端登录作业，跨店兼岗人员通过请求头 X-Store-Id 动态切换当前工作门店视角；有权限人员可点击解密查看客户明文手机号。",
+      rules: [
+        "例：张三在 A 店为展厅经理可审批，切到 B 店仅为顾问调用审批直接 403。",
+        "具备 ALL_TENANT / REGION 权限在汇总报表可传 X-Store-Id: ALL 进入聚合只读视图。"
+      ],
+      states: ["动态合并当前门店生效权限"],
+      tech: ["X-Store-Id", "customer:pii:view"]
+    },
+    {
+      id: "sys_five_layers", lane: "system", col: 2, step: "⚡", tag: "五重防护", type: "gate",
+      title: "五重权限防护 & 字段底价裁剪", sub: "租户→会话→兼岗合并→DataScope→底价null/脱敏",
+      summary: "每次 API 请求依次过 5 层：① 仅从验签 Token 取 tenant_id；② 校验 Redis 会话与 token_version；③ 校验 X-Store-Id 合并全集团+本店角色；④ RBAC 权限码 + MP 组织树 DataScope 注入；⑤ 响应阶段无底价权限直接裁剪返回 null，PII 默认掩码。",
+      rules: [
+        "销售顾问查车辆详情，purchasePriceCents 服务端直接返 null 绝不下发。",
+        "点看明文单独调解密接口并实时记 SENSITIVE_READ 审计（限流 <=30/h, <=100/天）。"
+      ],
+      states: ["五重校验 + 服务端字段裁剪"],
+      tech: ["TenantLineInnerInterceptor", "DataPermissionInterceptor"]
+    },
+
+    // Col 3
+    {
+      id: "plt_support", lane: "platform", col: 3, step: "04B", tag: "受限排障",
+      title: "凭限时支持 Token 进入租户排障", sub: "仅限授权单一租户，默认 READ_ONLY",
+      summary: "平台技术支持工程师凭车行主动签发的有效 plt_support_grant 获取受限临时 Token（携带 impersonator_id 与 grant_id）排查问题。",
+      rules: [
+        "默认只读（READ_ONLY），写操作直接被拦截；仅特殊修复可选 LIMITED_WRITE。",
+        "无有效授权时平台账号访问任何业务域 API 一律 403 拒绝。"
+      ],
+      states: ["IMPERSONATED 限时会话"],
+      tech: ["plt_support_grant", "impersonator_id"]
+    },
+    {
+      id: "adm_grant", lane: "admin", col: 3, step: "04A", tag: "主动授权", type: "approval",
+      title: "开启 / 一键撤销技术支持授权", sub: "指定范围与时长（默认2h，最长24h）",
+      summary: "车行需要 SaaS 排障时，由集团管理员主动开启 plt_support_grant，可随时查看平台人员全部操作记录并一键提前撤销授权（立即踢下线）。",
+      rules: [
+        "彻底建立车行集团对多租户 SaaS 的数据隐私信任边界。"
+      ],
+      states: ["ACTIVE → 过期 / 一键 REVOKED"],
+      tech: ["plt_support_grant", "GROUP_ADMIN"]
+    },
+    {
+      id: "sys_audit_tier", lane: "system", col: 3, step: "⚡", tag: "热冷审计", type: "system",
+      title: "分级审计落库 & 热12月+冷5年归档", sub: "核心写同事务落库 / OSS WORM 合规留存",
+      summary: "核心写（资金/库存/审批/权限）同事务写 sys_audit_log（含字段 Diff 与 VIN，零丢失）；导出/看明文/登录异步批量写 SENSITIVE_READ；按月分区热存 12 个月，超期压缩 + SHA-256 校验转存私有 OSS WORM 留存 5 年。",
+      rules: [
+        "Append-only 禁删改；支持按单据时间轴、VIN、操作人、TraceId 四维在线追溯。",
+        "平台排障操作强制标 IMPERSONATED 写入租户自己的审计日志。"
+      ],
+      states: ["MySQL 12月热存 → OSS WORM 5年"],
+      tech: ["@AuditLog", "sys_audit_log", "OSS WORM"]
+    },
+
+    // Col 4
+    {
+      id: "stf_lead", lane: "staff", col: 4, step: "05", tag: "线索建档",
+      title: "录入二级渠道线索 & 转化成交", sub: "绑定懂车帝/抖音/活动，固化双维度归因",
+      summary: "销售顾问录入客户线索（crm_lead）并绑定二级子渠道与市场活动（crm_campaign），成交后在订单固化成交归因，实现 CPL 与单车 CAC/ROI 闭环核算。",
+      rules: [
+        "首次获客归因固化在 mst_customer，成交归因固化在 sal_order。"
+      ],
+      states: ["线索建档 → 试驾 → 成交归因"],
+      tech: ["crm_channel", "crm_campaign", "crm_lead"]
+    },
+    {
+      id: "cust_lead", lane: "customer", col: 4, step: "05A", tag: "前端获客",
+      title: "多渠道留资 / 到店 / 老客转介绍", sub: "线上垂媒、短视频、车展活动、自然进店",
+      summary: "潜客通过懂车帝、汽车之家、抖音、小红书、车展巡展或老客转介绍进入车行集团获客漏斗。",
+      rules: [
+        "客户档案在集团内共享，跨店可识别但门店线索独立跟进。"
+      ],
+      states: ["潜客进入集团漏斗"],
+      tech: ["mst_customer"]
+    },
+    {
+      id: "sys_crm_attr", lane: "system", col: 4, step: "⚡", tag: "撞单预警", type: "system",
+      title: "集团多门店手机号防撞单高亮", sub: "实时校验跨店活跃线索/已成交，不阻断建档",
+      summary: "录入线索手机号瞬间，实时检索同租户下其他门店活跃线索或已成交记录，界面高亮提示撞单信息，避免销售盲目重复电话骚扰。",
+      rules: [
+        "仅高亮预警不阻断合法建档，由集团管理层按既定归属规则裁决。"
+      ],
+      states: ["实时撞单校验 · ROI 归因"],
+      tech: ["erp-crm", "crm_lead"]
+    },
+
+    // Col 5
+    {
+      id: "sys_care_engine", lane: "system", col: 5, step: "⚡", tag: "关怀规则引擎", type: "gate",
+      title: "事件驱动 8 类关怀 & 单一归属防重", sub: "首保/定保(日均里程)/续保/年检/回访/流失",
+      summary: "订阅 VehicleDeliveredEvent 与 WorkOrderClosedEvent，按可配置规则（品牌/动力类型覆盖）+ 日均里程推算（截断 [5,200] km/天）生成关怀任务，归属严格取最近服务门店（未维保取购车店）。",
+      rules: [
+        "8 类覆盖：首保、定保、续保(60/30/15天)、年检(2/4/6/8/10年)、交车3/7天与完工3天回访、生日/周年、12/18月流失唤回。",
+        "UK(tenant_id, vehicle_id, care_type, cycle_key) 幂等防重，杜绝集团多店重复联系。"
+      ],
+      states: ["零循环依赖事件驱动 · 单一归属"],
+      tech: ["crm_care_rule", "crm_care_task", "avg_daily_km"]
+    },
+
+    // Col 6
+    {
+      id: "crm_followup", lane: "crm", col: 6, step: "06A", tag: "轨1·人工跟进",
+      title: "跟进关怀任务 & 一键建维保预约", sub: "登记回访结果，同意进厂直转 aft_reception",
+      summary: "系统按归属门店客服组轮询派发 crm_care_task，客服/顾问在 PC 或移动端登记联系结果；客户同意进厂时一键生成维保预约单 crm_service_appointment。",
+      rules: [
+        "到店扫码直接带入售后 aft_reception 接车环检，形成获客→成交→回厂闭环。"
+      ],
+      states: ["crm_care_task → crm_service_appointment"],
+      tech: ["crm_care_task", "crm_service_appointment"]
+    },
+    {
+      id: "cust_care_appt", lane: "customer", col: 6, step: "06C", tag: "预约回厂",
+      title: "接收关怀提醒 / 预约进厂 / 退订 DND", sub: "按期回厂保养续保；可随时设置免打扰",
+      summary: "车主收到精准首保、续保、年检或满意度回访提醒后确认预约进厂；也可随时退订开启全局免打扰（do_not_disturb）或关闭分通道推送。",
+      rules: [
+        "保障车主良好服务体验与合规退订权，提升回厂率与续保率。"
+      ],
+      states: ["预约回厂 / 开启 DND"],
+      tech: ["mst_customer (do_not_disturb)"]
+    },
+    {
+      id: "ext_sms_push", lane: "extch", col: 6, step: "06B", tag: "轨2·自动触达",
+      title: "Outbox 异步发阿里云短信 / 企微消息", sub: "通过频控与 DND 后投递，回执落库",
+      summary: "经本地事件表 Outbox 可靠异步发送阿里云短信或企业微信外部联系人消息，发送记录与通道回执全量落库 crm_touch_log。",
+      rules: [
+        "支持按规则配置自动发送或顾问一键触发发送。"
+      ],
+      states: ["SENT / DELIVERED 回执落库"],
+      tech: ["sys_outbox_event", "crm_touch_log"]
+    },
+
+    // Col 7 (Security & Anti-Abuse Zone)
+    {
+      id: "adm_alert", lane: "admin", col: 7, step: "E4", tag: "风控告警", type: "approval",
+      title: "接收恶意刷接口 / 越权实时告警", sub: "企微/钉钉即时推送异常账号与冻结详情",
+      summary: "当触发三阶防机器人冻结账号或高频跨店/跨租户越权探测时，企微/钉钉实时向租户管理员推送风控告警，便于立即人工核查处置。",
+      rules: [
+        "可一键审计 TraceId 与操作人全量行为轨迹。"
+      ],
+      states: ["实时告警触达管理员"],
+      tech: ["企微/钉钉告警", "sys_audit_log"]
+    },
+    {
+      id: "sys_risk_block", lane: "system", col: 7, step: "E1", tag: "三阶防刷+越权", type: "gate",
+      title: "越权 403/404 & 三阶防机器人熔断", sub: "429限流 → 行为滑块 → 冻结30min秒踢写审计",
+      summary: "① 篡改 X-Store-Id/单据 ID 或无授权平台访问直接 403/404 并独立事务写 FAIL 审计；② Redis+Lua 按风险分级限流：偶发超频返 429 → 持续高频/高敏弹行为滑块 → 疑似脚本拖库自动冻结 30min + 递增 token_version 踢下线 + 写 RISK_BLOCK 告警。",
+      rules: [
+        "高敏接口（看明文 PII/导出/OCR）叠加小时/日配额，严防低频脚本拖库。",
+        "跨租户探测返回 404 不泄露目标单据是否存在。"
+      ],
+      states: ["429 → 滑块 → 冻结30min + RISK_BLOCK"],
+      tech: ["Redis + Lua 限流", "滑块验证码", "sys_audit_log"]
+    },
+    {
+      id: "sys_dnd_block", lane: "crm", col: 7, step: "E2", tag: "频控与免打扰", type: "exception",
+      title: "DND 免打扰 & 7 天频控硬拦截", sub: "同客户 7天<=1次 / 每天<=1条，记录 BLOCKED",
+      summary: "自动外发非紧急关怀/营销消息前强制校验 mst_customer.do_not_disturb、分通道开关及租户级频控（如 7 天最多 1 次、每天最多 1 条），命中即拦截并在 crm_touch_log 记录拦截原因。",
+      rules: [
+        "彻底避免短信轰炸引发客诉与监管合规风险。"
+      ],
+      states: ["crm_touch_log: BLOCKED (DND/FREQ)"],
+      tech: ["do_not_disturb", "crm_touch_log"]
+    }
+  ];
+
+  const EDGES = [
+    // IAM
+    { from: "plt_onboard", to: "adm_roles", kind: "main", label: "移交初始管理员" },
+    { from: "ext_wecom_sync", to: "adm_roles", kind: "main", label: "同步部门(不覆角色)" },
+    { from: "ext_wecom_sync", to: "sys_sync_kick", kind: "branch", label: "员工离职事件" },
+    { from: "adm_roles", to: "stf_login_switch", kind: "main", label: "赋权兼岗" },
+    { from: "stf_login_switch", to: "sys_five_layers", kind: "sys", label: "Bearer+X-Store-Id" },
+    { from: "sys_five_layers", to: "sys_audit_tier", kind: "sys", label: "核心写/看明文审计" },
+    { from: "sys_five_layers", to: "sys_risk_block", kind: "branch", label: "越权/超频拖库" },
+
+    // Support Grant & Audit
+    { from: "adm_grant", to: "plt_support", kind: "main", label: "限时2h只读授权" },
+    { from: "plt_support", to: "sys_audit_tier", kind: "sys", label: "IMPERSONATED留痕" },
+    { from: "plt_support", to: "sys_risk_block", kind: "branch", label: "无授权/越权写403" },
+    { from: "sys_risk_block", to: "adm_alert", kind: "branch", label: "冻结30m+告警" },
+
+    // CRM
+    { from: "cust_lead", to: "stf_lead", kind: "main", label: "留资到店" },
+    { from: "stf_lead", to: "sys_crm_attr", kind: "sys", label: "撞单校验+归因" },
+    { from: "sys_crm_attr", to: "sys_care_engine", kind: "sys", label: "交车/离厂领域事件" },
+    { from: "sys_care_engine", to: "crm_followup", kind: "main", label: "轨1:派跟进任务" },
+    { from: "sys_care_engine", to: "ext_sms_push", kind: "sys", label: "轨2:Outbox外发" },
+    { from: "crm_followup", to: "cust_care_appt", kind: "main", label: "回访建预约" },
+    { from: "ext_sms_push", to: "cust_care_appt", kind: "main", label: "短信/企微触达" },
+    { from: "sys_care_engine", to: "sys_dnd_block", kind: "branch", label: "校验DND/7天频控" },
+    { from: "cust_care_appt", to: "sys_dnd_block", kind: "branch", label: "退订开启DND" }
+  ];
+
+  let currentScenario = "all";
+  let selectedNodeId = null;
+  let currentZoom = 1;
+
+  const phaseHeaderEl = document.getElementById("phaseHeader");
+  const lanesStackEl = document.getElementById("lanesStack");
+  const edgesSvgEl = document.getElementById("edgesSvg");
+  const boardCanvasEl = document.getElementById("boardCanvas");
+  const bannerTitleEl = document.getElementById("bannerTitle");
+  const bannerDescEl = document.getElementById("bannerDesc");
+  const zoomLabelEl = document.getElementById("zoomLabel");
+  const drawerEl = document.getElementById("detailDrawer");
+  const drawerBackdropEl = document.getElementById("drawerBackdrop");
+  const drawerBadgesEl = document.getElementById("drawerBadges");
+  const drawerTitleEl = document.getElementById("drawerTitle");
+  const drawerBodyEl = document.getElementById("drawerBody");
+
+  const nodeMap = new Map(NODES.map(n => [n.id, n]));
+  const laneMap = new Map(LANES.map(l => [l.id, l]));
+  const phaseMap = new Map(PHASES.map(p => [p.col, p]));
+
+  function renderGrid() {
+    phaseHeaderEl.innerHTML = `<div class="corner-cell">角色泳道 \\ 治理与运营阶段</div>` +
+      PHASES.map(p => `
+        <div class="phase-pill ${p.isException ? 'phase-exception' : ''}">
+          <div class="phase-num">${p.num}</div>
+          <div class="phase-name">${p.name}</div>
+          <div class="phase-sub">${p.sub}</div>
+        </div>
+      `).join("");
+
+    lanesStackEl.innerHTML = LANES.map(lane => {
+      const cells = PHASES.map(phase => {
+        const node = NODES.find(n => n.lane === lane.id && n.col === phase.col);
+        const cls = phase.isException ? "lane-cell exception-col" : "lane-cell";
+        if (!node) return `<div class="${cls}"></div>`;
+        const typeCls = node.type ? `node-${node.type}` : "";
+        return `
+          <div class="${cls}">
+            <button type="button" class="node-card ${typeCls}" data-node-id="${node.id}">
+              <div class="node-top">
+                <span class="node-tag">${node.tag}</span>
+                <span class="node-step-id">${node.step}</span>
+              </div>
+              <div class="node-title">${node.title}</div>
+              <div class="node-sub">${node.sub}</div>
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="lane-row" data-lane="${lane.id}">
+          <div class="lane-label">
+            <div class="lane-title">
+              <span class="lane-dot" style="background:${lane.color}"></span>
+              <span>${lane.name}</span>
+            </div>
+            <div class="lane-desc">${lane.desc}</div>
+          </div>
+          ${cells}
+        </div>
+      `;
+    }).join("");
+
+    lanesStackEl.querySelectorAll(".node-card").forEach(btn => {
+      btn.addEventListener("click", () => openNodeDetail(btn.getAttribute("data-node-id")));
+    });
+  }
+
+  function getBox(id) {
+    const el = lanesStackEl.querySelector(`[data-node-id="${id}"]`);
+    if (!el) return null;
+    const canvasRect = boardCanvasEl.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const scale = currentZoom || 1;
+    return {
+      x: (r.left - canvasRect.left) / scale,
+      y: (r.top - canvasRect.top) / scale,
+      w: r.width / scale,
+      h: r.height / scale
+    };
+  }
+
+  function renderEdges() {
+    const w = boardCanvasEl.scrollWidth;
+    const h = boardCanvasEl.scrollHeight;
+    edgesSvgEl.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    edgesSvgEl.setAttribute("width", w);
+    edgesSvgEl.setAttribute("height", h);
+
+    const defs = `
+      <defs>
+        <marker id="arrow-main" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />
+        </marker>
+        <marker id="arrow-main-hi" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb" />
+        </marker>
+        <marker id="arrow-branch" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626" />
+        </marker>
+        <marker id="arrow-sys" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5" />
+        </marker>
+      </defs>
+    `;
+
+    let pathsHtml = "";
+    let labelsHtml = "";
+
+    EDGES.forEach((edge, idx) => {
+      const a = getBox(edge.from);
+      const b = getBox(edge.to);
+      if (!a || !b) return;
+
+      const sameCol = Math.abs((a.x + a.w / 2) - (b.x + b.w / 2)) < 20;
+      const sameRow = Math.abs((a.y + a.h / 2) - (b.y + b.h / 2)) < 20;
+
+      let d = "";
+      let lx = 0, ly = 0;
+
+      if (sameCol) {
+        const goDown = b.y > a.y;
+        const x1 = a.x + a.w / 2;
+        const y1 = goDown ? a.y + a.h : a.y;
+        const x2 = b.x + b.w / 2;
+        const y2 = goDown ? b.y : b.y + b.h;
+        if (Math.abs(y2 - y1) > 120) {
+          const offsetSide = goDown ? 10 : -10;
+          const cx = goDown ? a.x + a.w + 12 : a.x - 12;
+          const sx = goDown ? a.x + a.w : a.x;
+          const ex = goDown ? b.x + b.w : b.x;
+          d = `M ${sx} ${a.y + a.h / 2} C ${cx + offsetSide} ${a.y + a.h / 2}, ${cx + offsetSide} ${b.y + b.h / 2}, ${ex} ${b.y + b.h / 2}`;
+          lx = cx + offsetSide;
+          ly = (a.y + b.y + a.h) / 2;
+        } else {
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          lx = x1;
+          ly = (y1 + y2) / 2;
+        }
+      } else if (sameRow && Math.abs(b.x - a.x) < 260) {
+        const goRight = b.x > a.x;
+        const x1 = goRight ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2;
+        const x2 = goRight ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2;
+        d = `M ${x1} ${y1} L ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = y1 - 10;
+      } else if (sameRow) {
+        const archY = Math.min(a.y, b.y) - 14;
+        const xStart = a.x + a.w * 0.72;
+        const xEnd = b.x + b.w * 0.28;
+        d = `M ${xStart} ${a.y} Q ${(xStart + xEnd) / 2} ${archY - 14}, ${xEnd} ${b.y}`;
+        lx = (xStart + xEnd) / 2;
+        ly = archY - 6;
+      } else {
+        const goRight = b.x > a.x;
+        const x1 = goRight ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2;
+        const x2 = goRight ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2;
+        const dx = Math.max(24, Math.abs(x2 - x1) * 0.42);
+        const c1x = goRight ? x1 + dx : x1 - dx;
+        const c2x = goRight ? x2 - dx : x2 + dx;
+        d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = (y1 + y2) / 2 - 4;
+      }
+
+      let stroke = "#64748b";
+      let dash = "";
+      let marker = "url(#arrow-main)";
+      if (edge.kind === "branch") { stroke = "#dc2626"; dash = "5,4"; marker = "url(#arrow-branch)"; }
+      else if (edge.kind === "sys") { stroke = "#4f46e5"; dash = "2.5,3.5"; marker = "url(#arrow-sys)"; }
+
+      pathsHtml += `<path class="edge-path" data-edge-idx="${idx}" data-from="${edge.from}" data-to="${edge.to}" data-kind="${edge.kind}" d="${d}" stroke="${stroke}" stroke-width="1.7" ${dash ? `stroke-dasharray="${dash}"` : ""} marker-end="${marker}" />`;
+
+      if (edge.label) {
+        const textW = edge.label.length * 10.5 + 10;
+        labelsHtml += `
+          <g class="edge-label-group" data-edge-idx="${idx}" data-from="${edge.from}" data-to="${edge.to}">
+            <rect class="edge-label-bg" x="${lx - textW / 2}" y="${ly - 8}" width="${textW}" height="16" />
+            <text class="edge-label-text" x="${lx}" y="${ly + 3.5}" text-anchor="middle">${edge.label}</text>
+          </g>
+        `;
+      }
+    });
+
+    edgesSvgEl.innerHTML = defs + pathsHtml + labelsHtml;
+    applyHighlighting();
+  }
+
+  function applyHighlighting() {
+    const scenario = SCENARIOS[currentScenario];
+    const activeSet = scenario.nodes ? new Set(scenario.nodes) : null;
+    bannerTitleEl.textContent = scenario.title;
+    bannerDescEl.textContent = scenario.desc;
+
+    lanesStackEl.querySelectorAll(".node-card").forEach(el => {
+      const id = el.getAttribute("data-node-id");
+      el.classList.toggle("selected", id === selectedNodeId);
+      el.classList.toggle("dimmed", activeSet ? !activeSet.has(id) : false);
+    });
+
+    edgesSvgEl.querySelectorAll(".edge-path").forEach(path => {
+      const from = path.getAttribute("data-from");
+      const to = path.getAttribute("data-to");
+      const kind = path.getAttribute("data-kind");
+      const inScenario = !activeSet || (activeSet.has(from) && activeSet.has(to));
+      const touchesSelected = selectedNodeId && (from === selectedNodeId || to === selectedNodeId);
+
+      path.classList.toggle("dimmed", !inScenario);
+      path.classList.toggle("highlighted", Boolean(touchesSelected) || (Boolean(activeSet) && inScenario));
+      if (kind === "main") {
+        const hi = touchesSelected || (activeSet && inScenario);
+        path.setAttribute("stroke", hi ? "#2563eb" : "#64748b");
+        path.setAttribute("marker-end", hi ? "url(#arrow-main-hi)" : "url(#arrow-main)");
+      }
+    });
+
+    edgesSvgEl.querySelectorAll(".edge-label-group").forEach(g => {
+      const from = g.getAttribute("data-from");
+      const to = g.getAttribute("data-to");
+      g.classList.toggle("dimmed", activeSet ? !(activeSet.has(from) && activeSet.has(to)) : false);
+    });
+  }
+
+  function openNodeDetail(id) {
+    const node = nodeMap.get(id);
+    if (!node) return;
+    selectedNodeId = id;
+    applyHighlighting();
+
+    const lane = laneMap.get(node.lane);
+    const phase = phaseMap.get(node.col);
+
+    drawerBadgesEl.innerHTML = `
+      <span class="drawer-badge" style="background:${lane.color}18;color:${lane.color}">${lane.name}</span>
+      <span class="drawer-badge">${phase.name}</span>
+      <span class="drawer-badge" style="background:#f1f5f9;color:#475569">${node.tag}</span>
+    `;
+    drawerTitleEl.textContent = `${node.step === '⚡' ? '⚡ ' : node.step + ' · '}${node.title}`;
+
+    const upstream = EDGES.filter(e => e.to === id).map(e => nodeMap.get(e.from)?.title).filter(Boolean);
+    const downstream = EDGES.filter(e => e.from === id).map(e => nodeMap.get(e.to)?.title).filter(Boolean);
+
+    drawerBodyEl.innerHTML = `
+      <div class="detail-section">
+        <h4>业务说明</h4>
+        <p>${node.summary}</p>
+      </div>
+      <div class="detail-section">
+        <h4>核心安全与业务规则</h4>
+        <ul class="detail-list">${node.rules.map(r => `<li>${r}</li>`).join("")}</ul>
+      </div>
+      <div class="detail-section">
+        <h4>状态与动作</h4>
+        <div class="state-chip-row">${node.states.map(s => `<span class="state-chip">${s}</span>`).join("")}</div>
+      </div>
+      <div class="detail-section">
+        <h4>关联模块 / 核心表与事件</h4>
+        <div class="state-chip-row">${node.tech.map(t => `<span class="code-chip">${t}</span>`).join("")}</div>
+      </div>
+      <div class="detail-section">
+        <h4>上下游衔接</h4>
+        <ul class="detail-list">
+          <li><strong>前置步骤：</strong>${upstream.length ? upstream.join("、") : "流程起点"}</li>
+          <li><strong>后续流向：</strong>${downstream.length ? downstream.join("、") : "流程终点 / 闭环"}</li>
+        </ul>
+      </div>
+    `;
+
+    drawerEl.classList.add("open");
+    drawerEl.setAttribute("aria-hidden", "false");
+    drawerBackdropEl.classList.add("open");
+  }
+
+  function closeDrawer() {
+    selectedNodeId = null;
+    drawerEl.classList.remove("open");
+    drawerEl.setAttribute("aria-hidden", "true");
+    drawerBackdropEl.classList.remove("open");
+    applyHighlighting();
+  }
+
+  function setZoom(val) {
+    currentZoom = Math.min(1.25, Math.max(0.7, Number(val.toFixed(2))));
+    boardCanvasEl.style.transform = `scale(${currentZoom})`;
+    zoomLabelEl.textContent = `${Math.round(currentZoom * 100)}%`;
+  }
+
+  document.querySelectorAll(".seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentScenario = btn.getAttribute("data-scenario");
+      applyHighlighting();
+    });
+  });
+
+  document.getElementById("btnZoomIn").addEventListener("click", () => setZoom(currentZoom + 0.1));
+  document.getElementById("btnZoomOut").addEventListener("click", () => setZoom(currentZoom - 0.1));
+  document.getElementById("btnReset").addEventListener("click", () => {
+    setZoom(1);
+    currentScenario = "all";
+    document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-scenario") === "all"));
+    closeDrawer();
+  });
+  document.getElementById("btnCloseDrawer").addEventListener("click", closeDrawer);
+  drawerBackdropEl.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(renderEdges, 80);
+  });
+
+  renderGrid();
+  requestAnimationFrame(() => requestAnimationFrame(renderEdges));
+})();
+</script>
+</body>
+</html>

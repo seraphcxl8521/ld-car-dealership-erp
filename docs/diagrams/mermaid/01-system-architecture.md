@@ -1,6 +1,6 @@
 # 01. 整体系统架构与阿里云部署拓扑
 
-> 对应权威文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[RELIABILITY.md](../RELIABILITY.md)、[ADR-001](../design-docs/001-modular-monolith-and-multi-tenancy.md)、[ADR-002](../design-docs/002-external-integrations-and-outbox.md)
+> 对应权威文档：[ARCHITECTURE.md](../../../ARCHITECTURE.md)、[RELIABILITY.md](../../RELIABILITY.md)、[ADR-001](../../design-docs/001-modular-monolith-and-multi-tenancy.md)、[ADR-002](../../design-docs/002-external-integrations-and-outbox.md)
 
 ## 1. 系统分层与阿里云生产拓扑图
 

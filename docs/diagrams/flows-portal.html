@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>业务流程全景门户 · ld-car-dealership-erp</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --fg: #0f172a;
+    --fg-2: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --primary: #2563eb;
+    --primary-soft: #eff6ff;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+  }
+
+  .portal-layout {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* Top Header */
+  .portal-header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 18px 0;
+    box-shadow: var(--shadow-sm);
+    z-index: 10;
+    flex-shrink: 0;
+  }
+
+  .header-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-logo {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    letter-spacing: -0.02em;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    border: 1px solid #bfdbfe;
+  }
+  .brand-sub {
+    margin: 1px 0 0;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .action-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--fg-2);
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.14s ease;
+  }
+  .action-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .shortcut-hint {
+    font-size: 11px;
+    color: var(--muted);
+    padding-right: 4px;
+  }
+  .shortcut-hint kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--fg-2);
+  }
+
+  /* Tabs Bar */
+  .tabs-bar {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs-bar::-webkit-scrollbar { display: none; }
+
+  .tab-btn {
+    border: none;
+    border-bottom: 2.5px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 8px 14px 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    border-radius: 7px 7px 0 0;
+    transition: all 0.14s ease;
+  }
+  .tab-btn:hover {
+    color: var(--fg);
+    background: var(--surface-2);
+  }
+  .tab-btn.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .tab-num {
+    font-size: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .tab-btn.active .tab-num {
+    background: var(--primary);
+    color: #ffffff;
+  }
+  .tab-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Viewport */
+  .portal-stage {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .flow-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: var(--bg);
+    display: none;
+  }
+  .flow-frame.active {
+    display: block;
+  }
+
+  /* Overview Drawer / Quick Switcher Bar */
+  .status-bar {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 6px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .status-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .status-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    color: var(--fg-2);
+  }
+
+  @media (max-width: 900px) {
+    .shortcut-hint { display: none; }
+    .brand-sub { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="portal-layout">
+  <header class="portal-header">
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-logo">ERP</div>
+        <div>
+          <h1 class="brand-title">
+            ld-car-dealership-erp 业务流程全景门户
+            <span class="brand-badge">6 大核心域 · 离线演示版</span>
+          </h1>
+          <p class="brand-sub">多租户 SaaS 4S 店车行集团 ERP · 7 泳道交互式业务流程图统一汇报入口</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="shortcut-hint">快捷键 <kbd>1</kbd>–<kbd>6</kbd> 切换</span>
+        <a class="action-btn" href="architecture-overview.html" target="_blank" rel="noopener">系统架构总览 ↗</a>
+        <a class="action-btn" id="btnOpenStandalone" href="interactive/01-sales-flow.html" target="_blank" rel="noopener">新窗口打开当前图 ↗</a>
+      </div>
+    </div>
+
+    <nav class="tabs-bar" id="tabsBar" role="tablist" aria-label="6 大业务域流程图切换"></nav>
+  </header>
+
+  <main class="portal-stage" id="portalStage"></main>
+
+  <footer class="status-bar">
+    <div class="status-left">
+      <strong id="statusName">新车销售全流程</strong>
+      <span id="statusDesc">现车 24h 暂锁 / 期货配额 / 意向金转抵 / PDI 精品 / 按揭特批放车 / 退订违约金</span>
+    </div>
+    <div>
+      <span>当前文件：</span>
+      <span class="status-pill" id="statusFile">interactive/01-sales-flow.html</span>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  const FLOWS = [
+    {
+      id: "sales",
+      num: "01",
+      name: "新车销售全流程",
+      file: "interactive/01-sales-flow.html",
+      color: "#2563eb",
+      desc: "线索防撞单 → 现车 24h 暂锁 / 期货配额 → 意向金转抵与电子签章 → PDI 精品 → 全款/按揭特批放车 → 车籍毛利与 CRM 关怀"
+    },
+    {
+      id: "aftersales",
+      num: "02",
+      name: "售后维保与配件 FIFO",
+      file: "interactive/02-aftersales-flow.html",
+      color: "#7c3aed",
+      desc: "OCR 接车环检 → 全量强制电子委托书 → 严格 FIFO 领料与跨店调拨 → 增项确认 → 独立质检与多付费方拆单 → 退料回冲与反结算"
+    },
+    {
+      id: "procurement",
+      num: "03",
+      name: "采购与验收入库",
+      file: "interactive/03-procurement-flow.html",
+      color: "#059669",
+      desc: "门店自采 / 集团集采 → 在途 VIN 预配 → 扫 VIN 验车与质损隔离 → 合格证库融赎证 → 配件不含税 FIFO 建批与原批次退货"
+    },
+    {
+      id: "finance",
+      num: "04",
+      name: "业务财务与对账月结",
+      file: "interactive/04-finance-flow.html",
+      color: "#e11d48",
+      desc: "多渠道收款与公户双步复核 → 跨店内部往来自动抵消 → T-1 日终对账与长短款闭环 → 按月锁账防篡改 → 金蝶/用友凭证导出"
+    },
+    {
+      id: "catalog",
+      num: "05",
+      name: "商品目录与盘点预警",
+      file: "interactive/05-catalog-inventory-flow.html",
+      color: "#d97706",
+      desc: "集团统一 SKU 上下架审批 → 门店限价自主定价 → 套餐 BOM 展开 → 移动端扫码盲盘与 FIFO 二级核销 → 库龄/安全库存/呆滞件预警"
+    },
+    {
+      id: "iam-crm",
+      num: "06",
+      name: "IAM 安全与 CRM 运营",
+      file: "interactive/06-iam-crm-flow.html",
+      color: "#0f766e",
+      desc: "五重权限防护与底价裁剪 → 跨店兼岗与企微离职秒踢 → SaaS 限时支持授权与热冷审计 → CRM 二级渠道归因与单一归属双轨关怀"
+    }
+  ];
+
+  const tabsBarEl = document.getElementById("tabsBar");
+  const stageEl = document.getElementById("portalStage");
+  const btnOpenStandalone = document.getElementById("btnOpenStandalone");
+  const statusNameEl = document.getElementById("statusName");
+  const statusDescEl = document.getElementById("statusDesc");
+  const statusFileEl = document.getElementById("statusFile");
+
+  const loadedFrames = new Map();
+  let activeId = null;
+
+  function renderTabs() {
+    tabsBarEl.innerHTML = FLOWS.map(f => `
+      <button type="button" class="tab-btn" role="tab" data-flow-id="${f.id}">
+        <span class="tab-num">${f.num}</span>
+        <span class="tab-dot" style="background:${f.color}"></span>
+        <span>${f.name}</span>
+      </button>
+    `).join("");
+
+    tabsBarEl.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => activate(btn.getAttribute("data-flow-id"), true));
+    });
+  }
+
+  function activate(id, updateHash) {
+    const flow = FLOWS.find(f => f.id === id) || FLOWS[0];
+    if (activeId === flow.id) return;
+    activeId = flow.id;
+
+    // Lazy create iframe and keep alive to preserve zoom/selection state
+    if (!loadedFrames.has(flow.id)) {
+      const iframe = document.createElement("iframe");
+      iframe.className = "flow-frame";
+      iframe.src = flow.file;
+      iframe.title = flow.name;
+      stageEl.appendChild(iframe);
+      loadedFrames.set(flow.id, iframe);
+    }
+
+    loadedFrames.forEach((frame, key) => {
+      frame.classList.toggle("active", key === flow.id);
+    });
+
+    tabsBarEl.querySelectorAll(".tab-btn").forEach(btn => {
+      const isAct = btn.getAttribute("data-flow-id") === flow.id;
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-selected", String(isAct));
+    });
+
+    btnOpenStandalone.href = flow.file;
+    statusNameEl.textContent = `${flow.num} · ${flow.name}`;
+    statusDescEl.textContent = flow.desc;
+    statusFileEl.textContent = flow.file;
+
+    if (updateHash) {
+      history.replaceState(null, "", `#${flow.id}`);
+    }
+  }
+
+  // Keyboard shortcuts 1..6
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < FLOWS.length) {
+      activate(FLOWS[idx].id, true);
+    }
+  });
+
+  window.addEventListener("hashchange", () => {
+    const hashId = location.hash.replace(/^#/, "");
+    if (FLOWS.some(f => f.id === hashId)) {
+      activate(hashId, false);
+    }
+  });
+
+  renderTabs();
+  const initId = location.hash.replace(/^#/, "");
+  activate(FLOWS.some(f => f.id === initId) ? initId : FLOWS[0].id, false);
+})();
+</script>
+</body>
+</html>

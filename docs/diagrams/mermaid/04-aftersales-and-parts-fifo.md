@@ -1,6 +1,6 @@
 # 04. 售后维保工单与配件 FIFO 流程图
 
-> 对应权威文档：[aftersales-workorder-and-parts-fifo.md](../product-specs/aftersales-workorder-and-parts-fifo.md)、[catalog-and-inventory.md](../product-specs/catalog-and-inventory.md)
+> 对应权威文档：[aftersales-workorder-and-parts-fifo.md](../../product-specs/aftersales-workorder-and-parts-fifo.md)、[catalog-and-inventory.md](../../product-specs/catalog-and-inventory.md)
 
 ## 1. 售后接车、全量电子签章、增项确认与多付费方结算流程
 

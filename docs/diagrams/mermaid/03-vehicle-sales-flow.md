@@ -1,6 +1,6 @@
 # 03. 新车销售全流程跨角色泳道图
 
-> 对应权威文档：[vehicle-sales-flow.md](../product-specs/vehicle-sales-flow.md)、[ADR-005](../design-docs/005-crm-acquisition-and-lifecycle-care.md)
+> 对应权威文档：[vehicle-sales-flow.md](../../product-specs/vehicle-sales-flow.md)、[ADR-005](../../design-docs/005-crm-acquisition-and-lifecycle-care.md)
 
 ## 1. 端到端新车销售、PDI 联动、放车与售后转档泳道图
 

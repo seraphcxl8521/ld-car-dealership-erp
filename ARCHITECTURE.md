@@ -220,7 +220,7 @@ ld-car-dealership-erp/
 
 ## 8. 横切约束与关联文档
 
-- **整体架构图与关键业务流程图**：[docs/diagrams/index.md](docs/diagrams/index.md)（含离线交互演示页 [architecture-overview.html](docs/diagrams/architecture-overview.html)）
+- **整体架构图与关键业务流程图**：[docs/diagrams/index.md](docs/diagrams/index.md)（含 6 大业务域统一离线门户 [flows-portal.html](docs/diagrams/flows-portal.html) 与架构交互总览 [architecture-overview.html](docs/diagrams/architecture-overview.html)）
 - **安全、权限与敏感数据**：[docs/SECURITY.md](docs/SECURITY.md)
 - **阿里云与 Docker 部署、备份与故障处理**：[docs/RELIABILITY.md](docs/RELIABILITY.md)
 - **前端工程、双端架构与交互约束**：[docs/FRONTEND.md](docs/FRONTEND.md)

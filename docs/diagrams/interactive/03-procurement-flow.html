@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>采购与验收入库业务泳道图（整车 VIN + 配件 FIFO） · ld-car-dealership-erp</title>
+<style>
+  :root {
+    --page-bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-subtle: #f1f5f9;
+    --fg: #0f172a;
+    --fg-secondary: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --primary: #2563eb;
+    --primary-soft: #eff6ff;
+    --primary-border: #bfdbfe;
+
+    --lane-supplier: #0284c7;
+    --lane-supplier-bg: #f0f9ff;
+    --lane-proc: #2563eb;
+    --lane-proc-bg: #eff6ff;
+    --lane-approval: #d97706;
+    --lane-approval-bg: #fffbeb;
+    --lane-vehwh: #059669;
+    --lane-vehwh-bg: #ecfdf5;
+    --lane-partwh: #7c3aed;
+    --lane-partwh-bg: #f5f3ff;
+    --lane-finance: #e11d48;
+    --lane-finance-bg: #fff1f2;
+    --lane-system: #4f46e5;
+    --lane-system-bg: #eef2ff;
+
+    --danger: #dc2626;
+    --radius: 10px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--page-bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app-shell { max-width: 1680px; margin: 0 auto; padding: 18px 20px 32px; }
+
+  .top-bar {
+    display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+    gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px;
+  }
+  .title-block h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; display: flex; align-items: center; gap: 10px; }
+  .badge-version { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-border); }
+  .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+
+  .controls-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .scenario-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .scenario-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .seg-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg-secondary);
+    padding: 6px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm);
+  }
+  .seg-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .seg-btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
+  .seg-btn .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.85; }
+
+  .tool-actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn { border: 1px solid var(--border); background: var(--surface); color: var(--fg-secondary); padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .icon-btn:hover { border-color: var(--border-strong); background: var(--surface-subtle); }
+  .zoom-val { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); min-width: 40px; text-align: center; }
+
+  .scenario-banner {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 14px; background: var(--surface); border: 1px solid var(--border); border-left: 3.5px solid var(--primary);
+    border-radius: 8px; margin-bottom: 12px; font-size: 12.5px; box-shadow: var(--shadow-sm);
+  }
+  .scenario-banner strong { color: var(--fg); }
+  .scenario-banner .desc { color: var(--fg-secondary); }
+  .kpi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kpi-chip { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface-subtle); color: var(--fg-secondary); border: 1px solid var(--border); }
+
+  .board-frame { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); overflow: hidden; }
+  .board-scroll { overflow-x: auto; overflow-y: visible; padding: 14px; background-image: radial-gradient(#e2e8f0 0.8px, transparent 0.8px); background-size: 18px 18px; }
+  .board-canvas { position: relative; min-width: 1480px; transform-origin: top left; transition: transform 0.15s ease; }
+
+  .phase-header-grid { display: grid; grid-template-columns: 152px repeat(7, minmax(176px, 1fr)); gap: 12px; margin-bottom: 10px; position: relative; z-index: 2; }
+  .corner-cell { display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+  .phase-pill { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--primary); border-radius: 8px; padding: 7px 10px; box-shadow: var(--shadow-sm); }
+  .phase-pill.phase-exception { border-top-color: var(--danger); background: #fff8f8; }
+  .phase-num { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--primary); letter-spacing: 0.04em; }
+  .phase-pill.phase-exception .phase-num { color: var(--danger); }
+  .phase-name { font-size: 13px; font-weight: 700; color: var(--fg); margin-top: 1px; }
+  .phase-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .lanes-stack { display: flex; flex-direction: column; gap: 8px; position: relative; z-index: 2; }
+  .lane-row {
+    display: grid; grid-template-columns: 152px repeat(7, minmax(176px, 1fr)); gap: 12px;
+    align-items: stretch; min-height: 92px; border-radius: 9px; border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.88); padding: 8px 10px 8px 8px;
+  }
+  .lane-row[data-lane="supplier"] { border-left: 4px solid var(--lane-supplier); background: linear-gradient(90deg, var(--lane-supplier-bg) 0, var(--lane-supplier-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="proc"]     { border-left: 4px solid var(--lane-proc);     background: linear-gradient(90deg, var(--lane-proc-bg) 0, var(--lane-proc-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="approval"] { border-left: 4px solid var(--lane-approval); background: linear-gradient(90deg, var(--lane-approval-bg) 0, var(--lane-approval-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="vehwh"]    { border-left: 4px solid var(--lane-vehwh);    background: linear-gradient(90deg, var(--lane-vehwh-bg) 0, var(--lane-vehwh-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="partwh"]   { border-left: 4px solid var(--lane-partwh);   background: linear-gradient(90deg, var(--lane-partwh-bg) 0, var(--lane-partwh-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="finance"]  { border-left: 4px solid var(--lane-finance);  background: linear-gradient(90deg, var(--lane-finance-bg) 0, var(--lane-finance-bg) 156px, rgba(255,255,255,0.92) 156px); }
+  .lane-row[data-lane="system"]   { border-left: 4px solid var(--lane-system);   background: linear-gradient(90deg, var(--lane-system-bg) 0, var(--lane-system-bg) 156px, rgba(248,250,255,0.92) 156px); }
+
+  .lane-label { display: flex; flex-direction: column; justify-content: center; padding: 6px 10px 6px 8px; border-right: 1px dashed var(--border-strong); }
+  .lane-title { font-size: 13px; font-weight: 700; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+  .lane-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .lane-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .lane-cell { display: flex; align-items: center; justify-content: center; padding: 3px 2px; position: relative; }
+  .lane-cell.exception-col { background: rgba(254, 242, 242, 0.45); border-radius: 8px; }
+
+  .node-card {
+    width: 100%; min-height: 70px; background: var(--surface); border: 1.5px solid var(--border-strong);
+    border-radius: 9px; padding: 8px 10px; cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.18s ease;
+    box-shadow: var(--shadow-sm); position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-align: left;
+  }
+  .node-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--primary); z-index: 5; }
+  .node-card.selected { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2), var(--shadow-md); z-index: 6; }
+  .node-card.dimmed { opacity: 0.24; filter: grayscale(40%); }
+  .node-card.node-approval { border-color: #f59e0b; background: #fffdf5; }
+  .node-card.node-exception { border-style: dashed; border-color: #ef4444; background: #fffafa; }
+  .node-card.node-system { border-color: #818cf8; background: #fafaff; }
+  .node-card.node-gate { border-width: 2px; border-color: #4f46e5; background: linear-gradient(180deg, #eef2ff 0%, #ffffff 100%); }
+
+  .node-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .node-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--surface-subtle); color: var(--fg-secondary); white-space: nowrap; }
+  .node-approval .node-tag { background: #fef3c7; color: #b45309; }
+  .node-exception .node-tag { background: #fee2e2; color: #b91c1c; }
+  .node-system .node-tag, .node-gate .node-tag { background: #e0e7ff; color: #3730a3; }
+
+  .node-step-id { font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  .node-title { font-size: 12.5px; font-weight: 700; color: var(--fg); line-height: 1.3; }
+  .node-sub { font-size: 11px; color: var(--muted); line-height: 1.3; }
+
+  .edges-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+  .edge-path { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.18s ease, stroke-width 0.18s ease; }
+  .edge-path.dimmed { opacity: 0.1; }
+  .edge-path.highlighted { stroke-width: 2.6 !important; opacity: 1 !important; }
+  .edge-label-bg { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1; rx: 4; ry: 4; }
+  .edge-label-text { font-size: 10px; font-weight: 600; fill: #475569; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  .edge-label-group.dimmed { opacity: 0.1; }
+
+  .legend-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface-subtle); font-size: 11.5px; color: var(--muted);
+  }
+  .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-line { width: 22px; height: 0; border-top: 2px solid #64748b; }
+  .legend-line.dashed { border-top-style: dashed; border-top-color: #dc2626; }
+  .legend-line.dotted { border-top-style: dotted; border-top-color: #4f46e5; border-top-width: 2.5px; }
+  .legend-box { width: 14px; height: 11px; border-radius: 3px; border: 1.5px solid #f59e0b; background: #fffdf5; }
+  .legend-box.sys { border-color: #818cf8; background: #fafaff; }
+
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.22); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40; }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .detail-drawer {
+    position: fixed; top: 0; right: 0; width: 420px; max-width: 92vw; height: 100%;
+    background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg);
+    transform: translateX(100%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 50; display: flex; flex-direction: column;
+  }
+  .detail-drawer.open { transform: translateX(0); }
+  .drawer-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: var(--surface-subtle); }
+  .drawer-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .drawer-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+  .drawer-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--fg); }
+  .close-btn { border: 1px solid var(--border); background: var(--surface); color: var(--muted); width: 28px; height: 28px; border-radius: 7px; font-size: 16px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+  .close-btn:hover { color: var(--fg); border-color: var(--border-strong); }
+
+  .drawer-body { padding: 16px 18px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+  .detail-section { border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; background: var(--surface); }
+  .detail-section h4 { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .detail-section p { margin: 0; font-size: 13px; color: var(--fg-secondary); }
+  .detail-list { margin: 0; padding-left: 16px; color: var(--fg-secondary); font-size: 12.5px; }
+  .detail-list li { margin-bottom: 4px; }
+  .detail-list li:last-child { margin-bottom: 0; }
+  .state-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; padding: 2px 7px; border-radius: 5px; background: #f1f5f9; color: #1e293b; border: 1px solid #e2e8f0; }
+  .state-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 5px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+
+  @media print {
+    .controls-row, .drawer-backdrop, .detail-drawer { display: none !important; }
+    .board-scroll { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="top-bar">
+    <div class="title-block">
+      <h1>
+        采购与验收入库业务泳道图（整车 VIN + 配件 FIFO）
+        <span class="badge-version">v1.0 · 7 泳道端到端</span>
+      </h1>
+      <p class="subtitle">覆盖「门店自采/集团集采 → 审批发运 → 移动端扫 VIN 验车 / 配件分批验收 → 质损隔离与合格证库融赎证 → 不含税 FIFO 建批与应付挂账」及拒收/原批次退货风控 · 点击任意节点查看详情</p>
+    </div>
+  </header>
+
+  <div class="controls-row">
+    <div class="scenario-bar" role="tablist" aria-label="业务场景高亮切换">
+      <span class="scenario-label">场景路径高亮：</span>
+      <button class="seg-btn active" data-scenario="all"><span class="dot"></span>全览（整车 + 配件双供应链）</button>
+      <button class="seg-btn" data-scenario="vehicle_normal"><span class="dot"></span>整车采购 + 合格证质押赎回</button>
+      <button class="seg-btn" data-scenario="parts_fifo"><span class="dot"></span>配件分批验收 + 不含税 FIFO 建批</button>
+      <button class="seg-btn" data-scenario="exception"><span class="dot"></span>运输质损隔离 / 拒收 / 配件原批次退货</button>
+    </div>
+    <div class="tool-actions">
+      <button class="icon-btn" id="btnZoomOut" title="缩小">－</button>
+      <span class="zoom-val" id="zoomLabel">100%</span>
+      <button class="icon-btn" id="btnZoomIn" title="放大">＋</button>
+      <button class="icon-btn" id="btnReset" title="重置选中与缩放">重置视角</button>
+    </div>
+  </div>
+
+  <div class="scenario-banner">
+    <div>
+      <strong id="bannerTitle">全览模式</strong>：
+      <span class="desc" id="bannerDesc">展示整车（一车一档 VIN 重资产）与配件（多 SKU 不含税 FIFO 批次）双供应链从采购审批到验收入库、合格证赎回及退货风控的完整闭环。</span>
+    </div>
+    <div class="kpi-chips">
+      <span class="kpi-chip">质损车误锁 = 0</span>
+      <span class="kpi-chip">未赎证误放车 = 0</span>
+      <span class="kpi-chip">批次与总库差异 = 0</span>
+      <span class="kpi-chip">支持自采 / 集采双模式</span>
+    </div>
+  </div>
+
+  <main class="board-frame">
+    <div class="board-scroll">
+      <div class="board-canvas" id="boardCanvas">
+        <div class="phase-header-grid" id="phaseHeader"></div>
+        <div class="lanes-stack" id="lanesStack"></div>
+        <svg class="edges-layer" id="edgesSvg"></svg>
+      </div>
+    </div>
+    <footer class="legend-bar">
+      <div class="legend-items">
+        <span class="legend-item"><span class="legend-line"></span>主流程流转</span>
+        <span class="legend-item"><span class="legend-line dashed"></span>质损隔离 / 合格证特批 / 拒收退货分支</span>
+        <span class="legend-item"><span class="legend-line dotted"></span>系统防重 / OSS直传 / FIFO 锁 / 预警联动</span>
+        <span class="legend-item"><span class="legend-box"></span>审批卡控节点</span>
+        <span class="legend-item"><span class="legend-box sys"></span>ERP 自动与外部集成</span>
+      </div>
+      <div>提示：点击任意卡片展开右侧规则与系统联动详情 · 按 <kbd>Esc</kbd> 关闭详情</div>
+    </footer>
+  </main>
+</div>
+
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="detail-drawer" id="detailDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="drawer-badges" id="drawerBadges"></div>
+      <h2 class="drawer-title" id="drawerTitle">节点详情</h2>
+    </div>
+    <button class="close-btn" id="btnCloseDrawer" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<script>
+(function () {
+  const PHASES = [
+    { col: 1, num: "STAGE 01", name: "需求建单", sub: "自采 / 集采 · 预警急采" },
+    { col: 2, num: "STAGE 02", name: "审批发运", sub: "金额审批 · 在途 VIN" },
+    { col: 3, num: "STAGE 03", name: "到店验货", sub: "扫VIN验车 · 配件分批" },
+    { col: 4, num: "STAGE 04", name: "入库建账", sub: "算库龄 · 不含税FIFO批" },
+    { col: 5, num: "STAGE 05", name: "质损与合格证", sub: "质损隔离 · 库融赎证" },
+    { col: 6, num: "STAGE 06", name: "应付结算", sub: "成本归集 · 应付 · 分拨" },
+    { col: 7, num: "EXCEPTION", name: "退货与拒收", sub: "拒收留证 · 原批次红字", isException: true }
+  ];
+
+  const LANES = [
+    { id: "supplier", name: "主机厂 / 供应商", desc: "板车发运 / 配件供货",   color: "#0284c7" },
+    { id: "proc",     name: "门店 / 集团采购", desc: "自采 / 集采 / 导入VIN", color: "#2563eb" },
+    { id: "approval", name: "门店 / 集团审批", desc: "大额采购 / 合格证特批", color: "#d97706" },
+    { id: "vehwh",    name: "整车库管",        desc: "扫VIN验车 / 质损/合格证", color: "#059669" },
+    { id: "partwh",   name: "配件库管",        desc: "分批建 FIFO / 原批退货", color: "#7c3aed" },
+    { id: "finance",  name: "门店 / 集团财务", desc: "应付挂账 / 赎证 / 红字", color: "#e11d48" },
+    { id: "system",   name: "ERP & 外部集成",  desc: "⚡ 防重 / OSS / 预警审计", color: "#4f46e5" }
+  ];
+
+  const SCENARIOS = {
+    all: {
+      title: "全览模式",
+      desc: "展示整车（一车一档 VIN 重资产）与配件（多 SKU 不含税 FIFO 批次）双供应链从采购审批到验收入库、合格证赎回及退货风控的完整闭环。",
+      nodes: null
+    },
+    vehicle_normal: {
+      title: "整车采购 + 合格证质押赎回主线",
+      desc: "自采或集团集采建单 → 金额审批 → 导入主机厂发运在途 VIN（期货可预配）→ 板车到店扫 VIN 拍照无损入库（起算库龄、记单车成本与应付）→ 合格证若银行质押允许签单，交车前财务还款赎证放行。",
+      nodes: ["p_create","apr_po","sup_ship","p_import_vin","sys_vin_uk","sup_arrive","vw_inspect","sys_oss_ocr","vw_inbound","sys_cost_lock","vw_damage_cert","fin_redeem","sys_pledge_alert","vw_transfer","fin_ap","sys_group_settle"]
+    },
+    parts_fifo: {
+      title: "配件分批验收 + 不含税 FIFO 建批主线",
+      desc: "安全库存预警或售后缺件急采建单 → 采购审批 → 供应商分批供货 → 库管分批验收（防超量无单入库）→ 按不含税单价 + 运费分摊建独立 FIFO 批次 → 按实收含税总额 + 运费生成供应商应付。",
+      nodes: ["sys_warn_po","p_create","apr_po","sup_ship","sup_arrive","pw_recv","pw_fifo_batch","sys_cost_lock","fin_ap","sys_group_settle"]
+    },
+    exception: {
+      title: "运输质损隔离 / 拒收 / 配件按原批次退货",
+      desc: "覆盖 3 类供应链异常：① 板车验车发现质损强制隔离禁销售锁车（通知期货顾问改配，索赔整备后解封）；② 严重质损直接拒收退厂；③ 配件次品指定原 batch_id 退货（严防超剩余量退货）并生成红字应付。",
+      nodes: ["vw_inspect","vw_damage_cert","sup_claim","sys_pledge_alert","apr_cert_exc","p_ret_req","vw_reject","sup_return","pw_fifo_batch","pw_return","fin_red_ap","sys_ret_audit"]
+    }
+  };
+
+  const NODES = [
+    // Col 1
+    {
+      id: "p_create", lane: "proc", col: 1, step: "01", tag: "双模式建单",
+      title: "发起整车 / 配件采购单", sub: "门店自采（STORE）或 集团集采（GROUP）",
+      summary: "门店采购员或集团集采专员创建整车采购单（veh_purchase_order）或配件采购单（aft_part_purchase_order，含常规补货与售后急采）。",
+      rules: [
+        "门店自采：入本店仓，应付挂本店独立核算。",
+        "集团集采：支持「直发门店」或「先入集团总仓再调拨下发」，应付归属口径清晰可控。"
+      ],
+      states: ["采购单：DRAFT"],
+      tech: ["veh_purchase_order", "aft_part_purchase_order"]
+    },
+    {
+      id: "sys_warn_po", lane: "system", col: 1, step: "⚡", tag: "智能补货", type: "system",
+      title: "安全库存预警 / 缺件急采触发", sub: "自动识别低于安全库存 SKU 或售后缺件",
+      summary: "系统结合安全库存阈值与售后工单缺件标记，自动推送补货预警，采购员一键转成配件采购单。",
+      rules: [
+        "优先检查集团其他门店呆滞件库存，避免重复采购占用现金流。",
+        "未发运作废的草稿单可直接置为 CANCELLED。"
+      ],
+      states: ["预警触发 → 一键生单"],
+      tech: ["mst_part", "aft_part_stock", "erp-aftersales"]
+    },
+
+    // Col 2
+    {
+      id: "sup_ship", lane: "supplier", col: 2, step: "03A", tag: "供货发运",
+      title: "主机厂发运 VIN / 配件发货", sub: "提供发运车架号清单或分批配件货单",
+      summary: "采购审批通过后，主机厂安排板车发运并提供 VIN 车架号清单；配件供应商按订单分批安排物流发货。",
+      rules: [
+        "一期支持 Excel / 扫码批量导入发运 VIN，不依赖主机厂 DMS 实时接口。"
+      ],
+      states: ["发运在途"],
+      tech: ["mst_supplier"]
+    },
+    {
+      id: "p_import_vin", lane: "proc", col: 2, step: "03", tag: "在途导入",
+      title: "导入在途发运 VIN 清单", sub: "生成 IN_TRANSIT，支持期货预配车",
+      summary: "采购员批量导入或手动录入发运 VIN，生成状态为 IN_TRANSIT 的整车记录，提前暴露可售在途车源。",
+      rules: [
+        "销售期货订单（PRE_ORDER）可对在途 VIN 执行预配车。",
+        "若预配车到店发现运输质损，系统自动通知对应销售顾问改配或沟通延期。"
+      ],
+      states: ["APPROVED → PARTIAL_RECEIVED", "整车：IN_TRANSIT"],
+      tech: ["veh_vehicle_unit (IN_TRANSIT)"]
+    },
+    {
+      id: "apr_po", lane: "approval", col: 2, step: "02", tag: "采购审批", type: "approval",
+      title: "大额采购多级审批", sub: "按门店/集团金额阈值自动路由",
+      summary: "触发采购金额审批阈值时流转至门店总经理或集团审批人；免审批直通，驳回退回草稿修改。",
+      rules: [
+        "规则配置在 apr_rule，审批全过程记入审计日志。",
+        "审批未通过前禁止导入在途 VIN 或执行到货验收。"
+      ],
+      states: ["DRAFT → PENDING_APPROVAL → APPROVED"],
+      tech: ["apr_rule", "apr_instance", "erp-approval"]
+    },
+    {
+      id: "sys_vin_uk", lane: "system", col: 2, step: "⚡", tag: "唯一性防重", type: "system",
+      title: "租户级 VIN 唯一索引防重", sub: "拦截重复录入，提示当前所在门店与状态",
+      summary: "通过数据库租户级唯一索引 UK(tenant_id, vin, delete_token) 拦截重复导入或重复扫码，明确提示该 VIN 当前所在门店与状态。",
+      rules: [
+        "杜绝同一台车被重复入库导致账实不符与重复挂应付。"
+      ],
+      states: ["唯一性校验通过"],
+      tech: ["UK(tenant_id, vin, delete_token)"]
+    },
+
+    // Col 3
+    {
+      id: "sup_arrive", lane: "supplier", col: 3, step: "04A", tag: "物流到店",
+      title: "板车整车到店 / 配件批次送达", sub: "现场交接运单、随车资料与送货单",
+      summary: "商品车板车到达 4S 店交接验车；配件供应商按批次送达门店或集团总仓等待清点验收。",
+      rules: [
+        "配件支持同一采购单多次分批送达与分批验收。"
+      ],
+      states: ["到店待验收"],
+      tech: ["物流交接单"]
+    },
+    {
+      id: "vw_inspect", lane: "vehwh", col: 3, step: "04", tag: "移动验车",
+      title: "移动端扫 VIN / OCR 验车拍照", sub: "拍外观/内饰/里程表/随车资料",
+      summary: "整车库管在移动端扫描车架号条码（或 OCR 识别铭牌），拍摄 4 组以上验车照片并判定：无损入库 / 运输质损隔离 / 严重质损拒收。",
+      rules: [
+        "验车留证彻底解决主机厂/承运商运输划痕责任扯皮。",
+        "质损勾选必须上传质损部位照片与说明。"
+      ],
+      states: ["三路判定：无损 / 质损隔离 / 拒收"],
+      tech: ["erp-vehicle", "移动端扫码/OCR"]
+    },
+    {
+      id: "pw_recv", lane: "partwh", col: 3, step: "04B", tag: "分批验收",
+      title: "配件分批到货验收", sub: "核验实收数、含税/未税价与运费分摊",
+      summary: "配件库管清点本次到货数量并录入实收，系统硬校验累计实收不超过订购量，杜绝超额无单入库。",
+      rules: [
+        "校验 received_qty + this_qty <= qty。",
+        "支持按金额比例或数量比例将本批运费分摊至各 SKU 成本。"
+      ],
+      states: ["PARTIAL_RECEIVED / COMPLETED"],
+      tech: ["aft_part_purchase_order_item"]
+    },
+    {
+      id: "sys_oss_ocr", lane: "system", col: 3, step: "⚡", tag: "OCR + 直传", type: "system",
+      title: "VIN OCR 识别 & 验车照直传 OSS", sub: "STS 预签名直传私有桶，超时降级手录",
+      summary: "移动端验车照与质损照通过 STS / 预签名 URL 直接上传阿里云私有 OSS，不占业务服务器带宽；VIN 铭牌 OCR 严格熔断支持人工降级。",
+      rules: [
+        "所有随车单据、合格证影印件与质损照均受私有桶短时签名保护。"
+      ],
+      states: ["媒体直传私有 OSS"],
+      tech: ["OSS STS 直传", "VIN OCR"]
+    },
+
+    // Col 4
+    {
+      id: "vw_inbound", lane: "vehwh", col: 4, step: "05", tag: "无损入库",
+      title: "整车无损入库分配库位", sub: "置为 IN_STOCK，记录 inbound_at 算库龄",
+      summary: "无损验收通过后指定库位完成入库，车辆变为可售/可调拨现车（damage_status = NONE），同步起算在库库龄。",
+      rules: [
+        "入库瞬间锁定裸车采购价与单车运费成本，为后续单车毛利奠定基线。",
+        "全部车辆验收完，采购单自动流转至 COMPLETED。"
+      ],
+      states: ["IN_TRANSIT → IN_STOCK (起算库龄)"],
+      tech: ["veh_vehicle_unit", "veh_vehicle_txn (INBOUND)"]
+    },
+    {
+      id: "pw_fifo_batch", lane: "partwh", col: 4, step: "05B", tag: "FIFO 建批",
+      title: "不含税单价 + 运费建 FIFO 批次", sub: "精确到分（unit_cost_cents），统一毛利口径",
+      summary: "每次收货创建独立 FIFO 批次 aft_part_stock_batch（带 received_at 时间戳），单位成本严格按「不含税采购单价 + 运费分摊额」落库。",
+      rules: [
+        "例：含税 113 元（13% 税率，不含税 100 元）+ 分摊运费 2 元 → 批次单价 10200 分（102 元）。",
+        "确保一般纳税人 4S 店售后毛利核算口径绝对统一。"
+      ],
+      states: ["新建 aft_part_stock_batch", "写 PURCHASE_IN 流水"],
+      tech: ["aft_part_stock_batch", "aft_part_stock_txn"]
+    },
+    {
+      id: "sys_cost_lock", lane: "system", col: 4, step: "⚡", tag: "原子落账", type: "system",
+      title: "并发锁更总库 & 写成本/入库流水", sub: "保证批次余额之和 == 总库存余额",
+      summary: "配件入库按 lock:part 加 Redis 锁并乐观锁更新总库存，确保高并发入库与领料同时发生时账实 100% 相等；整车同步写入单车成本台账。",
+      rules: [
+        "整车写入 fin_vehicle_cost_item (PURCHASE / FREIGHT) 与 veh_vehicle_txn (INBOUND)。",
+        "配件校验 aft_part_stock.version，同步写不可变 PURCHASE_IN 流水。"
+      ],
+      states: ["批次与总库严格守恒"],
+      tech: ["Redis 锁", "aft_part_stock (version)", "fin_vehicle_cost_item"]
+    },
+
+    // Col 5
+    {
+      id: "sup_claim", lane: "supplier", col: 5, step: "06A", tag: "索赔/赎证协同", type: "exception",
+      title: "运输质损索赔 / 库融银行赎证", sub: "承运商定损理赔 · 银行收款释放合格证",
+      summary: "运输质损车对接物流承运商/主机厂定损索赔；银行库融质押车辆在财务还款后由银行释放纸质/电子合格证。",
+      rules: [
+        "一期管理合格证质押状态、质押银行、到期日提醒与赎证登记。"
+      ],
+      states: ["外部索赔 / 银行放证"],
+      tech: ["pledge_bank", "pledge_due_date"]
+    },
+    {
+      id: "apr_cert_exc", lane: "approval", col: 5, step: "06C", tag: "特批放行", type: "approval",
+      title: "合格证未赎回「先交车后补证」特批", sub: "门店总经理 + 财务双审批（例外场景）",
+      summary: "极少数需在合格证尚未赎回前先交车时，必须走门店总经理 + 财务双特批并留存强审计记录，否则系统一律拦截交车。",
+      rules: [
+        "严控合规风险，杜绝无授权放车导致客户无法上牌引发重大客诉。"
+      ],
+      states: ["特批放行 / 驳回拦截"],
+      tech: ["apr_instance", "sys_audit_log"]
+    },
+    {
+      id: "vw_damage_cert", lane: "vehwh", col: 5, step: "06", tag: "质损与合格证", type: "exception",
+      title: "质损强制隔离 & 合格证状态追踪", sub: "DAMAGED_LOCKED 禁售；跟踪质押/在店",
+      summary: "运输质损车置为 DAMAGED_LOCKED 强制隔离，经售后整备完工质检后置 REPAIRED 解除锁定；同步维护每台车的合格证号与在店/质押状态。",
+      rules: [
+        "合格证处于 PLEDGED（银行质押）时允许销售锁车签约，但交车前必须赎证。",
+        "质损车隔离期间严禁任何销售锁车或跨店调拨。"
+      ],
+      states: ["DAMAGED_LOCKED → REPAIRED", "cert_status: PLEDGED/IN_STORE"],
+      tech: ["veh_vehicle_unit (damage_status, cert_status)"]
+    },
+    {
+      id: "fin_redeem", lane: "finance", col: 5, step: "06B", tag: "还款赎证",
+      title: "库融还款并登记赎证（REDEEMED）", sub: "解除银行质押，解锁车辆正常交车",
+      summary: "财务根据库融到期提醒或销售交车计划向银行还款赎证，并在系统内将合格证状态登记为 REDEEMED（同步写强审计）。",
+      rules: [
+        "赎证登记后，销售端交车放行的合格证卡控自动放行。"
+      ],
+      states: ["cert_status: PLEDGED → REDEEMED"],
+      tech: ["veh_vehicle_unit", "sys_audit_log"]
+    },
+    {
+      id: "sys_pledge_alert", lane: "system", col: 5, step: "⚡", tag: "双硬卡控+预警", type: "gate",
+      title: "质损禁售 / 质押7天预警 / 交车拦未赎证", sub: "自动通知预配顾问 + 每日扫描临期质押",
+      summary: "三大自动风控：① 质损车拦截锁车并通知预配期货顾问；② 每日定时任务扫描距到期日 <=7 天质押车推送财务预警；③ 交车强制校验 cert_status ∈ (IN_STORE, REDEEMED)。",
+      rules: [
+        "彻底消除质损车误卖、质押超期违约与交车无合格证三大痛点。"
+      ],
+      states: ["三大风控 100% 自动拦截/提醒"],
+      tech: ["定时扫描任务", "erp-vehicle", "erp-sales"]
+    },
+
+    // Col 6
+    {
+      id: "vw_transfer", lane: "vehwh", col: 6, step: "07B", tag: "集采分拨",
+      title: "集采总仓跨门店调拨下发", sub: "入总仓后按配额调拨至目标 4S 店",
+      summary: "集团集采若采用「先入总仓」模式，验收后通过跨门店调拨单（veh_transfer_order / aft_part_transfer_order）下发至各 4S 门店。",
+      rules: [
+        "调拨全过程保持集团成本守恒，自动生成跨店内部往来单据。"
+      ],
+      states: ["总仓 IN_STOCK → 调拨至门店"],
+      tech: ["veh_transfer_order", "aft_part_transfer_order"]
+    },
+    {
+      id: "fin_ap", lane: "finance", col: 6, step: "07", tag: "应付挂账",
+      title: "供应商应付挂账（整车 / 配件含税）", sub: "整车按采购价挂账；配件按含税实收+运费",
+      summary: "验收瞬间自动生成对应供应商应付账款 fin_payable：整车按单车采购价生成；配件严格按「本次实收含税总金额 + 应付运费」生成，便于核对进项发票与付款。",
+      rules: [
+        "例：配件首批收 60 桶（含税 113 元）+ 运费 120 元 → 生成 6,900 元应付，与不含税 FIFO 批次（102 元）各司其职。"
+      ],
+      states: ["生成 fin_payable (UNPAID)"],
+      tech: ["fin_payable", "erp-finance"]
+    },
+    {
+      id: "sys_group_settle", lane: "system", col: 6, step: "⚡", tag: "核算边界", type: "system",
+      title: "集采应付归属 & 集团内部抵消", sub: "支持总部/门店口径；合并报表自动抵消",
+      summary: "依据采购模式自动划分应付归属主体（门店独立核算或集团总部结算），集团集采跨店分拨产生的内部往来在合并报表自动抵消。",
+      rules: [
+        "杜绝自采与集采应付账款归属混乱。"
+      ],
+      states: ["多门店独立核算 · 集团自动抵消"],
+      tech: ["fin_payable", "fin_intercompany_txn"]
+    },
+
+    // Col 7 (Exception Zone)
+    {
+      id: "sup_return", lane: "supplier", col: 7, step: "E4", tag: "退回供应商", type: "exception",
+      title: "严重质损车退厂 / 接收配件退货", sub: "主机厂接收拒收车 · 供应商签收退回次品",
+      summary: "严重运输质损商品车原板车退回主机厂；配件错件/次品退回原供应商并确认红字冲减下期货款。",
+      rules: [
+        "全程留存照片、物流单号与供应商签收凭证。"
+      ],
+      states: ["外部退货完结"],
+      tech: ["mst_supplier"]
+    },
+    {
+      id: "p_ret_req", lane: "proc", col: 7, step: "E1", tag: "发起退货/拒收", type: "exception",
+      title: "发起配件原批次退货 / 整车拒收", sub: "错件次品退货必须指定原入库 batch_id",
+      summary: "配件验收后发现错件或次品，由采购/库管发起采购退货单，强制指定原入库批次；整车严重质损由现场发起拒收记录。",
+      rules: [
+        "严禁无批次盲退导致 FIFO 成本错乱。"
+      ],
+      states: ["发起退货 / 拒收单"],
+      tech: ["aft_part_purchase_return"]
+    },
+    {
+      id: "vw_reject", lane: "vehwh", col: 7, step: "E2A", tag: "严重拒收", type: "exception",
+      title: "严重质损拒收留证（不入可用库）", sub: "拍证存档写拒收流水，不计入库龄与应付",
+      summary: "板车验车发现严重结构性损伤直接拒收，上传现场拒收照片与说明，不计入在库可用车也不挂账供应商应付。",
+      rules: [
+        "拒收记录不可篡改，供后续向主机厂重新要车与索赔。"
+      ],
+      states: ["IN_TRANSIT → REJECTED"],
+      tech: ["veh_vehicle_txn (REJECT)"]
+    },
+    {
+      id: "pw_return", lane: "partwh", col: 7, step: "E2B", tag: "原批次退货", type: "exception",
+      title: "按原 batch_id 扣减库存退货", sub: "严控退货量 <= 批次 remaining_qty",
+      summary: "同事务扣减指定原批次 remaining_qty 与总库存 available_qty，写入不可变 PURCHASE_RETURN 流水。",
+      rules: [
+        "已被售后工单领走的配件不可直接退给供应商（超过剩余量直接拦截），必须先走工单退料回库。"
+      ],
+      states: ["扣减原批次 + 写 PURCHASE_RETURN"],
+      tech: ["aft_part_stock_batch", "aft_part_stock_txn"]
+    },
+    {
+      id: "fin_red_ap", lane: "finance", col: 7, step: "E3", tag: "红字冲减", type: "exception",
+      title: "冲减未付应付 / 生成红字应付", sub: "按退货含税金额同步冲减供应商货款",
+      summary: "配件采购退货完成后，财务同步冲减该采购单未付的 fin_payable；若已付款则生成红字应付用于冲抵下期供应商货款。",
+      rules: [
+        "保证应付台账与实际库存退货 100% 一致。"
+      ],
+      states: ["冲减 fin_payable / 红字应付"],
+      tech: ["fin_payable"]
+    },
+    {
+      id: "sys_ret_audit", lane: "system", col: 7, step: "⚡", tag: "超量拦截+审计", type: "gate",
+      title: "超批次余量硬拦截 & 全量审计", sub: "同事务写 PURCHASE_RETURN 与 sys_audit_log",
+      summary: "系统在退货提交时原子校验退货量 <= batch.remaining_qty（超量直接拦截）；所有拒收、赎证与退货冲应付均同步写入字段级 Diff 审计日志。",
+      rules: [
+        "例：入库 60 桶已领走 45 桶（余 15），退 20 桶硬拦截，退 10 桶放行且余量精准减为 5 桶。"
+      ],
+      states: ["100% 批次守恒与强审计"],
+      tech: ["sys_audit_log", "@Transactional"]
+    }
+  ];
+
+  const EDGES = [
+    // Stage 1
+    { from: "sys_warn_po", to: "p_create", kind: "sys", label: "缺件/预警生单" },
+    { from: "p_create", to: "apr_po", kind: "main", label: "触发金额审批" },
+
+    // Stage 2
+    { from: "apr_po", to: "sup_ship", kind: "main", label: "审批通过下单" },
+    { from: "sup_ship", to: "p_import_vin", kind: "main", label: "发运VIN清单" },
+    { from: "p_import_vin", to: "sys_vin_uk", kind: "sys", label: "VIN唯一校验" },
+    { from: "sup_ship", to: "sup_arrive", kind: "main" },
+
+    // Stage 3
+    { from: "sup_arrive", to: "vw_inspect", kind: "main", label: "板车整车到店" },
+    { from: "vw_inspect", to: "sys_oss_ocr", kind: "sys", label: "OCR+照直传" },
+    { from: "sup_arrive", to: "pw_recv", kind: "main", label: "配件分批到货" },
+
+    // Stage 4
+    { from: "vw_inspect", to: "vw_inbound", kind: "main", label: "无损验收" },
+    { from: "vw_inbound", to: "sys_cost_lock", kind: "sys", label: "落库龄与成本" },
+    { from: "pw_recv", to: "pw_fifo_batch", kind: "main", label: "不含税+运费" },
+    { from: "pw_fifo_batch", to: "sys_cost_lock", kind: "sys", label: "锁更总库+流水" },
+
+    // Stage 5
+    { from: "vw_inspect", to: "vw_damage_cert", kind: "branch", label: "运输质损" },
+    { from: "vw_inbound", to: "vw_damage_cert", kind: "main", label: "登记合格证" },
+    { from: "vw_damage_cert", to: "sup_claim", kind: "branch", label: "索赔/质押" },
+    { from: "vw_damage_cert", to: "sys_pledge_alert", kind: "sys", label: "禁售/7天预警" },
+    { from: "sys_pledge_alert", to: "fin_redeem", kind: "sys", label: "临期提醒赎证" },
+    { from: "sys_pledge_alert", to: "apr_cert_exc", kind: "branch", label: "未赎特批" },
+    { from: "fin_redeem", to: "vw_damage_cert", kind: "main", label: "REDEEMED" },
+
+    // Stage 6
+    { from: "vw_inbound", to: "vw_transfer", kind: "branch", label: "集采入总仓" },
+    { from: "sys_cost_lock", to: "fin_ap", kind: "main", label: "自动挂应付" },
+    { from: "vw_transfer", to: "sys_group_settle", kind: "sys", label: "跨店内部往来" },
+    { from: "fin_ap", to: "sys_group_settle", kind: "sys", label: "归属与抵消" },
+
+    // Stage 7 Exception
+    { from: "vw_inspect", to: "vw_reject", kind: "branch", label: "严重质损拒收" },
+    { from: "vw_reject", to: "sup_return", kind: "branch" },
+    { from: "pw_fifo_batch", to: "p_ret_req", kind: "branch", label: "错件/次品" },
+    { from: "p_ret_req", to: "pw_return", kind: "branch", label: "指定batch_id" },
+    { from: "pw_return", to: "sys_ret_audit", kind: "sys", label: "校验<=余量" },
+    { from: "pw_return", to: "fin_red_ap", kind: "branch", label: "冲减/红字应付" },
+    { from: "pw_return", to: "sup_return", kind: "branch" },
+    { from: "fin_red_ap", to: "sys_ret_audit", kind: "sys", label: "强审计留痕" }
+  ];
+
+  let currentScenario = "all";
+  let selectedNodeId = null;
+  let currentZoom = 1;
+
+  const phaseHeaderEl = document.getElementById("phaseHeader");
+  const lanesStackEl = document.getElementById("lanesStack");
+  const edgesSvgEl = document.getElementById("edgesSvg");
+  const boardCanvasEl = document.getElementById("boardCanvas");
+  const bannerTitleEl = document.getElementById("bannerTitle");
+  const bannerDescEl = document.getElementById("bannerDesc");
+  const zoomLabelEl = document.getElementById("zoomLabel");
+  const drawerEl = document.getElementById("detailDrawer");
+  const drawerBackdropEl = document.getElementById("drawerBackdrop");
+  const drawerBadgesEl = document.getElementById("drawerBadges");
+  const drawerTitleEl = document.getElementById("drawerTitle");
+  const drawerBodyEl = document.getElementById("drawerBody");
+
+  const nodeMap = new Map(NODES.map(n => [n.id, n]));
+  const laneMap = new Map(LANES.map(l => [l.id, l]));
+  const phaseMap = new Map(PHASES.map(p => [p.col, p]));
+
+  function renderGrid() {
+    phaseHeaderEl.innerHTML = `<div class="corner-cell">角色泳道 \\ 业务阶段</div>` +
+      PHASES.map(p => `
+        <div class="phase-pill ${p.isException ? 'phase-exception' : ''}">
+          <div class="phase-num">${p.num}</div>
+          <div class="phase-name">${p.name}</div>
+          <div class="phase-sub">${p.sub}</div>
+        </div>
+      `).join("");
+
+    lanesStackEl.innerHTML = LANES.map(lane => {
+      const cells = PHASES.map(phase => {
+        const node = NODES.find(n => n.lane === lane.id && n.col === phase.col);
+        const cls = phase.isException ? "lane-cell exception-col" : "lane-cell";
+        if (!node) return `<div class="${cls}"></div>`;
+        const typeCls = node.type ? `node-${node.type}` : "";
+        return `
+          <div class="${cls}">
+            <button type="button" class="node-card ${typeCls}" data-node-id="${node.id}">
+              <div class="node-top">
+                <span class="node-tag">${node.tag}</span>
+                <span class="node-step-id">${node.step}</span>
+              </div>
+              <div class="node-title">${node.title}</div>
+              <div class="node-sub">${node.sub}</div>
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="lane-row" data-lane="${lane.id}">
+          <div class="lane-label">
+            <div class="lane-title">
+              <span class="lane-dot" style="background:${lane.color}"></span>
+              <span>${lane.name}</span>
+            </div>
+            <div class="lane-desc">${lane.desc}</div>
+          </div>
+          ${cells}
+        </div>
+      `;
+    }).join("");
+
+    lanesStackEl.querySelectorAll(".node-card").forEach(btn => {
+      btn.addEventListener("click", () => openNodeDetail(btn.getAttribute("data-node-id")));
+    });
+  }
+
+  function getBox(id) {
+    const el = lanesStackEl.querySelector(`[data-node-id="${id}"]`);
+    if (!el) return null;
+    const canvasRect = boardCanvasEl.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const scale = currentZoom || 1;
+    return {
+      x: (r.left - canvasRect.left) / scale,
+      y: (r.top - canvasRect.top) / scale,
+      w: r.width / scale,
+      h: r.height / scale
+    };
+  }
+
+  function renderEdges() {
+    const w = boardCanvasEl.scrollWidth;
+    const h = boardCanvasEl.scrollHeight;
+    edgesSvgEl.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    edgesSvgEl.setAttribute("width", w);
+    edgesSvgEl.setAttribute("height", h);
+
+    const defs = `
+      <defs>
+        <marker id="arrow-main" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />
+        </marker>
+        <marker id="arrow-main-hi" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb" />
+        </marker>
+        <marker id="arrow-branch" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626" />
+        </marker>
+        <marker id="arrow-sys" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5" />
+        </marker>
+      </defs>
+    `;
+
+    let pathsHtml = "";
+    let labelsHtml = "";
+
+    EDGES.forEach((edge, idx) => {
+      const a = getBox(edge.from);
+      const b = getBox(edge.to);
+      if (!a || !b) return;
+
+      const sameCol = Math.abs((a.x + a.w / 2) - (b.x + b.w / 2)) < 20;
+      const sameRow = Math.abs((a.y + a.h / 2) - (b.y + b.h / 2)) < 20;
+
+      let d = "";
+      let lx = 0, ly = 0;
+
+      if (sameCol) {
+        const goDown = b.y > a.y;
+        const x1 = a.x + a.w / 2;
+        const y1 = goDown ? a.y + a.h : a.y;
+        const x2 = b.x + b.w / 2;
+        const y2 = goDown ? b.y : b.y + b.h;
+        if (Math.abs(y2 - y1) > 120) {
+          const offsetSide = goDown ? 10 : -10;
+          const cx = goDown ? a.x + a.w + 12 : a.x - 12;
+          const sx = goDown ? a.x + a.w : a.x;
+          const ex = goDown ? b.x + b.w : b.x;
+          d = `M ${sx} ${a.y + a.h / 2} C ${cx + offsetSide} ${a.y + a.h / 2}, ${cx + offsetSide} ${b.y + b.h / 2}, ${ex} ${b.y + b.h / 2}`;
+          lx = cx + offsetSide;
+          ly = (a.y + b.y + a.h) / 2;
+        } else {
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          lx = x1;
+          ly = (y1 + y2) / 2;
+        }
+      } else if (sameRow && Math.abs(b.x - a.x) < 260) {
+        const goRight = b.x > a.x;
+        const x1 = goRight ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2;
+        const x2 = goRight ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2;
+        d = `M ${x1} ${y1} L ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = y1 - 10;
+      } else if (sameRow) {
+        const archY = Math.min(a.y, b.y) - 14;
+        const xStart = a.x + a.w * 0.72;
+        const xEnd = b.x + b.w * 0.28;
+        d = `M ${xStart} ${a.y} Q ${(xStart + xEnd) / 2} ${archY - 14}, ${xEnd} ${b.y}`;
+        lx = (xStart + xEnd) / 2;
+        ly = archY - 6;
+      } else {
+        const goRight = b.x > a.x;
+        const x1 = goRight ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2;
+        const x2 = goRight ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2;
+        const dx = Math.max(24, Math.abs(x2 - x1) * 0.42);
+        const c1x = goRight ? x1 + dx : x1 - dx;
+        const c2x = goRight ? x2 - dx : x2 + dx;
+        d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = (y1 + y2) / 2 - 4;
+      }
+
+      let stroke = "#64748b";
+      let dash = "";
+      let marker = "url(#arrow-main)";
+      if (edge.kind === "branch") { stroke = "#dc2626"; dash = "5,4"; marker = "url(#arrow-branch)"; }
+      else if (edge.kind === "sys") { stroke = "#4f46e5"; dash = "2.5,3.5"; marker = "url(#arrow-sys)"; }
+
+      pathsHtml += `<path class="edge-path" data-edge-idx="${idx}" data-from="${edge.from}" data-to="${edge.to}" data-kind="${edge.kind}" d="${d}" stroke="${stroke}" stroke-width="1.7" ${dash ? `stroke-dasharray="${dash}"` : ""} marker-end="${marker}" />`;
+
+      if (edge.label) {
+        const textW = edge.label.length * 10.5 + 10;
+        labelsHtml += `
+          <g class="edge-label-group" data-edge-idx="${idx}" data-from="${edge.from}" data-to="${edge.to}">
+            <rect class="edge-label-bg" x="${lx - textW / 2}" y="${ly - 8}" width="${textW}" height="16" />
+            <text class="edge-label-text" x="${lx}" y="${ly + 3.5}" text-anchor="middle">${edge.label}</text>
+          </g>
+        `;
+      }
+    });
+
+    edgesSvgEl.innerHTML = defs + pathsHtml + labelsHtml;
+    applyHighlighting();
+  }
+
+  function applyHighlighting() {
+    const scenario = SCENARIOS[currentScenario];
+    const activeSet = scenario.nodes ? new Set(scenario.nodes) : null;
+    bannerTitleEl.textContent = scenario.title;
+    bannerDescEl.textContent = scenario.desc;
+
+    lanesStackEl.querySelectorAll(".node-card").forEach(el => {
+      const id = el.getAttribute("data-node-id");
+      el.classList.toggle("selected", id === selectedNodeId);
+      el.classList.toggle("dimmed", activeSet ? !activeSet.has(id) : false);
+    });
+
+    edgesSvgEl.querySelectorAll(".edge-path").forEach(path => {
+      const from = path.getAttribute("data-from");
+      const to = path.getAttribute("data-to");
+      const kind = path.getAttribute("data-kind");
+      const inScenario = !activeSet || (activeSet.has(from) && activeSet.has(to));
+      const touchesSelected = selectedNodeId && (from === selectedNodeId || to === selectedNodeId);
+
+      path.classList.toggle("dimmed", !inScenario);
+      path.classList.toggle("highlighted", Boolean(touchesSelected) || (Boolean(activeSet) && inScenario));
+      if (kind === "main") {
+        const hi = touchesSelected || (activeSet && inScenario);
+        path.setAttribute("stroke", hi ? "#2563eb" : "#64748b");
+        path.setAttribute("marker-end", hi ? "url(#arrow-main-hi)" : "url(#arrow-main)");
+      }
+    });
+
+    edgesSvgEl.querySelectorAll(".edge-label-group").forEach(g => {
+      const from = g.getAttribute("data-from");
+      const to = g.getAttribute("data-to");
+      g.classList.toggle("dimmed", activeSet ? !(activeSet.has(from) && activeSet.has(to)) : false);
+    });
+  }
+
+  function openNodeDetail(id) {
+    const node = nodeMap.get(id);
+    if (!node) return;
+    selectedNodeId = id;
+    applyHighlighting();
+
+    const lane = laneMap.get(node.lane);
+    const phase = phaseMap.get(node.col);
+
+    drawerBadgesEl.innerHTML = `
+      <span class="drawer-badge" style="background:${lane.color}18;color:${lane.color}">${lane.name}</span>
+      <span class="drawer-badge">${phase.name}</span>
+      <span class="drawer-badge" style="background:#f1f5f9;color:#475569">${node.tag}</span>
+    `;
+    drawerTitleEl.textContent = `${node.step === '⚡' ? '⚡ ' : node.step + ' · '}${node.title}`;
+
+    const upstream = EDGES.filter(e => e.to === id).map(e => nodeMap.get(e.from)?.title).filter(Boolean);
+    const downstream = EDGES.filter(e => e.from === id).map(e => nodeMap.get(e.to)?.title).filter(Boolean);
+
+    drawerBodyEl.innerHTML = `
+      <div class="detail-section">
+        <h4>业务说明</h4>
+        <p>${node.summary}</p>
+      </div>
+      <div class="detail-section">
+        <h4>核心风控与业务规则</h4>
+        <ul class="detail-list">${node.rules.map(r => `<li>${r}</li>`).join("")}</ul>
+      </div>
+      <div class="detail-section">
+        <h4>状态流转</h4>
+        <div class="state-chip-row">${node.states.map(s => `<span class="state-chip">${s}</span>`).join("")}</div>
+      </div>
+      <div class="detail-section">
+        <h4>关联模块 / 核心表与事件</h4>
+        <div class="state-chip-row">${node.tech.map(t => `<span class="code-chip">${t}</span>`).join("")}</div>
+      </div>
+      <div class="detail-section">
+        <h4>上下游衔接</h4>
+        <ul class="detail-list">
+          <li><strong>前置步骤：</strong>${upstream.length ? upstream.join("、") : "流程起点"}</li>
+          <li><strong>后续流向：</strong>${downstream.length ? downstream.join("、") : "流程终点 / 闭环"}</li>
+        </ul>
+      </div>
+    `;
+
+    drawerEl.classList.add("open");
+    drawerEl.setAttribute("aria-hidden", "false");
+    drawerBackdropEl.classList.add("open");
+  }
+
+  function closeDrawer() {
+    selectedNodeId = null;
+    drawerEl.classList.remove("open");
+    drawerEl.setAttribute("aria-hidden", "true");
+    drawerBackdropEl.classList.remove("open");
+    applyHighlighting();
+  }
+
+  function setZoom(val) {
+    currentZoom = Math.min(1.25, Math.max(0.7, Number(val.toFixed(2))));
+    boardCanvasEl.style.transform = `scale(${currentZoom})`;
+    zoomLabelEl.textContent = `${Math.round(currentZoom * 100)}%`;
+  }
+
+  document.querySelectorAll(".seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentScenario = btn.getAttribute("data-scenario");
+      applyHighlighting();
+    });
+  });
+
+  document.getElementById("btnZoomIn").addEventListener("click", () => setZoom(currentZoom + 0.1));
+  document.getElementById("btnZoomOut").addEventListener("click", () => setZoom(currentZoom - 0.1));
+  document.getElementById("btnReset").addEventListener("click", () => {
+    setZoom(1);
+    currentScenario = "all";
+    document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-scenario") === "all"));
+    closeDrawer();
+  });
+  document.getElementById("btnCloseDrawer").addEventListener("click", closeDrawer);
+  drawerBackdropEl.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(renderEdges, 80);
+  });
+
+  renderGrid();
+  requestAnimationFrame(() => requestAnimationFrame(renderEdges));
+})();
+</script>
+</body>
+</html>
