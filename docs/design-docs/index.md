@@ -7,8 +7,11 @@
 | 文档 | 状态 | 范围 | 最近更新 |
 | --- | --- | --- | --- |
 | [core-beliefs.md](core-beliefs.md) | Baseline | 长期设计信念与工作原则 | 2026-12-17 |
-
-目前没有已确认的领域模型、模块拆分或重大技术选型文档。
+| [001-modular-monolith-and-multi-tenancy.md](001-modular-monolith-and-multi-tenancy.md) | Accepted | 模块化单体架构与 MySQL 多租户共享表隔离模型 | 2026-12-17 |
+| [002-external-integrations-and-outbox.md](002-external-integrations-and-outbox.md) | Accepted | 外部集成适配层、OSS 直传与本地事件表（Outbox） | 2026-12-17 |
+| [003-core-database-model.md](003-core-database-model.md) | Accepted | 数据库核心模型设计（全局规范、ER 图与 9 大模块核心表结构） | 2026-12-17 |
+| [004-audit-trail-and-traceability.md](004-audit-trail-and-traceability.md) | Accepted | 全链路操作审计、字段级 Diff 追溯与热冷分层归档 | 2026-12-17 |
+| [005-crm-acquisition-and-lifecycle-care.md](005-crm-acquisition-and-lifecycle-care.md) | Accepted | 用户运营体系（获客渠道归因、全周期维保提醒与关怀闭环） | 2026-12-17 |
 
 ## 状态约定
 
@@ -18,7 +21,7 @@
 
 ## 新增设计文档的要求
 
-1. 每份文档聚焦一个有边界的决策，文件名使用小写 kebab-case（例如 `inventory-boundaries.md`）。
+1. 每份文档聚焦一个有边界的决策，文件名使用小写 kebab-case（例如 `003-inventory-boundaries.md`）。
 2. 至少包含：背景与问题、约束、决策、备选方案、影响、验证方式、状态和关联需求。
 3. 创建后在本文表格中登记，并链接到 [ARCHITECTURE.md](../../ARCHITECTURE.md)、[PRODUCT_SENSE.md](../PRODUCT_SENSE.md) 或对应产品规格。
 4. 决策被替代时不要删除历史记录，更新状态并指向替代文档。

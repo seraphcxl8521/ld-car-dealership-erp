@@ -4,12 +4,18 @@
 
 ## 当前状态
 
-仓库名指向 car dealership ERP，但目标用户、业务范围、核心流程、优先级和约束尚未形成书面规格。目前没有状态为 `Approved` 的产品规格。
+产品基线与系统架构已定稿（见 [PRODUCT_SENSE.md](../PRODUCT_SENSE.md) 与 [ARCHITECTURE.md](../../ARCHITECTURE.md)），核心模块产品规格按业务域逐步细化并审批。
 
 ## 文档列表
 
 | 文档 | 状态 | 范围 | 最近更新 |
 | --- | --- | --- | --- |
+| [vehicle-sales-flow.md](vehicle-sales-flow.md) | Approved | 新车销售全流程（现车/期货、意向金、PDI联动、特批放车、变更与退订） | 2026-12-17 |
+| [aftersales-workorder-and-parts-fifo.md](aftersales-workorder-and-parts-fifo.md) | Approved | 售后维保工单与配件 FIFO 流程（OCR接车、全量电子签章、增项确认、多付费方结算、反结算与返修） | 2026-12-17 |
+| [procurement-and-inbound.md](procurement-and-inbound.md) | Approved | 整车与配件采购入库流程（门店自采/集团集采、在途验车与质损隔离、合格证质押、配件分批不含税 FIFO 入库与退货） | 2026-12-17 |
+| [finance-and-reconciliation.md](finance-and-reconciliation.md) | Approved | 业务财务、支付对账与月结锁账（线下转账双步确认、跨店内部抵消、日终长短款闭环、按月关账与金蝶/用友导出） | 2026-12-17 |
+| [iam-and-permissions.md](iam-and-permissions.md) | Approved | 组织架构、多租户与权限体系（五重防护、字段级底价/PII裁剪、跨店兼岗、企微同步与SaaS限时支持授权） | 2026-12-17 |
+| [catalog-and-inventory.md](catalog-and-inventory.md) | Approved | 商品目录与库存管理（SKU上下架集团审批、门店限价定价、套餐BOM展开、扫码盲盘核销与库龄/安全库存/呆滞预警） | 2026-12-17 |
 | [new-user-onboarding.md](new-user-onboarding.md) | Draft（占位，未批准） | 新用户首次进入与引导流程 | 2026-12-17 |
 
 ## 状态约定
