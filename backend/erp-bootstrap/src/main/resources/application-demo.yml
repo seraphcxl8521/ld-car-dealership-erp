@@ -1,0 +1,8 @@
+spring:
+  config:
+    activate:
+      on-profile: demo
+
+demo:
+  lock-minutes: 2
+  lock-scan-delay-ms: 10000

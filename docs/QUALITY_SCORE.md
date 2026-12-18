@@ -16,6 +16,31 @@
 | 体验与无障碍 | Not measured | 没有界面或设计基线 |
 | 文档完整性 | Baseline | 资料骨架已建立；尚无功能变更需要验证 |
 
+## 验证记录
+
+```text
+Date: 2026-12-18
+Commit: working tree (demo-v1 vertical slice)
+Checks:
+- JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -f backend/pom.xml test
+- pnpm run typecheck && pnpm run build
+- npx playwright test --reporter=line --timeout=30000
+Result: all passed
+Unverified / failing:
+- MySQL 8 migration and runtime not verified
+- H2 single-chunk frontend build warning (>500 kB), non-blocking
+- damage isolation and lock expiry UI not covered by E2E
+Follow-up:
+- Re-run Flyway and key integration tests against MySQL 8
+- Add E2E cases for cross-tenant 403 and lock expiry release
+Demo manual:
+- docs/demo-operation-manual.md written against real page copy
+- StatusTag.vue maps COMPLETED, RECEIVED, SIGNED to Chinese labels
+- pnpm run typecheck passed
+- backend mvn test passed (exit 0)
+- Playwright main flow passed (1 passed, 8.5s; exit 0)
+```
+
 状态使用：`Not measured`、`At risk`、`Failing`、`Passing`、`N/A`。没有执行证据时不得填写通过，也不计算综合分数。
 
 ## 质量维度

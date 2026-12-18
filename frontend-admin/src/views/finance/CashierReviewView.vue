@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { api } from '../../api/client'
+import type { PaymentOrder } from '../../api/types'
+import MoneyText from '../../components/MoneyText.vue'
+import StatusTag from '../../components/StatusTag.vue'
+
+const queue = ref<PaymentOrder[]>([])
+const loading = ref(false)
+const confirming = ref<string | null>(null)
+
+async function load() {
+  loading.value = true
+  try {
+    queue.value = await api<PaymentOrder[]>('/api/finance/cashier-queue')
+  } catch (error) {
+    queue.value = []
+    ElMessage.error(error instanceof Error ? error.message : '加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function confirm(row: PaymentOrder) {
+  confirming.value = row.id
+  try {
+    await api<PaymentOrder>(`/api/finance/payments/${row.id}/confirm`, { method: 'POST' })
+    ElMessage.success('已确认到账，销售订单将推进为已结清')
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '复核失败')
+  } finally {
+    confirming.value = null
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div>
+    <div class="page-head">
+      <div>
+        <h2>出纳复核</h2>
+        <p>线下公户转账只有出纳确认后，才写入实收流水并推进销售订单。</p>
+      </div>
+      <el-button @click="load" :loading="loading">刷新队列</el-button>
+    </div>
+    <el-table v-loading="loading" :data="queue" empty-text="当前没有待复核收款单">
+      <el-table-column prop="payOrderNo" label="收款单号" min-width="200" />
+      <el-table-column prop="bizId" label="订单 ID" min-width="170" />
+      <el-table-column prop="payChannel" label="渠道" width="130" />
+      <el-table-column label="金额" width="140">
+        <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
+      </el-table-column>
+      <el-table-column label="状态" width="150">
+        <template #default="{ row }"><StatusTag :status="row.status" /></template>
+      </el-table-column>
+      <el-table-column prop="voucherNote" label="回单说明" min-width="200" />
+      <el-table-column label="操作" width="130">
+        <template #default="{ row }">
+          <el-button
+            type="primary"
+            size="small"
+            :loading="confirming === row.id"
+            @click="confirm(row)"
+          >
+            确认到账
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+  </div>
+</template>
+
+<style scoped>
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+h2 {
+  margin: 0 0 4px;
+}
+.page-head p {
+  margin: 0;
+  color: #8a94a3;
+}
+</style>

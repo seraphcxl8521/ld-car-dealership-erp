@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { api } from '../../api/client'
+import type { Customer, SalesOrder, VehicleUnit } from '../../api/types'
+import MoneyText from '../../components/MoneyText.vue'
+import StatusTag from '../../components/StatusTag.vue'
+import { useSessionStore } from '../../stores/session'
+
+const router = useRouter()
+const route = useRoute()
+const session = useSessionStore()
+const orders = ref<SalesOrder[]>([])
+const customers = ref<Customer[]>([])
+const vehicles = ref<VehicleUnit[]>([])
+const saving = ref(false)
+const form = reactive({
+  customerId: '6001',
+  vehicleId: '',
+  salePriceCents: 20000000,
+})
+
+async function load() {
+  ;[orders.value, customers.value, vehicles.value] = await Promise.all([
+    api<SalesOrder[]>('/api/sales-orders'),
+    api<Customer[]>('/api/master/customers'),
+    api<VehicleUnit[]>('/api/vehicles'),
+  ])
+  const available = vehicles.value.find((item) => item.status === 'IN_STOCK')
+  if (available && !form.vehicleId) {
+    form.vehicleId = available.id
+  }
+}
+
+async function submit() {
+  saving.value = true
+  try {
+    const order = await api<SalesOrder>('/api/sales-orders', {
+      method: 'POST',
+      body: JSON.stringify(form),
+    })
+    ElMessage.success(`订单 ${order.orderNo} 已创建并锁车`)
+    await router.push(`/sales-orders/${order.id}`)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '建单失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
+watch(
+  () => route.query.store,
+  () => load(),
+)
+</script>
+
+<template>
+  <div>
+    <div class="page-head">
+      <div>
+        <h2>销售订单</h2>
+        <p>选择可售现车创建订单，服务端同时锁车并生成应收。</p>
+      </div>
+    </div>
+    <el-card v-if="!session.user?.roles.includes('STORE_FINANCE')">
+      <template #header>新建现车订单</template>
+      <el-form :inline="true" :model="form" @submit.prevent="submit">
+        <el-form-item label="客户">
+          <el-select v-model="form.customerId" style="width: 200px">
+            <el-option
+              v-for="customer in customers"
+              :key="customer.id"
+              :label="`${customer.customerName} / ${customer.mobile}`"
+              :value="customer.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="现车">
+          <el-select v-model="form.vehicleId" style="width: 220px">
+            <el-option
+              v-for="vehicle in vehicles.filter((item) => item.status === 'IN_STOCK')"
+              :key="vehicle.id"
+              :label="vehicle.vin"
+              :value="vehicle.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="成交价（分）">
+          <el-input-number v-model="form.salePriceCents" :min="1" :step="10000" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="saving" @click="submit">
+            建单并锁车
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+    <el-card class="list-card">
+      <template #header>订单列表</template>
+      <el-table :data="orders" size="small">
+        <el-table-column prop="orderNo" label="订单号" min-width="190" />
+        <el-table-column prop="vin" label="VIN" min-width="140" />
+        <el-table-column label="成交价" width="140">
+          <template #default="{ row }"><MoneyText :cents="row.vehicleSalePriceCents" /></template>
+        </el-table-column>
+        <el-table-column label="已收" width="130">
+          <template #default="{ row }"><MoneyText :cents="row.paidAmountCents" /></template>
+        </el-table-column>
+        <el-table-column label="状态" width="130">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column label="操作" width="100">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="router.push(`/sales-orders/${row.id}`)">
+              详情
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+  </div>
+</template>
+
+<style scoped>
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+h2 {
+  margin: 0 0 4px;
+}
+.page-head p {
+  margin: 0;
+  color: #8a94a3;
+}
+.list-card {
+  margin-top: 16px;
+}
+</style>

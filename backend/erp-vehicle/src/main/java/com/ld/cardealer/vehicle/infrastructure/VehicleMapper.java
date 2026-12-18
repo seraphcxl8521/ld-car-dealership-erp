@@ -1,0 +1,39 @@
+package com.ld.cardealer.vehicle.infrastructure;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.ld.cardealer.vehicle.domain.VehicleUnit;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Update;
+
+import java.time.LocalDateTime;
+
+@Mapper
+public interface VehicleMapper extends BaseMapper<VehicleUnit> {
+
+    @Update("""
+            UPDATE veh_vehicle_unit
+            SET status = #{toStatus}, locked_biz_type = #{bizType}, locked_biz_id = #{bizId},
+                lock_expire_at = #{lockExpireAt}, version = version + 1
+            WHERE tenant_id = #{tenantId} AND id = #{vehicleId} AND version = #{version}
+            """)
+    int lockVehicle(long tenantId, long vehicleId, int version, String toStatus,
+                    String bizType, Long bizId, LocalDateTime lockExpireAt);
+
+    @Update("""
+            UPDATE veh_vehicle_unit
+            SET status = 'IN_STOCK', locked_biz_type = NULL, locked_biz_id = NULL,
+                lock_expire_at = NULL, version = version + 1
+            WHERE tenant_id = #{tenantId} AND id = #{vehicleId} AND version = #{version}
+              AND status = 'SALES_LOCKED'
+            """)
+    int unlockVehicle(long tenantId, long vehicleId, int version);
+
+    @Update("""
+            UPDATE veh_vehicle_unit
+            SET status = 'DELIVERED', delivered_at = CURRENT_TIMESTAMP, version = version + 1
+            WHERE tenant_id = #{tenantId} AND id = #{vehicleId} AND version = #{version}
+              AND status = 'SALES_LOCKED'
+            """)
+    int deliverVehicle(long tenantId, long vehicleId, int version);
+
+}

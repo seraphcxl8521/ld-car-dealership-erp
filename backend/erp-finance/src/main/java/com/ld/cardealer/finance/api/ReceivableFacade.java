@@ -1,0 +1,63 @@
+package com.ld.cardealer.finance.api;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.finance.domain.Receivable;
+import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+public class ReceivableFacade {
+
+    private final ReceivableMapper receivableMapper;
+
+    public ReceivableFacade(ReceivableMapper receivableMapper) {
+        this.receivableMapper = receivableMapper;
+    }
+
+    public Receivable createForOrder(long tenantId, long storeId, long orderId, long amountCents,
+                                     String payerName, String feeCategory) {
+        Receivable ar = new Receivable();
+        ar.setId(IdWorker.getId());
+        ar.setStoreId(storeId);
+        ar.setArNo("AR-" + orderId + "-" + feeCategory);
+        ar.setBizType("VEHICLE_SALES");
+        ar.setBizId(orderId);
+        ar.setPayerName(payerName);
+        ar.setFeeCategory(feeCategory);
+        ar.setReceivableCents(amountCents);
+        ar.setReceivedCents(0L);
+        ar.setStatus("UNPAID");
+        ar.setCreatedAt(LocalDateTime.now());
+        receivableMapper.insert(ar);
+        return ar;
+    }
+
+    public Receivable requireForStore(long tenantId, long storeId, long arId) {
+        Receivable ar = receivableMapper.selectById(arId);
+        if (ar == null || !ar.getTenantId().equals(tenantId) || !ar.getStoreId().equals(storeId)) {
+            throw BizException.notFound("Receivable is not in the current store");
+        }
+        return ar;
+    }
+
+    public boolean isPaid(long tenantId, long storeId, long orderId) {
+        Long count = receivableMapper.selectCount(new LambdaQueryWrapper<Receivable>()
+                .eq(Receivable::getBizType, "VEHICLE_SALES")
+                .eq(Receivable::getBizId, orderId)
+                .ne(Receivable::getStatus, "PAID"));
+        return count == 0;
+    }
+
+    public List<Receivable> listForOrder(long tenantId, long storeId, long orderId) {
+        return receivableMapper.selectList(new LambdaQueryWrapper<Receivable>()
+                .eq(Receivable::getBizType, "VEHICLE_SALES")
+                .eq(Receivable::getBizId, orderId)
+                .eq(Receivable::getStoreId, storeId)
+                .orderByAsc(Receivable::getId));
+    }
+}

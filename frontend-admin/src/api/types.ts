@@ -1,0 +1,116 @@
+export interface SessionUser {
+  tenantId: string
+  userId: string
+  userName: string
+  storeId: string
+  storeName: string
+  allowedStores: string[]
+  roles: string[]
+}
+
+export interface VehicleModel {
+  id: string
+  modelCode: string
+  modelName: string
+  msrpCents: string
+}
+
+export interface Customer {
+  id: string
+  customerNo: string
+  customerName: string
+  mobile: string
+}
+
+export interface VehicleUnit {
+  id: string
+  storeId: string
+  vin: string
+  modelId: string
+  purchasePriceCents: string
+  status: string
+  damageStatus: string
+  pdiStatus: string
+  lockExpireAt?: string
+  inboundAt?: string
+  version: number
+}
+
+export interface PurchaseOrder {
+  id: string
+  poNo: string
+  supplierName: string
+  totalAmountCents: string
+  status: string
+  createdAt: string
+}
+
+export interface SalesOrder {
+  id: string
+  orderNo: string
+  customerId: string
+  salesConsultantId: string
+  vehicleUnitId: string
+  vin: string
+  vehicleSalePriceCents: string
+  paidAmountCents: string
+  status: string
+  createdAt: string
+  deliveredAt?: string
+}
+
+export interface SalesOrderItem {
+  id: string
+  itemType: string
+  itemName: string
+  amountCents: string
+  gift: boolean
+}
+
+export interface Receivable {
+  id: string
+  arNo: string
+  bizType: string
+  bizId: string
+  payerName: string
+  feeCategory: string
+  receivableCents: string
+  receivedCents: string
+  status: string
+}
+
+export interface SalesOrderDetail {
+  order: SalesOrder
+  items: SalesOrderItem[]
+  receivables: Receivable[]
+  vehicle?: VehicleUnit | null
+}
+
+export interface PaymentOrder {
+  id: string
+  payOrderNo: string
+  arId: string
+  bizId: string
+  payChannel: string
+  amountCents: string
+  status: string
+  voucherNote?: string
+  createdAt: string
+}
+
+export interface DeliveryResult {
+  order: SalesOrder
+  vehicle: VehicleUnit
+  receivable: Receivable
+  customerVehicleId: string
+}
+
+export interface CustomerVehicle {
+  id: string
+  vin: string
+  customerId: string
+  modelId: string
+  soldStoreId: string
+  soldOrderId: string
+  deliveredAt: string
+}
