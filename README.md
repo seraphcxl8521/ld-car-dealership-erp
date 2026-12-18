@@ -1,66 +1,99 @@
 # ld-car-dealership-erp
 
-面向多门店 4S 店车行集团的**多租户 SaaS ERP 系统**，覆盖 **整车进销存 → 新车销售 → 售后维保与配件 FIFO → 业务财务与月结锁账 → 用户运营 CRM → 全链路审计与权限风控** 一体化管理。
+面向多门店 4S 店车行集团的**多租户 SaaS ERP**。仓库同时包含已定稿的架构、产品与领域设计文档，以及可本机运行的 Demo 垂直切片。
 
-> **当前状态（2026-12-17）**：已完成 v1 系统架构定稿、5 篇核心 ADR、6 份 `Approved` 产品规格，以及全套离线交互式架构总览与 6 大核心业务域 7 泳道流程图（含统一门户）；下一步进入 Monorepo 工程脚手架、Docker Compose 与 Flyway 初始化 SQL 落地阶段。
+> **当前状态（2026-12-18）**：架构与产品基线已定稿（ADR-001 ~ ADR-007、6 份 `Approved` 产品规格、离线架构总览与 6 大业务域交互泳道图）；可运行 Demo 已落地，覆盖 `采购入库 → VIN 在库 → 建单锁车 → 线下转账出纳复核 → PDI → 交车转客户档案`。目录模型按 ADR-007 落地为 `Brand → SPU → SKU`，数据库使用单一初始化基线，全部业务表与字段带中文注释。
 
-## 技术栈与部署
+## 快速开始（Demo）
 
-| 层级 | 选型 |
-| --- | --- |
-| 后端 | Java 21 + Spring Boot 3.x（Maven 13 模块模块化单体）+ MyBatis-Plus + Flyway + MapStruct |
-| 前端双端 | Vue 3 + TypeScript + Vite + Pinia + Element Plus（PC 管理后台）+ Vant / uni-app（移动端 H5/小程序） |
-| 数据与中间件 | MySQL 8.0（阿里云 RDS）+ Redis（阿里云 Tair）+ S3 兼容对象存储（本地 MinIO / 生产阿里云 OSS 私有桶） |
-| 异步与可靠性 | Spring ApplicationEvent + MySQL 本地事件表（Transactional Outbox），一期免独立 MQ |
-| 一期外部集成 | 企业微信 / 钉钉（登录与组织同步）、第三方电子签章、聚合支付 / POS（对账）、行驶证 / VIN OCR、阿里云短信 |
-| 容器与云拓扑 | Docker Compose（本地开发/测试/生产起步）+ 阿里云 ALB / ECS / ACR / RDS / Tair / OSS（VPC 内网隔离） |
+环境要求：JDK 21、Maven、Node.js + pnpm、本机 Chrome（E2E）。
 
-## 核心架构特性
+```bash
+make demo-up            # 启动 H2 Demo 后端（8080）与前端（5173）
+make demo-reset         # 删除本地 H2 Demo 数据，下次启动重新初始化
+make verify             # 后端测试 + 前端 typecheck/build
+make verify-e2e         # Playwright 主流程（使用本机 Chrome）
+make generate-db-init   # 重新生成 demo 单文件初始化 SQL
+make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
+```
 
-- **多租户与跨门店协同**：MySQL 共享库共享表（`tenant_id` + `store_id`），ORM 层拦截器强制注入防越权；财务与单据按门店独立核算，客户与车辆档案集团共享，整车与配件支持跨店调拨与集团合并内部抵消；已预留 5 条分库分表与大租户独立库演进约束。
-- **双主线重资产精细管控**：
-  - **整车（VIN 序列化）**：门店自采/集团集采、在途发运、移动端验车质损强制隔离、合格证银行质押追踪、现车 24h 暂锁/期货配车、PDI 内部工单联动、单车综合毛利核算。
-  - **售后与配件（严格 FIFO）**：移动端 OCR 接车环检、全量强制电子签章《维保委托书》、施工增项线上确认、零负库存 FIFO 批次领退料、多付费方（客户/保险/厂家/店内）拆单结算、二级审批反结算与质量返修追踪。
-- **业务财务与用户运营**：线上回调幂等入账 + 线下公户转账出纳双步复核、T-1 自动对账与长短款闭环、按门店按月关账、金蝶/用友标准凭证底稿导出；二级获客渠道归因 ROI 与全周期维保/续保/年检/关怀规则引擎。
-- **纵深安全与全链路追溯**：五重权限防护（含商业底价服务端裁剪 `null`、客户 PII 受控明文查看、企微离职秒级踢下线、SaaS 平台默认零可见 + 租户限时支持授权）、纯应用层 Redis+Lua 三级防机器人限流与高敏防拖库配额、`@AuditLog` 字段级 Diff 审计（MySQL 按月分区热存 12 个月 + 阿里云 OSS WORM 归档 5 年）。
+打开 `http://localhost:5173`，完整演示步骤与账号见 [Demo 操作手册](docs/demo-operation-manual.md) 和 [README-DEMO.md](README-DEMO.md)。
 
-## 规划仓库结构（Monorepo）
+## 当前实现范围
+
+- **后端 Demo**：8 个 Maven 模块（`erp-common`、`erp-infra`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-finance`、`erp-bootstrap`）；完整 13 模块目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核与交车确认。
+- **数据库**：H2（MySQL 兼容模式）+ Flyway；35 张业务表，全部带中文表备注与字段注释。
+- **单一初始化基线**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)。生产 Profile 不加载 demo 数据；后续结构变更从 `V2` 起进入 `db/migration/`。
+- **测试与文档生成**：后端测试覆盖初始化基线、中文注释、租户隔离、收款复核与交车链路；Playwright 覆盖主流程；[SchemaDocGenerator.java](backend/erp-bootstrap/src/test/java/com/ld/cardealer/bootstrap/SchemaDocGenerator.java) 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
+- **部署模板**：`deploy/local`（MySQL 8.0 + Redis 7 + MinIO 本地 Docker 仿真）与 `deploy/prod`（双 ECS 生产拓扑模板）。
+
+尚未在 Demo 中实现的能力（完整售后、CRM、审批引擎、移动端页面、真实签章/支付/OCR/OSS、Redis/Outbox 业务接入等）见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
+
+## 技术栈与架构目标
+
+| 层级 | 当前 Demo | 目标架构 |
+| --- | --- | --- |
+| 后端 | Java 21 + Spring Boot 3.5 + MyBatis-Plus 3.5 + Flyway 11（8 模块） | 13 模块模块化单体，见 [ARCHITECTURE.md](ARCHITECTURE.md) |
+| 前端 | Vue 3.5 + TypeScript + Vite + Pinia + Element Plus（PC 管理端） | PC 管理后台 + 移动端 H5/小程序 |
+| 数据与中间件 | H2（MySQL 模式）+ Flyway | MySQL 8.0 + Redis + S3 兼容对象存储 |
+| 部署 | 本机 H2 + Docker Compose 本地仿真模板 | 阿里云 ECS / ALB / ACR / RDS / Tair / OSS |
+| 外部集成 | Demo 未接真实第三方 | 企微/钉钉、电子签章、聚合支付/POS、OCR、短信 |
+
+核心设计约束：
+
+- **多租户与数据边界**：共享表通过 `tenant_id` 隔离，门店级数据按数据范围过滤；跨店动作与高危动作由服务层状态机、审批和审计约束。
+- **目录与品牌**：全集团统一 `Brand → SPU → SKU` 单树，门店通过 `sys_store_brand` 获得品牌授权；库存与成本仍以 SKU / VIN / FIFO 批次为最小单元。
+- **整车与资金链路**：VIN 唯一锚点、锁车防重卖、出纳复核后计入实收、PDI 合格后交车并转客户车辆档案；跨期成本与交车账期按 `accounting_period` 记账。
+- **财务与审计**：实收流水不可变，电子签章合同由 `erp-integration` 的 `ext_esign_contract` 承载，会计期间与交车放行守卫遵循 ADR-007。
+
+## 数据库初始化与 Schema
+
+当前无已部署的 MySQL 存量库，最终结构直接固化为单一初始化基线：
+
+- **生产基线**：`backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（schema-only）。
+- **demo/local-docker 基线**：`backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql`，由公共基线 + `db/seed/demo/demo_seed.sql` 生成，一次 Flyway 初始化完成建表与演示数据；该文件禁止放入生产 classpath 初始化路径。
+- **后续迁移**：从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`。
+- **Schema 快照**：[docs/generated/db-schema.md](docs/generated/db-schema.md) 由 `make generate-db-schema` 生成，记录 35 张业务表、中文注释、字段与索引。
+
+## 仓库结构
 
 ```text
 ld-car-dealership-erp/
-├── backend/              # Java 21 + Spring Boot 3.x（13 个 Maven 领域与底座模块）
-├── frontend-admin/       # Vue 3 + TypeScript + Element Plus（PC 租户后台 + SaaS 平台端）
-├── frontend-mobile/      # Vue 3 + TypeScript + Vant / uni-app（移动端 H5 / 小程序）
-├── deploy/               # Dockerfile、docker-compose.yml、Nginx 配置与环境变量模板
-├── docs/                 # 产品规格、设计决策（ADR）、架构与业务流程图、安全与可靠性文档
-├── ARCHITECTURE.md       # 系统整体架构权威文档
+├── backend/              # 8 个 Demo Maven 模块
+├── frontend-admin/       # Vue 3 + Element Plus 管理端
+├── frontend-mobile/      # 移动端边界说明（尚未实现页面）
+├── e2e/                  # Playwright 主流程测试
+├── deploy/               # Docker Compose、双 ECS 与 H2 说明
+├── scripts/              # db-init / db-schema 生成脚本
+├── docs/                 # ADR、产品规格、架构图、Demo 手册与生成物
+├── Makefile              # demo-up / verify / generate-db-* 入口
+├── ARCHITECTURE.md       # 系统架构权威文档
 └── AGENTS.md             # 仓库知识地图与协作约定
 ```
 
-## 离线交互式流程图（零依赖，双击即看）
+## 离线交互式流程图
 
-仓库内置纯前端离线交互式图表（位于 `docs/diagrams/`），无需启动服务，直接用浏览器打开即可用于评审与汇报：
+仓库内置纯前端离线图表，无需启动服务，直接用浏览器打开即可用于评审与汇报：
 
-- **业务流程统一门户**：[docs/diagrams/flows-portal.html](docs/diagrams/flows-portal.html)（支持顶部标签与快捷键 `1`–`6` 秒切 6 大业务域 7 泳道图、场景路径高亮及点击节点查看风控与系统联动详情）
-- **系统架构全景总览**：[docs/diagrams/architecture-overview.html](docs/diagrams/architecture-overview.html)（分层架构、13 个 Maven 模块依赖与数据表归属交互视图）
-- **单域业务泳道图（`docs/diagrams/interactive/`）**：
-  - [01 新车销售全流程](docs/diagrams/interactive/01-sales-flow.html) · [02 售后维保与配件 FIFO](docs/diagrams/interactive/02-aftersales-flow.html) · [03 采购与验收入库](docs/diagrams/interactive/03-procurement-flow.html)
-  - [04 业务财务与对账月结](docs/diagrams/interactive/04-finance-flow.html) · [05 商品目录与盘点预警](docs/diagrams/interactive/05-catalog-inventory-flow.html) · [06 IAM 安全与 CRM 运营](docs/diagrams/interactive/06-iam-crm-flow.html)
-- **Mermaid 源码文档**：[docs/diagrams/mermaid/](docs/diagrams/index.md#2-mermaid-源码文档mermaid)（支持 GitHub / IDE 原生渲染）
+- **业务流程统一门户**：[docs/diagrams/flows-portal.html](docs/diagrams/flows-portal.html)
+- **系统架构全景总览**：[docs/diagrams/architecture-overview.html](docs/diagrams/architecture-overview.html)
+- **单域业务泳道图**：[01 新车销售](docs/diagrams/interactive/01-sales-flow.html) · [02 售后维保与配件 FIFO](docs/diagrams/interactive/02-aftersales-flow.html) · [03 采购与验收入库](docs/diagrams/interactive/03-procurement-flow.html) · [04 业务财务与对账月结](docs/diagrams/interactive/04-finance-flow.html) · [05 商品目录与盘点预警](docs/diagrams/interactive/05-catalog-inventory-flow.html) · [06 IAM 安全与 CRM 运营](docs/diagrams/interactive/06-iam-crm-flow.html)
+- **Mermaid 源码**：[docs/diagrams/mermaid/](docs/diagrams/index.md#2-mermaid-源码文档mermaid)
 
 ## 文档导航
 
 | 主题 | 文档入口 |
 | --- | --- |
+| Demo 使用、账号与验证 | [README-DEMO.md](README-DEMO.md) · [Demo 操作手册](docs/demo-operation-manual.md) |
 | 系统整体架构与模块边界 | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| 整体架构图与 6 大业务流程图 | [docs/diagrams/index.md](docs/diagrams/index.md)（含离线门户 [flows-portal.html](docs/diagrams/flows-portal.html) 与架构总览 [architecture-overview.html](docs/diagrams/architecture-overview.html)） |
-| 架构决策记录（ADR-001 ~ 005） | [docs/design-docs/index.md](docs/design-docs/index.md) |
-| 已批准产品规格（6 大核心域） | [docs/product-specs/index.md](docs/product-specs/index.md) |
-| 产品背景与角色定义 | [docs/PRODUCT_SENSE.md](docs/PRODUCT_SENSE.md) |
-| 前端工程与双端实现约定 | [docs/FRONTEND.md](docs/FRONTEND.md) |
-| 安全、权限与防机器人限流基线 | [docs/SECURITY.md](docs/SECURITY.md) |
-| 阿里云与 Docker 部署、备份与运维 | [docs/RELIABILITY.md](docs/RELIABILITY.md) |
-| 数据库 Schema 生成快照契约 | [docs/generated/db-schema.md](docs/generated/db-schema.md) |
+| 架构决策记录（ADR-001 ~ ADR-007） | [docs/design-docs/index.md](docs/design-docs/index.md) |
+| 产品规格（6 大核心域） | [docs/product-specs/index.md](docs/product-specs/index.md) |
+| 数据库模型与生成快照 | [ADR-003](docs/design-docs/003-core-database-model.md) · [docs/generated/db-schema.md](docs/generated/db-schema.md) |
+| 领域本体与 Agent 就绪基线 | [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md) |
+| 部署、运维与备份 | [deploy/README.md](deploy/README.md) · [docs/RELIABILITY.md](docs/RELIABILITY.md) |
+| 安全、权限与质量基线 | [docs/SECURITY.md](docs/SECURITY.md) · [docs/QUALITY_SCORE.md](docs/QUALITY_SCORE.md) |
+| 图表与流程总览 | [docs/diagrams/index.md](docs/diagrams/index.md) |
 
 ## License
 

@@ -44,12 +44,31 @@ make demo-up
 
 ```bash
 make demo-down
-make demo-reset   # 删除 H2 demo 文件，下次启动重新 seed
+make demo-reset   # 删除 H2 demo 文件，下次启动重新初始化
 ```
+
+## 数据库初始化
+
+demo 使用单一初始化基线：
+
+```text
+db/init/demo/V1__demo_init.sql      # 公共 schema + demo seed，一次 Flyway 初始化完成
+db/init/common/V1__init_schema.sql  # 生产 schema-only 基线
+```
+
+`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成：
+
+```bash
+make generate-db-init
+make generate-db-schema   # 更新 docs/generated/db-schema.md
+```
+
+后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。
 
 ## 验证
 
 ```bash
+make verify
 make verify-backend
 make verify-frontend
 make verify-e2e
@@ -77,7 +96,7 @@ docs/                既有产品、架构和流程图文档
 
 ## 已知边界
 
-- H2 只用于本地 demo，不是 MySQL 8 验证结果。
+- H2 用于本地 demo（MySQL 兼容模式）；MySQL 8.0 目标环境仍需单独执行迁移验证。
 - 未接真实电子签章、支付、OCR、企微/钉钉、OSS。
 - 未实现售后、CRM、审批引擎、移动端页面；本地 Docker 仿真与双 ECS 生产部署模板已提供，但业务代码尚未接入 Redis / Outbox。
 - 字段级 PII 加密、生产级审计归档、完整 RBAC 管理界面不在本轮范围。
