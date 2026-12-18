@@ -97,7 +97,7 @@ flowchart LR
 
 ### 3.4 六项模型约束的已确认决策（O-1 ~ O-6）
 
-> 以下六项已于 2026-12-18 逐项确认，作为后续设计、V2 迁移与编码的唯一基线，不再保留备选分支。
+> 以下六项已于 2026-12-18 逐项确认，作为当前初始化基线与后续设计、编码的唯一基线，不再保留备选分支。
 
 #### O-1 VIN 身份与二次入库
 - 一期保持 `veh_vehicle_unit` 一 VIN 一条记录，表示单次新车在库周期；交车后维护 `mst_customer_vehicle` 客户车籍，不新增第三张车辆主表。
@@ -115,7 +115,7 @@ flowchart LR
 - 数据权限只负责“可见”；写动作由业务状态机前置条件 + 角色权限约束到具体一侧：调出库管只能发货，调入库管只能收货；采购由发起方审批/取消，目标门店确认收货。
 
 #### O-3 电子合同归属
-- 通用电子签章合同迁至 `erp-integration`，新表 `ext_esign_contract`，V2 取代 `sal_contract`；demo V1 尚无该表，无存量数据迁移。
+- 通用电子签章合同归 `erp-integration`，当前基线使用新表 `ext_esign_contract` 取代设计中的 `sal_contract`；当前无 MySQL 存量库，不保留旧表迁移。
 - `erp-integration` 负责签章流程、回调和文件归档；销售与售后各自保留业务状态机，通过 Facade / 领域事件联动。签章状态是电签子状态，不替代销售订单或维保工单状态。
 - `erp-integration` 单向依赖 `erp-master`，通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`ext_esign_contract.signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键。
 
@@ -172,7 +172,7 @@ flowchart LR
 
 ## 5. 影响与验证方式
 
-- **影响**：不改变现有技术栈与双 ECS 部署拓扑；`erp-master` 按 `Brand -> SPU -> SKU` 建立目录主数据并补齐中文表/字段注释；`erp-integration` 新增 `ext_esign_contract` 并单向依赖 `erp-master` 的 `FileObjectFacade`；`erp-infra` 新增 `@PeriodGuard` / `PeriodPolicy` SPI；`erp-finance` 实现会计期间策略与双口径毛利；`erp-sales` 落地 `DeliverVehicle` 守卫与 `SPECIAL_DELIVERY` 例外。本批决策同步更新 ADR-003、`ARCHITECTURE.md`、产品规格与流程图，V2 迁移落地表/字段变更后再重新生成 `docs/generated/db-schema.md`。
+- **影响**：不改变现有技术栈与双 ECS 部署拓扑；`erp-master` 按 `Brand -> SPU -> SKU` 建立目录主数据并补齐中文表/字段注释；`erp-integration` 新增 `ext_esign_contract` 并单向依赖 `erp-master` 的 `FileObjectFacade`；`erp-infra` 新增 `@PeriodGuard` / `PeriodPolicy` SPI；`erp-finance` 实现会计期间策略与双口径毛利；`erp-sales` 落地 `DeliverVehicle` 守卫与 `SPECIAL_DELIVERY` 例外。本批决策同步更新 ADR-003、`ARCHITECTURE.md`、产品规格与流程图；最终表/字段已压平进单一初始化基线并重新生成 `docs/generated/db-schema.md`。
 - **验证方式**：
   - 目录主数据测试：验证 `Brand -> SPU -> SKU` 单树、`spu_code`/`sku_code` 租户内唯一、已引用 SKU/SPU 禁止改挂，以及门店未授权品牌在采购、销售、调拨、售后领料时被拦截。
   - 跨店数据权限与写边界测试：验证整车/配件调拨单、集采采购单对协作双方门店可见，明细表通过父单据 `EXISTS` 继承可见性，第三家无关门店不可见；未分类表 fail-closed；调出库管只能发货、调入库管只能收货，采购发起方审批/取消、目标门店确认收货。

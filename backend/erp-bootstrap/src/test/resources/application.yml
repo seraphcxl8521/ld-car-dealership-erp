@@ -6,7 +6,7 @@ spring:
     driver-class-name: org.h2.Driver
   flyway:
     enabled: true
-    locations: classpath:db/migration/common,classpath:db/seed/demo
+    locations: classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql
   jackson:
     default-property-inclusion: non_null
 

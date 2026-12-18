@@ -29,7 +29,7 @@
 
 ## 数据库迁移与 Schema 变更
 
-- 所有 DDL 变更通过 `backend/erp-bootstrap/src/main/resources/db/migration/` 下的 **Flyway** 版本化 SQL 管理（`V{yyyyMMdd}_{seq}__{desc}.sql`）。
+- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`）；后续 DDL 变更从 `V2` 起通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（`V{yyyyMMdd}_{seq}__{desc}.sql`）。
 - 遵循向后兼容优先原则（先加列/加表，确认新版本稳定后再清理废弃结构），避免大表锁表导致 4S 店白天高峰期业务中断。
 - 每次迁移变更同步重新生成 [docs/generated/db-schema.md](generated/db-schema.md) 并在 CI 校验无漂移。
 

@@ -19,7 +19,7 @@
 - `mysql`：`mysql:8.0`，首次启动创建 `erp_local` 库，带健康检查与 `mysql_data` 命名卷。
 - `redis`：`redis:7-alpine`，开启 `requirepass`，使用 `redis_data` 命名卷。
 - `minio`：`chainguard/minio`（Docker Hub 可用的 MinIO 社区镜像），模拟 OSS，暴露 9000（API）/ 9001（Console），使用 `minio_data` 命名卷，健康检查使用镜像内置 `mc ready`。
-- `erp-backend`：从 `deploy/docker/backend.Dockerfile` 构建，`SPRING_PROFILES_ACTIVE=local-docker`，启动时走 Flyway `common + mysql + demo seed`。
+- `erp-backend`：从 `deploy/docker/backend.Dockerfile` 构建，`SPRING_PROFILES_ACTIVE=local-docker`，启动时走 Flyway 单一 demo 初始化基线 `db/init/demo/V1__demo_init.sql`（含最终 schema 与 demo seed）；后续迁移追加 `db/migration/common` 与 `db/migration/mysql`。
 - `erp-web`：从 `deploy/docker/web.Dockerfile` 构建，反向代理 `/api/` 到 `erp-backend:8080`。
 
 默认端口（只绑定 `127.0.0.1`）：
@@ -109,7 +109,7 @@ make docker-push TAG=abc1234            # 校验必填变量并禁止 TAG=latest
 
 ## 本机 H2 Demo（deploy/h2）
 
-保留说明见 `deploy/h2/README.md`。`make demo-up` 使用 `demo` Profile 和 H2 文件库，不依赖 Docker；生产 Profile 不加载 `db/seed/demo`。
+保留说明见 `deploy/h2/README.md`。`make demo-up` 使用 `demo` Profile 和 H2 文件库，不依赖 Docker；生产 Profile 只加载 `db/init/common`，不加载 `db/init/demo` 演示数据。
 
 ## Compose 配置校验
 

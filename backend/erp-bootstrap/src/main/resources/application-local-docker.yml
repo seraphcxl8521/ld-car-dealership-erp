@@ -8,7 +8,7 @@ spring:
     password: ${LOCAL_DB_PASSWORD:local1234}
     driver-class-name: com.mysql.cj.jdbc.Driver
   flyway:
-    locations: ${FLYWAY_LOCATIONS:classpath:db/migration/common,classpath:db/migration/mysql,classpath:db/seed/demo}
+    locations: ${FLYWAY_LOCATIONS:classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql}
 
 demo:
   lock-minutes: 2

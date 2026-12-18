@@ -1,14 +1,14 @@
 # Database Schema
 
-> 生成物：由 `db/migration/common` 的实际迁移结果自动生成，禁止手工修改。
+> 生成物：由 `db/init/common` 的实际初始化结果自动生成，禁止手工修改。
 
 ## 生成信息
 
-- 生成时间：2026-12-18 22:17:27 +08:00
+- 生成时间：2026-12-18 22:33:02 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；未执行 MySQL 8.0 容器实测）
-- 迁移来源：`backend/erp-bootstrap/src/main/resources/db/migration/common/`（不加载 `db/seed/demo`）
+- 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/`（生产基线，不加载 `db/init/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`62a0973`（工作区 dirty）
+- 来源提交：`5892847`（工作区 dirty）
 - 业务表数量：35
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
@@ -16,8 +16,7 @@
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | core schema | `V1__core_schema.sql` | 443012252 |
-| `2` | core model and comments | `V2__core_model_and_comments.sql` | -1185974064 |
+| `1` | init schema | `V1__init_schema.sql` | -482737652 |
 
 ## 表概览
 
@@ -415,7 +414,7 @@
 | `id` | `BIGINT` | 否 | - | 主键ID |
 | `tenant_id` | `BIGINT` | 否 | - | 租户ID |
 | `spu_id` | `BIGINT` | 否 | - | 所属整车SPU ID（逻辑关联 mst_vehicle_spu.id） |
-| `sku_code` | `VARCHAR(64)` | 否 | - | 整车SKU编码（租户内唯一，创建后不可修改；由原 model_code 迁移） |
+| `sku_code` | `VARCHAR(64)` | 否 | - | 整车SKU编码（租户内唯一，创建后不可修改） |
 | `sku_name` | `VARCHAR(160)` | 否 | - | 整车SKU名称（年款与配置版型全称） |
 | `model_year` | `INT` | 否 | - | 车型年款（如2026） |
 | `fuel_type` | `VARCHAR(32)` | 否 | - | 动力类型（ICE-燃油/HEV-油电混动/PHEV-插电混动/EV-纯电/OTHER-其他） |

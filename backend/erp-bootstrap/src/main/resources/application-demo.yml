@@ -8,7 +8,7 @@ spring:
     password: ""
     driver-class-name: org.h2.Driver
   flyway:
-    locations: classpath:db/migration/common,classpath:db/seed/demo
+    locations: classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql
 
 demo:
   lock-minutes: 2

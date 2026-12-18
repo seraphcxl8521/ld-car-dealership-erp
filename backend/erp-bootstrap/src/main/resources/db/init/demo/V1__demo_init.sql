@@ -1,3 +1,6 @@
+-- Generated demo baseline: common schema plus demo seed. Do not edit manually.
+
+-- Flyway baseline schema for fresh databases (ADR-007 final model).
 CREATE TABLE mst_brand (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
@@ -9,7 +12,9 @@ CREATE TABLE mst_brand (
     status VARCHAR(32) NOT NULL COMMENT '品牌状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='品牌主表';
+
 CREATE UNIQUE INDEX uk_mst_brand_code ON mst_brand (tenant_id, brand_code);
+
 CREATE INDEX idx_mst_brand_status ON mst_brand (tenant_id, status, sort_order);
 
 CREATE TABLE mst_vehicle_spu (
@@ -23,14 +28,16 @@ CREATE TABLE mst_vehicle_spu (
     status VARCHAR(32) NOT NULL COMMENT 'SPU状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='整车SPU（车系）主表';
+
 CREATE UNIQUE INDEX uk_mst_vehicle_spu_code ON mst_vehicle_spu (tenant_id, spu_code);
+
 CREATE INDEX idx_mst_vehicle_spu_brand ON mst_vehicle_spu (tenant_id, brand_id, status);
 
 CREATE TABLE mst_vehicle_sku (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     spu_id BIGINT NOT NULL COMMENT '所属整车SPU ID（逻辑关联 mst_vehicle_spu.id）',
-    sku_code VARCHAR(64) NOT NULL COMMENT '整车SKU编码（租户内唯一，创建后不可修改；由原 model_code 迁移）',
+    sku_code VARCHAR(64) NOT NULL COMMENT '整车SKU编码（租户内唯一，创建后不可修改）',
     sku_name VARCHAR(160) NOT NULL COMMENT '整车SKU名称（年款与配置版型全称）',
     model_year INT NOT NULL COMMENT '车型年款（如2026）',
     fuel_type VARCHAR(32) NOT NULL COMMENT '动力类型（ICE-燃油/HEV-油电混动/PHEV-插电混动/EV-纯电/OTHER-其他）',
@@ -43,8 +50,11 @@ CREATE TABLE mst_vehicle_sku (
     status VARCHAR(32) NOT NULL COMMENT 'SKU状态（ACTIVE-在售/STOP_PURCHASE-停止新采购/INACTIVE-停用下架）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='整车SKU（可售车型配置）主表';
+
 CREATE UNIQUE INDEX uk_mst_vehicle_sku_code ON mst_vehicle_sku (tenant_id, sku_code);
+
 CREATE INDEX idx_mst_vehicle_sku_spu ON mst_vehicle_sku (tenant_id, spu_id, model_year, status);
+
 CREATE INDEX idx_mst_vehicle_sku_status ON mst_vehicle_sku (tenant_id, status);
 
 CREATE TABLE mst_part_spu (
@@ -60,8 +70,11 @@ CREATE TABLE mst_part_spu (
     status VARCHAR(32) NOT NULL COMMENT 'SPU状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='配件SPU（商品族）主表';
+
 CREATE UNIQUE INDEX uk_mst_part_spu_code ON mst_part_spu (tenant_id, spu_code);
+
 CREATE INDEX idx_mst_part_spu_brand ON mst_part_spu (tenant_id, brand_id, status);
+
 CREATE INDEX idx_mst_part_spu_category ON mst_part_spu (tenant_id, category_code, status);
 
 CREATE TABLE mst_part_sku (
@@ -80,9 +93,13 @@ CREATE TABLE mst_part_sku (
     status VARCHAR(32) NOT NULL COMMENT 'SKU状态（ACTIVE-在售/STOP_PURCHASE-停止新采购/INACTIVE-停用下架）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='配件SKU主表';
+
 CREATE UNIQUE INDEX uk_mst_part_sku_code ON mst_part_sku (tenant_id, sku_code);
+
 CREATE INDEX idx_mst_part_sku_spu ON mst_part_sku (tenant_id, spu_id, status);
+
 CREATE INDEX idx_mst_part_sku_oem ON mst_part_sku (tenant_id, oem_part_no);
+
 CREATE INDEX idx_mst_part_sku_name ON mst_part_sku (tenant_id, sku_name);
 
 CREATE TABLE sys_store_brand (
@@ -93,23 +110,10 @@ CREATE TABLE sys_store_brand (
     status VARCHAR(32) NOT NULL COMMENT '授权状态（ACTIVE-有效/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='门店授权品牌关系表';
+
 CREATE UNIQUE INDEX uk_sys_store_brand ON sys_store_brand (tenant_id, store_id, brand_id);
+
 CREATE INDEX idx_sys_store_brand_status ON sys_store_brand (tenant_id, brand_id, status);
-
-INSERT INTO mst_brand (id, tenant_id, brand_code, brand_name, brand_scope, logo_url, sort_order, status, created_at)
-SELECT DISTINCT tenant_id, tenant_id, 'LEGACY', '历史品牌（V1迁移）', 'VEHICLE', NULL, 0, 'ACTIVE', CURRENT_TIMESTAMP
-FROM mst_vehicle_model;
-
-INSERT INTO mst_vehicle_spu (id, tenant_id, brand_id, spu_code, spu_name, body_type, segment, status, created_at)
-SELECT DISTINCT tenant_id, tenant_id, tenant_id, 'LEGACY-SPU', '历史车型（V1迁移）', NULL, NULL, 'ACTIVE', CURRENT_TIMESTAMP
-FROM mst_vehicle_model;
-
-INSERT INTO mst_vehicle_sku
-    (id, tenant_id, spu_id, sku_code, sku_name, model_year, fuel_type, trim_name,
-     msrp_cents, min_retail_price_cents, max_retail_price_cents, approval_status, status, created_at)
-SELECT id, tenant_id, tenant_id, model_code, model_name, EXTRACT(YEAR FROM created_at), 'OTHER', '标准版',
-       msrp_cents, msrp_cents, msrp_cents, 'APPROVED', 'ACTIVE', created_at
-FROM mst_vehicle_model;
 
 CREATE TABLE ext_esign_contract (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
@@ -126,8 +130,11 @@ CREATE TABLE ext_esign_contract (
     signed_at TIMESTAMP COMMENT '签署完成时间',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='电子签章合同表';
+
 CREATE UNIQUE INDEX uk_ext_esign_contract_no ON ext_esign_contract (tenant_id, contract_no);
+
 CREATE INDEX idx_ext_esign_contract_biz ON ext_esign_contract (tenant_id, biz_type, biz_id);
+
 CREATE INDEX idx_ext_esign_contract_flow ON ext_esign_contract (tenant_id, ext_flow_id);
 
 CREATE TABLE mst_file_object (
@@ -143,7 +150,9 @@ CREATE TABLE mst_file_object (
     is_bound BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已绑定业务（防孤儿清理）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='文件对象表';
+
 CREATE UNIQUE INDEX uk_mst_file_object_key ON mst_file_object (tenant_id, object_key);
+
 CREATE INDEX idx_mst_file_object_biz ON mst_file_object (tenant_id, biz_type, biz_id);
 
 CREATE TABLE apr_rule (
@@ -158,6 +167,7 @@ CREATE TABLE apr_rule (
     status VARCHAR(32) NOT NULL COMMENT '状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='审批规则表';
+
 CREATE INDEX idx_apr_rule_lookup ON apr_rule (tenant_id, biz_type, store_id, status);
 
 CREATE TABLE apr_instance (
@@ -177,7 +187,9 @@ CREATE TABLE apr_instance (
     finished_at TIMESTAMP COMMENT '完成时间',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='审批实例表';
+
 CREATE INDEX idx_apr_instance_store_status ON apr_instance (tenant_id, store_id, status, created_at);
+
 CREATE INDEX idx_apr_instance_biz ON apr_instance (tenant_id, biz_type, biz_id);
 
 CREATE TABLE apr_task (
@@ -193,7 +205,9 @@ CREATE TABLE apr_task (
     acted_at TIMESTAMP COMMENT '审批操作时间',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='审批任务表';
+
 CREATE INDEX idx_apr_task_instance ON apr_task (tenant_id, instance_id, step_no);
+
 CREATE INDEX idx_apr_task_assignee ON apr_task (tenant_id, assignee_user_id, action);
 
 CREATE TABLE fin_refund_order (
@@ -213,8 +227,11 @@ CREATE TABLE fin_refund_order (
     accounting_period VARCHAR(7) COMMENT '财务入账账期（YYYY-MM，业务时间沿用申请/退款时间）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='退款单表';
+
 CREATE UNIQUE INDEX uk_fin_refund_order_no ON fin_refund_order (tenant_id, refund_no);
+
 CREATE INDEX idx_fin_refund_order_pay ON fin_refund_order (tenant_id, orig_pay_order_id);
+
 CREATE INDEX idx_fin_refund_order_period ON fin_refund_order (tenant_id, store_id, accounting_period);
 
 CREATE TABLE fin_invoice_record (
@@ -236,8 +253,11 @@ CREATE TABLE fin_invoice_record (
     accounting_period VARCHAR(7) COMMENT '财务入账账期（YYYY-MM）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='发票记录表';
+
 CREATE INDEX idx_fin_invoice_biz ON fin_invoice_record (tenant_id, store_id, biz_type, biz_id);
+
 CREATE INDEX idx_fin_invoice_no ON fin_invoice_record (tenant_id, invoice_no);
+
 CREATE INDEX idx_fin_invoice_period ON fin_invoice_record (tenant_id, store_id, accounting_period);
 
 CREATE TABLE fin_vehicle_cost_item (
@@ -256,8 +276,11 @@ CREATE TABLE fin_vehicle_cost_item (
     remark VARCHAR(512) COMMENT '备注',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间（仅落库时间）'
 ) COMMENT='单车成本明细表';
+
 CREATE INDEX idx_fin_vehicle_cost_type ON fin_vehicle_cost_item (tenant_id, vehicle_unit_id, cost_type);
+
 CREATE INDEX idx_fin_vehicle_cost_period ON fin_vehicle_cost_item (tenant_id, vehicle_unit_id, accounting_period);
+
 CREATE INDEX idx_fin_vehicle_cost_store_period ON fin_vehicle_cost_item (tenant_id, store_id, accounting_period);
 
 CREATE TABLE fin_accounting_period (
@@ -272,22 +295,20 @@ CREATE TABLE fin_accounting_period (
     reopen_reason VARCHAR(512) COMMENT '反关账原因',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='会计期间表';
+
 CREATE UNIQUE INDEX uk_fin_accounting_period ON fin_accounting_period (tenant_id, store_id, period_month);
 
-CREATE TABLE plt_tenant_v2 (
+CREATE TABLE plt_tenant (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_code VARCHAR(64) NOT NULL COMMENT '租户编码',
     tenant_name VARCHAR(128) NOT NULL COMMENT '租户名称/车行集团名称',
     status VARCHAR(16) NOT NULL COMMENT '租户状态（ACTIVE-正常/SUSPENDED-暂停/EXPIRED-到期）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='租户主表';
-INSERT INTO plt_tenant_v2 (id, tenant_code, tenant_name, status, created_at)
-SELECT id, tenant_code, tenant_name, status, created_at FROM plt_tenant;
-DROP TABLE plt_tenant;
-ALTER TABLE plt_tenant_v2 RENAME TO plt_tenant;
+
 CREATE UNIQUE INDEX uk_plt_tenant_code ON plt_tenant (tenant_code);
 
-CREATE TABLE sys_store_v2 (
+CREATE TABLE sys_store (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_code VARCHAR(64) NOT NULL COMMENT '门店编码',
@@ -295,13 +316,10 @@ CREATE TABLE sys_store_v2 (
     status VARCHAR(16) NOT NULL COMMENT '门店状态（OPEN-营业/CLOSED-关闭）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='门店主表';
-INSERT INTO sys_store_v2 (id, tenant_id, store_code, store_name, status, created_at)
-SELECT id, tenant_id, store_code, store_name, status, created_at FROM sys_store;
-DROP TABLE sys_store;
-ALTER TABLE sys_store_v2 RENAME TO sys_store;
+
 CREATE UNIQUE INDEX uk_sys_store_code ON sys_store (tenant_id, store_code);
 
-CREATE TABLE sys_role_v2 (
+CREATE TABLE sys_role (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     role_code VARCHAR(64) NOT NULL COMMENT '角色编码',
@@ -309,25 +327,19 @@ CREATE TABLE sys_role_v2 (
     data_scope VARCHAR(16) NOT NULL COMMENT '数据范围（ALL_TENANT-全集团/REGION-大区/STORE-门店/SELF-仅本人）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='角色表';
-INSERT INTO sys_role_v2 (id, tenant_id, role_code, role_name, data_scope, created_at)
-SELECT id, tenant_id, role_code, role_name, data_scope, created_at FROM sys_role;
-DROP TABLE sys_role;
-ALTER TABLE sys_role_v2 RENAME TO sys_role;
+
 CREATE UNIQUE INDEX uk_sys_role_code ON sys_role (tenant_id, role_code);
 
-CREATE TABLE sys_permission_v2 (
+CREATE TABLE sys_permission (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     perm_code VARCHAR(128) NOT NULL COMMENT '权限编码',
     perm_name VARCHAR(128) NOT NULL COMMENT '权限名称'
 ) COMMENT='权限项表';
-INSERT INTO sys_permission_v2 (id, tenant_id, perm_code, perm_name)
-SELECT id, tenant_id, perm_code, perm_name FROM sys_permission;
-DROP TABLE sys_permission;
-ALTER TABLE sys_permission_v2 RENAME TO sys_permission;
+
 CREATE UNIQUE INDEX uk_sys_permission_code ON sys_permission (tenant_id, perm_code);
 
-CREATE TABLE sys_user_v2 (
+CREATE TABLE sys_user (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     username VARCHAR(64) NOT NULL COMMENT '登录用户名',
@@ -337,26 +349,20 @@ CREATE TABLE sys_user_v2 (
     status VARCHAR(16) NOT NULL COMMENT '账号状态（ACTIVE-正常/DISABLED-禁用/RESIGNED-离职）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='用户账号表';
-INSERT INTO sys_user_v2 (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at)
-SELECT id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at FROM sys_user;
-DROP TABLE sys_user;
-ALTER TABLE sys_user_v2 RENAME TO sys_user;
+
 CREATE UNIQUE INDEX uk_sys_user_username ON sys_user (tenant_id, username);
 
-CREATE TABLE sys_user_role_v2 (
+CREATE TABLE sys_user_role (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     user_id BIGINT NOT NULL COMMENT '用户ID',
     role_id BIGINT NOT NULL COMMENT '角色ID',
     scope_store_id BIGINT NOT NULL COMMENT '角色生效门店ID（0表示全集团）'
 ) COMMENT='用户角色关联表';
-INSERT INTO sys_user_role_v2 (id, tenant_id, user_id, role_id, scope_store_id)
-SELECT id, tenant_id, user_id, role_id, scope_store_id FROM sys_user_role;
-DROP TABLE sys_user_role;
-ALTER TABLE sys_user_role_v2 RENAME TO sys_user_role;
+
 CREATE UNIQUE INDEX uk_sys_user_role ON sys_user_role (tenant_id, user_id, role_id, scope_store_id);
 
-CREATE TABLE sys_user_session_v2 (
+CREATE TABLE sys_user_session (
     token VARCHAR(96) PRIMARY KEY COMMENT '会话令牌',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     user_id BIGINT NOT NULL COMMENT '用户ID',
@@ -364,13 +370,10 @@ CREATE TABLE sys_user_session_v2 (
     expires_at TIMESTAMP NOT NULL COMMENT '会话过期时间',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='用户会话表';
-INSERT INTO sys_user_session_v2 (token, tenant_id, user_id, current_store_id, expires_at, created_at)
-SELECT token, tenant_id, user_id, current_store_id, expires_at, created_at FROM sys_user_session;
-DROP TABLE sys_user_session;
-ALTER TABLE sys_user_session_v2 RENAME TO sys_user_session;
+
 CREATE INDEX idx_sys_user_session_user ON sys_user_session (tenant_id, user_id);
 
-CREATE TABLE sys_audit_log_v2 (
+CREATE TABLE sys_audit_log (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -387,17 +390,10 @@ CREATE TABLE sys_audit_log_v2 (
     result VARCHAR(16) NOT NULL COMMENT '执行结果（SUCCESS-成功/FAIL-失败）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='全链路审计日志表';
-INSERT INTO sys_audit_log_v2
-    (id, tenant_id, store_id, category, risk_level, operator_id, operator_name, action,
-     target_type, target_id, biz_no, vin, summary, result, created_at)
-SELECT id, tenant_id, store_id, category, risk_level, operator_id, operator_name, action,
-       target_type, target_id, biz_no, vin, summary, result, created_at
-FROM sys_audit_log;
-DROP TABLE sys_audit_log;
-ALTER TABLE sys_audit_log_v2 RENAME TO sys_audit_log;
+
 CREATE INDEX idx_audit_target ON sys_audit_log (tenant_id, target_type, target_id, created_at);
 
-CREATE TABLE mst_customer_v2 (
+CREATE TABLE mst_customer (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     customer_no VARCHAR(64) NOT NULL COMMENT '客户编号',
@@ -405,14 +401,12 @@ CREATE TABLE mst_customer_v2 (
     mobile VARCHAR(32) NOT NULL COMMENT '手机号',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='客户档案表';
-INSERT INTO mst_customer_v2 (id, tenant_id, customer_no, customer_name, mobile, created_at)
-SELECT id, tenant_id, customer_no, customer_name, mobile, created_at FROM mst_customer;
-DROP TABLE mst_customer;
-ALTER TABLE mst_customer_v2 RENAME TO mst_customer;
+
 CREATE UNIQUE INDEX uk_mst_customer_no ON mst_customer (tenant_id, customer_no);
+
 CREATE INDEX idx_mst_customer_mobile ON mst_customer (tenant_id, mobile);
 
-CREATE TABLE mst_customer_vehicle_v2 (
+CREATE TABLE mst_customer_vehicle (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     vin VARCHAR(32) NOT NULL COMMENT '车架号',
@@ -426,27 +420,14 @@ CREATE TABLE mst_customer_vehicle_v2 (
     delivered_at TIMESTAMP COMMENT '交车时间',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='客户车辆档案表';
-INSERT INTO mst_customer_vehicle_v2
-    (id, tenant_id, vin, customer_id, vehicle_sku_id, brand_name, model_name, source_type,
-     sold_store_id, sold_order_id, delivered_at, created_at)
-SELECT id, tenant_id, vin, customer_id, model_id, NULL, NULL, 'SELF_SOLD',
-       sold_store_id, sold_order_id, delivered_at, created_at
-FROM mst_customer_vehicle;
-UPDATE mst_customer_vehicle_v2
-SET model_name = (SELECT s.sku_name FROM mst_vehicle_sku s WHERE s.id = mst_customer_vehicle_v2.vehicle_sku_id),
-    brand_name = (SELECT b.brand_name
-                  FROM mst_vehicle_sku s
-                  JOIN mst_vehicle_spu p ON p.id = s.spu_id
-                  JOIN mst_brand b ON b.id = p.brand_id
-                  WHERE s.id = mst_customer_vehicle_v2.vehicle_sku_id)
-WHERE vehicle_sku_id IS NOT NULL;
-DROP TABLE mst_customer_vehicle;
-ALTER TABLE mst_customer_vehicle_v2 RENAME TO mst_customer_vehicle;
+
 CREATE UNIQUE INDEX uk_mst_customer_vehicle_vin ON mst_customer_vehicle (tenant_id, vin);
+
 CREATE INDEX idx_mst_customer_vehicle_customer ON mst_customer_vehicle (tenant_id, customer_id);
+
 CREATE INDEX idx_mst_customer_vehicle_sku ON mst_customer_vehicle (tenant_id, vehicle_sku_id);
 
-CREATE TABLE veh_purchase_order_v2 (
+CREATE TABLE veh_purchase_order (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '发起门店ID',
@@ -456,14 +437,12 @@ CREATE TABLE veh_purchase_order_v2 (
     status VARCHAR(32) NOT NULL COMMENT '采购单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/PARTIAL_RECEIVED-部分收货/COMPLETED-已完成/CANCELLED-已取消）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='整车采购订单表';
-INSERT INTO veh_purchase_order_v2 (id, tenant_id, store_id, po_no, supplier_name, total_amount_cents, status, created_at)
-SELECT id, tenant_id, store_id, po_no, supplier_name, total_amount_cents, status, created_at FROM veh_purchase_order;
-DROP TABLE veh_purchase_order;
-ALTER TABLE veh_purchase_order_v2 RENAME TO veh_purchase_order;
+
 CREATE UNIQUE INDEX uk_veh_purchase_order_no ON veh_purchase_order (tenant_id, po_no);
+
 CREATE INDEX idx_veh_purchase_order_store ON veh_purchase_order (tenant_id, store_id, status);
 
-CREATE TABLE veh_purchase_order_item_v2 (
+CREATE TABLE veh_purchase_order_item (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -473,14 +452,12 @@ CREATE TABLE veh_purchase_order_item_v2 (
     unit_price_cents BIGINT NOT NULL COMMENT '采购单价（分）',
     status VARCHAR(32) NOT NULL COMMENT '明细状态'
 ) COMMENT='整车采购订单明细表';
-INSERT INTO veh_purchase_order_item_v2 (id, tenant_id, store_id, po_id, vehicle_sku_id, vin, unit_price_cents, status)
-SELECT id, tenant_id, store_id, po_id, model_id, vin, unit_price_cents, status FROM veh_purchase_order_item;
-DROP TABLE veh_purchase_order_item;
-ALTER TABLE veh_purchase_order_item_v2 RENAME TO veh_purchase_order_item;
+
 CREATE UNIQUE INDEX uk_veh_purchase_item_vin ON veh_purchase_order_item (tenant_id, vin);
+
 CREATE INDEX idx_veh_purchase_item_po ON veh_purchase_order_item (tenant_id, po_id);
 
-CREATE TABLE veh_vehicle_unit_v2 (
+CREATE TABLE veh_vehicle_unit (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '当前归属门店ID',
@@ -498,23 +475,18 @@ CREATE TABLE veh_vehicle_unit_v2 (
     delivered_at TIMESTAMP COMMENT '交车时间',
     version INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号'
 ) COMMENT='整车在库单元表/VIN';
-INSERT INTO veh_vehicle_unit_v2
-    (id, tenant_id, store_id, vin, vehicle_sku_id, purchase_price_cents, cert_status,
-     status, damage_status, pdi_status, locked_biz_type, locked_biz_id, lock_expire_at,
-     inbound_at, delivered_at, version)
-SELECT id, tenant_id, store_id, vin, model_id, purchase_price_cents, 'IN_STORE',
-       status, damage_status, pdi_status, locked_biz_type, locked_biz_id, lock_expire_at,
-       inbound_at, delivered_at, version
-FROM veh_vehicle_unit;
-DROP TABLE veh_vehicle_unit;
-ALTER TABLE veh_vehicle_unit_v2 RENAME TO veh_vehicle_unit;
+
 CREATE UNIQUE INDEX uk_veh_vehicle_vin ON veh_vehicle_unit (tenant_id, vin);
+
 CREATE INDEX idx_veh_vehicle_store_status ON veh_vehicle_unit (tenant_id, store_id, status);
+
 CREATE INDEX idx_veh_vehicle_sku_status ON veh_vehicle_unit (tenant_id, vehicle_sku_id, status);
+
 CREATE INDEX idx_veh_vehicle_lock_expire ON veh_vehicle_unit (status, lock_expire_at);
+
 CREATE INDEX idx_veh_vehicle_cert_status ON veh_vehicle_unit (tenant_id, cert_status);
 
-CREATE TABLE veh_vehicle_txn_v2 (
+CREATE TABLE veh_vehicle_txn (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -528,15 +500,10 @@ CREATE TABLE veh_vehicle_txn_v2 (
     remark VARCHAR(512) COMMENT '备注',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='整车库存流水表';
-INSERT INTO veh_vehicle_txn_v2
-    (id, tenant_id, store_id, vehicle_unit_id, vin, txn_type, from_status, to_status, biz_type, biz_id, remark, created_at)
-SELECT id, tenant_id, store_id, vehicle_unit_id, vin, txn_type, from_status, to_status, biz_type, biz_id, remark, created_at
-FROM veh_vehicle_txn;
-DROP TABLE veh_vehicle_txn;
-ALTER TABLE veh_vehicle_txn_v2 RENAME TO veh_vehicle_txn;
+
 CREATE INDEX idx_veh_txn_vehicle ON veh_vehicle_txn (tenant_id, vehicle_unit_id, created_at);
 
-CREATE TABLE sal_order_v2 (
+CREATE TABLE sal_order (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -551,18 +518,12 @@ CREATE TABLE sal_order_v2 (
     created_at TIMESTAMP NOT NULL COMMENT '创建时间',
     delivered_at TIMESTAMP COMMENT '交车时间'
 ) COMMENT='新车销售订单表';
-INSERT INTO sal_order_v2
-    (id, tenant_id, store_id, order_no, customer_id, sales_consultant_id, vehicle_unit_id,
-     vin, vehicle_sale_price_cents, paid_amount_cents, status, created_at, delivered_at)
-SELECT id, tenant_id, store_id, order_no, customer_id, sales_consultant_id, vehicle_unit_id,
-       vin, vehicle_sale_price_cents, paid_amount_cents, status, created_at, delivered_at
-FROM sal_order;
-DROP TABLE sal_order;
-ALTER TABLE sal_order_v2 RENAME TO sal_order;
+
 CREATE UNIQUE INDEX uk_sal_order_no ON sal_order (tenant_id, order_no);
+
 CREATE INDEX idx_sal_order_store_status ON sal_order (tenant_id, store_id, status);
 
-CREATE TABLE sal_order_item_v2 (
+CREATE TABLE sal_order_item (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -572,13 +533,10 @@ CREATE TABLE sal_order_item_v2 (
     amount_cents BIGINT NOT NULL COMMENT '金额（分）',
     is_gift BOOLEAN NOT NULL COMMENT '是否赠送'
 ) COMMENT='销售订单明细表';
-INSERT INTO sal_order_item_v2 (id, tenant_id, store_id, order_id, item_type, item_name, amount_cents, is_gift)
-SELECT id, tenant_id, store_id, order_id, item_type, item_name, amount_cents, is_gift FROM sal_order_item;
-DROP TABLE sal_order_item;
-ALTER TABLE sal_order_item_v2 RENAME TO sal_order_item;
+
 CREATE INDEX idx_sal_order_item_order ON sal_order_item (tenant_id, order_id);
 
-CREATE TABLE sal_delivery_record_v2 (
+CREATE TABLE sal_delivery_record (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -592,18 +550,12 @@ CREATE TABLE sal_delivery_record_v2 (
     certificate_handed_over BOOLEAN NOT NULL DEFAULT FALSE COMMENT '合格证是否已移交',
     accounting_period VARCHAR(7) COMMENT '财务入账账期（YYYY-MM，交车时从当前开放账期写入）'
 ) COMMENT='整车交车记录表';
-INSERT INTO sal_delivery_record_v2
-    (id, tenant_id, store_id, order_id, vehicle_unit_id, vin, customer_vehicle_id,
-     delivered_by, delivered_at)
-SELECT id, tenant_id, store_id, order_id, vehicle_unit_id, vin, customer_vehicle_id,
-       delivered_by, delivered_at
-FROM sal_delivery_record;
-DROP TABLE sal_delivery_record;
-ALTER TABLE sal_delivery_record_v2 RENAME TO sal_delivery_record;
+
 CREATE UNIQUE INDEX uk_sal_delivery_order ON sal_delivery_record (tenant_id, order_id);
+
 CREATE INDEX idx_sal_delivery_period ON sal_delivery_record (tenant_id, store_id, accounting_period);
 
-CREATE TABLE fin_receivable_v2 (
+CREATE TABLE fin_receivable (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -617,18 +569,12 @@ CREATE TABLE fin_receivable_v2 (
     status VARCHAR(32) NOT NULL COMMENT '应收状态（UNPAID-未收/PARTIAL_PAID-部分收款/PAID-已结清/REFUNDED-已退款/CLOSED-已关闭）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='应收单表';
-INSERT INTO fin_receivable_v2
-    (id, tenant_id, store_id, ar_no, biz_type, biz_id, payer_name, fee_category,
-     receivable_cents, received_cents, status, created_at)
-SELECT id, tenant_id, store_id, ar_no, biz_type, biz_id, payer_name, fee_category,
-       receivable_cents, received_cents, status, created_at
-FROM fin_receivable;
-DROP TABLE fin_receivable;
-ALTER TABLE fin_receivable_v2 RENAME TO fin_receivable;
+
 CREATE UNIQUE INDEX uk_fin_receivable_no ON fin_receivable (tenant_id, ar_no);
+
 CREATE INDEX idx_fin_receivable_biz ON fin_receivable (tenant_id, biz_type, biz_id);
 
-CREATE TABLE fin_payment_order_v2 (
+CREATE TABLE fin_payment_order (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -644,18 +590,12 @@ CREATE TABLE fin_payment_order_v2 (
     confirmed_at TIMESTAMP COMMENT '出纳复核时间',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='支付单表';
-INSERT INTO fin_payment_order_v2
-    (id, tenant_id, store_id, pay_order_no, ar_id, biz_type, biz_id, pay_channel,
-     amount_cents, status, voucher_note, confirmed_by, confirmed_at, created_at)
-SELECT id, tenant_id, store_id, pay_order_no, ar_id, biz_type, biz_id, pay_channel,
-       amount_cents, status, voucher_note, confirmed_by, confirmed_at, created_at
-FROM fin_payment_order;
-DROP TABLE fin_payment_order;
-ALTER TABLE fin_payment_order_v2 RENAME TO fin_payment_order;
+
 CREATE UNIQUE INDEX uk_fin_payment_order_no ON fin_payment_order (tenant_id, pay_order_no);
+
 CREATE INDEX idx_fin_payment_store_status ON fin_payment_order (tenant_id, store_id, status);
 
-CREATE TABLE fin_payment_txn_v2 (
+CREATE TABLE fin_payment_txn (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
@@ -669,16 +609,83 @@ CREATE TABLE fin_payment_txn_v2 (
     occurred_at TIMESTAMP NOT NULL COMMENT '资金实际发生时间（业务发生时间）',
     accounting_period VARCHAR(7) COMMENT '财务入账账期（YYYY-MM）'
 ) COMMENT='实收实付流水表';
-INSERT INTO fin_payment_txn_v2
-    (id, tenant_id, store_id, txn_no, direction, pay_channel, pay_order_id, ar_id,
-     amount_cents, operator_id, occurred_at)
-SELECT id, tenant_id, store_id, txn_no, direction, pay_channel, pay_order_id, ar_id,
-       amount_cents, operator_id, occurred_at
-FROM fin_payment_txn;
-DROP TABLE fin_payment_txn;
-ALTER TABLE fin_payment_txn_v2 RENAME TO fin_payment_txn;
+
 CREATE UNIQUE INDEX uk_fin_payment_txn_no ON fin_payment_txn (tenant_id, txn_no);
+
 CREATE INDEX idx_fin_payment_txn_occurred ON fin_payment_txn (tenant_id, store_id, occurred_at);
+
 CREATE INDEX idx_fin_payment_txn_period ON fin_payment_txn (tenant_id, store_id, accounting_period);
 
-DROP TABLE mst_vehicle_model;
+-- Demo-only seed fragment. Included into db/init/demo/V1__demo_init.sql.
+-- Never load this fragment in production.
+INSERT INTO plt_tenant (id, tenant_code, tenant_name, status, created_at) VALUES
+    (1001, 'TENANT_A', '华东汽车集团', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (1002, 'TENANT_B', '北方汽车集团', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO sys_store (id, tenant_id, store_code, store_name, status, created_at) VALUES
+    (1101, 1001, 'A1', 'A1 旗舰店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00'),
+    (1102, 1001, 'A2', 'A2 城东店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00'),
+    (1103, 1001, 'A3', 'A3 城西店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00'),
+    (1201, 1002, 'B1', 'B1 北方店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_at) VALUES
+    (2001, 1001, 'GROUP_ADMIN', '集团管理员', 'ALL_TENANT', TIMESTAMP '2026-12-18 09:00:00'),
+    (2002, 1001, 'SALES_CONSULTANT', '销售顾问', 'SELF', TIMESTAMP '2026-12-18 09:00:00'),
+    (2003, 1001, 'STORE_FINANCE', '门店财务', 'STORE', TIMESTAMP '2026-12-18 09:00:00'),
+    (2004, 1002, 'SALES_CONSULTANT', '销售顾问', 'SELF', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at) VALUES
+    (3001, 1001, 'admin-a', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '王集团', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3002, 1001, 'sales-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '李销售', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3003, 1001, 'cashier-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '陈出纳', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3004, 1002, 'sales-b1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '赵销售', 1201, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALUES
+    (3101, 1001, 3001, 2001, 0),
+    (3102, 1001, 3002, 2002, 1101),
+    (3103, 1001, 3003, 2003, 1101),
+    (3104, 1002, 3004, 2004, 1201);
+
+INSERT INTO mst_brand (id, tenant_id, brand_code, brand_name, brand_scope, logo_url, sort_order, status, created_at) VALUES
+    (3501, 1001, 'BRAND-A', 'A 品牌', 'VEHICLE', NULL, 1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3502, 1001, 'BRAND-B', 'B 品牌', 'VEHICLE', NULL, 2, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3503, 1002, 'BRAND-BB', 'B 品牌', 'VEHICLE', NULL, 1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO mst_vehicle_spu (id, tenant_id, brand_id, spu_code, spu_name, body_type, segment, status, created_at) VALUES
+    (3601, 1001, 3501, 'SPU-A', 'A 型轿车', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3602, 1001, 3502, 'SPU-B', 'B 型 SUV', 'SUV', 'C', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3603, 1002, 3503, 'SPU-BB', 'B 型轿车', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO mst_vehicle_sku
+    (id, tenant_id, spu_id, sku_code, sku_name, model_year, fuel_type, trim_name, spec_json,
+     msrp_cents, min_retail_price_cents, max_retail_price_cents, approval_status, status, created_at)
+VALUES
+    (4001, 1001, 3601, 'MODEL-A', 'A 型轿车 2026 标准版', 2026, 'ICE', '标准版', NULL,
+     20000000, 18000000, 20000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (4002, 1001, 3602, 'MODEL-B', 'B 型 SUV 2026 豪华版', 2026, 'ICE', '豪华版', NULL,
+     26000000, 23000000, 26000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (4003, 1002, 3603, 'MODEL-BB', 'B 型轿车 2026 标准版', 2026, 'ICE', '标准版', NULL,
+     18000000, 16000000, 18000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO sys_store_brand (id, tenant_id, store_id, brand_id, status, created_at) VALUES
+    (3701, 1001, 1101, 3501, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3702, 1001, 1101, 3502, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3703, 1001, 1102, 3501, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3704, 1001, 1103, 3502, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3705, 1002, 1201, 3503, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO veh_vehicle_unit
+    (id, tenant_id, store_id, vin, vehicle_sku_id, purchase_price_cents, cert_status, status, damage_status, pdi_status,
+     inbound_at, version)
+VALUES
+    (5001, 1001, 1101, 'VIN-A1-001', 4001, 18000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5002, 1001, 1101, 'VIN-A1-002', 4002, 23000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5003, 1001, 1102, 'VIN-A2-001', 4001, 18000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5004, 1001, 1103, 'VIN-A3-001', 4002, 23000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5101, 1002, 1201, 'VIN-B1-001', 4003, 16000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5102, 1002, 1201, 'VIN-B1-002', 4003, 16000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0);
+
+INSERT INTO mst_customer (id, tenant_id, customer_no, customer_name, mobile, created_at) VALUES
+    (6001, 1001, 'CUS-A-001', '周先生', '13800001001', TIMESTAMP '2026-12-18 09:00:00'),
+    (6002, 1001, 'CUS-A-002', '吴女士', '13800001002', TIMESTAMP '2026-12-18 09:00:00'),
+    (6101, 1002, 'CUS-B-001', '郑先生', '13900002001', TIMESTAMP '2026-12-18 09:00:00');
