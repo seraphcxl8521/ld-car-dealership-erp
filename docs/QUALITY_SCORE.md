@@ -1,20 +1,20 @@
 # Quality Score
 
 > 职责：给出可核查的质量基线、验证证据和已知缺口，不用主观打分掩盖未验证状态。
-> 当前状态：尚无应用实现，无法评估工程与运行质量（基线日期：2026-12-17）。
+> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，完整 MySQL 业务 E2E 和部分异常场景仍待补（更新日期：2026-12-18）。
 
 ## 当前基线
 
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
-| 产品验收 | Not measured | 没有已批准规格或应用代码 |
-| 自动化测试 | Not measured | 仓库没有测试配置或用例 |
-| 构建与静态检查 | Not measured | 没有构建、lint 或类型检查配置 |
-| 数据与 schema 一致性 | Not measured | 没有 schema 或生成命令 |
-| 安全与隐私 | Not measured | 没有威胁模型或已实现控制 |
-| 可靠性与运维 | Not measured | 没有部署、监控或恢复方案 |
-| 体验与无障碍 | Not measured | 没有界面或设计基线 |
-| 文档完整性 | Baseline | 资料骨架已建立；尚无功能变更需要验证 |
+| 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
+| 自动化测试 | Passing | 后端 Maven 测试与 Playwright 主流程通过；跨租户 403、锁超时等异常场景 E2E 待补 |
+| 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；Vite 单块 >500 kB 告警非阻塞 |
+| 数据与 schema 一致性 | Passing | H2 与 MySQL 8.0.46 空库 Flyway 均通过；35 张表中文注释齐全、0 物理外键、common/demo 结构一致 |
+| 安全与隐私 | Not measured | 已有安全基线与跨租户隔离测试；未完成专项安全验收 |
+| 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
+| 体验与无障碍 | Not measured | Demo 管理端与操作手册已提供；未完成无障碍专项验证 |
+| 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次补记 MySQL 8 实测证据 |
 
 ## 验证记录
 
@@ -39,6 +39,26 @@ Demo manual:
 - pnpm run typecheck passed
 - backend mvn test passed (exit 0)
 - Playwright main flow passed (1 passed, 8.5s; exit 0)
+```
+
+```text
+Date: 2026-12-18
+Commit: 07a507e (demo-v1; tree identical to main@68e21f8)
+Environment: MySQL 8.0.46 Community Server (mysql:8.0), fresh schemas erp_verify_common / erp_verify_demo (utf8mb4 / utf8mb4_0900_ai_ci, +08:00)
+Checks:
+- Built erp-bootstrap jar with Maven (JDK 21)
+- Started Spring Boot with profile prod against erp_verify_common; Flyway applied only V1__init_schema.sql (1 row, success)
+- Started Spring Boot with profile local-docker against erp_verify_demo; Flyway applied only V1__demo_init.sql (1 row, success)
+- GET /actuator/health and /actuator/health/readiness returned UP for both profiles
+- Verified 35 business tables, 0 tables/columns missing Chinese comments, 0 physical foreign keys, no mst_vehicle_model, 15 key tables and 4 key columns present
+- Verified common/demo table and column schema diff is 0; prod plt_tenant=0; demo plt_tenant=2, mst_brand=3, mst_vehicle_sku=3, veh_vehicle_unit=6, sys_user=4; sample MODEL-A / VIN-A1-001 matched
+Result: all passed
+Unverified / failing:
+- Full Demo API/UI E2E was not re-run against MySQL 8; scope was empty-database initialization, app startup, and health/readiness
+- H2 single-chunk frontend build warning (>500 kB) remains non-blocking
+Follow-up:
+- Run Demo API and Playwright E2E against MySQL 8 for production readiness
+- Add E2E cases for cross-tenant 403 and lock expiry release
 ```
 
 状态使用：`Not measured`、`At risk`、`Failing`、`Passing`、`N/A`。没有执行证据时不得填写通过，也不计算综合分数。
