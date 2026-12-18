@@ -1,4 +1,5 @@
--- Demo-only seed data. Never include classpath:db/seed/demo in production.
+-- Demo-only seed fragment. Included into db/init/demo/V1__demo_init.sql.
+-- Never load this fragment in production.
 INSERT INTO plt_tenant (id, tenant_code, tenant_name, status, created_at) VALUES
     (1001, 'TENANT_A', '华东汽车集团', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
     (1002, 'TENANT_B', '北方汽车集团', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');

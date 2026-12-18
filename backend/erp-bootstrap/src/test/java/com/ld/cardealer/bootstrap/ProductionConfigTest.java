@@ -28,10 +28,24 @@ class ProductionConfigTest {
                 .containsEntry("username", "${DB_USERNAME}")
                 .containsEntry("password", "${DB_PASSWORD}");
         assertThat(String.valueOf(flyway.get("locations")))
-                .contains("classpath:db/migration/common", "classpath:db/migration/mysql")
-                .doesNotContain("db/seed/demo");
+                .contains("classpath:db/init/common", "classpath:db/migration/common",
+                        "classpath:db/migration/mysql")
+                .doesNotContain("db/init/demo", "db/seed/demo");
         assertThat(apiDocs.get("enabled")).isEqualTo(false);
         assertThat(swaggerUi.get("enabled")).isEqualTo(false);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void demoProfileUsesSingleGeneratedDemoBaseline() {
+        Map<String, Object> config = loadYaml("/application-demo.yml");
+        Map<String, Object> spring = (Map<String, Object>) config.get("spring");
+        Map<String, Object> flyway = (Map<String, Object>) spring.get("flyway");
+
+        assertThat(String.valueOf(flyway.get("locations")))
+                .contains("classpath:db/init/demo", "classpath:db/migration/common",
+                        "classpath:db/migration/mysql")
+                .doesNotContain("db/seed/demo", "V9001");
     }
 
     @Test

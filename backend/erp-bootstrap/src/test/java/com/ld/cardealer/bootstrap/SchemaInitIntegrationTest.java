@@ -1,0 +1,180 @@
+package com.ld.cardealer.bootstrap;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@ActiveProfiles("demo")
+class SchemaInitIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void demoBaselineRunsAsSingleMigrationAndDocumentsEveryTable() {
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT script FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
+                String.class))
+                .containsExactly("V1__demo_init.sql");
+
+        List<String> tables = jdbcTemplate.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                ORDER BY table_name
+                """, String.class);
+
+        assertThat(tables)
+                .hasSize(35)
+                .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
+                        "mst_part_spu", "mst_part_sku", "sys_store_brand",
+                        "ext_esign_contract", "mst_file_object", "apr_rule", "apr_instance", "apr_task",
+                        "fin_refund_order", "fin_invoice_record", "fin_vehicle_cost_item",
+                        "fin_accounting_period")
+                .doesNotContain("mst_vehicle_model");
+
+        List<Map<String, Object>> tableRemarks = jdbcTemplate.queryForList("""
+                SELECT table_name, remarks FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                """);
+        assertThat(tableRemarks).hasSize(35).allSatisfy(row ->
+                assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
+
+        List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
+                SELECT table_name, column_name, remarks FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                """);
+        assertThat(columns).isNotEmpty().allSatisfy(row ->
+                assertChineseRemark("column " + row.get("table_name") + "." + row.get("column_name"),
+                        (String) row.get("remarks")));
+
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.table_constraints
+                WHERE table_schema = 'public' AND constraint_type = 'FOREIGN KEY'
+                """, Integer.class)).isZero();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT sku_code FROM mst_vehicle_sku WHERE id = 4001", String.class))
+                .isEqualTo("MODEL-A");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT sku_name FROM mst_vehicle_sku WHERE id = 4001", String.class))
+                .isEqualTo("A 型轿车 2026 标准版");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT spu_id FROM mst_vehicle_sku WHERE id = 4001", Long.class))
+                .isEqualTo(3601L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM plt_tenant", Integer.class)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT vin FROM veh_vehicle_unit WHERE id = 5001", String.class))
+                .isEqualTo("VIN-A1-001");
+    }
+
+    @Test
+    void commonAndDemoBaselinesShareTheSameSchema() {
+        String commonUrl = "jdbc:h2:mem:common_" + UUID.randomUUID().toString().replace("-", "")
+                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        String demoUrl = "jdbc:h2:mem:demo_" + UUID.randomUUID().toString().replace("-", "")
+                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+
+        List<String> commonSchema = schemaSnapshot(commonUrl, "classpath:db/init/common");
+        List<String> demoSchema = schemaSnapshot(demoUrl, "classpath:db/init/demo");
+
+        assertThat(demoSchema).isEqualTo(commonSchema);
+        assertThat(new JdbcTemplate(new DriverManagerDataSource(commonUrl, "sa", ""))
+                .queryForObject("SELECT COUNT(*) FROM plt_tenant", Integer.class)).isZero();
+        assertThat(new JdbcTemplate(new DriverManagerDataSource(demoUrl, "sa", ""))
+                .queryForObject("SELECT COUNT(*) FROM plt_tenant", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void generatedDemoInitMatchesSchemaAndSeedSources() throws IOException {
+        String schema = resource("db/init/common/V1__init_schema.sql");
+        String seed = resource("db/seed/demo/demo_seed.sql");
+        String demoInit = resource("db/init/demo/V1__demo_init.sql");
+
+        assertThat(demoInit).isEqualTo(
+                "-- Generated demo baseline: common schema plus demo seed. Do not edit manually.\n\n"
+                        + schema + "\n" + seed);
+    }
+
+    private List<String> schemaSnapshot(String url, String location) {
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(url, "sa", "");
+        Flyway.configure()
+                .dataSource(dataSource)
+                .locations(location)
+                .load()
+                .migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        List<String> snapshot = new ArrayList<>();
+        jdbc.query("""
+                SELECT table_name, remarks FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                ORDER BY table_name
+                """, rs -> {
+            snapshot.add("T|" + rs.getString("table_name") + "|" + rs.getString("remarks"));
+        });
+        jdbc.query("""
+                SELECT table_name, column_name, data_type, character_maximum_length,
+                       numeric_precision, numeric_scale, is_nullable, column_default, remarks
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                ORDER BY table_name, ordinal_position
+                """, rs -> {
+            snapshot.add(String.join("|",
+                    "C",
+                    rs.getString("table_name"),
+                    rs.getString("column_name"),
+                    rs.getString("data_type"),
+                    String.valueOf(rs.getObject("character_maximum_length")),
+                    String.valueOf(rs.getObject("numeric_precision")),
+                    String.valueOf(rs.getObject("numeric_scale")),
+                    rs.getString("is_nullable"),
+                    String.valueOf(rs.getObject("column_default")),
+                    rs.getString("remarks")));
+        });
+        jdbc.query("""
+                SELECT i.table_name, i.index_name, i.index_type_name, c.column_name
+                FROM information_schema.indexes i
+                JOIN information_schema.index_columns c
+                  ON c.index_schema = i.index_schema
+                 AND c.table_name = i.table_name
+                 AND c.index_name = i.index_name
+                WHERE i.table_schema = 'public' AND i.table_name <> 'flyway_schema_history'
+                ORDER BY i.table_name, i.index_type_name, i.index_name, c.ordinal_position
+                """, rs -> {
+            String type = rs.getString("index_type_name");
+            String name = "PRIMARY KEY".equals(type) ? "PRIMARY KEY" : rs.getString("index_name");
+            snapshot.add("I|" + rs.getString("table_name") + "|" + name + "|" + type
+                    + "|" + rs.getString("column_name"));
+        });
+        return snapshot;
+    }
+
+    private String resource(String path) throws IOException {
+        try (InputStream stream = getClass().getClassLoader().getResourceAsStream(path)) {
+            assertThat(stream).as("classpath resource %s", path).isNotNull();
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void assertChineseRemark(String subject, String remark) {
+        assertThat(remark)
+                .as("Chinese remark for %s", subject)
+                .isNotBlank()
+                .containsPattern("[\\u4e00-\\u9fff]");
+    }
+}

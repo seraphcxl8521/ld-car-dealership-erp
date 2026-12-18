@@ -89,7 +89,7 @@ class DemoFlowIntegrationTest {
     }
 
     @Test
-    void inboundDeliveryPersistsV2CatalogSnapshotsAndAccountingPeriods() throws Exception {
+    void inboundDeliveryPersistsCatalogSnapshotsAndAccountingPeriods() throws Exception {
         String sales = login(1001, "sales-a1");
         String cashier = login(1001, "cashier-a1");
 
@@ -98,7 +98,7 @@ class DemoFlowIntegrationTest {
                 && "MODEL-A".equals(node.get("skuCode").asText())
                 && "A 型轿车 2026 标准版".equals(node.get("skuName").asText()));
 
-        String vin = "VIN-V2-" + System.nanoTime();
+        String vin = "VIN-INIT-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
                 .header("Authorization", "Bearer " + sales)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -127,7 +127,7 @@ class DemoFlowIntegrationTest {
                 .header("Authorization", "Bearer " + sales)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"arId":%d,"amountCents":20000000,"voucherNote":"v2 flow"}
+                        {"arId":%d,"amountCents":20000000,"voucherNote":"init flow"}
                         """.formatted(arId)));
         body(post("/api/finance/payments/" + transfer.get("id").asLong() + "/confirm")
                 .header("Authorization", "Bearer " + cashier));

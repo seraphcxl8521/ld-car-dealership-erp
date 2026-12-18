@@ -40,7 +40,7 @@ class SchemaDocGenerator {
         DriverManagerDataSource dataSource = new DriverManagerDataSource(url, "sa", "");
         Flyway flyway = Flyway.configure()
                 .dataSource(dataSource)
-                .locations("classpath:db/migration/common")
+                .locations("classpath:db/init/common")
                 .load();
         flyway.migrate();
 
@@ -61,7 +61,7 @@ class SchemaDocGenerator {
                 """, Integer.class);
 
         if (tables.containsKey("mst_vehicle_model")) {
-            throw new IllegalStateException("Legacy table mst_vehicle_model must not exist after V2");
+            throw new IllegalStateException("Legacy table mst_vehicle_model must not exist in the baseline");
         }
         if (foreignKeys != null && foreignKeys > 0) {
             throw new IllegalStateException("Unexpected physical foreign keys: " + foreignKeys);
@@ -83,7 +83,7 @@ class SchemaDocGenerator {
 
         StringBuilder markdown = new StringBuilder();
         markdown.append("# Database Schema\n\n");
-        markdown.append("> 生成物：由 `db/migration/common` 的实际迁移结果自动生成，禁止手工修改。\n\n");
+        markdown.append("> 生成物：由 `db/init/common` 的实际初始化结果自动生成，禁止手工修改。\n\n");
         markdown.append("## 生成信息\n\n");
         markdown.append("- 生成时间：")
                 .append(OffsetDateTime.now(ZoneId.of("Asia/Shanghai"))
@@ -91,8 +91,8 @@ class SchemaDocGenerator {
                 .append('\n');
         markdown.append("- 数据库：").append(cell(product + " " + productVersion))
                 .append("（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；未执行 MySQL 8.0 容器实测）\n");
-        markdown.append("- 迁移来源：`backend/erp-bootstrap/src/main/resources/db/migration/common/`")
-                .append("（不加载 `db/seed/demo`）\n");
+        markdown.append("- 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/`")
+                .append("（生产基线，不加载 `db/init/demo` 演示数据）\n");
         markdown.append("- 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）\n");
         markdown.append("- 来源提交：`").append(System.getProperty("schema.doc.commit", "unknown"))
                 .append("`（工作区 ").append(System.getProperty("schema.doc.worktree", "unknown"))

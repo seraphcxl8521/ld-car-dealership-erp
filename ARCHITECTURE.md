@@ -223,7 +223,7 @@ ld-car-dealership-erp/
 │   ├── erp-aftersales/
 │   ├── erp-finance/
 │   ├── erp-integration/
-│   └── erp-bootstrap/           # 启动类、application-*.yml、db/migration (Flyway)
+│   └── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
 ├── frontend-admin/              # Vue 3 + TS + Element Plus (PC 租户后台 + 平台运营端)
 ├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (移动端 H5 / 小程序)
 ├── deploy/                      # Dockerfile、docker-compose.yml、Nginx 配置、环境变量模板

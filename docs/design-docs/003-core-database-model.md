@@ -39,7 +39,7 @@
    - 门店独立核算表同时带 `store_id BIGINT UNSIGNED NOT NULL`。
    - **严禁定义数据库物理外键（`FOREIGN KEY`）**，引用完整性由应用层事务和唯一索引保障。
    - 字符集统一 `utf8mb4` / `utf8mb4_0900_ai_ci`，引擎统一 `InnoDB`。
-7. **中文表与字段注释**：所有 MySQL 8.0 / H2 MySQL 模式 DDL 必须为每张表提供中文表备注（`COMMENT='中文表备注'`），并为每个字段提供中文列注释（`COMMENT '中文字段说明'`）；设计文档中的字段说明须与 DDL COMMENT 一致。存量表在 V2 迁移时统一补齐表/列注释。H2 2.3.232 MySQL 模式已验证支持表级与列级中文 COMMENT，并可在 `INFORMATION_SCHEMA` 的 REMARKS 中读取。
+7. **中文表与字段注释**：所有 MySQL 8.0 / H2 MySQL 模式 DDL 必须为每张表提供中文表备注（`COMMENT='中文表备注'`），并为每个字段提供中文列注释（`COMMENT '中文字段说明'`）；设计文档中的字段说明须与 DDL COMMENT 一致。当前初始化基线已统一补齐表/列注释，后续迁移必须保持同一约束。H2 2.3.232 MySQL 模式已验证支持表级与列级中文 COMMENT，并可在 `INFORMATION_SCHEMA` 的 REMARKS 中读取。
 
 ### 1.3 两类通用字段模板
 
@@ -117,7 +117,7 @@ erDiagram
 
 ## 3. 分模块核心表结构设计
 
-> 说明：以下各表均默认包含 1.3 节对应模板的通用审计/删除/乐观锁字段，表格中仅列出核心业务字段与关键索引。表名括号内为该表的中文表备注（DDL 表级 `COMMENT='...'`），字段括号内为该列的中文列注释（DDL 列级 `COMMENT '...'`）；新建表建表时直接带全表备注与列注释，所有存量表在 V2 迁移时统一补齐，且必须与本文保持一致。
+> 说明：以下各表均默认包含 1.3 节对应模板的通用审计/删除/乐观锁字段，表格中仅列出核心业务字段与关键索引。表名括号内为该表的中文表备注（DDL 表级 `COMMENT='...'`），字段括号内为该列的中文列注释（DDL 列级 `COMMENT '...'`）；初始化基线建表时直接声明全表备注与列注释，后续迁移同样强制补齐，且必须与本文保持一致。
 
 ### 3.1 平台运营域（`erp-platform`，平台级，无 `tenant_id`）
 
@@ -186,7 +186,7 @@ erDiagram
 | 字段 | 类型 | 中文注释（DDL COMMENT） |
 | --- | --- | --- |
 | `spu_id` | `BIGINT UNSIGNED NOT NULL` | 所属整车SPU ID（逻辑关联 `mst_vehicle_spu.id`） |
-| `sku_code` | `VARCHAR(64) NOT NULL` | 整车SKU编码（租户内唯一，创建后不可修改；由原 `model_code` 迁移） |
+| `sku_code` | `VARCHAR(64) NOT NULL` | 整车SKU编码（租户内唯一，创建后不可修改） |
 | `sku_name` | `VARCHAR(160) NOT NULL` | 整车SKU名称（年款与配置版型全称） |
 | `model_year` | `INT NOT NULL` | 车型年款（如 2026） |
 | `fuel_type` | `VARCHAR(32) NOT NULL` | 动力类型（ICE-燃油 / HEV-油电混动 / PHEV-插电混动 / EV-纯电 / OTHER-其他） |
@@ -254,7 +254,7 @@ erDiagram
 - **组合套餐边界**：`mst_bundle` 独立于 Brand/SPU 单树，可不归属品牌或 SPU，允许跨品牌组合底层 `mst_part_sku`；销售或售后选用套餐时按 BOM 展开并复用标准 FIFO 扣减。
 - **三级查询与记账粒度**：查询与报表支持 Brand → SPU → SKU 三级筛选与汇总；库存与成本记账仍以 SKU / VIN / FIFO 批次为最小单元。
 - **本期范围边界**：配件适配车型关系表不在一期建设；配件 SPU 的 `common_spec_json` 可记录适配说明文本，后续需要精确适配查询时再单独立项建表。
-- **中文注释**：上述所有表及字段在 DDL 中均须带中文表备注与列注释；现有未改动表的表级/列级 COMMENT 在 V2 迁移中补齐。
+- **中文注释**：上述所有表及字段在 DDL 中均须带中文表备注与列注释；当前基线已全部补齐并由自动化测试校验。
 
 ### 3.4 轻量审批引擎域（`erp-approval`，租户级/门店级）
 
@@ -331,7 +331,7 @@ erDiagram
 | `sys_outbox_event`（事务消息发件箱表） | 可变(仅状态) | `store_id`(门店ID), `event_type`(领域事件类型), `biz_key`(业务幂等键), `payload_json`(事件载荷JSON), `status`(发送状态：PENDING-待发送/PROCESSING-发送中/SENT-已发送/DEAD_LETTER-死信), `retry_count`(已重试次数), `max_retries`(最大重试次数), `next_retry_at`(下次重试时间), `last_error`(最近一次失败原因) | `IDX(status, next_retry_at)`（调度器轮询索引）<br/>`IDX(tenant_id, biz_key)` |
 | `sys_audit_log`（全链路审计日志表） | 不可变(按月分区) | `store_id`(门店ID), `category`(审计分类：WRITE-写操作/SENSITIVE_READ-敏感读/AUTH-认证/APPROVAL-审批), `risk_level`(风险级别：HIGH-高/NORMAL-普通/SENSITIVE_READ-敏感读), `operator_id`(操作人用户ID), `operator_name`(操作人姓名), `operator_role_snapshot`(操作时角色快照), `client_type`(客户端类型：PC-管理后台/MINI_APP-小程序/H5-移动端网页/SYSTEM-系统任务), `client_ip`(客户端IP), `user_agent`(客户端User-Agent), `trace_id`(链路追踪ID), `action`(操作动作编码，如 `SALES_ORDER_UPDATE_PRICE`), `target_type`(审计对象类型), `target_id`(审计对象ID), `biz_no`(关联业务单号), `vin`(车架号，可选，支持整车全生命周期追溯), `summary`(可读操作摘要), `changed_fields_json`(字段变更前后Diff JSON), `before_json`(变更前脱敏快照JSON), `after_json`(变更后脱敏快照JSON), `result`(执行结果：SUCCESS-成功/FAIL-失败), `fail_reason`(失败原因), `duration_ms`(操作耗时，毫秒) | 按 `created_at` 按月 RANGE 分区（复合主键 `(id, created_at)`）<br/>`IDX(tenant_id, target_type, target_id, created_at)`（单据时间轴）<br/>`IDX(tenant_id, vin, created_at)`（VIN 全生命周期追溯）<br/>`IDX(tenant_id, store_id, operator_id, created_at)`<br/>`IDX(tenant_id, category, result, created_at)`（风控筛选）<br/>详见 [ADR-004](004-audit-trail-and-traceability.md) |
 
-> `ext_esign_contract` 归属 `erp-integration`，统一承载新车销售合同与售后维保委托书；销售与售后各自保留业务状态机，通过 Facade / 领域事件联动。`erp-integration` 单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`signed_file_id` 仅作逻辑引用，不建物理外键。demo V1 尚无该表，V2 取代设计中的 `sal_contract`，无存量数据迁移。
+> `ext_esign_contract` 归属 `erp-integration`，统一承载新车销售合同与售后维保委托书；销售与售后各自保留业务状态机，通过 Facade / 领域事件联动。`erp-integration` 单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`signed_file_id` 仅作逻辑引用，不建物理外键。当前基线统一使用 `ext_esign_contract`，不使用设计中的 `sal_contract`。
 
 ### 3.10 用户运营与客户生命周期域（`erp-crm`，租户级配置 + 门店级跟进任务）
 
@@ -411,18 +411,19 @@ erDiagram
 
 ## 5. 后续落地与验证方式
 
-1. **Flyway 迁移脚本拆分**：在 `backend/erp-bootstrap/src/main/resources/db/migration/` 下按域拆分初始化脚本（`V20261217_01__platform_and_iam.sql`、`V20261217_02__master_and_approval.sql`、`V20261217_03__vehicle_and_sales.sql`、`V20261217_04__aftersales_and_parts.sql`、`V20261217_05__finance_and_integration.sql`）。
-2. **核心模型 V2 迁移（ADR-007 决策落地）**：不修改已合并的 V1；V2 在目录/品牌迁移基础上同步落地 O-1 ~ O-6：
-   - 目录与品牌：新增 `mst_brand`、`mst_vehicle_spu`、`mst_part_spu`、`sys_store_brand`，按新模型重建 `mst_vehicle_sku` / `mst_part_sku` 并回填旧 `mst_vehicle_model` / `mst_part` 数据与 `model_id` / `part_id` 引用；
-   - 电子合同：新增 `ext_esign_contract`，取代设计中的 `sal_contract`（demo V1 尚无该表，无存量数据迁移）；`signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；
-   - 跨期字段与索引：`sal_delivery_record`、`fin_payment_txn`、`fin_refund_order`、`fin_invoice_record` 增加 `accounting_period`；`fin_vehicle_cost_item` 增加 `biz_occurred_at`、`accounting_period`，并补充文中的账期查询索引；
-   - 中文注释：为全部存量表补齐中文表备注（表级 `COMMENT='中文表备注'`）与中文列注释（列级 `COMMENT '中文列注释'`），新建表在建表时直接声明，最后删除旧表。demo H2 可重置后重新 seed，正式上线前再执行带存量数据的迁移与回滚验证。
-3. **生成物校验**：基于 MySQL 8.0 容器执行 Flyway 迁移后，通过自动化脚本导出生成 [docs/generated/db-schema.md](../generated/db-schema.md)，并在 CI 校验无漂移。
+1. **Flyway 初始化基线**：当前尚无已部署的 MySQL 存量库，最终模型直接压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。后续结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`。
+2. **ADR-007 决策落地（当前基线）**：不保留 V1→V2 升级链，直接固化 O-1 ~ O-6 的最终结构：
+   - 目录与品牌：建立 `mst_brand` → `mst_vehicle_spu` → `mst_vehicle_sku` 与 `mst_part_spu` → `mst_part_sku` 单树，并保留 `sys_store_brand` 门店授权关系；旧 `mst_vehicle_model` / `model_id` 不再存在；
+   - 电子合同：`ext_esign_contract` 取代设计中的 `sal_contract`，`signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；
+   - 跨期字段与索引：`sal_delivery_record`、`fin_payment_txn`、`fin_refund_order`、`fin_invoice_record` 包含 `accounting_period`；`fin_vehicle_cost_item` 包含 `biz_occurred_at`、`accounting_period` 及账期查询索引；
+   - 中文注释：35 张业务表及所有字段均带中文表备注与列注释，由自动化测试校验无缺失；
+   - 历史兼容：当前无 MySQL 存量数据，不提供 V1→V2 数据回填；本地 H2 通过 `make demo-reset` 重新初始化。
+3. **生成物校验**：通过 `make generate-db-schema` 从 `db/init/common` 的实际初始化结果生成 [docs/generated/db-schema.md](../generated/db-schema.md)；正式部署前在 MySQL 8.0 容器执行同一基线并确认无漂移。
 4. **关键测试覆盖**：
    - 多租户隔离测试：租户 A 与租户 B 交叉查询、原生 SQL 扫描。
    - 逻辑删除唯一键测试：删除同 VIN / 同手机号记录后重新创建成功，再次删除仍不冲突。
    - 并发测试：同 VIN 并发锁车仅 1 次成功；多批次配件并发领料 FIFO 扣减精确无负库存；同支付单号并发 5 次回调仅入账 1 次。
-   - 目录与品牌测试：`spu_code` / `sku_code` 租户内唯一；有引用的 SKU/SPU 禁止改挂；门店未授权品牌在采购、销售、调拨调入、售后领料时被拦截；H2 与 MySQL 迁移后表级/列级中文 `COMMENT` 可从 `INFORMATION_SCHEMA` 读取。
+   - 目录与品牌测试：`spu_code` / `sku_code` 租户内唯一；有引用的 SKU/SPU 禁止改挂；门店未授权品牌在采购、销售、调拨调入、售后领料时被拦截；H2 与 MySQL 初始化后表级/列级中文 `COMMENT` 可从 `INFORMATION_SCHEMA` 读取。
    - 数据权限测试：调拨单/集采采购单对协作双方门店可见，明细表通过父单据 `EXISTS` 继承可见性，第三家门店不可见；未分类表 fail-closed；写入按角色与状态机限定到具体一侧（调出/调入、采购发起方/目标门店）。
    - 交车守卫与特批测试：覆盖 VIN/PDI、合同及补充协议、全款/按揭资金条件、合格证状态四项守卫；验证 `SPECIAL_DELIVERY` 的 `FINANCE_BALANCE` / `CERT_DEFERRED` 双审批与合并审批实例；验证先交车后补证真实状态保留及 `REDEEMED → HANDED_OVER` 回填审计。
    - 账期与毛利测试：验证 `@PeriodGuard` 对缺失、`CLOSED`、策略缺失 fail-closed，当前自然月懒创建 `OPEN`，跨店多组账期任一不满足整笔回滚，`REOPENED` 按门店 + 账期授权并逐笔审计、调整后手动复关；验证跨期返利不追溯原销售月、交车账期快照与动态累计双口径及原订单收入不可直接修改。

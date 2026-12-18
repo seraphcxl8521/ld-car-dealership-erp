@@ -69,7 +69,7 @@
   - 直接启动 jar 验证：`GET /api/vehicles` 返回 `id: "5001"` 等字符串 ID，避免 JavaScript 精度丢失。
 - 与计划的偏差：
   - 未实现质损隔离演示字段的完整 UI；实体已保留 `damageStatus`，入库固定为 `NONE`。
-  - 未实现 `V900__demo_seed.sql` 独立 seed；种子直接放在 `V1__core_schema.sql`，因为本 demo 使用一次性 H2 文件库。
+  - demo Profile 使用 `db/init/demo/V1__demo_init.sql` 单文件初始化（由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成），生产 Profile 不加载 demo 数据。
   - 锁车过期扫描当前只扫描演示租户 `1001`，且未在 UI 暴露倒计时配置。
   - `make demo-up` 在 Codex 命令会话结束后，后台进程可能被外层回收；`make verify-e2e` 改用 Playwright 自托管前后端，验证更稳定。
 - 遗留技术债：
