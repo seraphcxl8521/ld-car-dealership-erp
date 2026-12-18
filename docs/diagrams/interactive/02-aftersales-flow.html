@@ -538,13 +538,13 @@
     {
       id: "c_esign", lane: "customer", col: 2, step: "04", tag: "强制签章",
       title: "签署《电子维保委托书》", sub: "手机端在线确认报价与授权施工",
-      summary: "所有外部客户工单（含小保养、维修、事故车、三包索赔）均须客户在线签署第三方电子签章《维保委托书》。",
+      summary: "所有外部客户工单（含小保养、维修、事故车、三包索赔）均须客户在线签署第三方电子签章《维保委托书》，由 erp-integration 在 ext_esign_contract 中承载；售后保留工单状态机。",
       rules: [
         "全量强制签署，彻底杜绝未经车主授权施工引发的纠纷。",
-        "唯一例外：新车销售派发的内部 PDI_INSTALL 整备工单无需车主签署。"
+        "唯一例外：新车销售派发的内部 PDI_INSTALL 整备工单无需车主签署；签章状态不替代工单状态。"
       ],
       states: ["委托书：SIGNED"],
-      tech: ["sal_contract (AFTERSALES_AUTH)"]
+      tech: ["ext_esign_contract (AFTERSALES_AUTH)"]
     },
     {
       id: "sa_quote", lane: "sa", col: 2, step: "03", tag: "工单报价",
@@ -560,13 +560,13 @@
     {
       id: "sys_esign_gate", lane: "system", col: 2, step: "⚡", tag: "签章硬卡控", type: "gate",
       title: "未签禁止派工发料 & OSS 归档", sub: "回调验签幂等 + 签署 PDF 转存私有桶",
-      summary: "系统强制校验外部客户工单的电子委托书状态：未完成签署前，硬拦截派工（DISPATCHED）与库房扫码发料；签署完 PDF 转存私有 OSS。",
+      summary: "系统强制校验外部客户工单在 ext_esign_contract 的委托书状态：未完成签署前，硬拦截派工（DISPATCHED）与库房扫码发料；erp-integration 处理回调验签/幂等，将签署完 PDF 经 FileObjectFacade 登记到 mst_file_object 并转存私有 OSS。",
       rules: [
         "回调延迟时支持服务顾问在移动端手动点击「刷新签章状态」主动查单同步。",
         "ext_callback_log 严格幂等防重。"
       ],
       states: ["ESTIMATED → 解锁 DISPATCHED"],
-      tech: ["erp-integration (ESign)", "ext_callback_log", "OSS"]
+      tech: ["erp-integration (ESign)", "ext_esign_contract", "ext_callback_log", "mst_file_object"]
     },
 
     // Col 3
@@ -625,7 +625,7 @@
         "全过程留存确认时间、附件与电子签章记录，零客诉扯皮。"
       ],
       states: ["addendum_confirmed = true"],
-      tech: ["sal_contract (SUPPLEMENT)"]
+      tech: ["ext_esign_contract (SUPPLEMENT)"]
     },
     {
       id: "sa_add_quote", lane: "sa", col: 4, step: "08B", tag: "增项报价", type: "exception",
@@ -826,10 +826,10 @@
       summary: "若原工单已开具发票，必须先完成发票红冲/作废后才允许执行反结算；重结产生的金额差额严格走补收或原路退款流程。",
       rules: [
         "严防跨月私改已关账期间单据（已锁账月份需集团审批反关账）。",
-        "退款严格原路退回。"
+        "退款严格原路退回；受 @PeriodGuard 保护的写操作按 (storeId, accountingPeriod) 校验，跨月差额记入当前开放账期，CLOSED 账期 fail-closed。"
       ],
       states: ["红冲发票 → 重结补收/原路退款"],
-      tech: ["fin_invoice", "fin_refund_order"]
+      tech: ["fin_invoice_record (accounting_period)", "fin_refund_order (accounting_period)", "@PeriodGuard"]
     },
     {
       id: "sys_audit_ro", lane: "system", col: 7, step: "⚡", tag: "只读与强审计", type: "system",

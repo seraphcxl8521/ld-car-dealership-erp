@@ -18,6 +18,7 @@ public class PaymentTxn {
     private Long amountCents;
     private Long operatorId;
     private LocalDateTime occurredAt;
+    private String accountingPeriod;
 
     public Long getId() {
         return id;
@@ -105,5 +106,13 @@ public class PaymentTxn {
 
     public void setOccurredAt(LocalDateTime occurredAt) {
         this.occurredAt = occurredAt;
+    }
+
+    public String getAccountingPeriod() {
+        return accountingPeriod;
+    }
+
+    public void setAccountingPeriod(String accountingPeriod) {
+        this.accountingPeriod = accountingPeriod;
     }
 }

@@ -2,6 +2,7 @@
 
 - 状态：Accepted
 - 决策日期：2026-12-17
+- 最近更新：2026-12-18
 - 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-001](001-modular-monolith-and-multi-tenancy.md)、[ADR-002](002-external-integrations-and-outbox.md)、[SECURITY.md](../SECURITY.md)
 - 与生成物的关系：本文是数据库领域模型设计权威文档；Flyway SQL 迁移脚本落地后，物理表结构快照以自动生成的 [db-schema.md](../generated/db-schema.md) 为准。
 
@@ -17,14 +18,14 @@
 | --- | --- | --- |
 | `plt_` | `erp-platform` | SaaS 平台运营（租户、套餐配额） |
 | `sys_` | `erp-iam` / `erp-infra` | 组织门店、用户权限、企微/钉钉映射、Outbox、审计日志 |
-| `mst_` | `erp-master` | 车型、仓库、供应商、配件目录、集团共享客户与车辆档案、文件对象 |
+| `mst_` | `erp-master` | 品牌、整车 SPU/SKU、配件 SPU/SKU、仓库、供应商、集团共享客户与车辆档案、文件对象 |
 | `apr_` | `erp-approval` | 轻量可配置多级审批规则、实例与任务 |
 | `veh_` | `erp-vehicle` | 整车采购、在库商品车台账（VIN）、库存流水、跨店调拨 |
-| `sal_` | `erp-sales` | 新车销售订单、费用明细、电子合同、交车放行 |
+| `sal_` | `erp-sales` | 新车销售订单、费用明细、交车放行 |
 | `crm_` | `erp-crm` | 获客渠道/市场活动、线索池、维保提醒与关怀规则/任务、触达记录、维保预约 |
 | `aft_` | `erp-aftersales` | 接车环检、维保工单（工时/配件）、配件采购/调拨/FIFO 批次库存与流水 |
 | `fin_` | `erp-finance` | 应收/应付、支付单/实收流水、退款、单车成本毛利、开票、对账 |
-| `ext_` | `erp-integration` | 租户级加密外部集成配置、第三方回调幂等日志 |
+| `ext_` | `erp-integration` | 租户级加密外部集成配置、第三方回调幂等日志、电子签章合同 |
 
 ### 1.2 全局数据类型与演进铁律
 
@@ -38,22 +39,23 @@
    - 门店独立核算表同时带 `store_id BIGINT UNSIGNED NOT NULL`。
    - **严禁定义数据库物理外键（`FOREIGN KEY`）**，引用完整性由应用层事务和唯一索引保障。
    - 字符集统一 `utf8mb4` / `utf8mb4_0900_ai_ci`，引擎统一 `InnoDB`。
+7. **中文表与字段注释**：所有 MySQL 8.0 / H2 MySQL 模式 DDL 必须为每张表提供中文表备注（`COMMENT='中文表备注'`），并为每个字段提供中文列注释（`COMMENT '中文字段说明'`）；设计文档中的字段说明须与 DDL COMMENT 一致。存量表在 V2 迁移时统一补齐表/列注释。H2 2.3.232 MySQL 模式已验证支持表级与列级中文 COMMENT，并可在 `INFORMATION_SCHEMA` 的 REMARKS 中读取。
 
 ### 1.3 两类通用字段模板
 
 - **A. 可变业务/档案表（支持逻辑删除 + 乐观锁）**：
-  - `id BIGINT UNSIGNED PRIMARY KEY`
-  - `tenant_id BIGINT UNSIGNED NOT NULL`（平台表除外）
-  - `store_id BIGINT UNSIGNED NOT NULL`（仅门店级表）
+  - `id BIGINT UNSIGNED PRIMARY KEY`（主键ID，Snowflake/TSID）
+  - `tenant_id BIGINT UNSIGNED NOT NULL`（租户ID；平台表除外）
+  - `store_id BIGINT UNSIGNED NOT NULL`（门店ID；仅门店级表）
   - `version INT UNSIGNED NOT NULL DEFAULT 0`（乐观锁版本号）
-  - `created_by BIGINT UNSIGNED NOT NULL` / `created_at DATETIME(3) NOT NULL`
-  - `updated_by BIGINT UNSIGNED NOT NULL` / `updated_at DATETIME(3) NOT NULL`
-  - `deleted_at DATETIME(3) NULL`
-  - `delete_token BIGINT UNSIGNED NOT NULL DEFAULT 0`（未删除为 `0`，逻辑删除时原子更新为本行 `id`；**所有业务唯一索引必须写成 `UNIQUE (tenant_id, biz_key, delete_token)`**）
+  - `created_by BIGINT UNSIGNED NOT NULL`（创建人ID）/ `created_at DATETIME(3) NOT NULL`（创建时间）
+  - `updated_by BIGINT UNSIGNED NOT NULL`（最后修改人ID）/ `updated_at DATETIME(3) NOT NULL`（最后修改时间）
+  - `deleted_at DATETIME(3) NULL`（逻辑删除时间，NULL 表示未删除）
+  - `delete_token BIGINT UNSIGNED NOT NULL DEFAULT 0`（逻辑删除占位，未删除为 `0`，删除时原子更新为本行 `id`；**所有业务唯一索引必须写成 `UNIQUE (tenant_id, biz_key, delete_token)`**）
 - **B. 不可变账本/流水/审计表（只追加、禁止 UPDATE 业务金额与 DELETE）**：
-  - `id BIGINT UNSIGNED PRIMARY KEY`
-  - `tenant_id BIGINT UNSIGNED NOT NULL`（及 `store_id`）
-  - `created_by BIGINT UNSIGNED NOT NULL` / `created_at DATETIME(3) NOT NULL`
+  - `id BIGINT UNSIGNED PRIMARY KEY`（主键ID）
+  - `tenant_id BIGINT UNSIGNED NOT NULL`（租户ID；门店级表同时含 `store_id`，门店ID）
+  - `created_by BIGINT UNSIGNED NOT NULL`（创建人ID）/ `created_at DATETIME(3) NOT NULL`（创建时间）
   - 不设 `deleted_at` / `delete_token`，冲红通过新增红字/反向冲销记录实现。
 
 ---
@@ -70,7 +72,14 @@ erDiagram
     sys_store ||--o{ aft_work_order : "repairs"
     sys_store ||--o{ aft_part_stock : "holds_parts"
 
-    mst_vehicle_model ||--o{ veh_vehicle_unit : "defines_model"
+    sys_store ||--o{ sys_store_brand : "authorized_brands"
+    mst_brand ||--o{ sys_store_brand : "authorized_to_stores"
+    mst_brand ||--o{ mst_vehicle_spu : "has_vehicle_spu"
+    mst_vehicle_spu ||--o{ mst_vehicle_sku : "has_vehicle_sku"
+    mst_vehicle_sku ||--o{ veh_vehicle_unit : "defines_vehicle_sku"
+    mst_brand ||--o{ mst_part_spu : "has_part_spu"
+    mst_part_spu ||--o{ mst_part_sku : "has_part_sku"
+    mst_vehicle_sku |o--o{ mst_customer_vehicle : "optional_catalog_reference"
     mst_customer ||--o{ mst_customer_vehicle : "owns"
     veh_vehicle_unit ||--o| mst_customer_vehicle : "transfers_on_delivery(vin)"
 
@@ -80,16 +89,20 @@ erDiagram
     veh_transfer_order ||--|{ veh_transfer_order_item : "moves"
 
     mst_customer ||--o{ sal_order : "places"
+    mst_vehicle_sku ||--o{ sal_order : "ordered_as"
     veh_vehicle_unit ||--o{ sal_order : "locked_by"
     sal_order ||--|{ sal_order_item : "contains"
-    sal_order ||--o{ sal_contract : "signs"
+    sal_order ||--o{ ext_esign_contract : "signs_vehicle_sales"
     sal_order ||--o| sal_delivery_record : "delivers"
+    aft_work_order ||--o{ ext_esign_contract : "signs_aftersales_auth"
+    ext_esign_contract }o--o| mst_file_object : "archives_pdf"
 
     mst_customer_vehicle ||--o{ aft_reception : "inspects"
     aft_reception ||--o| aft_work_order : "opens"
     aft_work_order ||--o{ aft_work_order_labor : "has_labor"
     aft_work_order ||--o{ aft_work_order_part : "uses_parts"
-    mst_part ||--o{ aft_part_stock : "stocked_in"
+    mst_part_sku ||--o{ aft_part_stock : "stocked_in"
+    mst_part_sku ||--o{ mst_bundle_item : "bundled_in"
     aft_part_stock ||--o{ aft_part_stock_batch : "fifo_batches"
     aft_part_stock_batch ||--o{ aft_part_stock_txn : "batch_txns"
 
@@ -104,131 +117,236 @@ erDiagram
 
 ## 3. 分模块核心表结构设计
 
-> 说明：以下各表均默认包含 1.3 节对应模板的通用审计/删除/乐观锁字段，表格中仅列出核心业务字段与关键索引。
+> 说明：以下各表均默认包含 1.3 节对应模板的通用审计/删除/乐观锁字段，表格中仅列出核心业务字段与关键索引。表名括号内为该表的中文表备注（DDL 表级 `COMMENT='...'`），字段括号内为该列的中文列注释（DDL 列级 `COMMENT '...'`）；新建表建表时直接带全表备注与列注释，所有存量表在 V2 迁移时统一补齐，且必须与本文保持一致。
 
 ### 3.1 平台运营域（`erp-platform`，平台级，无 `tenant_id`）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `plt_tenant` | 可变 | `tenant_code`, `tenant_name`, `contact_name`, `contact_mobile`, `status`(ACTIVE/SUSPENDED/EXPIRED), `plan_id`, `max_stores`, `max_users`, `expired_at` | `UK(tenant_code, delete_token)` |
-| `plt_tenant_plan` | 可变 | `plan_code`, `plan_name`, `default_max_stores`, `default_max_users`, `feature_flags_json`, `status` | `UK(plan_code, delete_token)` |
-| `plt_support_grant` | 可变 | `target_tenant_id`, `granted_by_user_id`, `platform_user_id`, `grant_scope`(READ_ONLY/LIMITED_WRITE), `reason`, `status`(ACTIVE/REVOKED/EXPIRED), `expired_at`, `revoked_at` | `IDX(target_tenant_id, status, expired_at)` |
+| `plt_tenant`（租户主表） | 可变 | `tenant_code`(租户编码，全局唯一), `tenant_name`(租户名称/车行集团名称), `contact_name`(联系人姓名), `contact_mobile`(联系人手机号), `status`(租户状态：ACTIVE-正常/SUSPENDED-暂停/EXPIRED-到期), `plan_id`(套餐ID，逻辑关联 `plt_tenant_plan.id`), `max_stores`(允许开通门店数上限), `max_users`(允许开通用户数上限), `expired_at`(租户服务到期时间) | `UK(tenant_code, delete_token)` |
+| `plt_tenant_plan`（租户套餐表） | 可变 | `plan_code`(套餐编码), `plan_name`(套餐名称), `default_max_stores`(默认门店数上限), `default_max_users`(默认用户数上限), `feature_flags_json`(功能开关配置JSON), `status`(套餐状态：ACTIVE-启用/INACTIVE-停用) | `UK(plan_code, delete_token)` |
+| `plt_support_grant`（平台限时支持授权表） | 可变 | `target_tenant_id`(被授权排查的目标租户ID), `granted_by_user_id`(发起授权的租户管理员用户ID), `platform_user_id`(获授权的平台运维用户ID), `grant_scope`(授权范围：READ_ONLY-只读/LIMITED_WRITE-受限写入), `reason`(授权原因), `status`(授权状态：ACTIVE-生效/REVOKED-已撤销/EXPIRED-已过期), `expired_at`(授权到期时间), `revoked_at`(撤销时间) | `IDX(target_tenant_id, status, expired_at)` |
 
 ### 3.2 组织架构、权限与外部身份域（`erp-iam`，租户级）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `sys_org_unit` | 可变 | `parent_id`, `tree_path`(如 `/1/12/45/`), `unit_type`(GROUP/REGION/BRAND_DIV/STORE/DEPT), `unit_code`, `unit_name`, `store_id`(门店及下属部门关联), `sort_order`, `status`, `ext_provider`(WECOM/DINGTALK/NULL), `ext_dept_id` | `UK(tenant_id, unit_code, delete_token)`<br/>`IDX(tenant_id, tree_path)`<br/>`IDX(tenant_id, ext_provider, ext_dept_id)` |
-| `sys_store` | 可变 | `org_unit_id`, `store_code`, `store_name`, `legal_entity_name`, `tax_no`, `brand_codes_json`, `province`, `city`, `address`, `phone`, `status`(OPEN/CLOSED) | `UK(tenant_id, store_code, delete_token)`<br/>`UK(tenant_id, org_unit_id, delete_token)` |
-| `sys_user` | 可变 | `username`, `mobile`, `password_hash`, `real_name`, `avatar_key`, `primary_org_id`, `primary_store_id`, `status`(ACTIVE/DISABLED/RESIGNED), `token_version`(踢下线递增), `last_login_at` | `UK(tenant_id, mobile, delete_token)`<br/>`UK(tenant_id, username, delete_token)` |
-| `sys_user_org` | 可变 | `user_id`, `org_unit_id`, `store_id`, `is_primary`, `job_title` | `UK(tenant_id, user_id, org_unit_id, delete_token)` |
-| `sys_role` | 可变 | `role_code`, `role_name`, `data_scope`(ALL_TENANT/REGION/STORE/SELF), `status`, `is_system` | `UK(tenant_id, role_code, delete_token)` |
-| `sys_permission` | 平台/租户 | `perm_code`(如 `sales:order:approve`), `perm_name`, `perm_type`(MENU/BUTTON/API), `parent_id`, `api_pattern`, `sort_order` | `UK(perm_code, delete_token)` |
-| `sys_role_permission` | 可变 | `role_id`, `permission_id` | `UK(tenant_id, role_id, permission_id, delete_token)` |
-| `sys_user_role` | 可变 | `user_id`, `role_id`, `scope_store_id`(可选，限定角色仅在某门店生效) | `UK(tenant_id, user_id, role_id, scope_store_id, delete_token)` |
-| `sys_external_identity` | 可变 | `user_id`, `provider`(WECOM/DINGTALK/WECHAT_MINI), `ext_corp_id`, `ext_user_id`, `ext_union_id`, `bound_at` | `UK(tenant_id, provider, ext_corp_id, ext_user_id, delete_token)` |
-| `sys_org_sync_log` | 不可变 | `provider`, `sync_type`(FULL/INCREMENTAL), `status`, `added_count`, `updated_count`, `disabled_count`, `error_msg`, `started_at`, `finished_at` | `IDX(tenant_id, created_at)` |
+| `sys_org_unit`（组织单元表） | 可变 | `parent_id`(上级组织单元ID，顶级为 0), `tree_path`(组织树路径，如 `/1/12/45/`), `unit_type`(组织类型：GROUP-集团/REGION-大区/BRAND_DIV-品牌事业部/STORE-门店/DEPT-部门), `unit_code`(组织单元编码), `unit_name`(组织单元名称), `store_id`(关联门店ID，门店及下属部门填写), `sort_order`(同级展示排序号), `status`(状态：ACTIVE-启用/INACTIVE-停用), `ext_provider`(外部组织同步来源：WECOM-企业微信/DINGTALK-钉钉/NULL-未关联), `ext_dept_id`(外部平台部门ID) | `UK(tenant_id, unit_code, delete_token)`<br/>`IDX(tenant_id, tree_path)`<br/>`IDX(tenant_id, ext_provider, ext_dept_id)` |
+| `sys_store`（门店主表） | 可变 | `org_unit_id`(所属组织单元ID), `store_code`(门店编码), `store_name`(门店名称), `legal_entity_name`(独立法人名称), `tax_no`(税号), `province`(省份), `city`(城市), `address`(地址), `phone`(联系电话), `status`(门店状态：OPEN-营业/CLOSED-关闭) | `UK(tenant_id, store_code, delete_token)`<br/>`UK(tenant_id, org_unit_id, delete_token)` |
+| `sys_store_brand`（门店授权品牌关系表） | 可变 | `store_id`(门店ID，逻辑关联 `sys_store.id`), `brand_id`(品牌ID，逻辑关联 `mst_brand.id`), `status`(授权状态：ACTIVE-有效/INACTIVE-停用) | `UK(tenant_id, store_id, brand_id, delete_token)`<br/>`IDX(tenant_id, brand_id, status)` |
+| `sys_user`（用户账号表） | 可变 | `username`(登录用户名), `mobile`(手机号), `password_hash`(密码哈希), `real_name`(真实姓名), `avatar_key`(头像对象存储Key), `primary_org_id`(主组织单元ID), `primary_store_id`(主门店ID), `status`(账号状态：ACTIVE-正常/DISABLED-禁用/RESIGNED-离职), `token_version`(令牌版本号，踢下线时递增), `last_login_at`(最后登录时间) | `UK(tenant_id, mobile, delete_token)`<br/>`UK(tenant_id, username, delete_token)` |
+| `sys_user_org`（用户组织归属表） | 可变 | `user_id`(用户ID), `org_unit_id`(组织单元ID), `store_id`(门店ID), `is_primary`(是否主组织归属), `job_title`(岗位/职务名称) | `UK(tenant_id, user_id, org_unit_id, delete_token)` |
+| `sys_role`（角色表） | 可变 | `role_code`(角色编码), `role_name`(角色名称), `data_scope`(数据范围：ALL_TENANT-全集团/REGION-大区/STORE-门店/SELF-仅本人), `status`(状态：ACTIVE-启用/INACTIVE-停用), `is_system`(是否系统内置角色) | `UK(tenant_id, role_code, delete_token)` |
+| `sys_permission`（权限项表） | 平台/租户 | `perm_code`(权限编码，如 `sales:order:approve`), `perm_name`(权限名称), `perm_type`(权限类型：MENU-菜单/BUTTON-按钮/API-接口), `parent_id`(上级权限ID), `api_pattern`(匹配的接口路径模式), `sort_order`(展示排序号) | `UK(perm_code, delete_token)` |
+| `sys_role_permission`（角色权限关联表） | 可变 | `role_id`(角色ID), `permission_id`(权限项ID) | `UK(tenant_id, role_id, permission_id, delete_token)` |
+| `sys_user_role`（用户角色关联表） | 可变 | `user_id`(用户ID), `role_id`(角色ID), `scope_store_id`(可选，限定角色仅在某门店生效的门店ID) | `UK(tenant_id, user_id, role_id, scope_store_id, delete_token)` |
+| `sys_external_identity`（外部身份绑定表） | 可变 | `user_id`(系统用户ID), `provider`(外部身份提供方：WECOM-企业微信/DINGTALK-钉钉/WECHAT_MINI-微信小程序), `ext_corp_id`(外部企业/组织ID), `ext_user_id`(外部平台用户ID), `ext_union_id`(外部平台UnionID), `bound_at`(绑定时间) | `UK(tenant_id, provider, ext_corp_id, ext_user_id, delete_token)` |
+| `sys_org_sync_log`（组织同步日志表） | 不可变 | `provider`(外部身份提供方：WECOM/DINGTALK), `sync_type`(同步类型：FULL-全量/INCREMENTAL-增量), `status`(同步状态：RUNNING-进行中/SUCCESS-成功/FAILED-失败), `added_count`(新增组织或用户数), `updated_count`(更新组织或用户数), `disabled_count`(停用或离职数), `error_msg`(失败原因), `started_at`(同步开始时间), `finished_at`(同步完成时间) | `IDX(tenant_id, created_at)` |
+
+> `sys_store_brand` 归属 `erp-iam`，`brand_id` 只做逻辑关联（不建物理外键），彻底替代原 `sys_store.brand_codes_json`。门店新建采购/入库、销售、跨店调拨调入、售后新增领料时，必须校验 SKU 所属品牌在门店授权列表中为 `ACTIVE`；存量库存与历史单据不追溯。表级中文备注为“门店授权品牌关系表”，各列中文注释与上表一致。
+>
+> 组织树 `sys_org_unit` 与品牌目录解耦：不在 `sys_org_unit` 增加 `brand_id`，也不新建组织-品牌映射表；门店可经营品牌仅由 `sys_store_brand` 表达。
 
 ### 3.3 主数据域（`erp-master`，租户级集团共享）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+目录主数据统一采用 `Brand -> SPU -> SKU` 单树：整车 `mst_brand -> mst_vehicle_spu -> mst_vehicle_sku`，配件 `mst_brand -> mst_part_spu -> mst_part_sku`。SPU 由集团商品管理员维护；门店新增 SKU 必须挂接已有 SPU，确需新增 SPU 时随 `SKU_CATALOG_CHANGE` 合并提报。所有新增表、字段及后续存量表均须带中文 `COMMENT`（表级 `COMMENT='...'`、列级 `COMMENT '...'`）。
+
+#### 3.3.1 品牌与整车/配件目录表
+
+以下表均包含 1.3 节通用字段；业务字段及 DDL 中文注释如下（表名后为表级中文备注）：
+
+**`mst_brand`（品牌主表，表备注：`品牌主表`）**
+
+| 字段 | 类型 | 中文注释（DDL COMMENT） |
+| --- | --- | --- |
+| `brand_code` | `VARCHAR(64) NOT NULL` | 品牌编码（租户内唯一，创建后不可修改） |
+| `brand_name` | `VARCHAR(128) NOT NULL` | 品牌名称 |
+| `brand_scope` | `VARCHAR(32) NOT NULL` | 品牌适用范围（VEHICLE-整车 / PART-配件 / BOTH-整车与配件） |
+| `logo_url` | `VARCHAR(512) NULL` | 品牌 Logo 地址 |
+| `sort_order` | `INT NOT NULL DEFAULT 0` | 展示排序号（越小越靠前） |
+| `status` | `VARCHAR(32) NOT NULL` | 品牌状态（ACTIVE-启用 / INACTIVE-停用） |
+
+约束与规则：`UK(tenant_id, brand_code, delete_token)`、`IDX(tenant_id, status, sort_order)`；`brand_code` 创建后不可修改；存在 ACTIVE SPU 或 ACTIVE 门店授权时禁止停用；缩窄 `brand_scope` 前需无对应域 SPU 引用。
+
+**`mst_vehicle_spu`（整车 SPU / 车系主表，表备注：`整车SPU（车系）主表`）**
+
+| 字段 | 类型 | 中文注释（DDL COMMENT） |
+| --- | --- | --- |
+| `brand_id` | `BIGINT UNSIGNED NOT NULL` | 所属品牌ID（逻辑关联 `mst_brand.id`） |
+| `spu_code` | `VARCHAR(64) NOT NULL` | 整车SPU编码（租户内唯一，创建后不可修改） |
+| `spu_name` | `VARCHAR(128) NOT NULL` | 车系名称（SPU 名称） |
+| `body_type` | `VARCHAR(32) NULL` | 车身形式（SEDAN-轿车 / SUV / MPV / PICKUP-皮卡 / COUPE-跑车 / OTHER-其他） |
+| `segment` | `VARCHAR(32) NULL` | 车辆级别（如 A/B/C/D 级或紧凑型/中型/中大型等） |
+| `status` | `VARCHAR(32) NOT NULL` | SPU状态（ACTIVE-启用 / INACTIVE-停用） |
+
+约束与规则：`UK(tenant_id, spu_code, delete_token)`、`IDX(tenant_id, brand_id, status)`；任一 SKU 被引用后禁止修改 `brand_id`；存在 ACTIVE 或有库存/在途引用的 SKU 时禁止停用。
+
+**`mst_vehicle_sku`（整车 SKU / 可售车型配置主表，表备注：`整车SKU（可售车型配置）主表`）**
+
+| 字段 | 类型 | 中文注释（DDL COMMENT） |
+| --- | --- | --- |
+| `spu_id` | `BIGINT UNSIGNED NOT NULL` | 所属整车SPU ID（逻辑关联 `mst_vehicle_spu.id`） |
+| `sku_code` | `VARCHAR(64) NOT NULL` | 整车SKU编码（租户内唯一，创建后不可修改；由原 `model_code` 迁移） |
+| `sku_name` | `VARCHAR(160) NOT NULL` | 整车SKU名称（年款与配置版型全称） |
+| `model_year` | `INT NOT NULL` | 车型年款（如 2026） |
+| `fuel_type` | `VARCHAR(32) NOT NULL` | 动力类型（ICE-燃油 / HEV-油电混动 / PHEV-插电混动 / EV-纯电 / OTHER-其他） |
+| `trim_name` | `VARCHAR(128) NOT NULL` | 配置版本名称（如 2.0G 豪华版） |
+| `spec_json` | `JSON NULL` | 扩展配置参数（JSON：驱动形式、座椅数、智驾包等） |
+| `msrp_cents` | `BIGINT NOT NULL` | 集团指导价（分） |
+| `min_retail_price_cents` | `BIGINT NOT NULL` | 门店零售价下限（分） |
+| `max_retail_price_cents` | `BIGINT NOT NULL` | 门店零售价上限（分） |
+| `approval_status` | `VARCHAR(32) NOT NULL` | 目录审批状态（DRAFT-草稿 / PENDING_APPROVAL-待审批 / APPROVED-已批准） |
+| `status` | `VARCHAR(32) NOT NULL` | SKU状态（ACTIVE-在售 / STOP_PURCHASE-停止新采购 / INACTIVE-停用下架） |
+
+约束与规则：`UK(tenant_id, sku_code, delete_token)`、`IDX(tenant_id, spu_id, model_year, status)`、`IDX(tenant_id, status)`；上架或有引用后禁止修改 `spu_id`；颜色留在 VIN、采购和订单层，不进入 SKU。
+
+**`mst_part_spu`（配件 SPU / 商品族主表，表备注：`配件SPU（商品族）主表`）**
+
+| 字段 | 类型 | 中文注释（DDL COMMENT） |
+| --- | --- | --- |
+| `brand_id` | `BIGINT UNSIGNED NOT NULL` | 所属品牌ID（逻辑关联 `mst_brand.id`） |
+| `spu_code` | `VARCHAR(64) NOT NULL` | 配件SPU编码（租户内唯一，创建后不可修改） |
+| `spu_name` | `VARCHAR(128) NOT NULL` | 配件通用品名（如 机油滤清器、雨刮片） |
+| `category_code` | `VARCHAR(64) NOT NULL` | 配件品类编码（用于跨品牌品类汇总分析） |
+| `is_accessory` | `BOOLEAN NOT NULL DEFAULT FALSE` | 是否精品附件（false-维修配件 / true-精品附件） |
+| `unit` | `VARCHAR(32) NOT NULL` | 默认计量单位（如 件/个/升/套） |
+| `common_spec_json` | `JSON NULL` | SPU 共性规格参数（JSON：材质、适配说明等） |
+| `status` | `VARCHAR(32) NOT NULL` | SPU状态（ACTIVE-启用 / INACTIVE-停用） |
+
+约束与规则：`UK(tenant_id, spu_code, delete_token)`、`IDX(tenant_id, brand_id, status)`、`IDX(tenant_id, category_code, status)`；任一 SKU 被引用后禁止修改 `brand_id`；存在 ACTIVE 或有库存/在途引用的 SKU 时禁止停用。
+
+**`mst_part_sku`（配件 SKU 主表，表备注：`配件SKU主表`）**
+
+| 字段 | 类型 | 中文注释（DDL COMMENT） |
+| --- | --- | --- |
+| `spu_id` | `BIGINT UNSIGNED NOT NULL` | 所属配件SPU ID（逻辑关联 `mst_part_spu.id`） |
+| `sku_code` | `VARCHAR(64) NOT NULL` | 内部配件SKU编码（租户内唯一，创建后不可修改） |
+| `sku_name` | `VARCHAR(160) NOT NULL` | 配件SKU名称（品牌件名与规格） |
+| `oem_part_no` | `VARCHAR(64) NULL` | 原厂/厂商件号（允许跨品牌重复，不设全局唯一） |
+| `pack_spec` | `VARCHAR(128) NULL` | 包装规格（如 4L×1桶、6只装） |
+| `retail_price_cents` | `BIGINT NOT NULL` | 集团建议零售价（分） |
+| `min_retail_price_cents` | `BIGINT NOT NULL` | 门店零售价下限（分） |
+| `max_retail_price_cents` | `BIGINT NOT NULL` | 门店零售价上限（分） |
+| `ref_cost_cents` | `BIGINT NOT NULL` | 参考进价（分，盘盈等无历史批次时兜底） |
+| `approval_status` | `VARCHAR(32) NOT NULL` | 目录审批状态（DRAFT / PENDING_APPROVAL / APPROVED） |
+| `status` | `VARCHAR(32) NOT NULL` | SKU状态（ACTIVE-在售 / STOP_PURCHASE-停止新采购 / INACTIVE-停用下架） |
+
+约束与规则：`UK(tenant_id, sku_code, delete_token)`、`IDX(tenant_id, spu_id, status)`、`IDX(tenant_id, oem_part_no)`、`IDX(tenant_id, sku_name)`；上架或有引用后禁止修改 `spu_id`；库存计量沿用 SPU 的 `unit`，`pack_spec` 仅描述包装差异。
+
+#### 3.3.2 其他主数据表
+
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `mst_vehicle_model` | 可变 | `brand_code`, `brand_name`, `series_name`, `model_code`, `model_name`, `model_year`, `msrp_cents`(指导价), `min_retail_price_cents`(门店定价下限), `max_retail_price_cents`(门店定价上限), `fuel_type`, `spec_json`, `approval_status`(DRAFT/PENDING_APPROVAL/APPROVED), `status`(ACTIVE/STOP_PURCHASE/INACTIVE) | `UK(tenant_id, model_code, delete_token)` |
-| `mst_warehouse` | 可变 | `store_id`, `warehouse_code`, `warehouse_name`, `warehouse_type`(VEHICLE/PART), `address`, `status` | `UK(tenant_id, store_id, warehouse_code, delete_token)` |
-| `mst_supplier` | 可变 | `supplier_code`, `supplier_name`, `supplier_type`(OEM/PART_VENDOR/INSURANCE/FINANCE/OTHER), `tax_no`, `contact_name`, `contact_mobile`, `bank_account_json`, `status` | `UK(tenant_id, supplier_code, delete_token)` |
-| `mst_part` | 可变 | `part_code`(原厂件号/SKU), `part_name`, `brand_code`, `category_code`, `unit`(件/升/套), `retail_price_cents`(集团建议零售价), `min_retail_price_cents`, `max_retail_price_cents`, `ref_cost_cents`(参考进价), `is_accessory`(是否精品), `approval_status`(DRAFT/PENDING_APPROVAL/APPROVED), `status`(ACTIVE/STOP_PURCHASE/INACTIVE) | `UK(tenant_id, part_code, delete_token)`<br/>`IDX(tenant_id, part_name)` |
-| `mst_store_sku_price` | 可变(门店级) | `store_id`, `sku_type`(VEHICLE_MODEL/PART/BUNDLE), `sku_id`, `store_retail_price_cents`(门店在集团限价区间内配置的零售价), `effective_at`, `status` | `UK(tenant_id, store_id, sku_type, sku_id, delete_token)` |
-| `mst_bundle` | 可变 | `bundle_code`, `bundle_name`, `bundle_type`(VEHICLE_ACCESSORY_PACK/MAINTENANCE_PACK), `retail_price_cents`, `min_retail_price_cents`, `max_retail_price_cents`, `approval_status`, `status` | `UK(tenant_id, bundle_code, delete_token)` |
-| `mst_bundle_item` | 可变 | `bundle_id`, `item_type`(PART/LABOR), `ref_id`(`part_id` 或工时编码), `item_name`, `qty`, `alloc_price_cents`(分摊售价) | `IDX(tenant_id, bundle_id)` |
-| `mst_customer` | 可变 | `customer_no`, `customer_type`(INDIVIDUAL/ENTERPRISE), `name`, `mobile`, `birthday`, `id_no_cipher`(加密存储), `id_no_hash`(用于精确检索), `address`, `source_store_id`, `first_channel_id`(首次获客渠道), `first_campaign_id`, `referrer_customer_id`(推荐人), `do_not_disturb`(免打扰/退订标记), `tags_json` | `UK(tenant_id, customer_no, delete_token)`<br/>`IDX(tenant_id, mobile)`<br/>`IDX(tenant_id, id_no_hash)`<br/>`IDX(tenant_id, first_channel_id)` |
-| `mst_customer_vehicle` | 可变 | `vin`, `plate_no`, `customer_id`(当前车主), `model_id`, `brand_name`, `model_name`, `fuel_type`, `exterior_color`, `engine_no`, `first_reg_date`, `mileage_km`, `avg_daily_km`(推算日均里程), `source_type`(SELF_SOLD/EXTERNAL), `sold_store_id`, `sold_order_id`, `delivered_at`, `last_service_store_id`(最近维保门店，关怀归属键), `last_service_at`, `last_service_mileage_km`, `insurance_expire_at`, `next_inspection_date` | `UK(tenant_id, vin, delete_token)`<br/>`IDX(tenant_id, plate_no)`<br/>`IDX(tenant_id, customer_id)`<br/>`IDX(tenant_id, last_service_store_id, last_service_at)` |
-| `mst_file_object` | 可变 | `store_id`, `biz_type`(RECEPTION_PHOTO/DRIVING_LICENSE/CONTRACT_PDF/ID_CARD), `biz_id`, `object_key`(OSS 路径), `file_name`, `mime_type`, `size_bytes`, `is_bound`(防孤儿清理) | `UK(tenant_id, object_key, delete_token)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
+| `mst_warehouse`（仓库主表） | 可变 | `store_id`(所属门店ID), `warehouse_code`(仓库编码), `warehouse_name`(仓库名称), `warehouse_type`(仓库类型：VEHICLE-整车/PART-配件), `address`(仓库地址), `status`(状态：ACTIVE/INACTIVE) | `UK(tenant_id, store_id, warehouse_code, delete_token)` |
+| `mst_supplier`（供应商主表） | 可变 | `supplier_code`(供应商编码), `supplier_name`(供应商名称), `supplier_type`(供应商类型：OEM-主机厂/PART_VENDOR-配件供应商/INSURANCE-保险/FINANCE-金融/OTHER-其他), `tax_no`(税号), `contact_name`(联系人), `contact_mobile`(联系电话), `bank_account_json`(银行账户信息JSON), `status`(状态：ACTIVE/INACTIVE) | `UK(tenant_id, supplier_code, delete_token)` |
+| `mst_store_sku_price`（门店SKU价格表） | 可变(门店级) | `store_id`(门店ID), `sku_type`(SKU类型：VEHICLE_SKU-整车SKU/PART_SKU-配件SKU/BUNDLE-套餐), `sku_id`(SKU或套餐ID，按 `sku_type` 逻辑关联), `store_retail_price_cents`(门店零售价，分), `effective_at`(生效时间), `status`(状态：ACTIVE/INACTIVE) | `UK(tenant_id, store_id, sku_type, sku_id, delete_token)` |
+| `mst_bundle`（组合套餐主表） | 可变 | `bundle_code`(套餐编码), `bundle_name`(套餐名称), `bundle_type`(套餐类型：VEHICLE_ACCESSORY_PACK-新车精品包/MAINTENANCE_PACK-保养套餐), `retail_price_cents`(集团建议零售价，分), `min_retail_price_cents`(门店零售价下限，分), `max_retail_price_cents`(门店零售价上限，分), `approval_status`(审批状态：DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准), `status`(状态：ACTIVE-在售/STOP_PURCHASE-停止新采购/INACTIVE-停用下架) | `UK(tenant_id, bundle_code, delete_token)` |
+| `mst_bundle_item`（套餐明细表） | 可变 | `bundle_id`(套餐ID), `item_type`(明细类型：PART-配件/LABOR-工时), `ref_id`(引用ID：PART 时为 `mst_part_sku.id`，LABOR 时为工时编码), `item_name`(明细名称), `qty`(数量), `alloc_price_cents`(分摊售价，分) | `IDX(tenant_id, bundle_id)` |
+| `mst_customer`（客户档案表） | 可变 | `customer_no`(客户编号), `customer_type`(客户类型：INDIVIDUAL-个人/ENTERPRISE-企业), `name`(客户姓名/名称), `mobile`(手机号), `birthday`(生日), `id_no_cipher`(证件号密文), `id_no_hash`(证件号哈希，用于精确检索), `address`(地址), `source_store_id`(首次获客门店ID), `first_channel_id`(首次获客渠道ID), `first_campaign_id`(首次获客活动ID), `referrer_customer_id`(推荐人客户ID), `do_not_disturb`(免打扰/退订标记), `tags_json`(客户标签JSON) | `UK(tenant_id, customer_no, delete_token)`<br/>`IDX(tenant_id, mobile)`<br/>`IDX(tenant_id, id_no_hash)`<br/>`IDX(tenant_id, first_channel_id)` |
+| `mst_customer_vehicle`（客户车辆档案表） | 可变 | `vin`(车架号), `plate_no`(车牌号), `customer_id`(当前车主ID), `vehicle_sku_id`(整车SKU ID，自售车交车时必填，外部收车可为空), `brand_name`(品牌名称快照), `model_name`(车型名称快照), `fuel_type`(动力类型), `exterior_color`(外观颜色), `engine_no`(发动机号), `first_reg_date`(首次登记日期), `mileage_km`(当前里程), `avg_daily_km`(推算日均里程), `source_type`(来源：SELF_SOLD-自售/EXTERNAL-外部), `sold_store_id`(售出门店ID), `sold_order_id`(销售订单ID), `delivered_at`(交车时间), `last_service_store_id`(最近维保门店ID，关怀归属键), `last_service_at`(最近维保时间), `last_service_mileage_km`(最近维保里程), `insurance_expire_at`(保险到期时间), `next_inspection_date`(下次年检日期) | `UK(tenant_id, vin, delete_token)`<br/>`IDX(tenant_id, plate_no)`<br/>`IDX(tenant_id, customer_id)`<br/>`IDX(tenant_id, vehicle_sku_id)`<br/>`IDX(tenant_id, last_service_store_id, last_service_at)` |
+| `mst_file_object`（文件对象表） | 可变 | `store_id`(所属门店ID), `biz_type`(业务类型：RECEPTION_PHOTO-接车照片/DRIVING_LICENSE-行驶证/CONTRACT_PDF-合同PDF/ID_CARD-身份证), `biz_id`(业务ID), `object_key`(OSS对象路径), `file_name`(文件名), `mime_type`(MIME类型), `size_bytes`(文件大小，字节), `is_bound`(是否已绑定业务，防孤儿清理) | `UK(tenant_id, object_key, delete_token)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
+
+#### 3.3.3 目录维护规则
+
+- **层级与编码**：`Brand -> SPU -> SKU` 单树；`spu_code`、`sku_code` 租户内唯一且创建后不可修改；`oem_part_no` 仅建普通索引。SKU 上架或产生库存/单据引用后禁止改挂 `spu_id`，SPU 被引用后禁止修改 `brand_id`。
+- **审批与停用保护**：SPU 由集团商品管理员维护；门店新增 SKU 挂已有 SPU，缺 SPU 时在同一 `SKU_CATALOG_CHANGE` 提报单中申请“新增 SPU + SKU”，集团审批后一次创建。SKU 有库存或在途/未完结单据引用时禁止直接停用（只能先标记 `STOP_PURCHASE`）；SPU 存在 ACTIVE 或有库存/在途引用 SKU 时禁止停用；品牌存在 ACTIVE SPU 或门店授权时禁止停用。
+- **门店品牌授权**：所有新建采购/入库、销售、调拨调入、售后新增领料均按 `sys_store_brand` 校验 SKU 所属品牌授权；库存和成本核算仍以 SKU / VIN / FIFO 批次为最小单元。
+- **组合套餐边界**：`mst_bundle` 独立于 Brand/SPU 单树，可不归属品牌或 SPU，允许跨品牌组合底层 `mst_part_sku`；销售或售后选用套餐时按 BOM 展开并复用标准 FIFO 扣减。
+- **三级查询与记账粒度**：查询与报表支持 Brand → SPU → SKU 三级筛选与汇总；库存与成本记账仍以 SKU / VIN / FIFO 批次为最小单元。
+- **本期范围边界**：配件适配车型关系表不在一期建设；配件 SPU 的 `common_spec_json` 可记录适配说明文本，后续需要精确适配查询时再单独立项建表。
+- **中文注释**：上述所有表及字段在 DDL 中均须带中文表备注与列注释；现有未改动表的表级/列级 COMMENT 在 V2 迁移中补齐。
 
 ### 3.4 轻量审批引擎域（`erp-approval`，租户级/门店级）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `apr_rule` | 可变 | `store_id`(0 表示全集团默认规则), `biz_type`(SALES_DISCOUNT/REFUND/VEHICLE_TRANSFER/PURCHASE/SPECIAL_DELIVERY/AFTER_DISCOUNT/STOCK_ADJUST), `rule_name`, `condition_json`(如金额阈值/让利比例), `steps_json`(按序审批角色列表), `priority`, `status` | `IDX(tenant_id, biz_type, store_id, status)` |
-| `apr_instance` | 可变 | `store_id`, `biz_type`, `biz_id`, `biz_no`, `rule_id`, `applicant_id`, `title`, `summary_json`, `current_step`, `total_steps`, `status`(PENDING/APPROVED/REJECTED/CANCELLED), `finished_at` | `IDX(tenant_id, store_id, status, created_at)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
-| `apr_task` | 可变 | `store_id`, `instance_id`, `step_no`, `assignee_role_id`, `assignee_user_id`, `action`(PENDING/APPROVE/REJECT/TRANSFER), `comment`, `acted_at` | `IDX(tenant_id, instance_id, step_no)`<br/>`IDX(tenant_id, assignee_user_id, action)` |
+| `apr_rule`（审批规则表） | 可变 | `store_id`(门店ID，0 表示全集团默认规则), `biz_type`(业务类型：SALES_DISCOUNT/REFUND/VEHICLE_TRANSFER/PURCHASE/SPECIAL_DELIVERY/AFTER_DISCOUNT/STOCK_ADJUST/SKU_CATALOG_CHANGE), `rule_name`(规则名称), `condition_json`(条件JSON，如金额阈值/让利比例), `steps_json`(审批步骤JSON，按序审批角色列表), `priority`(优先级), `status`(状态：ACTIVE/INACTIVE) | `IDX(tenant_id, biz_type, store_id, status)` |
+| `apr_instance`（审批实例表） | 可变 | `store_id`(门店ID), `biz_type`(业务类型), `biz_id`(业务ID), `biz_no`(业务单号), `rule_id`(审批规则ID), `applicant_id`(申请人ID), `title`(审批标题), `summary_json`(审批摘要JSON；SPECIAL_DELIVERY 时 exception_types 记录 FINANCE_BALANCE-按揭尾款未到账/CERT_DEFERRED-合格证先交车后补证), `current_step`(当前步骤), `total_steps`(总步骤数), `status`(审批状态：PENDING/APPROVED/REJECTED/CANCELLED), `finished_at`(完成时间) | `IDX(tenant_id, store_id, status, created_at)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
+| `apr_task`（审批任务表） | 可变 | `store_id`(门店ID), `instance_id`(审批实例ID), `step_no`(审批步骤序号), `assignee_role_id`(审批角色ID), `assignee_user_id`(审批人用户ID), `action`(审批动作：PENDING-待处理/APPROVE-同意/REJECT-驳回/TRANSFER-转交), `comment`(审批意见), `acted_at`(审批操作时间) | `IDX(tenant_id, instance_id, step_no)`<br/>`IDX(tenant_id, assignee_user_id, action)` |
+
+> `SPECIAL_DELIVERY` 统一覆盖两类交车例外：`FINANCE_BALANCE`（按揭尾款未到账）与 `CERT_DEFERRED`（先交车后补证）。任一例外均需店长 + 财务双审批，同一审批实例可同时覆盖两类例外；`sal_delivery_record.delivery_approval_id` 引用该审批实例，无裸跳过开关。
 
 ### 3.5 整车进销存与跨店调拨域（`erp-vehicle`，门店级）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `veh_purchase_order` | 可变 | `store_id`(发起门店/集团总部), `purchase_scope`(STORE自采/GROUP_CENTRAL集采), `target_store_id`(集采直发目标门店), `po_no`, `supplier_id`, `total_qty`, `total_amount_cents`, `freight_cents`, `status`(DRAFT/PENDING_APPROVAL/APPROVED/PARTIAL_RECEIVED/COMPLETED/CANCELLED), `expected_arrival_date`, `remark` | `UK(tenant_id, po_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
-| `veh_purchase_order_item` | 可变 | `store_id`, `po_id`, `model_id`, `exterior_color`, `interior_color`, `qty`, `received_qty`, `unit_price_cents` | `IDX(tenant_id, po_id)` |
-| `veh_vehicle_unit` | 可变 | `store_id`(当前归属门店), `warehouse_id`, `location_code`(库位), `vin`, `engine_no`, `certificate_no`(合格证号), `cert_status`(NOT_ARRIVED/IN_STORE/PLEDGED/REDEEMED/HANDED_OVER), `pledge_bank`, `pledge_due_date`, `model_id`, `exterior_color`, `interior_color`, `po_id`, `purchase_price_cents`(裸车采购价), `status`(IN_TRANSIT/IN_STOCK/TRANSFER_LOCKED/SALES_LOCKED/PDI_PASSED/DELIVERED), `damage_status`(NONE/DAMAGED_LOCKED/REPAIRED), `pdi_status`(PENDING/PASSED/FAILED), `locked_biz_type`(SALES_ORDER/TRANSFER), `locked_biz_id`, `lock_expire_at`(现车暂锁超时自动释放时间，实收定金后清空), `inbound_photo_ids_json`, `inbound_at`(算库龄), `delivered_at` | `UK(tenant_id, vin, delete_token)`<br/>`IDX(tenant_id, store_id, status)`<br/>`IDX(tenant_id, model_id, status)`（集团查库用）<br/>`IDX(status, lock_expire_at)`（超时释放扫描）<br/>`IDX(tenant_id, cert_status, pledge_due_date)`（赎证预警） |
-| `veh_vehicle_txn` | 不可变 | `store_id`, `vehicle_unit_id`, `vin`, `txn_type`(INBOUND/PDI/LOCK/UNLOCK/TRANSFER_OUT/TRANSFER_IN/DELIVER/STOCK_ADJUST), `from_status`, `to_status`, `biz_type`, `biz_id`, `biz_no`, `remark` | `IDX(tenant_id, vehicle_unit_id, created_at)`<br/>`IDX(tenant_id, store_id, created_at)` |
-| `veh_transfer_order` | 可变 | `store_id`(发起/调出门店), `transfer_no`, `from_store_id`, `to_store_id`, `to_warehouse_id`, `transfer_type`(INTERNAL_ALLOCATION/BUYOUT), `settlement_amount_cents`, `status`(DRAFT/PENDING_APPROVAL/APPROVED/IN_TRANSIT/RECEIVED/CANCELLED), `shipped_at`, `received_at` | `UK(tenant_id, transfer_no, delete_token)`<br/>`IDX(tenant_id, from_store_id, status)`<br/>`IDX(tenant_id, to_store_id, status)` |
-| `veh_transfer_order_item` | 可变 | `store_id`, `transfer_order_id`, `vehicle_unit_id`, `vin`, `transfer_price_cents` | `UK(tenant_id, transfer_order_id, vehicle_unit_id, delete_token)` |
-| `veh_stocktake_order` | 可变 | `store_id`, `stocktake_no`, `warehouse_id`, `is_blind`(默认 true 盲盘), `book_qty`, `counted_qty`, `diff_qty`, `approval_instance_id`, `status`(IN_PROGRESS/PENDING_APPROVAL/COMPLETED/CANCELLED), `finished_at` | `UK(tenant_id, stocktake_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
-| `veh_stocktake_item` | 可变 | `store_id`, `stocktake_id`, `vehicle_unit_id`, `vin`, `book_location`, `counted_location`, `diff_type`(MATCHED/LOCATION_MISMATCH/SURPLUS/LOSS), `remark` | `IDX(tenant_id, stocktake_id, diff_type)` |
+| `veh_purchase_order`（整车采购订单表） | 可变 | `store_id`(发起门店ID，集团集采为集团总部门店ID), `purchase_scope`(采购模式：STORE-门店自采/GROUP_CENTRAL-集团集采), `target_store_id`(集团集采直发目标门店ID), `po_no`(采购单号), `supplier_id`(供应商ID，逻辑关联 `mst_supplier.id`), `total_qty`(采购总数量), `total_amount_cents`(采购总金额，分), `freight_cents`(运费，分), `status`(采购单状态：DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/PARTIAL_RECEIVED-部分收货/COMPLETED-已完成/CANCELLED-已取消), `expected_arrival_date`(预计到货日期), `remark`(备注) | `UK(tenant_id, po_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
+| `veh_purchase_order_item`（整车采购订单明细表） | 可变 | `store_id`(门店ID), `po_id`(采购单ID), `vehicle_sku_id`(整车SKU ID，逻辑关联 `mst_vehicle_sku.id`), `exterior_color`(外观颜色), `interior_color`(内饰颜色), `qty`(采购数量), `received_qty`(已收数量), `unit_price_cents`(采购单价，分) | `IDX(tenant_id, po_id)` |
+| `veh_vehicle_unit`（整车在库单元表/VIN） | 可变 | `store_id`(当前归属门店ID), `warehouse_id`(仓库ID), `location_code`(库位编码), `vin`(车架号), `engine_no`(发动机号), `certificate_no`(合格证号), `cert_status`(合格证状态：NOT_ARRIVED/IN_STORE/PLEDGED/REDEEMED/HANDED_OVER), `pledge_bank`(质押金融机构), `pledge_due_date`(质押到期日), `vehicle_sku_id`(整车SKU ID，逻辑关联 `mst_vehicle_sku.id`), `exterior_color`(外观颜色), `interior_color`(内饰颜色), `po_id`(采购单ID), `purchase_price_cents`(裸车采购价，分), `status`(车辆状态：IN_TRANSIT/IN_STOCK/TRANSFER_LOCKED/SALES_LOCKED/PDI_PASSED/DELIVERED), `damage_status`(质损状态：NONE/DAMAGED_LOCKED/REPAIRED), `pdi_status`(PDI状态：PENDING/PASSED/FAILED), `locked_biz_type`(锁车业务类型：SALES_ORDER/TRANSFER), `locked_biz_id`(锁车业务ID), `lock_expire_at`(暂锁超时时间，实收定金后清空), `inbound_photo_ids_json`(入库照片ID列表JSON), `inbound_at`(入库时间，算库龄起点), `delivered_at`(交车时间) | `UK(tenant_id, vin, delete_token)`<br/>`IDX(tenant_id, store_id, status)`<br/>`IDX(tenant_id, vehicle_sku_id, status)`（集团查库用）<br/>`IDX(status, lock_expire_at)`（超时释放扫描）<br/>`IDX(tenant_id, cert_status, pledge_due_date)`（赎证预警） |
+| `veh_vehicle_txn`（整车库存流水表） | 不可变 | `store_id`(门店ID), `vehicle_unit_id`(整车在库单元ID，逻辑关联 `veh_vehicle_unit.id`), `vin`(车架号), `txn_type`(流水类型：INBOUND-入库/PDI-整备/LOCK-锁车/UNLOCK-解锁/TRANSFER_OUT-调出/TRANSFER_IN-调入/DELIVER-交车/STOCK_ADJUST-库存调整), `from_status`(变更前车辆状态), `to_status`(变更后车辆状态), `biz_type`(业务类型), `biz_id`(业务ID), `biz_no`(业务单号), `remark`(备注) | `IDX(tenant_id, vehicle_unit_id, created_at)`<br/>`IDX(tenant_id, store_id, created_at)` |
+| `veh_transfer_order`（整车调拨单表） | 可变 | `store_id`(发起/调出门店ID), `transfer_no`(调拨单号), `from_store_id`(调出门店ID), `to_store_id`(调入门店ID), `to_warehouse_id`(调入仓库ID), `transfer_type`(调拨类型：INTERNAL_ALLOCATION-内部调配/BUYOUT-买断调拨), `settlement_amount_cents`(内部结算金额，分), `status`(调拨单状态：DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/IN_TRANSIT-在途/RECEIVED-已收货/CANCELLED-已取消), `shipped_at`(调出发货时间), `received_at`(调入收货时间) | `UK(tenant_id, transfer_no, delete_token)`<br/>`IDX(tenant_id, from_store_id, status)`<br/>`IDX(tenant_id, to_store_id, status)` |
+| `veh_transfer_order_item`（整车调拨单明细表） | 可变 | `store_id`(发起/调出门店ID), `transfer_order_id`(整车调拨单ID), `vehicle_unit_id`(整车在库单元ID), `vin`(车架号), `transfer_price_cents`(调拨结算单价，分) | `UK(tenant_id, transfer_order_id, vehicle_unit_id, delete_token)` |
+| `veh_stocktake_order`（整车盘点单表） | 可变 | `store_id`(门店ID), `stocktake_no`(盘点单号), `warehouse_id`(仓库ID), `is_blind`(是否盲盘，默认 true), `book_qty`(账面车辆数), `counted_qty`(实盘车辆数), `diff_qty`(盘盈盘亏差异数), `approval_instance_id`(盘点差异审批实例ID), `status`(盘点单状态：IN_PROGRESS-盘点中/PENDING_APPROVAL-待审批/COMPLETED-已完成/CANCELLED-已取消), `finished_at`(盘点完成时间) | `UK(tenant_id, stocktake_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
+| `veh_stocktake_item`（整车盘点明细表） | 可变 | `store_id`(门店ID), `stocktake_id`(整车盘点单ID), `vehicle_unit_id`(整车在库单元ID), `vin`(车架号), `book_location`(账面库位), `counted_location`(实盘库位), `diff_type`(差异类型：MATCHED-一致/LOCATION_MISMATCH-库位不符/SURPLUS-盘盈/LOSS-盘亏), `remark`(备注) | `IDX(tenant_id, stocktake_id, diff_type)` |
 
-### 3.6 新车销售与电子签章域（`erp-sales`，门店级）
+### 3.6 新车销售域（`erp-sales`，门店级）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `sal_order` | 可变 | `store_id`, `order_no`, `order_mode`(SPOT现车/PRE_ORDER期货), `customer_id`, `lead_id`(关联线索), `source_channel_id`(成交归因渠道), `source_campaign_id`, `referrer_customer_id`, `sales_consultant_id`, `model_id`, `vehicle_unit_id`(锁车/配车后回填), `vin`, `msrp_cents`, `vehicle_sale_price_cents`, `total_amount_cents`(订单应收总额), `intent_amount_cents`(已收意向金), `deposit_required_cents`, `paid_amount_cents`, `discount_cents`, `payment_method`(FULL/FINANCE), `finance_approval_file_id`(按揭批复函 OSS 文件), `status`(DRAFT/PENDING_APPROVAL/SIGNED/DEPOSIT_PAID/FULL_PAID/DELIVERY_APPROVED/DELIVERED/REFUNDING/CANCELLED), `signed_at`, `delivered_at` | `UK(tenant_id, order_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)`<br/>`IDX(tenant_id, customer_id)`<br/>`IDX(tenant_id, vehicle_unit_id)`<br/>`IDX(tenant_id, source_channel_id, created_at)` |
-| `sal_order_item` | 可变 | `store_id`, `order_id`, `item_type`(VEHICLE/ACCESSORY/FINANCE_FEE/INSURANCE/LICENSE/OTHER), `ref_id`(如 `part_id` 或保险公司 ID), `item_name`, `qty`, `sale_price_cents`, `est_cost_cents`, `amount_cents`, `is_gift` | `IDX(tenant_id, order_id, item_type)` |
-| `sal_contract` | 可变 | `store_id`, `contract_no`, `contract_type`(MAIN主合同/SUPPLEMENT补充协议), `biz_type`(VEHICLE_SALES/AFTERSALES_AUTH), `biz_id`, `provider`(ESIGN_VENDOR), `ext_flow_id`, `sign_status`(DRAFT/SENT/SIGNED/REJECTED/EXPIRED/VOIDED), `signed_file_id`(转存私有 OSS 的 `mst_file_object.id`), `signed_at` | `UK(tenant_id, contract_no, delete_token)`<br/>`IDX(tenant_id, biz_type, biz_id)`<br/>`IDX(tenant_id, ext_flow_id)` |
-| `sal_delivery_record` | 可变 | `store_id`, `order_id`, `vehicle_unit_id`, `vin`, `customer_vehicle_id`(交车自动建档回填), `delivery_approval_id`, `pdi_checked`, `certificate_handed_over`, `invoice_handed_over`, `handover_photo_ids_json`, `delivered_by`, `delivered_at` | `UK(tenant_id, order_id, delete_token)` |
+| `sal_order`（新车销售订单表） | 可变 | `store_id`(门店ID), `order_no`(订单号), `order_mode`(订单模式：SPOT-现车/PRE_ORDER-期货), `customer_id`(客户ID), `lead_id`(关联线索ID), `source_channel_id`(成交归因渠道ID), `source_campaign_id`(成交归因活动ID), `referrer_customer_id`(转介绍客户ID), `sales_consultant_id`(销售顾问ID), `vehicle_sku_id`(整车SKU ID，逻辑关联 `mst_vehicle_sku.id`；颜色仍由订单/VIN属性表达), `vehicle_unit_id`(锁定/配车后的VIN车辆单元ID), `vin`(车架号), `msrp_cents`(指导价，分), `vehicle_sale_price_cents`(整车成交价，分), `total_amount_cents`(订单应收总额，分), `intent_amount_cents`(已收意向金，分), `deposit_required_cents`(应收定金，分), `paid_amount_cents`(已收金额，分), `discount_cents`(优惠金额，分), `payment_method`(付款方式：FULL-全款/FINANCE-按揭), `finance_approval_file_id`(按揭批复函OSS文件ID), `status`(订单状态：DRAFT/PENDING_APPROVAL/SIGNED/DEPOSIT_PAID/FULL_PAID/DELIVERY_APPROVED/DELIVERED/REFUNDING/CANCELLED), `signed_at`(签约时间), `delivered_at`(交车时间) | `UK(tenant_id, order_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)`<br/>`IDX(tenant_id, customer_id)`<br/>`IDX(tenant_id, vehicle_sku_id)`<br/>`IDX(tenant_id, vehicle_unit_id)`<br/>`IDX(tenant_id, source_channel_id, created_at)` |
+| `sal_order_item`（销售订单明细表） | 可变 | `store_id`(门店ID), `order_id`(订单ID), `item_type`(明细类型：VEHICLE/ACCESSORY/FINANCE_FEE/INSURANCE/LICENSE/OTHER), `ref_id`(引用对象ID：ACCESSORY 时为 `mst_part_sku.id`，其他类型按业务约定), `item_name`(明细名称), `qty`(数量), `sale_price_cents`(销售单价，分), `est_cost_cents`(预估成本，分), `amount_cents`(金额，分), `is_gift`(是否赠送) | `IDX(tenant_id, order_id, item_type)` |
+| `sal_delivery_record`（整车交车记录表） | 可变 | `store_id`(门店ID), `order_id`(销售订单ID), `vehicle_unit_id`(整车在库单元ID), `vin`(车架号), `customer_vehicle_id`(交车自动建档生成的客户车辆档案ID), `delivery_approval_id`(放车审批实例ID，引用 SPECIAL_DELIVERY 审批实例), `pdi_checked`(PDI 检查是否完成), `certificate_handed_over`(合格证是否已移交), `invoice_handed_over`(发票是否已移交), `handover_photo_ids_json`(交车照片文件ID列表JSON), `delivered_by`(交车经办人用户ID), `delivered_at`(交车时间), `accounting_period`(财务入账账期，交车时从当前开放账期写入，格式 YYYY-MM) | `UK(tenant_id, order_id, delete_token)`<br/>`IDX(tenant_id, store_id, accounting_period)` |
 
 ### 3.7 售后维保工单与配件 FIFO 域（`erp-aftersales`，门店级）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `aft_reception` | 可变 | `store_id`, `reception_no`, `customer_id`, `customer_vehicle_id`, `vin`, `plate_no`, `service_advisor_id`, `mileage_km`, `fuel_level_pct`, `ocr_raw_json`, `inspection_photo_ids_json`, `damage_marks_json`, `customer_complaint`, `status`(DRAFT/CONVERTED/CANCELLED) | `UK(tenant_id, reception_no, delete_token)`<br/>`IDX(tenant_id, store_id, created_at)`<br/>`IDX(tenant_id, vin)` |
-| `aft_work_order` | 可变 | `store_id`, `wo_no`, `reception_id`, `orig_wo_id`(返修工单关联原工单 ID), `customer_id`, `customer_vehicle_id`, `vin`, `plate_no`, `service_advisor_id`, `repair_type`(MAINTENANCE/REPAIR/ACCIDENT/WARRANTY/PDI_INSTALL/REWORK), `is_waiting_parts`(缺件等件标记), `has_pending_addendum`(待客户确认增项标记), `claim_doc_file_id`(保险定损单/厂家索赔单 OSS 文件), `labor_total_cents`, `part_total_cents`, `discount_cents`, `receivable_total_cents`, `paid_total_cents`, `status`(RECEPTION/ESTIMATED/DISPATCHED/IN_REPAIR/QC_PASSED/SETTLED/CLOSED/CANCELLED), `qc_by`, `qc_at`, `settled_at`, `closed_at` | `UK(tenant_id, wo_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)`<br/>`IDX(tenant_id, customer_vehicle_id, created_at)`（跨店查维保履历）<br/>`IDX(tenant_id, orig_wo_id)` |
-| `aft_work_order_labor` | 可变 | `store_id`, `wo_id`, `labor_code`, `labor_name`, `std_hours`, `hour_price_cents`, `discount_cents`, `amount_cents`, `payer_type`(CUSTOMER/INSURANCE/OEM_WARRANTY/STORE_INTERNAL), `payer_id`(保险公司/客户 ID), `is_addendum`, `addendum_confirmed`, `technician_id`, `status` | `IDX(tenant_id, wo_id, payer_type)` |
-| `aft_work_order_part` | 可变 | `store_id`, `wo_id`, `part_id`, `part_code`, `part_name`, `req_qty`(申请数), `issued_qty`(已领数), `returned_qty`(已退数), `sale_price_cents`, `fifo_cost_total_cents`(领料时按 FIFO 批次累计成本), `discount_cents`, `amount_cents`, `payer_type`(CUSTOMER/INSURANCE/OEM_WARRANTY/STORE_INTERNAL), `payer_id`, `is_addendum`, `addendum_confirmed` | `IDX(tenant_id, wo_id, payer_type)` |
-| `aft_part_purchase_order` | 可变 | `store_id`, `purchase_scope`(STORE/GROUP_CENTRAL), `target_store_id`, `source_wo_id`(售后缺件急采关联工单，可选), `po_no`, `supplier_id`, `warehouse_id`, `tax_included_total_cents`, `freight_cents`, `status`(DRAFT/PENDING_APPROVAL/APPROVED/PARTIAL_RECEIVED/COMPLETED/CANCELLED) | `UK(tenant_id, po_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
-| `aft_part_purchase_order_item` | 可变 | `store_id`, `po_id`, `part_id`, `qty`, `received_qty`, `tax_rate`(如 0.13), `tax_included_price_cents`, `tax_excluded_price_cents` | `IDX(tenant_id, po_id)` |
-| `aft_part_stock` | 可变 | `store_id`, `warehouse_id`, `part_id`, `on_hand_qty`(在库总量), `reserved_qty`(已预占), `available_qty`(可用量), `total_cost_cents`(当前 FIFO 批次总成本缓存), `min_safety_qty`(安全库存下限), `max_safety_qty`(安全库存上限), `last_outbound_at`(呆滞件判定键), `is_frozen`(盘点冻结标记) | `UK(tenant_id, store_id, warehouse_id, part_id, delete_token)`<br/>`IDX(tenant_id, part_id, available_qty)`（集团查配件库存）<br/>`IDX(tenant_id, store_id, last_outbound_at)`（呆滞件扫描） |
-| `aft_part_stock_batch` | 可变 | `store_id`, `warehouse_id`, `part_id`, `batch_no`, `source_type`(PURCHASE_IN/TRANSFER_IN/RETURN_IN/ADJUST_IN), `source_biz_id`, `initial_qty`, `remaining_qty`, `unit_cost_cents`(批次不含税入库单价含运费分摊，分), `received_at`(FIFO 排序键) | `UK(tenant_id, store_id, batch_no, delete_token)`<br/>`IDX(tenant_id, store_id, warehouse_id, part_id, remaining_qty, received_at)`（FIFO 扣减核心索引） |
-| `aft_part_stock_txn` | 不可变 | `store_id`, `warehouse_id`, `part_id`, `batch_id`, `txn_type`(PURCHASE_IN/PURCHASE_RETURN/WO_ISSUE/WO_RETURN/TRANSFER_OUT/TRANSFER_IN/STOCK_ADJUST), `direction`(IN/OUT), `qty`, `unit_cost_cents`, `total_cost_cents`, `balance_after_qty`, `biz_type`, `biz_id`, `biz_no` | `IDX(tenant_id, store_id, part_id, created_at)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
-| `aft_part_transfer_order` | 可变 | `store_id`, `transfer_no`, `from_store_id`, `from_warehouse_id`, `to_store_id`, `to_warehouse_id`, `status`(DRAFT/APPROVED/SHIPPED/RECEIVED/CANCELLED), `total_cost_cents`（调出按 FIFO 扣减，调入按调出成本建新批次） | `UK(tenant_id, transfer_no, delete_token)` |
-| `aft_part_stocktake_order` | 可变 | `store_id`, `stocktake_no`, `warehouse_id`, `scope_type`(FULL/CATEGORY/SPOT), `is_blind`(默认 true 盲盘), `total_diff_cost_cents`, `approval_instance_id`, `status`(IN_PROGRESS/PENDING_APPROVAL/COMPLETED/CANCELLED), `finished_at` | `UK(tenant_id, stocktake_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
-| `aft_part_stocktake_item` | 可变 | `store_id`, `stocktake_id`, `part_id`, `book_qty`, `counted_qty`, `diff_qty`, `diff_cost_cents`(FIFO 核销差异成本), `remark` | `UK(tenant_id, stocktake_id, part_id, delete_token)` |
+| `aft_reception`（售后接车环检表） | 可变 | `store_id`(门店ID), `reception_no`(接车环检单号), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `vin`(车架号), `plate_no`(车牌号), `service_advisor_id`(服务顾问用户ID), `mileage_km`(进厂里程，公里), `fuel_level_pct`(进厂油量百分比), `ocr_raw_json`(行驶证/VIN OCR 原始识别结果JSON), `inspection_photo_ids_json`(环检照片文件ID列表JSON), `damage_marks_json`(车身损伤标记JSON), `customer_complaint`(客户故障/需求描述), `status`(接车单状态：DRAFT-草稿/CONVERTED-已转工单/CANCELLED-已取消) | `UK(tenant_id, reception_no, delete_token)`<br/>`IDX(tenant_id, store_id, created_at)`<br/>`IDX(tenant_id, vin)` |
+| `aft_work_order`（售后维保工单表） | 可变 | `store_id`(门店ID), `wo_no`(工单号), `reception_id`(来源接车环检单ID), `orig_wo_id`(返修工单关联的原工单ID), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `vin`(车架号), `plate_no`(车牌号), `service_advisor_id`(服务顾问用户ID), `repair_type`(维修类型：MAINTENANCE-保养/REPAIR-维修/ACCIDENT-事故/WARRANTY-索赔/PDI_INSTALL-PDI装潢/REWORK-返修), `is_waiting_parts`(是否缺件等件), `has_pending_addendum`(是否有待客户确认的增项), `claim_doc_file_id`(保险定损单/厂家索赔单文件ID), `labor_total_cents`(工时费合计，分), `part_total_cents`(配件费合计，分), `discount_cents`(优惠金额，分), `receivable_total_cents`(应收总额，分), `paid_total_cents`(已收总额，分), `status`(工单状态：RECEPTION-接车/ESTIMATED-已估价/DISPATCHED-已派工/IN_REPAIR-维修中/QC_PASSED-质检通过/SETTLED-已结算/CLOSED-已关闭/CANCELLED-已取消), `qc_by`(质检人用户ID), `qc_at`(质检时间), `settled_at`(结算完成时间), `closed_at`(工单关闭时间) | `UK(tenant_id, wo_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)`<br/>`IDX(tenant_id, customer_vehicle_id, created_at)`（跨店查维保履历）<br/>`IDX(tenant_id, orig_wo_id)` |
+| `aft_work_order_labor`（工单工时明细表） | 可变 | `store_id`(门店ID), `wo_id`(工单ID), `labor_code`(工时项目编码), `labor_name`(工时项目名称), `std_hours`(标准工时数), `hour_price_cents`(工时单价，分), `discount_cents`(折扣金额，分), `amount_cents`(金额，分), `payer_type`(付费方类型：CUSTOMER-客户/INSURANCE-保险/OEM_WARRANTY-主机厂索赔/STORE_INTERNAL-店内承担), `payer_id`(付费方ID，保险公司或客户ID), `is_addendum`(是否增项), `addendum_confirmed`(增项是否已确认), `technician_id`(施工技师用户ID), `status`(工时明细状态) | `IDX(tenant_id, wo_id, payer_type)` |
+| `aft_work_order_part`（工单配件明细表） | 可变 | `store_id`(门店ID), `wo_id`(工单ID), `part_sku_id`(配件SKU ID，逻辑关联 `mst_part_sku.id`), `part_code`(配件件号快照), `part_name`(配件名称快照), `req_qty`(申请数), `issued_qty`(已领数), `returned_qty`(已退数), `sale_price_cents`(销售单价，分), `fifo_cost_total_cents`(领料时按 FIFO 批次累计成本，分), `discount_cents`(折扣，分), `amount_cents`(金额，分), `payer_type`(付费方：CUSTOMER/INSURANCE/OEM_WARRANTY/STORE_INTERNAL), `payer_id`(付费方ID), `is_addendum`(是否增项), `addendum_confirmed`(增项是否已确认) | `IDX(tenant_id, wo_id, payer_type)` |
+| `aft_part_purchase_order`（配件采购订单表） | 可变 | `store_id`(发起门店ID/集团总部门店ID), `purchase_scope`(采购模式：STORE-门店自采/GROUP_CENTRAL-集团集采), `target_store_id`(集团集采直发目标门店ID), `source_wo_id`(售后缺件急采关联工单ID，可选), `po_no`(采购单号), `supplier_id`(供应商ID，逻辑关联 `mst_supplier.id`), `warehouse_id`(入库仓库ID), `tax_included_total_cents`(含税总金额，分), `freight_cents`(运费，分), `status`(采购单状态：DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/PARTIAL_RECEIVED-部分收货/COMPLETED-已完成/CANCELLED-已取消) | `UK(tenant_id, po_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
+| `aft_part_purchase_order_item`（配件采购单明细表） | 可变 | `store_id`(门店ID), `po_id`(采购单ID), `part_sku_id`(配件SKU ID，逻辑关联 `mst_part_sku.id`), `qty`(采购数量), `received_qty`(已收数量), `tax_rate`(税率，如 0.13), `tax_included_price_cents`(含税单价，分), `tax_excluded_price_cents`(不含税单价，分) | `IDX(tenant_id, po_id)` |
+| `aft_part_stock`（配件库存汇总表） | 可变 | `store_id`(门店ID), `warehouse_id`(仓库ID), `part_sku_id`(配件SKU ID，逻辑关联 `mst_part_sku.id`), `on_hand_qty`(在库总量), `reserved_qty`(已预占数量), `available_qty`(可用数量), `total_cost_cents`(当前 FIFO 批次总成本缓存，分), `min_safety_qty`(安全库存下限), `max_safety_qty`(安全库存上限), `last_outbound_at`(最近出库时间，呆滞件判定键), `is_frozen`(是否盘点冻结) | `UK(tenant_id, store_id, warehouse_id, part_sku_id, delete_token)`<br/>`IDX(tenant_id, part_sku_id, available_qty)`（集团查配件库存）<br/>`IDX(tenant_id, store_id, last_outbound_at)`（呆滞件扫描） |
+| `aft_part_stock_batch`（配件FIFO批次表） | 可变 | `store_id`(门店ID), `warehouse_id`(仓库ID), `part_sku_id`(配件SKU ID), `batch_no`(批次号), `source_type`(来源类型：PURCHASE_IN/TRANSFER_IN/RETURN_IN/ADJUST_IN), `source_biz_id`(来源业务ID), `initial_qty`(初始数量), `remaining_qty`(剩余数量), `unit_cost_cents`(不含税入库单价含运费分摊，分), `received_at`(入库时间，FIFO 排序键) | `UK(tenant_id, store_id, batch_no, delete_token)`<br/>`IDX(tenant_id, store_id, warehouse_id, part_sku_id, remaining_qty, received_at)`（FIFO 扣减核心索引） |
+| `aft_part_stock_txn`（配件库存流水表） | 不可变 | `store_id`(门店ID), `warehouse_id`(仓库ID), `part_sku_id`(配件SKU ID), `batch_id`(FIFO批次ID), `txn_type`(流水类型：PURCHASE_IN/PURCHASE_RETURN/WO_ISSUE/WO_RETURN/TRANSFER_OUT/TRANSFER_IN/STOCK_ADJUST), `direction`(出入方向：IN/OUT), `qty`(数量), `unit_cost_cents`(单位成本，分), `total_cost_cents`(总成本，分), `balance_after_qty`(变动后余额数量), `biz_type`(业务类型), `biz_id`(业务ID), `biz_no`(业务单号) | `IDX(tenant_id, store_id, part_sku_id, created_at)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
+| `aft_part_transfer_order`（配件调拨单表） | 可变 | `store_id`(发起/调出门店ID), `transfer_no`(调拨单号), `from_store_id`(调出门店ID), `from_warehouse_id`(调出仓库ID), `to_store_id`(调入门店ID), `to_warehouse_id`(调入仓库ID), `status`(调拨单状态：DRAFT-草稿/APPROVED-已批准/SHIPPED-已发出/RECEIVED-已收货/CANCELLED-已取消), `total_cost_cents`(调拨总成本，分；调出按 FIFO 扣减，调入按调出成本建新批次) | `UK(tenant_id, transfer_no, delete_token)` |
+| `aft_part_stocktake_order`（配件盘点单表） | 可变 | `store_id`(门店ID), `stocktake_no`(盘点单号), `warehouse_id`(仓库ID), `scope_type`(盘点范围：FULL-全盘/CATEGORY-按品类/SPOT-抽盘), `is_blind`(是否盲盘，默认 true), `total_diff_cost_cents`(盘盈盘亏差异总成本，分), `approval_instance_id`(盘点差异审批实例ID), `status`(盘点单状态：IN_PROGRESS-盘点中/PENDING_APPROVAL-待审批/COMPLETED-已完成/CANCELLED-已取消), `finished_at`(盘点完成时间) | `UK(tenant_id, stocktake_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
+| `aft_part_stocktake_item`（配件盘点明细表） | 可变 | `store_id`(门店ID), `stocktake_id`(盘点单ID), `part_sku_id`(配件SKU ID，逻辑关联 `mst_part_sku.id`), `book_qty`(账面数量), `counted_qty`(实盘数量), `diff_qty`(差异数量), `diff_cost_cents`(FIFO 核销差异成本，分), `remark`(备注) | `UK(tenant_id, stocktake_id, part_sku_id, delete_token)` |
 
 ### 3.8 业务财务、单车毛利与支付对账域（`erp-finance`，门店级）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `fin_receivable` | 可变 | `store_id`, `ar_no`, `biz_type`(VEHICLE_SALES/WORK_ORDER/TRANSFER), `biz_id`, `biz_no`, `payer_type`(CUSTOMER/INSURANCE/OEM_WARRANTY/INTERNAL_STORE), `payer_id`, `payer_name`, `fee_category`(INTENT/DEPOSIT/DOWN_PAYMENT/LOAN_BALANCE/BALANCE/AFTERSALES_SETTLE), `receivable_cents`, `received_cents`, `refunded_cents`, `status`(UNPAID/PARTIAL_PAID/PAID/REFUNDED/CLOSED), `due_date` | `UK(tenant_id, ar_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
-| `fin_payable` | 可变 | `store_id`, `ap_no`, `biz_type`(VEHICLE_PO/PART_PO/TRANSFER/REBATE), `biz_id`, `supplier_id`, `payable_cents`, `paid_cents`, `status`(UNPAID/PARTIAL_PAID/PAID/CLOSED), `due_date` | `UK(tenant_id, ap_no, delete_token)`<br/>`IDX(tenant_id, store_id, supplier_id, status)` |
-| `fin_payment_order` | 可变 | `store_id`, `pay_order_no`(发给支付通道的商户单号), `ar_id`, `biz_type`, `biz_id`, `pay_channel`(AGG_WECHAT/AGG_ALIPAY/POS/BANK_TRANSFER/CASH), `amount_cents`, `status`(INIT/PAYING/PENDING_CASHIER_CONFIRM/SUCCESS/REJECTED/FAILED/CLOSED), `ext_trade_no`, `voucher_file_id`(线下转账回单 OSS 文件), `confirmed_by`(出纳复核人), `confirmed_at`, `paid_at`, `expire_at` | `UK(tenant_id, pay_order_no, delete_token)`<br/>`IDX(tenant_id, ext_trade_no)`<br/>`IDX(tenant_id, ar_id)`<br/>`IDX(tenant_id, store_id, status)`（出纳待复核队列） |
-| `fin_payment_txn` | 不可变 | `store_id`, `txn_no`, `direction`(IN/OUT), `pay_channel`, `pay_order_id`, `refund_order_id`, `ar_id`, `ap_id`, `amount_cents`, `ext_trade_no`, `occurred_at`, `operator_id` | `UK(tenant_id, txn_no)`<br/>`IDX(tenant_id, store_id, occurred_at)` |
-| `fin_refund_order` | 可变 | `store_id`, `refund_no`, `ar_id`, `orig_pay_order_id`, `approval_instance_id`, `refund_cents`(实退金额), `penalty_cents`(客户违约扣款金额，默认 0), `reason`, `status`(PENDING_APPROVAL/APPROVED/PROCESSING/SUCCESS/FAILED/REJECTED), `ext_refund_no`, `refunded_at` | `UK(tenant_id, refund_no, delete_token)`<br/>`IDX(tenant_id, orig_pay_order_id)` |
-| `fin_vehicle_cost_item` | 不可变 | `store_id`, `vehicle_unit_id`, `vin`, `cost_type`(PURCHASE/FREIGHT/PDI_PREP/ACCESSORY_COST/OEM_REBATE/OTHER), `direction`(ADD/DEDUCT), `amount_cents`, `biz_type`, `biz_id`, `remark` | `IDX(tenant_id, vehicle_unit_id, cost_type)`<br/>`IDX(tenant_id, store_id, created_at)` |
-| `fin_invoice_record` | 可变 | `store_id`, `biz_type`, `biz_id`, `invoice_type`(MOTOR_VEHICLE_UNIFIED/VAT_SPECIAL/VAT_NORMAL), `invoice_code`, `invoice_no`, `buyer_name`, `buyer_tax_no`, `amount_cents`, `tax_cents`, `file_id`, `status`(ISSUED/VOIDED/RED_DASHED), `issued_at` | `IDX(tenant_id, store_id, biz_type, biz_id)`<br/>`IDX(tenant_id, invoice_no)` |
-| `fin_reconciliation_batch` | 不可变 | `store_id`, `pay_channel`, `bill_date`, `channel_count`, `channel_amount_cents`, `local_count`, `local_amount_cents`, `diff_count`, `status`(MATCHED/HAS_DIFF/RESOLVED) | `UK(tenant_id, store_id, pay_channel, bill_date)` |
-| `fin_reconciliation_diff` | 可变 | `store_id`, `batch_id`, `diff_type`(CHANNEL_ONLY/LOCAL_ONLY/AMOUNT_MISMATCH), `pay_order_no`, `ext_trade_no`, `channel_amount_cents`, `local_amount_cents`, `handle_status`(OPEN/RESOLVED), `handle_remark`, `handled_by` | `IDX(tenant_id, batch_id, handle_status)` |
-| `fin_accounting_period` | 可变 | `store_id`, `period_month`(如 `2026-12`), `status`(OPEN/CLOSED/REOPENED), `closed_by`, `closed_at`, `reopen_approval_id`, `reopen_reason` | `UK(tenant_id, store_id, period_month, delete_token)` |
+| `fin_receivable`（应收单表） | 可变 | `store_id`(门店ID), `ar_no`(应收单号), `biz_type`(业务类型：VEHICLE_SALES-新车销售/WORK_ORDER-维保工单/TRANSFER-跨店调拨), `biz_id`(业务ID), `biz_no`(业务单号), `payer_type`(付款方类型：CUSTOMER-客户/INSURANCE-保险/OEM_WARRANTY-主机厂索赔/INTERNAL_STORE-内部门店), `payer_id`(付款方ID), `payer_name`(付款方名称), `fee_category`(费用类别：INTENT-意向金/DEPOSIT-定金/DOWN_PAYMENT-首付/LOAN_BALANCE-按揭尾款/BALANCE-尾款/AFTERSALES_SETTLE-售后结算), `receivable_cents`(应收金额，分), `received_cents`(已收金额，分), `refunded_cents`(已退金额，分), `status`(应收状态：UNPAID-未收/PARTIAL_PAID-部分收款/PAID-已结清/REFUNDED-已退款/CLOSED-已关闭), `due_date`(应收到期日期) | `UK(tenant_id, ar_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
+| `fin_payable`（应付单表） | 可变 | `store_id`(门店ID), `ap_no`(应付单号), `biz_type`(业务类型：VEHICLE_PO-整车采购/PART_PO-配件采购/TRANSFER-跨店调拨/REBATE-返利), `biz_id`(业务ID), `supplier_id`(供应商ID), `payable_cents`(应付金额，分), `paid_cents`(已付金额，分), `status`(应付状态：UNPAID-未付/PARTIAL_PAID-部分付款/PAID-已付清/CLOSED-已关闭), `due_date`(应付到期日期) | `UK(tenant_id, ap_no, delete_token)`<br/>`IDX(tenant_id, store_id, supplier_id, status)` |
+| `fin_payment_order`（支付单表） | 可变 | `store_id`(门店ID), `pay_order_no`(支付商户单号，发给支付通道), `ar_id`(关联应收单ID), `biz_type`(业务类型), `biz_id`(业务ID), `pay_channel`(支付渠道：AGG_WECHAT-微信聚合支付/AGG_ALIPAY-支付宝聚合支付/POS-刷卡/BANK_TRANSFER-银行转账/CASH-现金), `amount_cents`(支付金额，分), `status`(支付状态：INIT-初始化/PAYING-支付中/PENDING_CASHIER_CONFIRM-待出纳复核/SUCCESS-成功/REJECTED-已驳回/FAILED-失败/CLOSED-已关闭), `ext_trade_no`(第三方支付交易号), `voucher_file_id`(线下转账回单文件ID), `confirmed_by`(出纳复核人用户ID), `confirmed_at`(出纳复核时间), `paid_at`(支付完成时间), `expire_at`(支付单过期时间) | `UK(tenant_id, pay_order_no, delete_token)`<br/>`IDX(tenant_id, ext_trade_no)`<br/>`IDX(tenant_id, ar_id)`<br/>`IDX(tenant_id, store_id, status)`（出纳待复核队列） |
+| `fin_payment_txn`（实收实付流水表） | 不可变 | `store_id`(门店ID), `txn_no`(资金流水号), `direction`(资金方向：IN-收款/OUT-付款或退款), `pay_channel`(支付渠道), `pay_order_id`(关联支付单ID), `refund_order_id`(关联退款单ID), `ar_id`(关联应收单ID), `ap_id`(关联应付单ID), `amount_cents`(交易金额，分), `ext_trade_no`(第三方支付交易号), `occurred_at`(资金实际发生时间，业务发生时间), `accounting_period`(财务入账账期，格式 YYYY-MM), `operator_id`(操作人用户ID) | `UK(tenant_id, txn_no)`<br/>`IDX(tenant_id, store_id, occurred_at)`<br/>`IDX(tenant_id, store_id, accounting_period)` |
+| `fin_refund_order`（退款单表） | 可变 | `store_id`(门店ID), `refund_no`(退款单号), `ar_id`(关联应收单ID), `orig_pay_order_id`(原支付单ID), `approval_instance_id`(退款审批实例ID), `refund_cents`(实退金额，分), `penalty_cents`(客户违约扣款金额，分，默认 0), `reason`(退款原因), `status`(退款状态：PENDING_APPROVAL-待审批/APPROVED-已批准/PROCESSING-退款中/SUCCESS-已退款/FAILED-失败/REJECTED-已驳回), `ext_refund_no`(第三方退款单号), `refunded_at`(退款完成时间), `accounting_period`(财务入账账期，格式 YYYY-MM；业务时间沿用申请/退款时间) | `UK(tenant_id, refund_no, delete_token)`<br/>`IDX(tenant_id, orig_pay_order_id)`<br/>`IDX(tenant_id, store_id, accounting_period)` |
+| `fin_vehicle_cost_item`（单车成本明细表） | 不可变 | `store_id`(门店ID), `vehicle_unit_id`(整车在库单元ID), `vin`(车架号), `cost_type`(成本类型：PURCHASE-采购/FREIGHT-运费/PDI_PREP-PDI整备/ACCESSORY_COST-精品成本/OEM_REBATE-主机厂返利/OTHER-其他), `direction`(成本方向：ADD-增加成本/DEDUCT-冲减成本), `amount_cents`(成本金额，分), `biz_occurred_at`(业务发生或确认时间), `accounting_period`(财务入账账期，格式 YYYY-MM), `biz_type`(业务类型), `biz_id`(业务ID), `remark`(备注) | `IDX(tenant_id, vehicle_unit_id, cost_type)`<br/>`IDX(tenant_id, vehicle_unit_id, accounting_period)`<br/>`IDX(tenant_id, store_id, accounting_period)` |
+| `fin_invoice_record`（发票记录表） | 可变 | `store_id`(门店ID), `biz_type`(业务类型), `biz_id`(业务ID), `invoice_type`(发票类型：MOTOR_VEHICLE_UNIFIED-机动车统一销售发票/VAT_SPECIAL-增值税专用发票/VAT_NORMAL-增值税普通发票), `invoice_code`(发票代码), `invoice_no`(发票号码), `buyer_name`(购方名称), `buyer_tax_no`(购方税号), `amount_cents`(发票金额，分), `tax_cents`(税额，分), `file_id`(发票文件ID), `status`(发票状态：ISSUED-已开具/VOIDED-已作废/RED_DASHED-已红冲), `issued_at`(开票时间，业务发生时间), `accounting_period`(财务入账账期，格式 YYYY-MM) | `IDX(tenant_id, store_id, biz_type, biz_id)`<br/>`IDX(tenant_id, invoice_no)`<br/>`IDX(tenant_id, store_id, accounting_period)` |
+| `fin_reconciliation_batch`（对账批次表） | 不可变 | `store_id`(门店ID), `pay_channel`(支付渠道), `bill_date`(对账账单日期), `channel_count`(支付通道账单笔数), `channel_amount_cents`(支付通道账单金额，分), `local_count`(本地系统账务笔数), `local_amount_cents`(本地系统账务金额，分), `diff_count`(差异笔数), `status`(对账状态：MATCHED-一致/HAS_DIFF-有差异/RESOLVED-差异已处理) | `UK(tenant_id, store_id, pay_channel, bill_date)` |
+| `fin_reconciliation_diff`（对账差异明细表） | 可变 | `store_id`(门店ID), `batch_id`(对账批次ID), `diff_type`(差异类型：CHANNEL_ONLY-仅通道有/LOCAL_ONLY-仅本地有/AMOUNT_MISMATCH-金额不一致), `pay_order_no`(支付商户单号), `ext_trade_no`(第三方支付交易号), `channel_amount_cents`(通道金额，分), `local_amount_cents`(本地金额，分), `handle_status`(处理状态：OPEN-待处理/RESOLVED-已处理), `handle_remark`(处理备注), `handled_by`(处理人用户ID) | `IDX(tenant_id, batch_id, handle_status)` |
+| `fin_accounting_period`（会计期间表） | 可变 | `store_id`(门店ID), `period_month`(会计月份，如 `2026-12`), `status`(期间状态：OPEN-开放/CLOSED-已关账/REOPENED-已反关账), `closed_by`(关账人用户ID), `closed_at`(关账时间), `reopen_approval_id`(反关账审批实例ID), `reopen_reason`(反关账原因) | `UK(tenant_id, store_id, period_month, delete_token)` |
+
+> 会计期间守卫：`erp-infra` 定义 `@PeriodGuard` 注解、AOP 拦截器与 `PeriodPolicy` SPI，`erp-finance` 基于 `fin_accounting_period` 实现账期查询及 `REOPENED` 审批校验。当前自然月首次写入可幂等懒创建 `OPEN` 账期；历史/未来账期缺失、`CLOSED` 账期或查不到策略时 fail-closed。反关账审批按“门店 + 账期”授权，不细化到具体单据；`REOPENED` 期间每笔写入仍写 `sys_audit_log`，调整完成后由财务重新关账，不自动关账。
 
 ### 3.9 外部集成与基础设施底座域（`erp-integration` & `erp-infra`）
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `ext_tenant_config` | 可变 | `store_id`(0 表示租户级通用配置), `provider_type`(WECOM/DINGTALK/ESIGN/PAYMENT/OCR/OSS), `provider_code`, `config_cipher`(AES-GCM 加密 JSON，存 AppSecret/商户私钥), `public_config_json`(非敏参数如 CorpId/AppId), `status` | `UK(tenant_id, store_id, provider_type, provider_code, delete_token)` |
-| `ext_callback_log` | 不可变 | `provider`, `event_type`, `external_event_id`, `biz_no`, `signature_verified`, `raw_body_hash`, `process_status`(RECEIVED/PROCESSED/IGNORED/FAILED), `error_msg` | `UK(provider, external_event_id)`（全局回调幂等防重）<br/>`IDX(tenant_id, biz_no)` |
-| `sys_outbox_event` | 可变(仅状态) | `store_id`, `event_type`, `biz_key`, `payload_json`, `status`(PENDING/PROCESSING/SENT/DEAD_LETTER), `retry_count`, `max_retries`, `next_retry_at`, `last_error` | `IDX(status, next_retry_at)`（调度器轮询索引）<br/>`IDX(tenant_id, biz_key)` |
-| `sys_audit_log` | 不可变(按月分区) | `store_id`, `category`(WRITE/SENSITIVE_READ/AUTH/APPROVAL), `risk_level`(HIGH/NORMAL/SENSITIVE_READ), `operator_id`, `operator_name`, `operator_role_snapshot`, `client_type`(PC/MINI_APP/H5/SYSTEM), `client_ip`, `user_agent`, `trace_id`, `action`(如 `SALES_ORDER_UPDATE_PRICE`), `target_type`, `target_id`, `biz_no`, `vin`(可选，支持整车全生命周期追溯), `summary`(可读摘要), `changed_fields_json`(字段前后 Diff), `before_json`(脱敏快照), `after_json`(脱敏快照), `result`(SUCCESS/FAIL), `fail_reason`, `duration_ms` | 按 `created_at` 按月 RANGE 分区（复合主键 `(id, created_at)`）<br/>`IDX(tenant_id, target_type, target_id, created_at)`（单据时间轴）<br/>`IDX(tenant_id, vin, created_at)`（VIN 全生命周期追溯）<br/>`IDX(tenant_id, store_id, operator_id, created_at)`<br/>`IDX(tenant_id, category, result, created_at)`（风控筛选）<br/>详见 [ADR-004](004-audit-trail-and-traceability.md) |
+| `ext_tenant_config`（租户集成配置表） | 可变 | `store_id`(门店ID，0 表示租户级通用配置), `provider_type`(集成提供方类型：WECOM-企业微信/DINGTALK-钉钉/ESIGN-电子签章/PAYMENT-支付/OCR-识别/OSS-对象存储), `provider_code`(提供方编码), `config_cipher`(AES-GCM 加密配置JSON，存 AppSecret/商户私钥等敏感信息), `public_config_json`(非敏感配置JSON，如 CorpId/AppId), `status`(配置状态：ACTIVE-启用/INACTIVE-停用) | `UK(tenant_id, store_id, provider_type, provider_code, delete_token)` |
+| `ext_callback_log`（外部回调幂等日志表） | 不可变 | `provider`(回调提供方), `event_type`(回调事件类型), `external_event_id`(外部事件ID，用于幂等防重), `biz_no`(关联业务单号), `signature_verified`(回调验签是否通过), `raw_body_hash`(原始回调报文哈希), `process_status`(处理状态：RECEIVED-已接收/PROCESSED-已处理/IGNORED-已忽略/FAILED-处理失败), `error_msg`(失败原因) | `UK(provider, external_event_id)`（全局回调幂等防重）<br/>`IDX(tenant_id, biz_no)` |
+| `ext_esign_contract`（电子签章合同表） | 可变 | `store_id`(门店ID), `contract_no`(合同编号), `contract_type`(合同类型：MAIN-主合同/SUPPLEMENT-补充协议), `biz_type`(业务类型：VEHICLE_SALES-新车销售/AFTERSALES_AUTH-售后维保委托书), `biz_id`(业务ID), `provider`(电子签章服务商，如 ESIGN_VENDOR), `ext_flow_id`(外部签章流程ID), `sign_status`(签署状态：DRAFT-草稿/SENT-已发送/SIGNED-已签署/REJECTED-已拒签/EXPIRED-已过期/VOIDED-已作废), `signed_file_id`(签署完成文件ID，逻辑引用 `mst_file_object.id`，不建物理外键), `signed_at`(签署完成时间) | `UK(tenant_id, contract_no, delete_token)`<br/>`IDX(tenant_id, biz_type, biz_id)`<br/>`IDX(tenant_id, ext_flow_id)` |
+| `sys_outbox_event`（事务消息发件箱表） | 可变(仅状态) | `store_id`(门店ID), `event_type`(领域事件类型), `biz_key`(业务幂等键), `payload_json`(事件载荷JSON), `status`(发送状态：PENDING-待发送/PROCESSING-发送中/SENT-已发送/DEAD_LETTER-死信), `retry_count`(已重试次数), `max_retries`(最大重试次数), `next_retry_at`(下次重试时间), `last_error`(最近一次失败原因) | `IDX(status, next_retry_at)`（调度器轮询索引）<br/>`IDX(tenant_id, biz_key)` |
+| `sys_audit_log`（全链路审计日志表） | 不可变(按月分区) | `store_id`(门店ID), `category`(审计分类：WRITE-写操作/SENSITIVE_READ-敏感读/AUTH-认证/APPROVAL-审批), `risk_level`(风险级别：HIGH-高/NORMAL-普通/SENSITIVE_READ-敏感读), `operator_id`(操作人用户ID), `operator_name`(操作人姓名), `operator_role_snapshot`(操作时角色快照), `client_type`(客户端类型：PC-管理后台/MINI_APP-小程序/H5-移动端网页/SYSTEM-系统任务), `client_ip`(客户端IP), `user_agent`(客户端User-Agent), `trace_id`(链路追踪ID), `action`(操作动作编码，如 `SALES_ORDER_UPDATE_PRICE`), `target_type`(审计对象类型), `target_id`(审计对象ID), `biz_no`(关联业务单号), `vin`(车架号，可选，支持整车全生命周期追溯), `summary`(可读操作摘要), `changed_fields_json`(字段变更前后Diff JSON), `before_json`(变更前脱敏快照JSON), `after_json`(变更后脱敏快照JSON), `result`(执行结果：SUCCESS-成功/FAIL-失败), `fail_reason`(失败原因), `duration_ms`(操作耗时，毫秒) | 按 `created_at` 按月 RANGE 分区（复合主键 `(id, created_at)`）<br/>`IDX(tenant_id, target_type, target_id, created_at)`（单据时间轴）<br/>`IDX(tenant_id, vin, created_at)`（VIN 全生命周期追溯）<br/>`IDX(tenant_id, store_id, operator_id, created_at)`<br/>`IDX(tenant_id, category, result, created_at)`（风控筛选）<br/>详见 [ADR-004](004-audit-trail-and-traceability.md) |
+
+> `ext_esign_contract` 归属 `erp-integration`，统一承载新车销售合同与售后维保委托书；销售与售后各自保留业务状态机，通过 Facade / 领域事件联动。`erp-integration` 单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`signed_file_id` 仅作逻辑引用，不建物理外键。demo V1 尚无该表，V2 取代设计中的 `sal_contract`，无存量数据迁移。
 
 ### 3.10 用户运营与客户生命周期域（`erp-crm`，租户级配置 + 门店级跟进任务）
 
 详见 [ADR-005](005-crm-acquisition-and-lifecycle-care.md)。
 
-| 表名 | 类型 | 核心字段 | 关键索引与约束 |
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `crm_channel` | 可变(租户级) | `parent_id`(0 为一级渠道), `channel_level`(1/2), `channel_code`, `channel_name`(如懂车帝/抖音/自然进店/老客转介绍), `channel_type`(ONLINE_MEDIA/SHORT_VIDEO/WALK_IN/REFERRAL/OFFLINE_EVENT/OEM_ASSIGN), `status` | `UK(tenant_id, channel_code, delete_token)` |
-| `crm_campaign` | 可变(租户/门店) | `store_id`(0 表示全集团活动), `campaign_code`, `campaign_name`, `channel_id`, `start_at`, `end_at`, `budget_cents`, `actual_cost_cents`, `status` | `UK(tenant_id, campaign_code, delete_token)`<br/>`IDX(tenant_id, channel_id, start_at)` |
-| `crm_lead` | 可变(门店级) | `store_id`, `lead_no`, `customer_id`, `customer_name`, `mobile`, `channel_id`, `campaign_id`, `referrer_customer_id`, `intention_model_id`, `intention_level`(H/A/B/C/O/F), `owner_user_id`, `status`(NEW/FOLLOWING/TEST_DRIVEN/ORDERED/LOST), `is_group_duplicate`(集团撞单标记), `next_follow_at`, `converted_order_id`, `lost_reason` | `UK(tenant_id, lead_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, next_follow_at)`<br/>`IDX(tenant_id, mobile)`（撞单检索）<br/>`IDX(tenant_id, channel_id, created_at)` |
-| `crm_lead_follow_up` | 不可变(门店级) | `store_id`, `lead_id`, `operator_id`, `follow_type`(PHONE/WECOM/VISIT/TEST_DRIVE), `content`, `next_follow_at` | `IDX(tenant_id, lead_id, created_at)` |
-| `crm_care_rule` | 可变(租户级) | `brand_code`(空表示通用), `fuel_type`(ICE/EV/PHEV/ALL), `care_type`(FIRST_MAINTENANCE/REGULAR_MAINTENANCE/INSURANCE_RENEWAL/ANNUAL_INSPECTION/DELIVERY_FOLLOW_UP/SERVICE_FOLLOW_UP/BIRTHDAY_CARE/ANNIVERSARY_CARE/CHURN_WINBACK), `trigger_months`, `trigger_km`, `advance_days`, `auto_touch_channels_json`(SMS/WECOM), `msg_template_code`, `freq_limit_days`, `status` | `IDX(tenant_id, care_type, status)` |
-| `crm_care_task` | 可变(门店级) | `store_id`(归属最近服务门店或购车门店), `task_no`, `rule_id`, `care_type`, `cycle_key`(如 `2026-M12` 或 `MAINT_2`, 周期防重键), `customer_id`, `customer_vehicle_id`, `vin`, `due_date`, `assignee_user_id`, `status`(PENDING/CONTACTED/APPOINTED/COMPLETED/CLOSED/SKIPPED), `follow_result`, `appointment_id`, `completed_at` | `UK(tenant_id, customer_vehicle_id, care_type, cycle_key, delete_token)`（集团级周期防重）<br/>`IDX(tenant_id, store_id, status, due_date)`<br/>`IDX(tenant_id, assignee_user_id, status)` |
-| `crm_touch_log` | 不可变(门店级) | `store_id`, `care_task_id`, `customer_id`, `customer_vehicle_id`, `channel`(SMS/WECOM_EXTERNAL/WECHAT_TEMPLATE), `template_code`, `content_summary`, `send_status`(QUEUED/SENT/DELIVERED/FAILED/BLOCKED_DND/BLOCKED_FREQ), `ext_msg_id`, `fail_reason`, `sent_at` | `IDX(tenant_id, customer_id, sent_at)`（频控校验核心索引）<br/>`IDX(tenant_id, care_task_id)` |
-| `crm_service_appointment` | 可变(门店级) | `store_id`, `appt_no`, `care_task_id`, `customer_id`, `customer_vehicle_id`, `vin`, `plate_no`, `service_advisor_id`, `appt_time`, `service_type`(MAINTENANCE/REPAIR/INSURANCE), `remark`, `status`(CONFIRMED/ARRIVED/CANCELLED/NO_SHOW), `reception_id`(到店转环检回填) | `UK(tenant_id, appt_no, delete_token)`<br/>`IDX(tenant_id, store_id, appt_time, status)` |
+| `crm_channel`（获客渠道表） | 可变(租户级) | `parent_id`(上级渠道ID，0 为一级渠道), `channel_level`(渠道层级：1-一级渠道/2-二级渠道), `channel_code`(渠道编码), `channel_name`(渠道名称，如懂车帝/抖音/自然进店/老客转介绍), `channel_type`(渠道类型：ONLINE_MEDIA-线上垂媒/SHORT_VIDEO-短视频/WALK_IN-自然进店/REFERRAL-老客转介绍/OFFLINE_EVENT-线下活动/OEM_ASSIGN-厂家下发), `status`(状态：ACTIVE-启用/INACTIVE-停用) | `UK(tenant_id, channel_code, delete_token)` |
+| `crm_campaign`（市场活动表） | 可变(租户/门店) | `store_id`(门店ID，0 表示全集团活动), `campaign_code`(活动编码), `campaign_name`(活动名称), `channel_id`(关联渠道ID), `start_at`(活动开始时间), `end_at`(活动结束时间), `budget_cents`(活动预算，分), `actual_cost_cents`(实际花费，分), `status`(活动状态：ACTIVE-启用/INACTIVE-停用) | `UK(tenant_id, campaign_code, delete_token)`<br/>`IDX(tenant_id, channel_id, start_at)` |
+| `crm_lead`（销售线索表） | 可变(门店级) | `store_id`(归属门店ID), `lead_no`(线索编号), `customer_id`(关联客户ID), `customer_name`(客户姓名), `mobile`(客户手机号), `channel_id`(首次获客渠道ID), `campaign_id`(首次获客活动ID), `referrer_customer_id`(转介绍客户ID), `intention_vehicle_sku_id`(意向整车SKU ID，逻辑关联 `mst_vehicle_sku.id`), `intention_level`(意向级别：H/A/B/C/O/F), `owner_user_id`(跟进顾问用户ID), `status`(线索状态：NEW-新建/FOLLOWING-跟进中/TEST_DRIVEN-已试驾/ORDERED-已成交/LOST-已战败), `is_group_duplicate`(集团撞单标记), `next_follow_at`(下次跟进时间), `converted_order_id`(转成交的销售订单ID), `lost_reason`(战败原因) | `UK(tenant_id, lead_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, next_follow_at)`<br/>`IDX(tenant_id, mobile)`（撞单检索）<br/>`IDX(tenant_id, channel_id, created_at)` |
+| `crm_lead_follow_up`（线索跟进记录表） | 不可变(门店级) | `store_id`(门店ID), `lead_id`(线索ID), `operator_id`(跟进人用户ID), `follow_type`(跟进方式：PHONE-电话/WECOM-企业微信/VISIT-到店/TEST_DRIVE-试驾), `content`(跟进内容), `next_follow_at`(下次跟进时间) | `IDX(tenant_id, lead_id, created_at)` |
+| `crm_care_rule`（关怀规则表） | 可变(租户级) | `brand_id`(适用品牌ID，逻辑关联 `mst_brand.id`；NULL 表示通用规则), `fuel_type`(动力类型：ICE/EV/PHEV/ALL), `care_type`(关怀类型：FIRST_MAINTENANCE/REGULAR_MAINTENANCE/INSURANCE_RENEWAL/ANNUAL_INSPECTION/DELIVERY_FOLLOW_UP/SERVICE_FOLLOW_UP/BIRTHDAY_CARE/ANNIVERSARY_CARE/CHURN_WINBACK), `trigger_months`(触发月数), `trigger_km`(触发里程), `advance_days`(提前天数), `auto_touch_channels_json`(自动触达渠道JSON：SMS/WECOM), `msg_template_code`(消息模板编码), `freq_limit_days`(频控天数), `status`(状态：ACTIVE/INACTIVE) | `IDX(tenant_id, care_type, status)` |
+| `crm_care_task`（关怀任务表） | 可变(门店级) | `store_id`(归属门店ID，取最近服务门店或购车门店), `task_no`(关怀任务编号), `rule_id`(关怀规则ID), `care_type`(关怀类型), `cycle_key`(周期防重键，如 `2026-M12` 或 `MAINT_2`), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `vin`(车架号), `due_date`(任务到期日期), `assignee_user_id`(跟进负责人用户ID), `status`(任务状态：PENDING-待联系/CONTACTED-已联系/APPOINTED-已预约/COMPLETED-已完成/CLOSED-已关闭/SKIPPED-已跳过), `follow_result`(跟进结果), `appointment_id`(生成的维保预约单ID), `completed_at`(任务完成时间) | `UK(tenant_id, customer_vehicle_id, care_type, cycle_key, delete_token)`（集团级周期防重）<br/>`IDX(tenant_id, store_id, status, due_date)`<br/>`IDX(tenant_id, assignee_user_id, status)` |
+| `crm_touch_log`（客户触达记录表） | 不可变(门店级) | `store_id`(门店ID), `care_task_id`(关联关怀任务ID), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `channel`(触达渠道：SMS-短信/WECOM_EXTERNAL-企业微信外部联系人/WECHAT_TEMPLATE-微信模板消息), `template_code`(消息模板编码), `content_summary`(发送内容摘要), `send_status`(发送状态：QUEUED-排队中/SENT-已发送/DELIVERED-已送达/FAILED-发送失败/BLOCKED_DND-命中免打扰拦截/BLOCKED_FREQ-命中频控拦截), `ext_msg_id`(第三方消息ID), `fail_reason`(失败原因), `sent_at`(发送时间) | `IDX(tenant_id, customer_id, sent_at)`（频控校验核心索引）<br/>`IDX(tenant_id, care_task_id)` |
+| `crm_service_appointment`（维保预约表） | 可变(门店级) | `store_id`(门店ID), `appt_no`(预约单号), `care_task_id`(来源关怀任务ID), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `vin`(车架号), `plate_no`(车牌号), `service_advisor_id`(服务顾问用户ID), `appt_time`(预约到店时间), `service_type`(预约服务类型：MAINTENANCE-保养/REPAIR-维修/INSURANCE-保险), `remark`(备注), `status`(预约状态：CONFIRMED-已确认/ARRIVED-已到店/CANCELLED-已取消/NO_SHOW-未到店), `reception_id`(到店后转接车环检单ID) | `UK(tenant_id, appt_no, delete_token)`<br/>`IDX(tenant_id, store_id, appt_time, status)` |
 
 ---
 
@@ -236,8 +354,8 @@ erDiagram
 
 ### 4.1 配件批次 FIFO 扣减与退料回冲
 1. **领料出库（`WO_ISSUE`）**：
-   - 先获取 Redis 分布式锁 `lock:part:{tenant_id}:{store_id}:{warehouse_id}:{part_id}`。
-   - 在 `@Transactional` 内：先校验 `aft_part_stock.available_qty >= req_qty`；再按 `SELECT ... FROM aft_part_stock_batch WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ? AND part_id = ? AND remaining_qty > 0 ORDER BY received_at ASC, id ASC FOR UPDATE` 顺序扣减各批次 `remaining_qty`。
+   - 先获取 Redis 分布式锁 `lock:part:{tenant_id}:{store_id}:{warehouse_id}:{part_sku_id}`。
+   - 在 `@Transactional` 内：先校验 `aft_part_stock.available_qty >= req_qty`；再按 `SELECT ... FROM aft_part_stock_batch WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ? AND part_sku_id = ? AND remaining_qty > 0 ORDER BY received_at ASC, id ASC FOR UPDATE` 顺序扣减各批次 `remaining_qty`。
    - 每扣减一个批次，写入一条不可变 `aft_part_stock_txn`（记录 `batch_id` 与该批次 `unit_cost_cents`），汇总真实批次成本回填至 `aft_work_order_part.fifo_cost_total_cents`，并原子更新 `aft_part_stock`（校验 `version`）。
 2. **工单退料（`WO_RETURN`）**：
    - 按原领料流水 `aft_part_stock_txn` 的 `batch_id` 倒序（后领先退或按原批次单价）回冲对应批次 `remaining_qty`（或生成带原批次成本的 `RETURN_IN` 批次），并同步冲减 `aft_work_order_part.fifo_cost_total_cents`。
@@ -252,22 +370,59 @@ erDiagram
   - `STORE_INTERNAL` → 计入店内成本/赠送，不向外部催收。
 - 所有 `CUSTOMER` 应收结清（或特批挂账）后，工单状态流转至 `SETTLED` / `CLOSED`。
 
-### 4.3 整车锁车、放车与交车自动转档
+### 4.3 整车锁车、交车守卫与自动转档
 - **锁车**：Redis 锁 `lock:vin:{tenant_id}:{vin}` + 条件更新 `UPDATE veh_vehicle_unit SET status='SALES_LOCKED', locked_biz_type='SALES_ORDER', locked_biz_id=?, version=version+1 WHERE tenant_id=? AND id=? AND status='IN_STOCK' AND version=?`，防同一台车被两个销售顾问同时锁单。
-- **交车自动建档**：`sal_delivery_record` 提交时在同一事务内：① 更新 `veh_vehicle_unit.status = 'DELIVERED'` 并写 `veh_vehicle_txn`；② 按 `vin` 在 `mst_customer_vehicle` 中插入或更新（`source_type = 'SELF_SOLD'`）并绑定车主与 `sold_order_id`，此后集团内任意 4S 店售后均可直接查到该车档案。
+- **交车放行守卫（`DeliverVehicle`）**：`DeliverVehicle` 是唯一服务端前置守卫，执行交车前必须同时满足：
+  1. 已绑定 VIN 且 `veh_vehicle_unit.pdi_status = PASSED`；
+  2. 主合同及最新补充协议均为 `SIGNED`（`ext_esign_contract`，由 `erp-integration` 提供状态查询/领域事件）；
+  3. 全款：订单下全部 `fin_receivable` 为 `PAID`；按揭：客户首付及杂费为 `PAID` + 已上传银行/厂家金融批复函 + 特批放车，贷款尾款保持 `UNPAID` 应收挂账；
+  4. 合格证 `veh_vehicle_unit.cert_status IN (IN_STORE, REDEEMED)`，否则仅允许“店长 + 财务”特批“先交车后补证”。
+- **统一特批实例**：按揭尾款例外（`FINANCE_BALANCE`）与合格证延期例外（`CERT_DEFERRED`）均走 `apr_rule.biz_type = SPECIAL_DELIVERY`，`apr_instance.summary_json.exception_types` 记录例外类型；两类例外均可由同一审批实例覆盖，须店长 + 财务双审批，`sal_delivery_record.delivery_approval_id` 引用该实例，无裸跳过开关。
+- **先交车后补证**：交车时保持真实 `veh_vehicle_unit.cert_status`（`PLEDGED` / `NOT_ARRIVED`），`sal_delivery_record.certificate_handed_over = false`；后续完成补证/赎证后先将 `cert_status` 更新为 `REDEEMED`，实际移交合格证后更新为 `HANDED_OVER` 并回填 `certificate_handed_over = true`；全程写 `sys_audit_log`，不新增字段。
+- **交车自动建档与账期写入**：`sal_delivery_record` 提交时在同一事务内：① 写入 `accounting_period = 当前开放账期`（`delivered_at` 保留实际交车时间）；② 更新 `veh_vehicle_unit.status = 'DELIVERED'` 并写 `veh_vehicle_txn`；③ 按 `vin` 在 `mst_customer_vehicle` 中插入或更新（`source_type = 'SELF_SOLD'`）并绑定车主与 `sold_order_id`，此后集团内任意 4S 店售后均可直接查到该车档案。
 
-### 4.4 单车综合毛利核算公式
-单车综合毛利由实时账本汇总计算（不靠人工填报）：
-- **单车收入** = `sal_order_item` 中该订单所有非赠品项 `amount_cents` 之和（裸车 + 精品 + 金融服务费 + 保险佣金/代办 + 上牌费）。
+### 4.4 单车综合毛利双口径核算公式
+单车综合毛利由实时账本汇总计算（不靠人工填报），不新增快照表；报表同时提供两个口径：
+- **交车账期快照毛利** = 交车收入 − `accounting_period <= 交车账期` 的已入账成本（`fin_vehicle_cost_item` 中 `ADD` 项减去 `DEDUCT` 项）。
+- **动态累计毛利** = 当前收入 − 全部已入账成本（含跨季主机厂返利）。
+
+其中：
+- **单车收入** = `sal_order_item` 中该订单所有非赠品项 `amount_cents` 之和（裸车 + 精品 + 金融服务费 + 保险佣金/代办 + 上牌费）；交车后不直接修改原订单收入明细，后续调整通过新账期的红字/退款/补充单据体现。
 - **单车成本** = `fin_vehicle_cost_item` 中该 `vehicle_unit_id` 所有 `ADD` 项（裸车采购价 + 运费 + PDI/整备 + 精品领料 FIFO 成本）减去 `DEDUCT` 项（主机厂返利冲减）。
+- **跨期时间字段**：`fin_vehicle_cost_item` 同时记录 `biz_occurred_at`（业务发生/确认时间）与 `accounting_period`（财务入账账期，`YYYY-MM`），`created_at` 仅作为落库时间；主机厂返利与晚到成本的 `biz_occurred_at` 取实际确认/发生时间，`accounting_period` 取入账月，不追溯原销售月。`fin_payment_txn`、`fin_refund_order`、`fin_invoice_record`、`sal_delivery_record` 同步增加 `accounting_period`；应收/应付表仍以单据生命周期为准，不绑定单一账期。
+
+### 4.5 跨店数据权限与写边界（O-2）
+- **语义统一**：`store_id` 统一表示“发起/核算门店”，不重命名，也不新增通用关系表。
+- **声明式元数据**：`DataPermissionInterceptor` 按表元数据生成过滤条件：
+  - 整车/配件调拨单按 `from_store_id`、`to_store_id` 放行；
+  - 整车/配件采购单按 `store_id`、`target_store_id` 放行；
+  - 明细表通过父单据 `EXISTS` 继承可见性：`veh_purchase_order_item.po_id` → `veh_purchase_order`、`aft_part_purchase_order_item.po_id` → `aft_part_purchase_order`、`veh_transfer_order_item.transfer_order_id` → `veh_transfer_order`；配件调拨单当前无独立明细表，后续若拆分明细按同一规则继承，不改变现有明细表结构；
+  - 其余单店单据按 `store_id` 过滤；跨店查库走显式只读 Query Facade。
+- **白名单与 fail-closed**：集团共享表使用显式白名单；所有业务表必须在应用启动与自动化测试中校验已分类，未分类表默认拒绝访问。
+- **可见与可写分离**：数据权限只决定“可见”；写动作由业务状态机前置条件 + 角色权限约束到具体一侧：调出库管只能发货、调入库管只能收货；采购由发起方审批/取消、目标门店确认收货。
+
+### 4.6 会计期间全局守卫（O-5）
+- `erp-infra` 提供 `@PeriodGuard` 注解、AOP 拦截器与 `PeriodPolicy` SPI；`erp-finance` 基于 `fin_accounting_period` 实现账期查询与 `REOPENED` 审批校验。业务模块只依赖 `erp-infra`，`erp-vehicle` 不新增对 `erp-finance` 的依赖。
+- 受保护写 Action 显式传入 `storeId + accountingPeriod`（`YYYY-MM`）；支持一次传入多组 `(storeId, accountingPeriod)`，跨店动作逐店校验，任一门店账期不是 `OPEN` 或已审批 `REOPENED`，整笔事务回滚。拆分动作（如调出确认、调入确认）各自守卫本店账期。
+- 当前自然月首次写入可幂等懒创建 `OPEN` 账期；历史/未来账期缺失、`CLOSED` 账期及查不到策略时 fail-closed。
+- 反关账审批按“门店 + 账期”授权，不细化到具体单据；`REOPENED` 期间每笔写入仍写 `sys_audit_log`；调整完成后由财务重新关账，不自动关账。
 
 ---
 
 ## 5. 后续落地与验证方式
 
 1. **Flyway 迁移脚本拆分**：在 `backend/erp-bootstrap/src/main/resources/db/migration/` 下按域拆分初始化脚本（`V20261217_01__platform_and_iam.sql`、`V20261217_02__master_and_approval.sql`、`V20261217_03__vehicle_and_sales.sql`、`V20261217_04__aftersales_and_parts.sql`、`V20261217_05__finance_and_integration.sql`）。
-2. **生成物校验**：基于 MySQL 8.0 容器执行 Flyway 迁移后，通过自动化脚本导出生成 [docs/generated/db-schema.md](../generated/db-schema.md)，并在 CI 校验无漂移。
-3. **关键测试覆盖**：
+2. **核心模型 V2 迁移（ADR-007 决策落地）**：不修改已合并的 V1；V2 在目录/品牌迁移基础上同步落地 O-1 ~ O-6：
+   - 目录与品牌：新增 `mst_brand`、`mst_vehicle_spu`、`mst_part_spu`、`sys_store_brand`，按新模型重建 `mst_vehicle_sku` / `mst_part_sku` 并回填旧 `mst_vehicle_model` / `mst_part` 数据与 `model_id` / `part_id` 引用；
+   - 电子合同：新增 `ext_esign_contract`，取代设计中的 `sal_contract`（demo V1 尚无该表，无存量数据迁移）；`signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；
+   - 跨期字段与索引：`sal_delivery_record`、`fin_payment_txn`、`fin_refund_order`、`fin_invoice_record` 增加 `accounting_period`；`fin_vehicle_cost_item` 增加 `biz_occurred_at`、`accounting_period`，并补充文中的账期查询索引；
+   - 中文注释：为全部存量表补齐中文表备注（表级 `COMMENT='中文表备注'`）与中文列注释（列级 `COMMENT '中文列注释'`），新建表在建表时直接声明，最后删除旧表。demo H2 可重置后重新 seed，正式上线前再执行带存量数据的迁移与回滚验证。
+3. **生成物校验**：基于 MySQL 8.0 容器执行 Flyway 迁移后，通过自动化脚本导出生成 [docs/generated/db-schema.md](../generated/db-schema.md)，并在 CI 校验无漂移。
+4. **关键测试覆盖**：
    - 多租户隔离测试：租户 A 与租户 B 交叉查询、原生 SQL 扫描。
    - 逻辑删除唯一键测试：删除同 VIN / 同手机号记录后重新创建成功，再次删除仍不冲突。
    - 并发测试：同 VIN 并发锁车仅 1 次成功；多批次配件并发领料 FIFO 扣减精确无负库存；同支付单号并发 5 次回调仅入账 1 次。
+   - 目录与品牌测试：`spu_code` / `sku_code` 租户内唯一；有引用的 SKU/SPU 禁止改挂；门店未授权品牌在采购、销售、调拨调入、售后领料时被拦截；H2 与 MySQL 迁移后表级/列级中文 `COMMENT` 可从 `INFORMATION_SCHEMA` 读取。
+   - 数据权限测试：调拨单/集采采购单对协作双方门店可见，明细表通过父单据 `EXISTS` 继承可见性，第三家门店不可见；未分类表 fail-closed；写入按角色与状态机限定到具体一侧（调出/调入、采购发起方/目标门店）。
+   - 交车守卫与特批测试：覆盖 VIN/PDI、合同及补充协议、全款/按揭资金条件、合格证状态四项守卫；验证 `SPECIAL_DELIVERY` 的 `FINANCE_BALANCE` / `CERT_DEFERRED` 双审批与合并审批实例；验证先交车后补证真实状态保留及 `REDEEMED → HANDED_OVER` 回填审计。
+   - 账期与毛利测试：验证 `@PeriodGuard` 对缺失、`CLOSED`、策略缺失 fail-closed，当前自然月懒创建 `OPEN`，跨店多组账期任一不满足整笔回滚，`REOPENED` 按门店 + 账期授权并逐笔审计、调整后手动复关；验证跨期返利不追溯原销售月、交车账期快照与动态累计双口径及原订单收入不可直接修改。

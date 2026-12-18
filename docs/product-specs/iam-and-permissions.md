@@ -1,7 +1,7 @@
 # 组织架构、多租户与权限体系产品规格（IAM & Permissions）
 
 - 状态：Approved
-- 最近更新：2026-12-17
+- 最近更新：2026-12-18
 - 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[SECURITY.md](../SECURITY.md)、[ADR-001 多租户隔离](../design-docs/001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)
 
 ---
@@ -40,7 +40,15 @@
    - 前端仅作视图显隐，所有写/敏感读接口在服务端强制校验权限码。
 4. **组织与门店数据权限（Data Scope）**：
    - 依托通用组织树 `sys_org_unit.tree_path` 与 `DataPermissionInterceptor` 自动注入范围过滤：`ALL_TENANT`（全集团） / `REGION`（所属大区或品牌事业部下属门店） / `STORE`（所属门店） / `SELF`（仅本人负责单据/线索）。
-   - **集团共享例外**：`mst_customer` 与 `mst_customer_vehicle`（及跨店维保履历只读摘要）在同租户内集团共享；单据、库存写操作与财务台账严格受门店数据权限约束。
+   - **声明式数据权限元数据**：`DataPermissionInterceptor` 按表级元数据生成过滤条件：
+     - 单店单据按 `store_id` 过滤；
+     - 整车/配件调拨单按 `from_store_id` / `to_store_id` 放行；
+     - 整车/配件采购单按 `store_id` / `target_store_id` 放行；
+     - 明细表通过父单据 `EXISTS` 继承可见性（`veh_purchase_order_item.po_id` → `veh_purchase_order`、`aft_part_purchase_order_item.po_id` → `aft_part_purchase_order`、`veh_transfer_order_item.transfer_order_id` → `veh_transfer_order`），不改变明细表结构；
+     - 跨店查库场景走显式只读 Query Facade，不允许业务代码临时拼接任意跨店范围。
+   - **显式白名单与 fail-closed**：集团共享表使用显式白名单；所有业务表必须在应用启动与自动化测试中校验已分类，未分类表默认拒绝访问（fail-closed）。
+   - **可见与可写分离**：数据权限只决定“可见”；写动作由业务状态机前置条件 + 角色权限限定到具体一侧——调出库管只能发货，调入库管只能收货；采购由发起方审批/取消，目标门店确认收货。
+   - **集团共享例外**：`mst_customer` 与 `mst_customer_vehicle`（及跨店维保履历只读摘要）在同租户内集团共享；单据、库存写操作与财务台账严格受门店数据权限与上述写边界约束。
 5. **字段级敏感裁剪与受控“查看明文”**：
    - **商业底价/成本字段**（`veh_vehicle_unit.purchase_price_cents`、`aft_part_stock_batch.unit_cost_cents`、`aft_work_order_part.fifo_cost_total_cents`、`fin_vehicle_cost_item`、单车毛利）：服务端响应序列化阶段按权限码（如 `vehicle:cost:view`、`part:cost:view`）裁剪，无权限角色接口**直接返回 `null` 绝不下发**。
    - **客户 PII 字段**（手机号、身份证号）：常规列表与详情接口默认掩码脱敏（如 `138****1234`、`3301**********1234`）；拥有 `customer:pii:view` 权限的角色点击“查看明文”时单独调用解密接口，实时写入 `sys_audit_log(category = SENSITIVE_READ)`。
@@ -78,6 +86,10 @@
   2. 平台支持工程师凭有效授权单获取受限临时支持 Token（携带 `impersonator_id` 与 `grant_id`），仅能访问该单一租户的数据。
   3. 临时支持会话期间的**全部操作（含所有敏感查看）强制标记 `IMPERSONATED` 与平台人员工号，写入该车行租户自己的 `sys_audit_log`**，车行管理员随时可查阅或一键提前撤销授权（立即踢下线）。
 
+### 3.6 门店品牌授权与组织树解耦
+- 组织树 `sys_org_unit` 只表达集团/大区/品牌事业部/门店/部门层级，**不增加 `brand_id`，也不建立组织-品牌映射表**；门店可经营品牌由 `erp-iam` 的 `sys_store_brand`（`store_id`、`brand_id`、`status`）独立维护，彻底替代原 `sys_store.brand_codes_json`。
+- 门店新建采购/入库、销售（含期货单）、跨店调拨调入、售后新增领料时，业务模块按 `sys_store_brand` 校验对应 SKU 所属品牌授权为 `ACTIVE`；未授权直接拒绝，特殊跨品牌调拨走显式审批豁免，存量库存与历史单据不追溯。
+
 ---
 
 ## 4. 异常场景与边界处理
@@ -114,3 +126,8 @@
 - **Given** SaaS 平台运营管理员账号未获租户 A 授权。
 - **When** 尝试查询租户 A 的销售订单；随后租户 A 的 `GROUP_ADMIN` 开启 2 小时只读技术支持授权，平台工程师进入排查后租户管理员点击“撤销授权”。
 - **Then** 未授权时直接返回 `403`；授权期间只读操作成功且在租户 A 的 `sys_audit_log` 中清晰标记 `IMPERSONATED` 与工程师工号，写操作被拦截；撤销授权后工程师会话立即失效。
+
+### AC-6：协作单据明细继承可见性与跨店写边界
+- **Given** 门店 A 发起整车调拨单 TR-1 调往门店 B（含 1 条明细），集团总部门店 A 发起集采采购单 PO-1 直发目标门店 B；门店 C 与两单无关。
+- **When** 门店 B 用户查询 TR-1、PO-1 及明细，并尝试发货 TR-1 或取消 PO-1；门店 A 用户尝试替门店 B 确认 TR-1/PO-1 收货；门店 C 用户查询 TR-1 及明细。
+- **Then** 门店 B 可见 TR-1、PO-1 及各自明细（明细通过父单据 `EXISTS` 继承），但只能执行收货确认、不能发货 TR-1 或取消 PO-1；门店 A 可发货 TR-1 并审批/取消 PO-1、不能替门店 B 确认收货；门店 C 查询 TR-1 及明细均被拒绝；未分类表的访问被 fail-closed 拦截。

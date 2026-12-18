@@ -38,6 +38,8 @@ public class VehicleService {
         return Map.of(
                 "id", unit.getId(),
                 "vin", unit.getVin(),
+                "vehicleSkuId", unit.getVehicleSkuId(),
+                "certStatus", unit.getCertStatus(),
                 "status", unit.getStatus(),
                 "pdiStatus", unit.getPdiStatus(),
                 "damageStatus", unit.getDamageStatus());

@@ -11,8 +11,9 @@ public class VehicleUnit {
     private Long tenantId;
     private Long storeId;
     private String vin;
-    private Long modelId;
+    private Long vehicleSkuId;
     private Long purchasePriceCents;
+    private String certStatus;
     private String status;
     private String damageStatus;
     private String pdiStatus;
@@ -55,12 +56,12 @@ public class VehicleUnit {
         this.vin = vin;
     }
 
-    public Long getModelId() {
-        return modelId;
+    public Long getVehicleSkuId() {
+        return vehicleSkuId;
     }
 
-    public void setModelId(Long modelId) {
-        this.modelId = modelId;
+    public void setVehicleSkuId(Long vehicleSkuId) {
+        this.vehicleSkuId = vehicleSkuId;
     }
 
     public Long getPurchasePriceCents() {
@@ -69,6 +70,14 @@ public class VehicleUnit {
 
     public void setPurchasePriceCents(Long purchasePriceCents) {
         this.purchasePriceCents = purchasePriceCents;
+    }
+
+    public String getCertStatus() {
+        return certStatus;
+    }
+
+    public void setCertStatus(String certStatus) {
+        this.certStatus = certStatus;
     }
 
     public String getStatus() {

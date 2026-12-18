@@ -2,7 +2,7 @@
 
 > 对应权威文档：[vehicle-sales-flow.md](../../product-specs/vehicle-sales-flow.md)、[ADR-005](../../design-docs/005-crm-acquisition-and-lifecycle-care.md)
 
-## 1. 端到端新车销售、PDI 联动、放车与售后转档泳道图
+## 1. 端到端新车销售、PDI 联动、交车守卫与售后转档泳道图
 
 ```mermaid
 sequenceDiagram
@@ -13,6 +13,7 @@ sequenceDiagram
     participant VEH as 整车库存 (erp-vehicle)
     participant AFT as 售后车间 (PDI/精品)
     participant FIN as 财务与支付 (erp-finance)
+    participant INT as 外部集成 (erp-integration)
 
     SA->>CRM: 录入渠道线索 crm_lead (二级渠道+活动, 集团撞单高亮)
     SA->>SAL: 创建销售订单 sal_order (现车 SPOT / 期货 PRE_ORDER + 套餐BOM展开)
@@ -27,7 +28,8 @@ sequenceDiagram
     opt 低于门店底价政策
         SAL->>SAL: 触发特价审批 apr_instance
     end
-    SAL->>SAL: 发起第三方电子购车合同签章 (sal_contract), 转存私有 OSS
+    SAL->>INT: 发起电子购车合同签章 (ext_esign_contract)
+    INT-->>SAL: 回调验签 + 领域事件通知签署状态, PDF 经 FileObjectFacade 归档 mst_file_object
     FIN->>SAL: 实收定金 (意向金自动转抵), 转为长期 SALES_LOCKED (清除超时)
     opt 期货订单车辆到店
         VEH-->>SAL: 整车入库/调拨到店后人工/自动配车锁定 VIN
@@ -37,14 +39,20 @@ sequenceDiagram
     AFT->>FIN: 精品实际 FIFO 成本写入 fin_vehicle_cost_item
     SA->>FIN: 收取尾款 / 首付 (公户转账须出纳复核)
     alt 全款购车
-        FIN-->>SAL: 校验全部应收 100% PAID + 合格证在店/已赎回 + PDI合格
+        FIN-->>SAL: 校验订单下全部应收 100% PAID + PDI合格
     else 金融按揭购车
-        SA->>SAL: 上传银行批复放款函 (OSS) + 发起财务/店长特批放车
-        Note right of FIN: 放车后银行贷款尾款保留 fin_receivable(UNPAID) 挂账追踪
+        SA->>SAL: 上传银行批复放款函 (OSS) + 发起 SPECIAL_DELIVERY(FINANCE_BALANCE) 特批
+        Note right of FIN: 店长 + 财务双审批，贷款尾款保留 fin_receivable(UNPAID) 挂账追踪
     end
-    SA->>SAL: 确认交车生成 sal_delivery_record
+    opt 合格证未在店或未赎回
+        SAL->>SAL: 仅允许 SPECIAL_DELIVERY(CERT_DEFERRED) 店长 + 财务双审批
+    end
+    SA->>SAL: 确认交车 (DeliverVehicle 守卫通过) 生成 sal_delivery_record(accounting_period)
     SAL->>VEH: 整车状态改为 DELIVERED + 写不可变流水
-    SAL->>CRM: 自动建集团车籍 mst_customer_vehicle + 算单车毛利 + 发布 VehicleDeliveredEvent
+    opt 先交车后补证特批
+        Note over SAL,VEH: 保留真实 cert_status (PLEDGED/NOT_ARRIVED), certificate_handed_over=false<br/>补证登记 REDEEMED, 实际移交后 HANDED_OVER 并回填 true + 审计
+    end
+    SAL->>CRM: 自动建集团车籍 mst_customer_vehicle + 双口径单车毛利 + 发布 VehicleDeliveredEvent
     CRM-->>CRM: 自动生成交车3/7天回访与首保/年检/周年提醒任务
 ```
 
@@ -54,7 +62,7 @@ sequenceDiagram
 flowchart LR
     Signed["已签约/已付定订单"] --> Branch{"异常场景"}
     Branch -- "改价 / 换VIN / 增减精品" --> ChgApr["发起变更审批\napr_instance"]
-    ChgApr --> ReSign["发起电子补充协议\ncontract_type = SUPPLEMENT"]
+    ChgApr --> ReSign["发起电子补充协议\next_esign_contract (SUPPLEMENT)"]
     ReSign --> SwapVIN["同事务原子释放旧 VIN\n+ 加锁新 VIN + 重算应收"]
     SwapVIN --> Audit1["同步强审计 sys_audit_log\n(含字段级 Diff + VIN)"]
 

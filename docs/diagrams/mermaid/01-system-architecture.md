@@ -17,25 +17,25 @@ flowchart TB
     end
 
     subgraph App["Spring Boot 3.x 模块化单体 (Java 21 · Docker / 阿里云 ECS + ACR)"]
-        Guard["安全与审计护栏 (Nginx + Spring Boot + Tair Redis)\nRedis+Lua 限流防机器人/人机挑战 | Token tenant_id | RBAC + DataScope | 底价裁剪/PII脱敏 | @AuditLog Diff"]
+        Guard["安全、审计与账期护栏 (Nginx + Spring Boot + Tair Redis)\nRedis+Lua 限流防机器人/人机挑战 | Token tenant_id | RBAC + DataScope | 底价裁剪/PII脱敏 | @AuditLog Diff | @PeriodGuard"]
 
         subgraph Biz["核心业务域"]
             CRM["erp-crm (crm_)\n渠道归因 / 维保关怀"]
             VEH["erp-vehicle (veh_)\n整车 VIN / 调拨 / 盲盘"]
-            SAL["erp-sales (sal_)\n新车销售 / 签章 / 交车"]
+            SAL["erp-sales (sal_)\n新车销售 / 合同业务关联 / DeliverVehicle 交车守卫"]
             AFT["erp-aftersales (aft_)\n维保工单 / 配件 FIFO"]
             FIN["erp-finance (fin_)\n收付 / 毛利 / 对账 / 锁账"]
         end
 
         subgraph Support["支撑与平台域"]
-            MST["erp-master (mst_)\nSKU审批 / 定价 / BOM / 车籍"]
+            MST["erp-master (mst_)\n品牌/SPU/SKU 目录 / 审批 / 定价 / BOM / 车籍"]
             APR["erp-approval (apr_)\n轻量多级审批引擎"]
             IAM["erp-iam (sys_)\n组织门店 / 权限 / 企微同步"]
             PLT["erp-platform (plt_)\n租户管理 / 限时支持授权"]
         end
 
         subgraph Base["底座与集成装配"]
-            INT["erp-integration (ext_)\n外部 SPI + 回调验签幂等"]
+            INT["erp-integration (ext_)\n外部 SPI / ext_esign_contract 电子签章合同 / 回调验签幂等"]
             INF["erp-infra\nMP拦截器 / Redis锁与限流防刷 / Outbox"]
             COM["erp-common & erp-bootstrap\nSnowflake ID / Flyway / OpenAPI"]
         end
@@ -103,6 +103,7 @@ flowchart TD
     FIN --> APR
     FIN --> INT
     IAM --> INT
+    INT --> MST
 
     PLT --> INF["erp-infra"]
     IAM --> INF
@@ -118,3 +119,4 @@ flowchart TD
 ```
 
 - **强架构约束**：禁止跨模块直接访问对方数据库表或 Mapper；跨模块状态回传（如审批结果、交车事件、工单离厂事件、支付/签章回调）统一通过领域事件与 `sys_outbox_event` 解耦。
+- **电子签章与文件归档边界**：`erp-integration` 可单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`erp-master` 不得反向依赖 `erp-integration`。销售与售后各自保留业务状态机，电签状态不替代业务单据状态。

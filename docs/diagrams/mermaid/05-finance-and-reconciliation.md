@@ -9,7 +9,7 @@ flowchart TD
     AR["应收单 fin_receivable\n(支持单笔应收多笔组合收款)"] --> PayType{"支付方式"}
     PayType -- "聚合微信 / 支付宝 / POS" --> OnlinePay["生成商户支付单 fin_payment_order"]
     OnlinePay --> Callback["第三方异步回调\n验签 + ext_callback_log 全局幂等防重"]
-    Callback --> BookIn["同事务入账:\n1. 写不可变资金流水 fin_payment_txn(IN)\n2. 累加 fin_receivable.received_cents\n3. 推进销售订单/工单状态"]
+    Callback --> BookIn["同事务入账:\n1. 写不可变资金流水 fin_payment_txn(IN, accounting_period)\n2. 累加 fin_receivable.received_cents\n3. 推进销售订单/工单状态"]
 
     PayType -- "公户银行转账 / 现金" --> OfflineCreate["顾问/收银员制单\nPENDING_CASHIER_CONFIRM\n上传回单至私有 OSS"]
     OfflineCreate --> CashierCheck{"门店出纳核对\n企业网银/现金?"}
@@ -39,7 +39,9 @@ flowchart TD
 
     MonthClose{"次月初执行门店月结关账\nfin_accounting_period"} --> CheckOpen{"当月仍有 OPEN 差异\n或待复核转账单?"}
     CheckOpen -- "是" --> BlockClose["拦截关账并列出未清项"]
-    CheckOpen -- "否" --> Closed["账期置为 CLOSED\n拦截该账期内一切修改/反结算/补录"]
-    Closed --> Export["一键导出金蝶/用友凭证底稿\n+ 单车毛利/账龄表\n(写 SENSITIVE_READ 审计)"]
-    Closed -. "确需调整历史账期" .-> Reopen["集团财务主管审批反关账\nREOPENED + 全量强审计"]
+    CheckOpen -- "否" --> Closed["账期置为 CLOSED"]
+    Closed --> Guard["@PeriodGuard 全局守卫\n受保护写 Action 传 (storeId, accountingPeriod)\n当前自然月首次写入幂等懒创建 OPEN\n历史/未来缺失、CLOSED、策略缺失 fail-closed"]
+    Guard --> Export["一键导出金蝶/用友凭证底稿\n+ 交车账期快照/动态累计毛利/账龄表\n(写 SENSITIVE_READ 审计)"]
+    Guard -. "确需调整历史账期 (按门店 + 账期授权)" .-> Reopen["集团财务主管审批反关账\nREOPENED 期间每笔写入仍写 sys_audit_log"]
+    Reopen --> Reclose["调整完成后财务手动重新关账\n不自动关账"]
 ```

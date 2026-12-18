@@ -48,7 +48,7 @@ watch(
     </div>
     <el-table v-loading="loading" :data="vehicles">
       <el-table-column prop="vin" label="VIN" min-width="150" />
-      <el-table-column prop="modelId" label="车型 ID" width="100" />
+      <el-table-column prop="vehicleSkuId" label="SKU ID" width="100" />
       <el-table-column label="采购价" width="140">
         <template #default="{ row }"><MoneyText :cents="row.purchasePriceCents" /></template>
       </el-table-column>

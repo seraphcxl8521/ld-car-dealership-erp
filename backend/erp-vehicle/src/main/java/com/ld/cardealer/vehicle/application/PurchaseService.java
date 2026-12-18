@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import com.ld.cardealer.master.api.VehicleCatalogFacade;
 import com.ld.cardealer.vehicle.domain.PurchaseOrder;
 import com.ld.cardealer.vehicle.domain.PurchaseOrderItem;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
@@ -20,20 +21,23 @@ import java.util.List;
 @Service
 public class PurchaseService {
 
-    public record InboundRequest(String vin, long modelId, long purchasePriceCents) {
+    public record InboundRequest(String vin, long vehicleSkuId, long purchasePriceCents) {
     }
 
     private final PurchaseMapper purchaseMapper;
     private final PurchaseItemMapper purchaseItemMapper;
     private final VehicleMapper vehicleMapper;
     private final AuditService auditService;
+    private final VehicleCatalogFacade vehicleCatalogFacade;
 
     public PurchaseService(PurchaseMapper purchaseMapper, PurchaseItemMapper purchaseItemMapper,
-                           VehicleMapper vehicleMapper, AuditService auditService) {
+                           VehicleMapper vehicleMapper, AuditService auditService,
+                           VehicleCatalogFacade vehicleCatalogFacade) {
         this.purchaseMapper = purchaseMapper;
         this.purchaseItemMapper = purchaseItemMapper;
         this.vehicleMapper = vehicleMapper;
         this.auditService = auditService;
+        this.vehicleCatalogFacade = vehicleCatalogFacade;
     }
 
     public List<PurchaseOrder> listCurrentStore() {
@@ -51,6 +55,10 @@ public class PurchaseService {
         if (request.vin() == null || request.vin().isBlank()) {
             throw BizException.badRequest("VIN is required");
         }
+        if (request.vehicleSkuId() <= 0) {
+            throw BizException.badRequest("vehicleSkuId is required");
+        }
+        vehicleCatalogFacade.requireSku(current.tenantId(), request.vehicleSkuId());
         long existing = vehicleMapper.selectCount(new LambdaQueryWrapper<VehicleUnit>()
                 .eq(VehicleUnit::getVin, request.vin()));
         if (existing > 0) {
@@ -72,7 +80,7 @@ public class PurchaseService {
         item.setId(IdWorker.getId());
         item.setStoreId(current.currentStoreId());
         item.setPoId(order.getId());
-        item.setModelId(request.modelId());
+        item.setVehicleSkuId(request.vehicleSkuId());
         item.setVin(request.vin());
         item.setUnitPriceCents(request.purchasePriceCents());
         item.setStatus("RECEIVED");
@@ -82,8 +90,9 @@ public class PurchaseService {
         unit.setId(IdWorker.getId());
         unit.setStoreId(current.currentStoreId());
         unit.setVin(request.vin());
-        unit.setModelId(request.modelId());
+        unit.setVehicleSkuId(request.vehicleSkuId());
         unit.setPurchasePriceCents(request.purchasePriceCents());
+        unit.setCertStatus("IN_STORE");
         unit.setStatus("IN_STOCK");
         unit.setDamageStatus("NONE");
         unit.setPdiStatus("PENDING");

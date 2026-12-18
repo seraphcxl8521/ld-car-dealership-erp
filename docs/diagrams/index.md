@@ -1,7 +1,7 @@
 # Architecture & Flow Diagrams
 
 > 职责：集中维护系统整体架构图与 6 大核心业务/治理流程图，提供离线交互式 HTML 汇报演示页与 GitHub/IDE 原生渲染的 Mermaid 源码。
-> 最近更新：2026-12-17
+> 最近更新：2026-12-18
 
 ## 目录结构
 
@@ -37,7 +37,7 @@ docs/diagrams/
 | 02 | [interactive/02-aftersales-flow.html](interactive/02-aftersales-flow.html) | 售后维保工单与配件 FIFO 7 泳道图（常规维保 / 事故增项调拨挂账 / 退料反结算返修） | [aftersales-workorder-and-parts-fifo.md](../product-specs/aftersales-workorder-and-parts-fifo.md) |
 | 03 | [interactive/03-procurement-flow.html](interactive/03-procurement-flow.html) | 采购与验收入库 7 泳道图（整车采购与合格证赎回 / 配件不含税 FIFO / 质损拒收退货） | [procurement-and-inbound.md](../product-specs/procurement-and-inbound.md) |
 | 04 | [interactive/04-finance-flow.html](interactive/04-finance-flow.html) | 业务财务、对账与月结 7 泳道图（公户双步防骗 / 内部抵消 / T-1 对账锁账导出 / 退款反关账） | [finance-and-reconciliation.md](../product-specs/finance-and-reconciliation.md) |
-| 05 | [interactive/05-catalog-inventory-flow.html](interactive/05-catalog-inventory-flow.html) | 商品目录治理、扫码盲盘与预警 7 泳道图（SKU 审批限价 / BOM 展开 / 盲盘 FIFO / 三类预警） | [catalog-and-inventory.md](../product-specs/catalog-and-inventory.md) |
+| 05 | [interactive/05-catalog-inventory-flow.html](interactive/05-catalog-inventory-flow.html) | 商品目录治理、扫码盲盘与预警 7 泳道图（Brand→SPU→SKU 与门店品牌授权 / SKU 审批限价 / BOM 展开 / 盲盘 FIFO / 三类预警） | [catalog-and-inventory.md](../product-specs/catalog-and-inventory.md) |
 | 06 | [interactive/06-iam-crm-flow.html](interactive/06-iam-crm-flow.html) | IAM 权限安全、审计与 CRM 运营 7 泳道图（五重防护 / 限时授权与热冷审计 / 事件驱动双轨关怀） | [iam-and-permissions.md](../product-specs/iam-and-permissions.md)、[ADR-004](../design-docs/004-audit-trail-and-traceability.md)、[ADR-005](../design-docs/005-crm-acquisition-and-lifecycle-care.md) |
 
 ## 2. Mermaid 源码文档（`mermaid/`）

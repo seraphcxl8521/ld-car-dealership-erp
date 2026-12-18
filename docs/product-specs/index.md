@@ -10,12 +10,12 @@
 
 | 文档 | 状态 | 范围 | 最近更新 |
 | --- | --- | --- | --- |
-| [vehicle-sales-flow.md](vehicle-sales-flow.md) | Approved | 新车销售全流程（现车/期货、意向金、PDI联动、特批放车、变更与退订） | 2026-12-17 |
-| [aftersales-workorder-and-parts-fifo.md](aftersales-workorder-and-parts-fifo.md) | Approved | 售后维保工单与配件 FIFO 流程（OCR接车、全量电子签章、增项确认、多付费方结算、反结算与返修） | 2026-12-17 |
-| [procurement-and-inbound.md](procurement-and-inbound.md) | Approved | 整车与配件采购入库流程（门店自采/集团集采、在途验车与质损隔离、合格证质押、配件分批不含税 FIFO 入库与退货） | 2026-12-17 |
-| [finance-and-reconciliation.md](finance-and-reconciliation.md) | Approved | 业务财务、支付对账与月结锁账（线下转账双步确认、跨店内部抵消、日终长短款闭环、按月关账与金蝶/用友导出） | 2026-12-17 |
-| [iam-and-permissions.md](iam-and-permissions.md) | Approved | 组织架构、多租户与权限体系（五重防护、字段级底价/PII裁剪、跨店兼岗、企微同步与SaaS限时支持授权） | 2026-12-17 |
-| [catalog-and-inventory.md](catalog-and-inventory.md) | Approved | 商品目录与库存管理（SKU上下架集团审批、门店限价定价、套餐BOM展开、扫码盲盘核销与库龄/安全库存/呆滞预警） | 2026-12-17 |
+| [vehicle-sales-flow.md](vehicle-sales-flow.md) | Approved | 新车销售全流程（现车/期货、意向金、PDI联动、`DeliverVehicle` 交车守卫与 `SPECIAL_DELIVERY` 特批、变更与退订） | 2026-12-18 |
+| [aftersales-workorder-and-parts-fifo.md](aftersales-workorder-and-parts-fifo.md) | Approved | 售后维保工单与配件 FIFO 流程（OCR接车、全量电子签章、增项确认、多付费方结算、反结算与返修） | 2026-12-18 |
+| [procurement-and-inbound.md](procurement-and-inbound.md) | Approved | 整车与配件采购入库流程（门店自采/集团集采、在途验车与质损隔离、合格证质押与延期补证特批、配件分批不含税 FIFO 入库与退货） | 2026-12-18 |
+| [finance-and-reconciliation.md](finance-and-reconciliation.md) | Approved | 业务财务、支付对账与月结锁账（线下转账双步确认、跨店内部抵消、日终长短款闭环、`@PeriodGuard` 账期守卫、双口径单车毛利与金蝶/用友导出） | 2026-12-18 |
+| [iam-and-permissions.md](iam-and-permissions.md) | Approved | 组织架构、多租户与权限体系（五重防护、声明式数据权限与协作单据继承、门店品牌授权与组织树解耦、字段级底价/PII裁剪、跨店兼岗、企微同步与SaaS限时支持授权） | 2026-12-18 |
+| [catalog-and-inventory.md](catalog-and-inventory.md) | Approved | 商品目录与库存管理（Brand→SPU→SKU 三级目录与门店品牌授权、SKU 上下架集团审批、门店限价定价、套餐BOM展开、扫码盲盘核销与库龄/安全库存/呆滞预警） | 2026-12-18 |
 | [new-user-onboarding.md](new-user-onboarding.md) | Draft（占位，未批准） | 新用户首次进入与引导流程 | 2026-12-17 |
 
 ## 状态约定

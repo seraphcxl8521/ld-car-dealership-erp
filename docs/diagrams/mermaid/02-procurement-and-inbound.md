@@ -25,11 +25,12 @@ flowchart TD
     Unlock --> Available["可销售 / 可跨店调拨现车"]
     NormalIn --> Available
 
-    NormalIn --> CostAP["同步落账:\n1. fin_vehicle_cost_item(PURCHASE/FREIGHT)\n2. fin_payable 供应商应付\n3. veh_vehicle_txn(INBOUND)"]
+    NormalIn --> CostAP["同步落账:\n1. fin_vehicle_cost_item(PURCHASE/FREIGHT, biz_occurred_at, accounting_period)\n2. fin_payable 供应商应付\n3. veh_vehicle_txn(INBOUND)"]
     NormalIn --> CertCheck{"合格证是否\n银行库融质押?"}
     CertCheck -- "是" --> Pledge["cert_status = PLEDGED\n记录质押银行与到期日(7天预警)\n允许锁车签单, 交车前须赎证"]
     Pledge --> Redeem["财务还款登记赎证\ncert_status = REDEEMED"]
     CertCheck -- "否" --> InStoreCert["cert_status = IN_STORE"]
+    Pledge -. "未赎证需先交车" .-> CertDefer["仅允许 SPECIAL_DELIVERY(CERT_DEFERRED)\n店长 + 财务双审批\n保留真实 cert_status, certificate_handed_over=false"]
 ```
 
 ## 2. 配件分批验收、不含税 FIFO 批次入账与采购退货流程

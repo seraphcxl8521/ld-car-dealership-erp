@@ -23,6 +23,7 @@
 ### 1. 统一外部适配层（`erp-integration`）
 
 - 每类外部能力定义领域中立的 SPI 接口（如 `OrgSyncProvider`、`ESignProvider`、`PaymentProvider`、`OcrProvider`、`ObjectStorageProvider`），具体厂商实现（企微/钉钉、具体支付通道、阿里云 OCR、MinIO/OSS）收口在 `erp-integration` 内。
+- 电子签章合同由 `ext_esign_contract` 统一承载（新车销售合同、补充协议、售后维保委托书）；`erp-integration` 负责签章流程、回调与归档，仅单向依赖 `erp-master` 并通过 `FileObjectFacade` 将签章 PDF 登记到 `mst_file_object`，销售与售后保留各自业务状态机。
 - 所有外呼强制设置连接超时、读取超时和有限重试策略，禁止在数据库事务内执行耗时的第三方 HTTP 调用。
 
 ### 2. 本地事件表（Transactional Outbox）替代一期独立 MQ

@@ -13,7 +13,7 @@ BACKEND_LOG := $(LOG_DIR)/backend.log
 FRONTEND_LOG := $(LOG_DIR)/frontend.log
 
 .PHONY: check-env demo-up demo-down demo-reset demo-status verify verify-backend verify-frontend verify-e2e \
-	local-up local-down docker-build docker-push
+	local-up local-down docker-build docker-push generate-db-schema
 
 check-env:
 	@test -x "$(JAVA_HOME)/bin/java" || (echo "Need JDK 21 at $(JAVA_HOME). Run: brew install openjdk@21" && exit 1)
@@ -83,6 +83,9 @@ verify-e2e: check-env
 
 verify: verify-backend verify-frontend
 	@echo "Backend tests and frontend checks passed. E2E: make verify-e2e"
+
+generate-db-schema: check-env
+	bash scripts/generate-db-schema.sh
 
 local-up:
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to start local stack" && exit 1)

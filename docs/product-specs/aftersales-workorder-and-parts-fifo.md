@@ -1,7 +1,7 @@
 # 售后维保工单与配件 FIFO 产品规格（Aftersales & Parts FIFO）
 
 - 状态：Approved
-- 最近更新：2026-12-17
+- 最近更新：2026-12-18
 - 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)、[ADR-005 用户运营](../design-docs/005-crm-acquisition-and-lifecycle-care.md)
 
 ---
@@ -34,7 +34,7 @@
 
 ## 3. 前置条件
 
-- 租户已配置配件主数据（`mst_part`）、门店配件仓库（`mst_warehouse`）、初始批次库存（`aft_part_stock_batch`）与工时定额字典。
+- 租户已配置品牌（`mst_brand`）、配件 SPU/SKU 主数据（`mst_part_spu` / `mst_part_sku`）、门店授权品牌（`sys_store_brand`）、门店配件仓库（`mst_warehouse`）、初始批次库存（`aft_part_stock_batch`）与工时定额字典。
 - 电子签章、行驶证/VIN OCR、聚合支付/POS 与 OSS 私有桶已完成租户配置（`ext_tenant_config`）。
 - 门店审批规则（售后折让/免单审批、反结算红冲审批、配件盘盈盘亏核销）已在 `apr_rule` 配置生效。
 
@@ -67,12 +67,13 @@ stateDiagram-v2
    - 未预约或外部购车客户，服务顾问通过移动端调用**行驶证/VIN OCR** 自动识别并建档至集团共享 `mst_customer_vehicle`（`source_type = EXTERNAL`）；OCR 超时时支持人工手录降级。
    - 环检照片通过 **OSS 预签名 URL / STS 客户端直传**私有桶，记录里程、油量/电量、车身损伤标记与客户主诉。
 2. **全量强制电子签章**：
-   - 所有外部客户维保工单（含常规小保养、维修、事故车、三包索赔）在进入 `DISPATCHED`（派工与领料）前，**一律强制完成第三方电子签章《维保委托书》**（`sal_contract.biz_type = AFTERSALES_AUTH`）并将已签 PDF 转存私有 OSS 归档；未签署完成前，系统禁止派工与库房发料。
+   - 所有外部客户维保工单（含常规小保养、维修、事故车、三包索赔）在进入 `DISPATCHED`（派工与领料）前，**一律强制完成第三方电子签章《维保委托书》**（`ext_esign_contract.biz_type = AFTERSALES_AUTH`，由 `erp-integration` 负责签章流程、回调与文件归档）并将已签 PDF 转存私有 OSS 归档；未签署完成前，系统禁止派工与库房发料。
+   - 售后域保留工单状态机，通过 Facade / 领域事件消费电子签章状态，不反向依赖 `erp-sales`；签章状态是电签子状态，不替代工单状态。
    - 唯一例外：由新车销售单派发的店内整备工单（`repair_type = PDI_INSTALL`）为内部流转单据，无需车主签署委托书。
 
 ### 5.2 施工中“增项”客户确认卡控
 - 技师拆检发现额外故障需增加工时或配件时，新增明细标记 `is_addendum = true`、`addendum_confirmed = false`，工单标记存在待确认增项。
-- 服务顾问生成增项报价并推送客户线上确认（高额增项强制触发电子补充委托书签章）；**在客户确认完成前，库房禁止对未确认的增项配件执行发料，技师不得勾选该增项完工**。
+- 服务顾问生成增项报价并推送客户线上确认（高额增项强制触发 `ext_esign_contract` 电子补充委托书签章）；**在客户确认完成前，库房禁止对未确认的增项配件执行发料，技师不得勾选该增项完工**。
 
 ### 5.3 配件领料、缺件协同与 FIFO 严格成本回冲
 1. **严格 FIFO 领料（严禁负库存）**：
@@ -82,6 +83,7 @@ stateDiagram-v2
    - 本店配件库存不足时，顾问/库管可实时查询**全集团其他门店**可用库存，一键发起**跨门店配件调拨单**（`aft_part_transfer_order`）或**紧急采购单**（`aft_part_purchase_order`），并将工单标记 `is_waiting_parts = true`；调拨入库按调出门店 FIFO 成本新建批次，保证集团总成本守恒。
 3. **工单退料严格回冲原批次**：
    - 完工结算前技师退料回库，必须关联原领料流水 `aft_part_stock_txn`，按原 `batch_id` 倒序回补对应批次的 `remaining_qty` 与批次总成本，写入不可变 `WO_RETURN` 流水，并同步冲减 `aft_work_order_part.fifo_cost_total_cents`。
+4. **门店品牌授权校验**：新增配件领料（`aft_work_order_part` 新增或发料）前，校验对应 `part_sku_id` 所属品牌在门店 `sys_store_brand` 中为 `ACTIVE`；未授权拒绝，存量库存与历史单据不追溯。
 
 ### 5.4 质检、多付费方拆单结算与挂账离厂
 1. **质检（QC）**：所有已领料配件核对无误、增项均已确认且全部工时施工完成后，由质检员（禁止与主修技师为同一人，特殊小店可按租户开关配置）执行质检通过 `QC_PASSED`。
@@ -101,6 +103,7 @@ stateDiagram-v2
 1. **禁止直接修改已结算工单**：工单进入 `SETTLED` / `CLOSED` 后锁死只读；若发现计费错误或付费方错误，必须发起**反结算申请**并经**售后经理 + 门店财务**二级审批：
    - 若已开具发票，必须先完成发票红冲/作废；
    - 审批通过后工单退回 `QC_PASSED` 状态重新结算，差额走补收或原路退款流程，全程同步同事务写入 `sys_audit_log`。
+   - 反结算及差额补收/退款属于受 `@PeriodGuard` 保护的写操作，`CLOSED` 账期会被拦截；跨月差额记入当前开放账期，确需调整原账期须先完成反关账审批。
 2. **质保期返修追踪**：客户因前次维修质量问题回厂返修时，开单必须勾选返修并关联原工单 `orig_wo_id`，返修工时与配件付费方默认标记 `STORE_INTERNAL`，独立计入门店返修成本与原主修技师质量考核指标。
 
 ---
@@ -119,7 +122,7 @@ stateDiagram-v2
 ### AC-1：全量强制电子签章拦截未签开工
 - **Given** 服务顾问通过移动端 OCR 扫描外部车行驶证建档并完成环检拍照，创建常规小保养工单并报价。
 - **When** 委托书电子签章尚未完成，服务顾问尝试点击“派工”或库管尝试扫码领料。
-- **Then** 系统明确拦截并提示“请先完成维保委托书电子签章”；完成签署并归档私有 OSS 后，派工与领料入口解锁。
+- **Then** 系统明确拦截并提示“请先完成维保委托书电子签章”；`ext_esign_contract` 状态变为 `SIGNED` 并归档私有 OSS 后，派工与领料入口解锁。
 
 ### AC-2：施工增项未经客户确认禁止发料
 - **Given** 施工中技师提交增项“更换前刹车片”，顾问已推送增项确认链接但客户尚未确认。

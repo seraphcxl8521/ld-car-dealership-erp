@@ -1,7 +1,7 @@
 # 采购与验收入库流程产品规格（Procurement & Inbound）
 
 - 状态：Approved
-- 最近更新：2026-12-17
+- 最近更新：2026-12-18
 - 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)、[新车销售规格](vehicle-sales-flow.md)、[售后与配件 FIFO 规格](aftersales-workorder-and-parts-fifo.md)
 
 ---
@@ -33,7 +33,7 @@
 
 ## 3. 前置条件
 
-- 已维护供应商档案（`mst_supplier`，含主机厂、配件供应商）、车型主数据（`mst_vehicle_model`）、配件目录（`mst_part`）及门店/集团仓库（`mst_warehouse`）。
+- 已维护供应商档案（`mst_supplier`，含主机厂、配件供应商）、品牌（`mst_brand`）、整车目录（`mst_vehicle_spu` / `mst_vehicle_sku`）、配件目录（`mst_part_spu` / `mst_part_sku`）、门店授权品牌（`sys_store_brand`）及门店/集团仓库（`mst_warehouse`）。
 - 大额采购审批规则已在 `apr_rule` 配置生效。
 - 移动端 VIN/行驶证 OCR 与阿里云 OSS 私有桶直传已配置就绪。
 
@@ -74,6 +74,8 @@ stateDiagram-v2
 2. **集团集采（`purchase_scope = GROUP_CENTRAL`）**：由集团总部统一下单，支持两种收货路径：
    - **直发门店**：采购单指定 `target_store_id`，货到后由目标门店库管直接验收入库，应付按集团财务口径挂在集采主体或目标门店；
    - **入总仓再调拨**：先入集团总仓，再通过跨门店调拨单（`veh_transfer_order` / `aft_part_transfer_order`）下发各门店。
+3. **门店品牌授权校验**：新建采购单及验收入库前，校验所购整车 SKU 或配件 SKU 所属品牌在门店 `sys_store_brand` 中为 `ACTIVE`；未授权直接拒绝，集采直发或特殊跨品牌调拨走显式审批豁免，存量库存与历史单据不追溯。
+4. **跨店数据权限与写边界**：整车/配件采购单按 `store_id` 与 `target_store_id` 放行，采购明细通过父单据 `EXISTS` 继承可见性，不改明细表结构；发起方负责审批/取消，目标门店负责确认收货。数据权限只负责“可见”，不替代业务状态机与角色权限对写动作的约束。
 
 ### 5.2 整车在途预配、验车拍照与质损隔离
 - 采购审批通过后，支持批量导入或手动录入主机厂发运 VIN 清单，生成状态为 `IN_TRANSIT` 的整车记录；销售期货订单（`PRE_ORDER`）可对在途 VIN 执行**预配车**。
@@ -86,7 +88,8 @@ stateDiagram-v2
 - **与销售交车联动**：
   - 车辆已入库但合格证处于 `PLEDGED`（银行质押中）时，**允许销售正常锁车、签约与收定金**；
   - 财务/库管完成银行还款赎证后，在系统登记状态变更为 `REDEEMED`（记强审计）；
-  - 交车放行（`sal_delivery_record`）时系统校验 `cert_status IN (IN_STORE, REDEEMED)`，若仍为 `PLEDGED` / `NOT_ARRIVED` 则强制拦截（仅允许走门店总经理+财务特批“先交车后补证”）。
+  - 交车放行（`DeliverVehicle`）时系统校验 `cert_status IN (IN_STORE, REDEEMED)`；若仍为 `PLEDGED` / `NOT_ARRIVED`，仅允许“店长 + 财务”通过 `apr_rule.biz_type = SPECIAL_DELIVERY`（`apr_instance.summary_json.exception_types` 记录 `CERT_DEFERRED`）特批“先交车后补证”；
+  - 先交车后补证时，交车记录保持真实 `cert_status`（`PLEDGED` / `NOT_ARRIVED`）且 `sal_delivery_record.certificate_handed_over = false`；后续完成赎证/补证后先将 `cert_status` 更新为 `REDEEMED`，实际移交合格证后更新为 `HANDED_OVER` 并回填 `certificate_handed_over = true`，全程写 `sys_audit_log`。
 
 ### 5.4 配件分批验收、不含税 FIFO 成本与采购退货
 1. **分批到货验收**：采购单明细 `aft_part_purchase_order_item` 记录订购量 `qty`、累计已收 `received_qty`、含税单价 `tax_included_price_cents`、税率 `tax_rate` 与不含税单价 `tax_excluded_price_cents`；每次收货校验 `received_qty + this_qty <= qty`（不允许超额无单入库）。
@@ -102,7 +105,7 @@ stateDiagram-v2
 ## 6. 异常场景与边界处理
 
 - **重复录入相同 VIN**：`veh_vehicle_unit` 存在租户级唯一索引 `UK(tenant_id, vin, delete_token)`，重复导入/扫码直接拦截并提示该 VIN 当前所在门店与状态。
-- **配件入库并发更新总库存**：按 `lock:part:{tenant_id}:{store_id}:{warehouse_id}:{part_id}` 加锁并校验 `aft_part_stock.version`，保证高并发入库与领料同时发生时汇总余额与批次余额总和严格相等。
+- **配件入库并发更新总库存**：按 `lock:part:{tenant_id}:{store_id}:{warehouse_id}:{part_sku_id}` 加锁并校验 `aft_part_stock.version`，保证高并发入库与领料同时发生时汇总余额与批次余额总和严格相等。
 - **质损车被预配的期货订单**：若某在途 VIN 已被期货订单预配，到店验车发现质损锁定时，系统自动通知对应销售顾问改配其他 VIN 或与客户沟通延迟交车。
 - **库融质押临期预警**：每日定时任务扫描 `cert_status = PLEDGED` 且距 `pledge_due_date <= 7天` 的车辆，向门店财务推送赎证到期提醒。
 
@@ -123,7 +126,7 @@ stateDiagram-v2
 ### AC-3：合格证银行质押状态下的销售与交车卡控
 - **Given** 在库现车 VIN-C 的 `cert_status = PLEDGED`（质押于某银行）。
 - **When** 场景 A：销售顾问锁车签约收定金；场景 B：全款结清且 PDI 合格后直接点击确认交车（未赎证、未特批）。
-- **Then** 场景 A 正常通过；场景 B 被系统拦截并提示“合格证尚在银行质押，请先登记赎证或发起特批放车”；财务登记赎证（`REDEEMED`）后交车放行成功。
+- **Then** 场景 A 正常通过；场景 B 被系统拦截并提示“合格证尚在银行质押，请先登记赎证或发起特批放车”；经店长 + 财务以 `SPECIAL_DELIVERY`（`exception_types = [CERT_DEFERRED]`）特批后可先交车，但真实 `cert_status` 仍保持 `PLEDGED`、`certificate_handed_over = false`；后续财务补证登记 `REDEEMED` 并实际移交后更新为 `HANDED_OVER`、回填 `certificate_handed_over = true`，全程留审计。
 
 ### AC-4：配件分批到货验收与不含税 FIFO 批次入账
 - **Given** 配件采购单订购机油 100 桶，含税单价 113 元（税率 13%，不含税单价 100 元），运费 200 元。
@@ -134,6 +137,11 @@ stateDiagram-v2
 - **Given** AC-4 入库的批次 B1（剩余 60 桶）已被售后工单领走 45 桶，当前 `remaining_qty = 15`。
 - **When** 库管尝试对批次 B1 发起退货 20 桶 vs 退货 10 桶。
 - **Then** 退货 20 桶被系统拦截（超过批次剩余量 15）；退货 10 桶成功，B1 剩余量减为 5 桶，写入不可变 `PURCHASE_RETURN` 流水并同步冲减供应商应付。
+
+### AC-6：集采直发采购单的双店可见与收货边界
+- **Given** 集团总部门店 A 发起集采采购单 PO-1 直发目标门店 B（含 1 条明细）；门店 C 与 PO-1 无关。
+- **When** 门店 B 库管查询 PO-1 及明细并尝试取消 PO-1；门店 A 采购员尝试替门店 B 确认收货；门店 C 用户查询 PO-1。
+- **Then** 门店 B 可见 PO-1 及明细并仅能确认收货，取消被拒绝；门店 A 可审批/取消采购单，但不能代为确认收货；门店 C 查询 PO-1 及明细均不可见。
 
 ---
 
