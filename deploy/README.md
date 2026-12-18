@@ -18,7 +18,7 @@
 
 - `mysql`：`mysql:8.0`，首次启动创建 `erp_local` 库，带健康检查与 `mysql_data` 命名卷。
 - `redis`：`redis:7-alpine`，开启 `requirepass`，使用 `redis_data` 命名卷。
-- `minio`：`minio/minio`，模拟 OSS，暴露 9000（API）/ 9001（Console），使用 `minio_data` 命名卷。
+- `minio`：`chainguard/minio`（Docker Hub 可用的 MinIO 社区镜像），模拟 OSS，暴露 9000（API）/ 9001（Console），使用 `minio_data` 命名卷，健康检查使用镜像内置 `mc ready`。
 - `erp-backend`：从 `deploy/docker/backend.Dockerfile` 构建，`SPRING_PROFILES_ACTIVE=local-docker`，启动时走 Flyway `common + mysql + demo seed`。
 - `erp-web`：从 `deploy/docker/web.Dockerfile` 构建，反向代理 `/api/` 到 `erp-backend:8080`。
 
