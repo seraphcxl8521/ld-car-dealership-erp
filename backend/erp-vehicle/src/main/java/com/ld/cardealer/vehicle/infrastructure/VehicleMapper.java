@@ -30,7 +30,13 @@ public interface VehicleMapper extends BaseMapper<VehicleUnit> {
 
     @Update("""
             UPDATE veh_vehicle_unit
-            SET status = 'DELIVERED', delivered_at = CURRENT_TIMESTAMP, version = version + 1
+            SET status = 'DELIVERED',
+                cert_status = CASE
+                    WHEN cert_status IN ('IN_STORE', 'REDEEMED') THEN 'HANDED_OVER'
+                    ELSE cert_status
+                END,
+                delivered_at = CURRENT_TIMESTAMP,
+                version = version + 1
             WHERE tenant_id = #{tenantId} AND id = #{vehicleId} AND version = #{version}
               AND status = 'SALES_LOCKED'
             """)

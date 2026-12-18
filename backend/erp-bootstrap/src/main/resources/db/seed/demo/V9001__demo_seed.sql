@@ -27,21 +27,44 @@ INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALU
     (3103, 1001, 3003, 2003, 1101),
     (3104, 1002, 3004, 2004, 1201);
 
-INSERT INTO mst_vehicle_model (id, tenant_id, model_code, model_name, msrp_cents, created_at) VALUES
-    (4001, 1001, 'MODEL-A', 'A 型轿车', 20000000, TIMESTAMP '2026-12-18 09:00:00'),
-    (4002, 1001, 'MODEL-B', 'B 型 SUV', 26000000, TIMESTAMP '2026-12-18 09:00:00'),
-    (4003, 1002, 'MODEL-BB', 'B 型轿车', 18000000, TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO mst_brand (id, tenant_id, brand_code, brand_name, brand_scope, logo_url, sort_order, status, created_at) VALUES
+    (3501, 1001, 'BRAND-A', 'A 品牌', 'VEHICLE', NULL, 1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3502, 1001, 'BRAND-B', 'B 品牌', 'VEHICLE', NULL, 2, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3503, 1002, 'BRAND-BB', 'B 品牌', 'VEHICLE', NULL, 1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO mst_vehicle_spu (id, tenant_id, brand_id, spu_code, spu_name, body_type, segment, status, created_at) VALUES
+    (3601, 1001, 3501, 'SPU-A', 'A 型轿车', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3602, 1001, 3502, 'SPU-B', 'B 型 SUV', 'SUV', 'C', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3603, 1002, 3503, 'SPU-BB', 'B 型轿车', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO mst_vehicle_sku
+    (id, tenant_id, spu_id, sku_code, sku_name, model_year, fuel_type, trim_name, spec_json,
+     msrp_cents, min_retail_price_cents, max_retail_price_cents, approval_status, status, created_at)
+VALUES
+    (4001, 1001, 3601, 'MODEL-A', 'A 型轿车 2026 标准版', 2026, 'ICE', '标准版', NULL,
+     20000000, 18000000, 20000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (4002, 1001, 3602, 'MODEL-B', 'B 型 SUV 2026 豪华版', 2026, 'ICE', '豪华版', NULL,
+     26000000, 23000000, 26000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (4003, 1002, 3603, 'MODEL-BB', 'B 型轿车 2026 标准版', 2026, 'ICE', '标准版', NULL,
+     18000000, 16000000, 18000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO sys_store_brand (id, tenant_id, store_id, brand_id, status, created_at) VALUES
+    (3701, 1001, 1101, 3501, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3702, 1001, 1101, 3502, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3703, 1001, 1102, 3501, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3704, 1001, 1103, 3502, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+    (3705, 1002, 1201, 3503, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
 
 INSERT INTO veh_vehicle_unit
-    (id, tenant_id, store_id, vin, model_id, purchase_price_cents, status, damage_status, pdi_status,
+    (id, tenant_id, store_id, vin, vehicle_sku_id, purchase_price_cents, cert_status, status, damage_status, pdi_status,
      inbound_at, version)
 VALUES
-    (5001, 1001, 1101, 'VIN-A1-001', 4001, 18000000, 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5002, 1001, 1101, 'VIN-A1-002', 4002, 23000000, 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5003, 1001, 1102, 'VIN-A2-001', 4001, 18000000, 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5004, 1001, 1103, 'VIN-A3-001', 4002, 23000000, 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5101, 1002, 1201, 'VIN-B1-001', 4003, 16000000, 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5102, 1002, 1201, 'VIN-B1-002', 4003, 16000000, 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0);
+    (5001, 1001, 1101, 'VIN-A1-001', 4001, 18000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5002, 1001, 1101, 'VIN-A1-002', 4002, 23000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5003, 1001, 1102, 'VIN-A2-001', 4001, 18000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5004, 1001, 1103, 'VIN-A3-001', 4002, 23000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5101, 1002, 1201, 'VIN-B1-001', 4003, 16000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5102, 1002, 1201, 'VIN-B1-002', 4003, 16000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0);
 
 INSERT INTO mst_customer (id, tenant_id, customer_no, customer_name, mobile, created_at) VALUES
     (6001, 1001, 'CUS-A-001', '周先生', '13800001001', TIMESTAMP '2026-12-18 09:00:00'),

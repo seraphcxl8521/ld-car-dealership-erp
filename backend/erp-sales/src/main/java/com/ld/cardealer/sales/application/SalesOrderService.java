@@ -9,6 +9,7 @@ import com.ld.cardealer.finance.api.ReceivablePaidEvent;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import com.ld.cardealer.master.api.VehicleCatalogFacade;
 import com.ld.cardealer.master.domain.Customer;
 import com.ld.cardealer.master.infrastructure.CustomerMapper;
 import com.ld.cardealer.sales.domain.SalesOrder;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 
 @Service
@@ -49,12 +51,13 @@ public class SalesOrderService {
     private final ReceivableFacade receivableFacade;
     private final DeliveryMapper deliveryMapper;
     private final AuditService auditService;
+    private final VehicleCatalogFacade vehicleCatalogFacade;
     private final int lockMinutes;
 
     public SalesOrderService(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper,
                              CustomerMapper customerMapper, VehicleFacade vehicleFacade,
                              ReceivableFacade receivableFacade, DeliveryMapper deliveryMapper,
-                             AuditService auditService,
+                             AuditService auditService, VehicleCatalogFacade vehicleCatalogFacade,
                              @Value("${demo.lock-minutes:1440}") int lockMinutes) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
@@ -63,6 +66,7 @@ public class SalesOrderService {
         this.receivableFacade = receivableFacade;
         this.deliveryMapper = deliveryMapper;
         this.auditService = auditService;
+        this.vehicleCatalogFacade = vehicleCatalogFacade;
         this.lockMinutes = lockMinutes;
     }
 
@@ -152,14 +156,21 @@ public class SalesOrderService {
             throw BizException.conflict("Receivable is not fully paid");
         }
 
+        VehicleCatalogFacade.VehicleSkuSnapshot sku =
+                vehicleCatalogFacade.requireSku(current.tenantId(), unit.getVehicleSkuId());
+        boolean certificateHandedOver = "IN_STORE".equals(unit.getCertStatus())
+                || "REDEEMED".equals(unit.getCertStatus());
+        String accountingPeriod = YearMonth.now().toString();
         VehicleUnit delivered = vehicleFacade.deliver(
                 current.tenantId(), current.currentStoreId(), unit.getId());
         long customerVehicleId = IdWorker.getId();
         LocalDateTime deliveredAt = LocalDateTime.now();
         deliveryMapper.insertCustomerVehicle(customerVehicleId, current.tenantId(), order.getVin(),
-                order.getCustomerId(), unit.getModelId(), current.currentStoreId(), order.getId(), deliveredAt);
+                order.getCustomerId(), unit.getVehicleSkuId(), sku.brandName(), sku.skuName(),
+                "SELF_SOLD", current.currentStoreId(), order.getId(), deliveredAt);
         deliveryMapper.insertDelivery(IdWorker.getId(), current.tenantId(), current.currentStoreId(),
-                order.getId(), unit.getId(), order.getVin(), customerVehicleId, current.userId(), deliveredAt);
+                order.getId(), unit.getId(), order.getVin(), customerVehicleId, current.userId(),
+                deliveredAt, null, certificateHandedOver, accountingPeriod);
 
         order.setStatus("DELIVERED");
         order.setPaidAmountCents(order.getVehicleSalePriceCents());

@@ -8,11 +8,16 @@ export interface SessionUser {
   roles: string[]
 }
 
-export interface VehicleModel {
+export interface VehicleSku {
   id: string
-  modelCode: string
-  modelName: string
+  spuId: string
+  skuCode: string
+  skuName: string
+  modelYear: number
+  fuelType: string
+  trimName: string
   msrpCents: string
+  status: string
 }
 
 export interface Customer {
@@ -26,8 +31,9 @@ export interface VehicleUnit {
   id: string
   storeId: string
   vin: string
-  modelId: string
+  vehicleSkuId: string
   purchasePriceCents: string
+  certStatus: string
   status: string
   damageStatus: string
   pdiStatus: string
@@ -109,7 +115,10 @@ export interface CustomerVehicle {
   id: string
   vin: string
   customerId: string
-  modelId: string
+  vehicleSkuId?: string
+  brandName?: string
+  modelName?: string
+  sourceType: string
   soldStoreId: string
   soldOrderId: string
   deliveredAt: string

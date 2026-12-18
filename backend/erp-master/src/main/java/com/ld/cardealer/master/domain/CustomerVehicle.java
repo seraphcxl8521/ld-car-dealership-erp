@@ -11,7 +11,10 @@ public class CustomerVehicle {
     private Long tenantId;
     private String vin;
     private Long customerId;
-    private Long modelId;
+    private Long vehicleSkuId;
+    private String brandName;
+    private String modelName;
+    private String sourceType;
     private Long soldStoreId;
     private Long soldOrderId;
     private LocalDateTime deliveredAt;
@@ -49,12 +52,36 @@ public class CustomerVehicle {
         this.customerId = customerId;
     }
 
-    public Long getModelId() {
-        return modelId;
+    public Long getVehicleSkuId() {
+        return vehicleSkuId;
     }
 
-    public void setModelId(Long modelId) {
-        this.modelId = modelId;
+    public void setVehicleSkuId(Long vehicleSkuId) {
+        this.vehicleSkuId = vehicleSkuId;
+    }
+
+    public String getBrandName() {
+        return brandName;
+    }
+
+    public void setBrandName(String brandName) {
+        this.brandName = brandName;
+    }
+
+    public String getModelName() {
+        return modelName;
+    }
+
+    public void setModelName(String modelName) {
+        this.modelName = modelName;
+    }
+
+    public String getSourceType() {
+        return sourceType;
+    }
+
+    public void setSourceType(String sourceType) {
+        this.sourceType = sourceType;
     }
 
     public Long getSoldStoreId() {

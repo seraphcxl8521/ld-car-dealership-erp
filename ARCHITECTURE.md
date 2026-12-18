@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md)）。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -84,17 +84,17 @@ flowchart TB
 | 模块名 | 类型 | 核心职责 | 不负责 |
 | --- | --- | --- | --- |
 | `erp-common` | 共享内核 | 通用异常、统一响应、基础枚举、Tenant/Store 上下文、脱敏与工具类 | 任何具体业务逻辑或表实体 |
-| `erp-infra` | 基础设施 | MyBatis-Plus 租户/数据权限拦截器、Redis 分布式锁与防机器人滑动窗口限流/人机风控、OSS/MinIO 客户端、Outbox 调度器、审计切面 | 业务规则判断 |
+| `erp-infra` | 基础设施 | MyBatis-Plus 租户/数据权限拦截器、账期横切守卫（`@PeriodGuard` 注解/AOP 与 `PeriodPolicy` SPI）、Redis 分布式锁与防机器人滑动窗口限流/人机风控、OSS/MinIO 客户端、Outbox 调度器、审计切面 | 业务规则判断 |
 | `erp-platform` | 平台运营域 | SaaS 租户开通、套餐/配额、租户初始化、平台级配置 | 租户内部业务单据 |
-| `erp-iam` | 组织与权限域 | 集团/大区/门店/部门组织树、员工账号、RBAC（菜单/按钮/API）、数据权限规则、企微/钉钉登录与组织同步 | 业务审批单细节 |
-| `erp-master` | 主数据域 | 品牌/车系/车型配置、仓库/库位、供应商、配件目录、**集团共享客户档案与车辆档案（VIN 车籍/维保履历）** | 库存数量变更与资金流水 |
-| `erp-approval` | 审批引擎域 | 轻量可配置多级审批规则（按角色/门店/金额阈值）、审批任务流转、审批结果事件回调 | 具体业务单据的状态落库 |
+| `erp-iam` | 组织与权限域 | 集团/大区/门店/部门组织树、门店授权品牌关系（`sys_store_brand`）、员工账号、RBAC（菜单/按钮/API）、数据权限规则、企微/钉钉登录与组织同步 | 业务审批单细节 |
+| `erp-master` | 主数据域 | 品牌、整车 SPU/SKU、配件 SPU/SKU、仓库/库位、供应商、**集团共享客户档案与车辆档案（VIN 车籍/维保履历）**、文件对象与 `FileObjectFacade` | 库存数量变更与资金流水 |
+| `erp-approval` | 审批引擎域 | 轻量可配置多级审批规则（按角色/门店/金额阈值，含 `SPECIAL_DELIVERY` 交车特批）、审批任务流转、审批结果事件回调 | 具体业务单据的状态落库 |
 | `erp-vehicle` | 整车进销存域 | 整车采购订单、入库（VIN 扫码）、在库状态机、PDI 检查、库龄统计、**跨门店调拨单** | 客户销售报价与收款 |
-| `erp-sales` | 新车销售域 | 报价与新车销售订单、锁车/解车、精品/金融保险附加项、电子合同签署、交车放行 | 整车底账修改（调用 `erp-vehicle` API）与线索运营 |
+| `erp-sales` | 新车销售域 | 报价与新车销售订单、锁车/解车、精品/金融保险附加项、销售合同业务状态与签章业务关联、**`DeliverVehicle` 交车放行守卫**与 `SPECIAL_DELIVERY` 特批例外 | 整车底账修改（调用 `erp-vehicle` API）、线索运营、通用电子签章流程与文件归档（归 `erp-integration`） |
 | `erp-crm` | 用户运营域 | 二级获客渠道与市场活动归因、轻量线索池与撞单提示、购车后全周期维保提醒/续保/年检/关怀规则引擎、双轨触达与维保预约闭环 | 销售成交单据与工单施工执行（通过领域事件订阅联动） |
 | `erp-aftersales` | 售后与配件域 | 接车环检（OCR+拍照）、维保工单、工时项目、配件采购/入库/盘点/跨店调拨、工单领料/退料、完工质检 | 最终资金实收（调用 `erp-finance`） |
-| `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、单车成本与毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
-| `erp-integration` | 外部集成域 | 统一外部适配层（企微/钉钉、电子签章、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关 | 业务状态机决策 |
+| `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、**会计期间管理与 `PeriodPolicy` 实现**、单车成本与双口径毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
+| `erp-integration` | 外部集成域 | 统一外部适配层（企微/钉钉、**通用电子签章合同 `ext_esign_contract` 及签章流程/回调/归档**、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关、经 `FileObjectFacade` 登记/读取签章 PDF | 业务状态机决策（销售与售后各自保留业务状态机） |
 | `erp-bootstrap` | 启动装配层 | Spring Boot 启动入口、全局配置、Flyway 迁移脚本聚合、OpenAPI 文档 | 业务逻辑 |
 
 ### 3.2 模块依赖规则（强约束）
@@ -129,6 +129,7 @@ flowchart TD
     Finance --> Approval
     Finance --> Integration
     IAM --> Integration
+    Integration --> Master
 
     Platform --> Infra["erp-infra"]
     IAM --> Infra
@@ -146,6 +147,7 @@ flowchart TD
 1. **禁止跨模块直连对方数据库表或 Mapper**：模块间只能通过对方暴露的 Java Service/Facade 接口或领域事件通信。
 2. **禁止循环依赖**：例如 `erp-sales` 可调用 `erp-vehicle` 锁车/放车，`erp-vehicle` 不得反向依赖 `erp-sales`；状态回传通过领域事件解耦。
 3. **审批与回调反向解耦**：`erp-approval` 和 `erp-integration`（支付/签章异步回调）不依赖具体业务模块，统一发布领域事件（或经 Outbox 投递）由各业务模块订阅消费。
+4. **电子签章合同与文件归档边界**：`erp-integration` 可单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`ext_esign_contract.signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；`erp-master` 不得反向依赖 `erp-integration`。销售与售后各自保留业务状态机，电签状态是子状态，不替代销售订单或维保工单状态。
 
 ## 4. 数据归属、多租户隔离与一致性
 
@@ -158,22 +160,29 @@ flowchart TD
 | 数据级别 | 必含隔离字段 | 集团内可见与操作边界 | 典型表/实体 |
 | --- | --- | --- | --- |
 | 平台级 | 无 `tenant_id` | 仅 `erp-platform` 管理员可访问 | 租户表、套餐表、全局字典 |
-| 租户级（集团共享） | `tenant_id` | 同租户内跨门店共享读取与协作，严禁跨租户访问 | 组织架构、品牌/车型主数据、配件目录、**客户档案、车辆档案（VIN）及维保履历** |
-| 门店级（独立核算） | `tenant_id` + `store_id` | 默认按门店隔离；整车/配件库存允许集团视角只读查询与跨店调拨；销售/工单/财务单据按门店严格隔离 | 整车库存、配件库存、调拨单、销售订单、维保工单、应收应付、收退款流水、发票记录 |
+| 租户级（集团共享） | `tenant_id` | 同租户内跨门店共享读取与协作，严禁跨租户访问 | 组织架构、品牌/SPU/SKU 目录、**客户档案、车辆档案（VIN）及维保履历** |
+| 门店级（独立核算） | `tenant_id` + `store_id` | 默认按门店隔离；整车/配件库存允许集团视角只读查询与跨店调拨；调拨单、集采直发采购单对协作双方门店可见（明细继承父单据）；其余销售/工单/财务单据按门店严格隔离；共享数据仅限显式白名单 | 整车库存、配件库存、调拨单、采购单、销售订单、维保工单、应收应付、收退款流水、发票记录 |
 
 ### 4.2 强隔离实现机制
 - **请求上下文**：网关/拦截器从已校验的 Token 中提取 `tenant_id`、`user_id`、`current_store_id` 与数据权限范围（`ALL_TENANT` / `REGION` / `STORE` / `SELF`），写入 `TenantContext`（请求结束必须清理）。严禁信任前端请求体/URL 参数中传入的 `tenant_id`。
-- **ORM 自动注入**：MyBatis-Plus `TenantLineInnerInterceptor` 对所有租户表自动拼接 `tenant_id = ?`；`DataPermissionInterceptor` 对门店级单据表自动拼接 `store_id IN (...)` 或 `owner_id = ?`。
+- **ORM 自动注入**：MyBatis-Plus `TenantLineInnerInterceptor` 对所有租户表自动拼接 `tenant_id = ?`；`DataPermissionInterceptor` 按声明式元数据生成范围过滤：`store_id IN (...)`、`owner_id = ?`，或协作单据的双门店放行条件。
+- **数据权限声明式元数据（ADR-007 O-2）**：
+  - 单店单据按 `store_id` 过滤；整车/配件调拨单按 `from_store_id` / `to_store_id` 放行；整车/配件采购单按 `store_id` / `target_store_id` 放行；
+  - 明细表通过父单据 `EXISTS` 继承可见性：`veh_purchase_order_item.po_id` → `veh_purchase_order`、`aft_part_purchase_order_item.po_id` → `aft_part_purchase_order`、`veh_transfer_order_item.transfer_order_id` → `veh_transfer_order`；不改变明细表结构；
+  - 集团共享表使用显式白名单；所有业务表必须在启动与自动化测试中校验已分类，未分类表在 fail-closed 下默认拒绝；
+  - 跨店查库走显式只读 Query Facade。
+- **可见与可写分离**：数据权限只决定“可见”；写动作由业务状态机前置条件 + 角色权限约束到具体一侧：调出库管只能发货、调入库管只能收货；采购由发起方审批/取消、目标门店确认收货。
 - **异步与定时任务**：Outbox 消费者和定时任务执行前必须显式恢复任务载荷中的 `tenant_id` 上下文，禁止无上下文裸跑业务查询。
 
 ### 4.3 事务边界与并发控制
 - **核心本地强事务**：在单体进程内使用 `@Transactional` 保证关键状态与库存/账务原子更新（如：销售订单锁车 + 整车状态改为 `LOCKED`；工单领料 + 配件库存扣减与流水写入）。
-- **防超卖并发控制**：整车（按 `VIN`）和配件（按 `store_id + part_id`）库存扣减/锁定采用 **Redis 分布式锁 + 数据库乐观锁（`version`）或条件更新（`WHERE stock >= qty`）** 双重防护。
+- **防超卖并发控制**：整车（按 `VIN`）和配件（按 `store_id + part_sku_id`）库存扣减/锁定采用 **Redis 分布式锁 + 数据库乐观锁（`version`）或条件更新（`WHERE stock >= qty`）** 双重防护。
 - **跨外部系统一致性（Outbox）**：凡涉及外部调用（电子签章发起、企微同步、支付结果通知下游），在本地业务事务内同时写入 `sys_outbox_event` 表，由后台调度器异步投递并支持指数退避重试与死信告警，详见 [ADR-002](docs/design-docs/002-external-integrations-and-outbox.md)。
+- **会计关账期守卫**：受保护写 Action 通过 `erp-infra` 的 `@PeriodGuard` 显式传入 `(storeId, accountingPeriod)`；跨店动作一次传入多组并逐店校验，任一门店账期为 `CLOSED` 或未获审批的 `REOPENED` 时整笔回滚。`erp-finance` 实现 `PeriodPolicy`：当前自然月首次写入可幂等懒创建 `OPEN`，历史/未来账期缺失、`CLOSED` 或策略缺失 fail-closed；反关账按“门店 + 账期”授权，期间每笔写入仍审计，调整完成后财务手动复关；`erp-vehicle` 不因此依赖 `erp-finance`。
 
 ### 4.4 数据规模演进与分库分表预留约束
 - 演进顺序：**双 ECS 自建 Docker MySQL/Redis 起步 → 迁回托管 RDS/Tair + ALB 消除单点 → RDS 读写分离与冷数据归档 → 大租户按 `tenant_id` 动态路由独立库 → 按业务域垂直分库 → 阿里云 PolarDB-X / ShardingSphere 按 `tenant_id` 水平分片**（详见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md) 与 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md)）。
-- 一期建表与编码必须遵守 5 条约束：**禁用自增主键（统一 Snowflake/TSID `BIGINT`）、`tenant_id` 作为核心联合索引最左前缀、禁用数据库物理外键与跨模块 SQL JOIN、业务唯一索引包含 `tenant_id`、严禁跨租户写事务**。
+- 一期建表与编码必须遵守 6 条约束：**禁用自增主键（统一 Snowflake/TSID `BIGINT`）、`tenant_id` 作为核心联合索引最左前缀、禁用数据库物理外键与跨模块 SQL JOIN、业务唯一索引包含 `tenant_id`、严禁跨租户写事务、所有表必须带中文表备注且所有字段必须带中文列注释（MySQL/H2 `COMMENT`）**（详见 [ADR-003](docs/design-docs/003-core-database-model.md)）。
 
 ## 5. 核心业务状态机与审批边界
 
@@ -182,7 +191,7 @@ flowchart TD
 1. **整车库存状态机**：`IN_TRANSIT（在途）` → `IN_STOCK（在库）` ⇄ `TRANSFER_LOCKED（调拨锁定）` / `SALES_LOCKED（销售锁定）` → `PDI_PASSED（PDI合格）` → `DELIVERED（已交车）`。
 2. **新车销售订单状态机**：`DRAFT` → `PENDING_APPROVAL（特价/政策审批）` → `SIGNED（已签电子合同）` → `DEPOSIT_PAID（已付定金）` → `FULL_PAID（已结清）` → `DELIVERY_APPROVED（放车审批通过）` → `DELIVERED（已交车）`（任意未交车阶段可经审批流转至 `REFUNDING` → `CANCELLED`）。
 3. **售后维保工单状态机**：`RECEPTION（接车环检）` → `ESTIMATED（已报价）` → `DISPATCHED（已派工/领料）` → `IN_REPAIR（施工中）` → `QC_PASSED（质检通过）` → `SETTLED（已结算收款）` → `CLOSED（已离厂）`（折让/免单需触发审批）。
-4. **必须触发审批与审计的高风险动作**：销售特价/超额让利、退定/退款、整车跨店调拨、大额采购、财务未全额到账特批放车、售后工单折让/免单、库存盘盈盘亏核销。
+4. **必须触发审批与审计的高风险动作**：销售特价/超额让利、退定/退款、整车跨店调拨、大额采购、按揭尾款未到账特批放车（`FINANCE_BALANCE`）、合格证未到先交车后补证特批（`CERT_DEFERRED`）、售后工单折让/免单、库存盘盈盘亏核销、反关账。两类放车例外统一走 `apr_rule.biz_type = SPECIAL_DELIVERY`，店长 + 财务双审批，同一审批实例可同时覆盖两类例外，无裸跳过开关；`DeliverVehicle` 为唯一服务端放行守卫。
 
 ## 6. 外部系统与集成边界
 
@@ -191,7 +200,7 @@ flowchart TD
 | 外部系统 | 一期场景 | 关键架构约束 |
 | --- | --- | --- |
 | 企业微信 / 钉钉 | 扫码登录、部门与员工定时/事件增量同步 | 外部组织通过映射表绑定本地 `tenant_id` 与门店，保留本地账号回退能力 |
-| 电子签章 | 购车合同、售后维保委托书在线签署与归档 | 异步回调必须验签 + 幂等；签署完成的 PDF 同步转存至我方私有 OSS 桶归档 |
+| 电子签章 | 购车合同、补充协议、售后维保委托书在线签署与归档 | 通用电子签章合同归 `erp-integration`（`ext_esign_contract`），负责签章流程、回调与文件归档；销售/售后保留业务状态机并通过 Facade/领域事件联动；异步回调必须验签 + 幂等；签署完成的 PDF 经 `FileObjectFacade` 登记到 `mst_file_object` 并转存私有 OSS 桶归档 |
 | 聚合支付 / POS | 定金、尾款、售后结算收款与原路退款、日终对账 | 统一支付单号（防重复支付）；回调验签 + 幂等锁；定时拉取对账单核对长短款 |
 | 行驶证 / VIN OCR | 售后接车识别车牌/VIN/车主、整车入库扫码识别 | 客户端先直传 OSS 或通过受限代理识别；超时严格熔断，支持人工手动录入降级 |
 | 阿里云 OSS（MinIO） | 环检照片、证件、合同存储 | 私有桶；前端通过后端签发的 STS / 预签名 URL 直传，不消耗 ECS 带宽 |

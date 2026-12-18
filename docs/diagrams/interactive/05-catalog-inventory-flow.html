@@ -202,7 +202,7 @@
         商品目录治理、扫码盲盘与库存预警业务泳道图
         <span class="badge-version">v1.0 · 7 泳道端到端</span>
       </h1>
-      <p class="subtitle">覆盖「集团统一 SKU 目录与上下架审批 → 门店限价区间自主定价 → 套餐 BOM 自动展开 → 整车/配件移动端扫码盲盘与 FIFO 二级核销 → 库龄/安全库存/呆滞件三类预警与跨店优先消化」· 点击任意节点查看详情</p>
+      <p class="subtitle">覆盖「集团维护 Brand → SPU → SKU 三级目录与门店品牌授权 → 门店提报 SKU / SPU 上下架并经集团审批 → 门店限价区间自主定价 → 套餐 BOM 自动展开 → 整车/配件移动端扫码盲盘与 FIFO 二级核销 → 库龄/安全库存/呆滞件三类预警与跨店优先消化」· 点击任意节点查看详情</p>
     </div>
   </header>
 
@@ -210,7 +210,7 @@
     <div class="scenario-bar" role="tablist" aria-label="业务场景高亮切换">
       <span class="scenario-label">场景路径高亮：</span>
       <button class="seg-btn active" data-scenario="all"><span class="dot"></span>全览（目录 + 盲盘 + 预警）</button>
-      <button class="seg-btn" data-scenario="catalog_bom"><span class="dot"></span>SKU 审批 + 门店限价 + 套餐 BOM 展开</button>
+      <button class="seg-btn" data-scenario="catalog_bom"><span class="dot"></span>目录治理 + 审批限价 + 套餐 BOM 展开</button>
       <button class="seg-btn" data-scenario="stocktake_fifo"><span class="dot"></span>整车/配件扫码盲盘 + 二级审批 FIFO 核销</button>
       <button class="seg-btn" data-scenario="alerts_exc"><span class="dot"></span>三类库存预警 + 呆滞件优先调拨 + 边界保护</button>
     </div>
@@ -225,10 +225,11 @@
   <div class="scenario-banner">
     <div>
       <strong id="bannerTitle">全览模式</strong>：
-      <span class="desc" id="bannerDesc">展示集团统一商品编码治理、门店限价定价、套餐 BOM 展开、移动端扫码盲盘 FIFO 核销，以及库龄/安全库存/呆滞件三类预警与跨店消化全链路。</span>
+      <span class="desc" id="bannerDesc">展示集团 Brand → SPU → SKU 三级目录与门店品牌授权、SKU/SPU 上下架集团审批、门店限价定价、套餐 BOM 展开、移动端扫码盲盘 FIFO 核销，以及库龄/安全库存/呆滞件三类预警与跨店消化全链路。</span>
     </div>
     <div class="kpi-chips">
-      <span class="kpi-chip">全集团统一 SKU 编码</span>
+      <span class="kpi-chip">Brand → SPU → SKU 统一目录</span>
+      <span class="kpi-chip">门店品牌授权硬校验</span>
       <span class="kpi-chip">盲盘防抄数 + FIFO 守恒</span>
       <span class="kpi-chip">下架库存清零保护</span>
       <span class="kpi-chip">呆滞件跨店优先消化</span>
@@ -271,9 +272,9 @@
 <script>
 (function () {
   const PHASES = [
-    { col: 1, num: "STAGE 01", name: "目录提报与定价", sub: "统一编码 · 门店限价" },
-    { col: 2, num: "STAGE 02", name: "集团审批与套餐", sub: "上下架审批 · BOM 维护" },
-    { col: 3, num: "STAGE 03", name: "业务消费展开", sub: "下单展开 BOM · 价快照" },
+    { col: 1, num: "STAGE 01", name: "目录治理与定价", sub: "品牌/SPU/SKU · 门店限价" },
+    { col: 2, num: "STAGE 02", name: "集团审批与套餐", sub: "SPU/SKU 审批 · BOM 维护" },
+    { col: 3, num: "STAGE 03", name: "套餐维护与消费", sub: "BOM 维护 · 下单展开" },
     { col: 4, num: "STAGE 04", name: "扫码盲盘启动", sub: "局部冻结 · 隐藏账面数" },
     { col: 5, num: "STAGE 05", name: "差异审批核销", sub: "二级审批 · FIFO 精确核销" },
     { col: 6, num: "STAGE 06", name: "三类库存预警", sub: "库龄 · 安全库存 · 呆滞件" },
@@ -281,11 +282,11 @@
   ];
 
   const LANES = [
-    { id: "groupcat", name: "集团商品管理员", desc: "统一编码 / 审批 / 套餐BOM", color: "#0284c7" },
+    { id: "groupcat", name: "集团商品管理员", desc: "品牌/SPU 维护 / SKU 审批 / BOM", color: "#0284c7" },
     { id: "gm",       name: "门店总经理",     desc: "门店定价 / 盘点一级审批",   color: "#d97706" },
     { id: "advisor",  name: "销售 / 服务顾问", desc: "选套餐下单 / 促售老库龄",   color: "#2563eb" },
     { id: "vehwh",    name: "整车库管",       desc: "整车扫 VIN 盲盘 / 库龄调拨", color: "#059669" },
-    { id: "partwh",   name: "配件库管",       desc: "提报 SKU / 盲盘 / 补货调拨", color: "#7c3aed" },
+    { id: "partwh",   name: "配件库管",       desc: "提报 SPU+SKU / 盲盘 / 补货", color: "#7c3aed" },
     { id: "finance",  name: "门店财务",       desc: "盘点二级审批 / 损益入账",   color: "#e11d48" },
     { id: "system",   name: "ERP 商品库存引擎", desc: "⚡ 卡控 / BOM / FIFO / 预警", color: "#4f46e5" }
   ];
@@ -293,13 +294,13 @@
   const SCENARIOS = {
     all: {
       title: "全览模式",
-      desc: "展示集团统一商品编码治理、门店限价定价、套餐 BOM 展开、移动端扫码盲盘 FIFO 核销，以及库龄/安全库存/呆滞件三类预警与跨店消化全链路。",
+      desc: "展示集团 Brand → SPU → SKU 三级目录与门店品牌授权、SKU/SPU 上下架集团审批、门店限价定价、套餐 BOM 展开、移动端扫码盲盘 FIFO 核销，以及库龄/安全库存/呆滞件三类预警与跨店消化全链路。",
       nodes: null
     },
     catalog_bom: {
-      title: "SKU 上下架集团审批 + 门店限价定价 + 套餐 BOM 展开",
-      desc: "门店提报 SKU 上下架须集团商品管理员审批生效（有库存或被 BOM 引用时拦截下架）；门店在集团限价区间内自主调价立即生效，低于下限拦截报批；套餐下单/开单自动按 BOM 展开并固化价格快照，100% 复用底层 FIFO 扣减。",
-      nodes: ["pw_propose","gc_approve","sys_catalog_guard","gm_price","sys_price_guard","gc_bundle","adv_order_bom","sys_bom_expand","gc_special_apr"]
+      title: "Brand / SPU / SKU 目录治理 + 上下架集团审批 + 门店限价 + 套餐 BOM 展开",
+      desc: "集团维护品牌、SPU 与门店授权品牌；门店新增 SKU 挂接已有 SPU，缺 SPU 时在同一 SKU_CATALOG_CHANGE 提报单中合并申请「新增 SPU + SKU」，经集团商品管理员审批生效（有库存或被 BOM 引用时拦截下架，已引用 SKU/SPU 禁止改挂）；门店在集团限价区间内自主调价立即生效，低于下限拦截报批；套餐下单/开单自动按 BOM 展开并固化价格快照，100% 复用底层 FIFO 扣减。",
+      nodes: ["gc_catalog","pw_propose","gc_approve","sys_catalog_guard","gm_price","sys_price_guard","gc_bundle","adv_order_bom","sys_bom_expand","gc_special_apr"]
     },
     stocktake_fifo: {
       title: "整车 / 配件移动端扫码盲盘 + 二级审批 FIFO 核销",
@@ -316,7 +317,19 @@
   const NODES = [
     // Col 1
     {
-      id: "gm_price", lane: "gm", col: 1, step: "01B", tag: "自主定价",
+      id: "gc_catalog", lane: "groupcat", col: 1, step: "01A", tag: "目录与授权",
+      title: "集团维护品牌 / SPU 与门店品牌授权", sub: "Brand → SPU → SKU 单树 · 门店授权品牌",
+      summary: "集团商品管理员维护租户级品牌（mst_brand）、整车 SPU（mst_vehicle_spu）与配件 SPU（mst_part_spu），并通过 sys_store_brand 给门店授权可经营品牌；SKU 只能挂接唯一 SPU，SPU 只能归属唯一品牌。",
+      rules: [
+        "品牌支持 brand_scope：VEHICLE / PART / BOTH；品牌、SPU、SKU 编码租户内唯一，创建后不可修改。",
+        "SPU 被引用后禁止改挂 brand_id，SKU 上架或被引用后禁止改挂 spu_id；品牌存在 ACTIVE SPU 或门店授权时禁止停用。",
+        "门店新建采购/入库、销售（含期货单）、跨店调拨调入、售后新增领料时，均校验 SKU 所属品牌在 sys_store_brand 中为 ACTIVE。"
+      ],
+      states: ["品牌 / SPU / 门店授权 ACTIVE"],
+      tech: ["mst_brand", "mst_vehicle_spu", "mst_part_spu", "sys_store_brand"]
+    },
+    {
+      id: "gm_price", lane: "gm", col: 1, step: "01C", tag: "自主定价",
       title: "门店在限价区间内自主定价", sub: "维护 store_retail_price_cents，立即生效",
       summary: "各 4S 店可在集团配置的指导价上下限（min_retail_price ~ max_retail_price）内自由维护本店零售价，立即生效并记审计。",
       rules: [
@@ -327,15 +340,16 @@
       tech: ["mst_store_sku_price", "sys_audit_log"]
     },
     {
-      id: "pw_propose", lane: "partwh", col: 1, step: "01A", tag: "SKU 提报",
-      title: "门店发起 SKU 新增 / 上下架提报", sub: "严禁私自建私有编码或绕过集团上下架",
-      summary: "门店端仅可提交「新增 SKU / 申请上架 / 申请下架」提报单（SKU_CATALOG_CHANGE），杜绝各店私建编码导致集团查库与调拨失效。",
+      id: "pw_propose", lane: "partwh", col: 1, step: "01B", tag: "SKU 提报",
+      title: "门店发起 SKU 新增 / 上下架提报", sub: "挂接已有 SPU；缺 SPU 时合并申请新增 SPU + SKU",
+      summary: "门店端仅可提交「新增 SKU / 申请上架 / 申请下架」提报单（SKU_CATALOG_CHANGE）；新增 SKU 必须挂接已有 SPU，确需新增 SPU 时在同一提报单中合并申请「新增 SPU + 新增 SKU」，杜绝各店私建编码导致集团查库与调拨失效。",
       rules: [
         "集团审批通过前，新 SKU 不可被采购、入库或销售。",
-        "整车车型、配件精品、组合套餐均为租户级统一编码。"
+        "整车 SKU 编码、配件内部 SKU 编码租户内唯一；原厂件号 oem_part_no 允许跨品牌重复。",
+        "组合套餐 mst_bundle 独立管理，可不归属品牌或 SPU。"
       ],
       states: ["提报单 → PENDING_APPROVAL"],
-      tech: ["mst_part", "apr_instance (SKU_CATALOG_CHANGE)"]
+      tech: ["mst_vehicle_sku", "mst_part_sku", "mst_vehicle_spu", "mst_part_spu", "apr_instance (SKU_CATALOG_CHANGE)"]
     },
     {
       id: "sys_price_guard", lane: "system", col: 1, step: "⚡", tag: "限价校验", type: "gate",
@@ -351,16 +365,17 @@
     // Col 2
     {
       id: "gc_approve", lane: "groupcat", col: 2, step: "02A", tag: "集团审批", type: "approval",
-      title: "集团审批 SKU 上下架生效", sub: "审批通过全集团可见可用，统一编码",
-      summary: "集团商品/采购管理员审核门店提报的新增或上下架申请，审批通过后统一发布至全集团租户目录。",
+      title: "集团审批 SKU 上下架与 SPU 合并提报", sub: "审批通过全集团生效；新增 SPU + SKU 同一事务创建",
+      summary: "集团商品/采购管理员审核门店提报的新增 SKU、申请上下架或「新增 SPU + SKU」合并申请；审批通过后统一发布至全集团租户目录，合并申请在同一事务内创建 SPU 与 SKU。",
       rules: [
-        "全集团同一配件严格唯一件号，是跨店查库与调拨的前提。"
+        "SKU 上架或产生库存/单据引用后禁止改挂 spu_id；SPU 被引用后禁止改挂 brand_id，确需调整只能新建替代 SKU 并停用旧 SKU。",
+        "全集团同一配件使用内部唯一 SKU 编码，是跨店查库与调拨的前提；原厂件号可跨品牌重复。"
       ],
       states: ["APPROVED → 全集团目录生效"],
-      tech: ["mst_vehicle_model", "mst_part", "apr_instance"]
+      tech: ["mst_brand", "mst_vehicle_spu", "mst_vehicle_sku", "mst_part_spu", "mst_part_sku", "apr_instance"]
     },
     {
-      id: "gc_bundle", lane: "groupcat", col: 2, step: "02B", tag: "套餐 BOM",
+      id: "gc_bundle", lane: "groupcat", col: 3, step: "03A", tag: "套餐 BOM",
       title: "维护精品礼包 & 保养套餐 BOM", sub: "VEHICLE_ACCESSORY_PACK / MAINTENANCE_PACK",
       summary: "集团维护新车精品大礼包与售后单次保养套餐的 BOM 清单（mst_bundle_item），上下架同样走集团审批。",
       rules: [
@@ -372,14 +387,15 @@
     },
     {
       id: "sys_catalog_guard", lane: "system", col: 2, step: "⚡", tag: "下架保护", type: "gate",
-      title: "库存清零 & BOM 引用下架保护", sub: "仍有库存/在途/套餐引用时拦截直接下架",
-      summary: "任一门店仍有在库库存（on_hand_qty > 0 或在库整车）、未完结单据或某套餐 BOM 仍引用该配件时，拦截直接停用下架。",
+      title: "品牌 / SPU / SKU 下架保护与门店品牌授权校验", sub: "有库存/引用拦截下架；未授权品牌拦截进货销售",
+      summary: "任一门店仍有在库库存（on_hand_qty > 0 或在库整车）、未完结单据或某套餐 BOM 仍引用该配件时，拦截直接停用下架；同时校验品牌/SPU 的下级引用与门店品牌授权，未授权品牌禁止采购/入库、销售、调拨调入与售后新增领料。",
       rules: [
-        "有库存时仅允许标记「停止新采购」，待全集团库存清零后方可正式下架。",
-        "被 BOM 引用时提示先调整或下架对应 mst_bundle。"
+        "有库存时仅允许标记「停止新采购」，待全集团库存清零后方可正式下架；被 BOM 引用时提示先调整或下架对应 mst_bundle。",
+        "SPU 存在 ACTIVE 或有库存/在途引用的 SKU 时禁止停用；品牌存在 ACTIVE SPU 或门店授权时禁止停用。",
+        "门店品牌授权以 sys_store_brand 中 ACTIVE 记录为准；特殊跨品牌调拨走显式审批豁免，存量库存和历史单据不追溯。"
       ],
-      states: ["拦截直接下架 → 允许停止新采购"],
-      tech: ["mst_part", "mst_bundle_item", "aft_part_stock"]
+      states: ["拦截直接下架 → 允许停止新采购；未授权品牌拦截"],
+      tech: ["mst_brand", "mst_vehicle_spu", "mst_vehicle_sku", "mst_part_spu", "mst_part_sku", "sys_store_brand", "mst_bundle_item", "aft_part_stock"]
     },
 
     // Col 3
@@ -396,7 +412,7 @@
     {
       id: "sys_bom_expand", lane: "system", col: 3, step: "⚡", tag: "BOM 展开", type: "system",
       title: "自动按 BOM 展开 & 复用 FIFO", sub: "展开标准配件与工时，固化价格快照",
-      summary: "自动按 mst_bundle_item 展开为底层标准 mst_part 与工时明细并分摊售价，出库与毛利 100% 复用标准 FIFO 领料链路，不另建组合库存台账。",
+      summary: "自动按 mst_bundle_item 展开为底层标准 mst_part_sku 与工时明细并分摊售价，出库与毛利 100% 复用标准 FIFO 领料链路，不另建组合库存台账。",
       rules: [
         "工单/单车毛利精确扣除机油、机滤或贴膜的实际 FIFO 批次成本。",
         "无独立组合库存，彻底消除拆包拼包账实不符。"
@@ -547,6 +563,7 @@
 
   const EDGES = [
     // Stage 1-2 Catalog & Pricing
+    { from: "gc_catalog", to: "gc_approve", kind: "main", label: "目录与授权基线" },
     { from: "pw_propose", to: "gc_approve", kind: "main", label: "上报集团审批" },
     { from: "gc_approve", to: "sys_catalog_guard", kind: "sys", label: "下架校验" },
     { from: "gc_approve", to: "gm_price", kind: "main", label: "下发指导限价" },

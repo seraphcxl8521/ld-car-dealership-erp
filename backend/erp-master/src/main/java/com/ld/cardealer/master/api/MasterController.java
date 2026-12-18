@@ -4,10 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ld.cardealer.common.ApiResponse;
 import com.ld.cardealer.master.domain.Customer;
 import com.ld.cardealer.master.domain.CustomerVehicle;
-import com.ld.cardealer.master.domain.VehicleModel;
+import com.ld.cardealer.master.domain.VehicleSku;
 import com.ld.cardealer.master.infrastructure.CustomerMapper;
 import com.ld.cardealer.master.infrastructure.CustomerVehicleMapper;
-import com.ld.cardealer.master.infrastructure.VehicleModelMapper;
+import com.ld.cardealer.master.infrastructure.VehicleSkuMapper;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,21 +19,21 @@ import java.util.List;
 @RequestMapping("/api/master")
 public class MasterController {
 
-    private final VehicleModelMapper vehicleModelMapper;
+    private final VehicleSkuMapper vehicleSkuMapper;
     private final CustomerMapper customerMapper;
     private final CustomerVehicleMapper customerVehicleMapper;
 
-    public MasterController(VehicleModelMapper vehicleModelMapper, CustomerMapper customerMapper,
+    public MasterController(VehicleSkuMapper vehicleSkuMapper, CustomerMapper customerMapper,
                             CustomerVehicleMapper customerVehicleMapper) {
-        this.vehicleModelMapper = vehicleModelMapper;
+        this.vehicleSkuMapper = vehicleSkuMapper;
         this.customerMapper = customerMapper;
         this.customerVehicleMapper = customerVehicleMapper;
     }
 
-    @GetMapping("/vehicle-models")
-    public ApiResponse<List<VehicleModel>> models() {
-        return ApiResponse.ok(vehicleModelMapper.selectList(
-                new LambdaQueryWrapper<VehicleModel>().orderByAsc(VehicleModel::getId)));
+    @GetMapping("/vehicle-skus")
+    public ApiResponse<List<VehicleSku>> vehicleSkus() {
+        return ApiResponse.ok(vehicleSkuMapper.selectList(
+                new LambdaQueryWrapper<VehicleSku>().orderByAsc(VehicleSku::getId)));
     }
 
     @GetMapping("/customers")

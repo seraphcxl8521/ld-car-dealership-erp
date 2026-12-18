@@ -764,12 +764,12 @@
     },
     spot_full: {
       title: "现车全款主线",
-      desc: "门店有现车：建单即 24h 暂锁 VIN →（可选特价审批）→ 签电子合同并收定金转长期锁定 → PDI 与精品加装 → 全款 100% 结清 + 合格证在店放车 → 交车转档算毛利。",
+      desc: "门店有现车：建单即 24h 暂锁 VIN →（可选特价审批）→ ext_esign_contract 签章并收定金转长期锁定 → PDI 与精品加装 → 全款 100% 结清 + 合格证在店 → DeliverVehicle 守卫放车 → 交车转档与双口径毛利。",
       nodes: ["c_visit","s_lead","sys_crm_dup","s_order","w_lock_temp","m_price_apr","s_contract","c_sign_dep","sys_esign","f_deposit","s_pdi_req","a_pdi","sys_cost","c_pay_bal","f_balance","sys_gate","s_deliver","w_out","c_delivery","sys_post"]
     },
     preorder_finance: {
       title: "期货按揭特批主线",
-      desc: "门店暂无现车：可先收可退意向金 → 挂车型/颜色建期货单并签约付定（意向金自动转抵）→ 车辆到店后配车锁 VIN → PDI 整备 → 首付结清 + 上传银行批复函 + 特批放车（贷款尾款挂账追踪）。",
+      desc: "门店暂无现车：可先收可退意向金 → 挂车型/颜色建期货单并签约付定（意向金自动转抵）→ 车辆到店后配车锁 VIN → PDI 整备 → 首付结清 + 上传银行批复函 + SPECIAL_DELIVERY(FINANCE_BALANCE) 特批放车（贷款尾款挂账追踪）。",
       nodes: ["c_visit","s_lead","sys_crm_dup","s_order","c_intent","s_contract","c_sign_dep","sys_esign","f_deposit","w_alloc","s_pdi_req","a_pdi","sys_cost","c_pay_bal","f_balance","s_finance_doc","m_release_apr","sys_gate","s_deliver","w_out","c_delivery","sys_post"]
     },
     exception: {
@@ -876,24 +876,24 @@
     {
       id: "c_sign_dep", lane: "customer", col: 3, step: "06", tag: "签约付款",
       title: "签署电子合同 & 付定金", sub: "手机端在线签章 + 聚合支付/POS",
-      summary: "客户在线完成电子购车合同实名签署，并通过聚合支付/POS 或银行转账缴纳正式定金（若有已付意向金仅需补差额）。",
+      summary: "客户在线完成电子购车合同实名签署（erp-integration 的 ext_esign_contract），并通过聚合支付/POS 或银行转账缴纳正式定金（若有已付意向金仅需补差额）。",
       rules: [
         "原则上先完成电子合同签署再收正式定金，保障法务合规。",
         "支持聚合扫码、POS 刷卡与公户转账多渠道收款。"
       ],
       states: ["SIGNED → DEPOSIT_PAID"],
-      tech: ["sal_contract", "fin_payment_order"]
+      tech: ["ext_esign_contract", "fin_payment_order"]
     },
     {
       id: "s_contract", lane: "sales", col: 3, step: "05", tag: "电子合同",
       title: "发起电子购车合同签章", sub: "自动带入车型、价格、精品与条款",
-      summary: "审批通过（或免审批）后，销售顾问一键向第三方电子签章平台发起购车合同，推送给客户签署。",
+      summary: "审批通过（或免审批）后，销售顾问发起购车合同签署；erp-integration 在 ext_esign_contract 落签章流程并驱动第三方平台，销售域保留订单状态机。",
       rules: [
-        "合同发起经本地事件表（Outbox）可靠投递，支持异常重试。",
+        "合同发起经本地事件表（Outbox）可靠投递，支持异常重试；签章状态是电签子状态，不替代销售订单状态。",
         "若回调延迟，顾问可在界面主动点击「刷新签署状态」查单补齐。"
       ],
       states: ["contract_status: PENDING → SIGNED"],
-      tech: ["sal_contract", "sys_outbox_event", "erp-integration"]
+      tech: ["ext_esign_contract", "sys_outbox_event", "erp-integration"]
     },
     {
       id: "f_deposit", lane: "finance", col: 3, step: "07", tag: "资金确认",
@@ -909,13 +909,13 @@
     {
       id: "sys_esign", lane: "system", col: 3, step: "⚡", tag: "签章归档", type: "system",
       title: "签章回调验签 & OSS 归档", sub: "幂等防重 + 合同 PDF 转存私有桶",
-      summary: "接收第三方电子签章与支付平台异步回调，统一验签并基于回调日志幂等防重，将签署完的 PDF 同步归档至私有 OSS。",
+      summary: "erp-integration 接收第三方电子签章与支付平台异步回调，统一验签并基于 ext_callback_log 幂等防重；将签署完的 PDF 经 FileObjectFacade 登记到 mst_file_object 并归档私有 OSS，发布事件通知销售/售后。",
       rules: [
         "所有客户合同、证件照均存私有桶，前端通过短时签名预览，防外泄。",
         "严格幂等锁防止重复回调导致重复入账或状态错乱。"
       ],
       states: ["回调验签 → 幂等入库 → OSS 私有归档"],
-      tech: ["ext_callback_log", "阿里云 OSS / MinIO"]
+      tech: ["ext_esign_contract", "ext_callback_log", "mst_file_object"]
     },
 
     // Col 4
@@ -979,24 +979,24 @@
     {
       id: "s_finance_doc", lane: "sales", col: 5, step: "12A", tag: "按揭特批",
       title: "上传银行批复函 & 提特批", sub: "仅金融按揭尾款未到账时发起",
-      summary: "金融按揭场景下，客户首付已结清但银行贷款尚未放款时，销售顾问上传银行/厂家金融批复放款函（存私有 OSS），发起特批放车申请。",
+      summary: "金融按揭场景下，客户首付已结清但银行贷款尚未放款时，销售顾问上传银行/厂家金融批复放款函（存私有 OSS），发起 SPECIAL_DELIVERY 例外审批，summary_json.exception_types 记录 FINANCE_BALANCE。",
       rules: [
         "一期以线下银行批复 + 上传批复放款函为准，留痕可查。",
-        "必须同时满足首付及杂费 100% 结清方可提交特批。"
+        "必须同时满足首付及杂费 100% 结清方可提交特批；与 CERT_DEFERRED 可共用一个审批实例。"
       ],
       states: ["上传 OSS 批复函 → 发起特批流程"],
-      tech: ["阿里云 OSS 私有桶", "apr_instance"]
+      tech: ["apr_rule (SPECIAL_DELIVERY)", "apr_instance", "阿里云 OSS 私有桶"]
     },
     {
       id: "m_release_apr", lane: "manager", col: 5, step: "12B", tag: "特批会签", type: "approval",
       title: "按揭特批放车审批", sub: "店长 + 财务双审批放行",
-      summary: "店长与财务负责人核验银行放款批复函及客户首付结清情况，审批通过后允许在贷款未到账前先行放车。",
+      summary: "店长与财务负责人核验银行放款批复函及客户首付结清情况，在 SPECIAL_DELIVERY 实例中双审批通过后允许在贷款未到账前先行放车；sal_delivery_record.delivery_approval_id 引用该实例。",
       rules: [
         "特批人与审批链路强制同步写入全链路审计日志，严防无授权放车。",
-        "驳回则不得交车，须待银行放款到账后再放行。"
+        "驳回则不得交车，须待银行放款到账后再放行；无裸跳过守卫的开关。"
       ],
       states: ["DEPOSIT_PAID → DELIVERY_APPROVED"],
-      tech: ["apr_instance", "sys_audit_log"]
+      tech: ["apr_instance (SPECIAL_DELIVERY)", "sal_delivery_record.delivery_approval_id"]
     },
     {
       id: "f_balance", lane: "finance", col: 5, step: "12", tag: "复核与挂账",
@@ -1011,15 +1011,16 @@
     },
     {
       id: "sys_gate", lane: "system", col: 5, step: "⚡", tag: "放车硬卡控", type: "gate",
-      title: "放车三项硬卡控校验", sub: "PDI合格 + 合同已签 + 资金/合格证达标",
-      summary: "系统在放车放行（DELIVERY_APPROVED）前执行强制校验，缺一不可，杜绝人为绕过风控。",
+      title: "DeliverVehicle 放车守卫", sub: "PDI合格 + 合同已签 + 资金/合格证达标",
+      summary: "DeliverVehicle 是唯一服务端前置守卫，执行交车前强制校验；仅两类例外可经 SPECIAL_DELIVERY（店长 + 财务双审批，一个实例可同时覆盖 FINANCE_BALANCE 与 CERT_DEFERRED）放行，无裸跳过开关。",
       rules: [
-        "① 已绑 VIN 且 pdi_status = PASSED，且合格证在店/已赎回非质押；",
-        "② 电子购车合同（及最新补充协议）均为 SIGNED；",
-        "③ 全款应收 100% PAID，或按揭首付结清 + 批复函 + 特批放车通过。"
+        "① 已绑 VIN 且 pdi_status = PASSED；",
+        "② 主合同及最新补充协议均为 SIGNED（ext_esign_contract）；",
+        "③ 全款全部应收 PAID；按揭首付及杂费 PAID + 批复函 + FINANCE_BALANCE 特批，贷款尾款保持 UNPAID；",
+        "④ 合格证 cert_status IN (IN_STORE, REDEEMED)；否则仅允许 CERT_DEFERRED 特批先交车后补证。"
       ],
-      states: ["→ DELIVERY_APPROVED（放车许可）"],
-      tech: ["erp-sales", "erp-vehicle", "erp-finance"]
+      states: ["→ DELIVERY_APPROVED → DELIVERED（守卫通过）"],
+      tech: ["erp-sales", "ext_esign_contract", "veh_vehicle_unit", "apr_instance"]
     },
 
     // Col 6
@@ -1037,13 +1038,13 @@
     {
       id: "s_deliver", lane: "sales", col: 6, step: "13", tag: "交车确认",
       title: "确认交车生成交车单", sub: "上传交车仪式照与签收单",
-      summary: "在放车审批通过后，销售顾问在移动端/PC 端执行最终交车确认，生成不可变交车记录并触发全链路下游联动。",
+      summary: "通过 DeliverVehicle 守卫后执行最终交车确认，生成 sal_delivery_record：accounting_period 从当前开放账期写入，delivered_at 保留实际交车时间，并触发全链路下游联动。",
       rules: [
         "交车动作同事务完成车辆状态流转与库存出库流水。",
-        "交车后订单进入终态，不可再做常规改价或换车。"
+        "交车后订单进入终态，不可再做常规改价或换车；先交车后补证时保持真实 cert_status 且 certificate_handed_over=false。"
       ],
       states: ["DELIVERY_APPROVED → DELIVERED"],
-      tech: ["sal_delivery_record", "VehicleDeliveredEvent"]
+      tech: ["sal_delivery_record (accounting_period)", "VehicleDeliveredEvent"]
     },
     {
       id: "w_out", lane: "warehouse", col: 6, step: "13A", tag: "整车出库",
@@ -1051,7 +1052,7 @@
       summary: "整车状态正式变更为已交车（DELIVERED），记录不可变出库流水，终止库龄计提。",
       rules: [
         "整车库存台账与财务单车成本严格对齐，支持按 VIN 追溯全生命周期。",
-        "合格证状态同步归档为已交付客户。"
+        "正常交车并移交后合格证置 HANDED_OVER；先交车后补证例外保留 PLEDGED/NOT_ARRIVED，补证移交后先 REDEEMED 再 HANDED_OVER 并回填 certificate_handed_over=true。"
       ],
       states: ["SALES_LOCKED → DELIVERED"],
       tech: ["veh_vehicle_unit", "veh_vehicle_txn"]
@@ -1059,11 +1060,11 @@
     {
       id: "sys_post", lane: "system", col: 6, step: "⚡", tag: "交车自动闭环", type: "system",
       title: "车籍 + 毛利 + CRM 关怀", sub: "集团共享车籍 / 单车毛利 / 3·7天回访与首保",
-      summary: "交车确认瞬间，系统自动完成三件事：① 建集团共享车籍；② 汇总车价/精品收入与采购/PDI 成本算单车综合毛利；③ 发布事件触发售后全周期关怀。",
+      summary: "交车确认瞬间，系统自动完成三件事：① 建集团共享车籍；② 按双口径汇总单车综合毛利（交车账期快照与动态累计，fin_vehicle_cost_item 记录 biz_occurred_at / accounting_period）；③ 发布事件触发售后全周期关怀。",
       rules: [
         "自动按 VIN 创建/更新集团共享车辆档案（source_type = SELF_SOLD），支持跨店维保。",
         "CRM 自动生成交车 3/7 天回访、首保（时间/里程先到为准）、续保、年检与周年关怀计划。",
-        "集团单一归属防骚扰：同一车辆仅由最近服务门店（首次为购车门店）触达。"
+        "集团单一归属防骚扰：同一车辆仅由最近服务门店（首次为购车门店）触达；交车后不直接改原订单收入明细，跨期返利在新账期体现。"
       ],
       states: ["发布 VehicleDeliveredEvent → 3 大下游联动"],
       tech: ["mst_customer_vehicle", "fin_vehicle_cost_item", "crm_care_task"]
@@ -1079,7 +1080,7 @@
         "客户单方违约退订按合同约定扣收违约金；门店原因或未签约意向金全额退。"
       ],
       states: ["变更中 / REFUNDING"],
-      tech: ["sal_order", "sal_contract (SUPPLEMENT)"]
+      tech: ["sal_order", "ext_esign_contract (SUPPLEMENT)"]
     },
     {
       id: "s_chg_req", lane: "sales", col: 7, step: "E2", tag: "发起异常单", type: "exception",
@@ -1139,13 +1140,13 @@
     {
       id: "sys_audit", lane: "system", col: 7, step: "⚡", tag: "合规与强审计", type: "system",
       title: "电子补充协议 & 字段级审计", sub: "同步同事务写 sys_audit_log (含 VIN Diff)",
-      summary: "改价/换车自动发起电子补充协议（SUPPLEMENT）并重算应收；所有改价、审批、换 VIN、特批放车与退订扣违约金均强制同步写入不可篡改审计日志。",
+      summary: "改价/换车自动发起 ext_esign_contract 电子补充协议（SUPPLEMENT）并重算应收；所有改价、审批、换 VIN、特批放车、补证回填与退订扣违约金均强制同步写入不可篡改审计日志。",
       rules: [
         "审计日志与业务更新同事务落库，记录操作人、IP、VIN 与完整前后字段级 Diff。",
         "热冷分层归档，满足集团内控与财务审计随时追溯。"
       ],
       states: ["100% 字段级 Diff 同步强审计"],
-      tech: ["sal_contract (SUPPLEMENT)", "sys_audit_log"]
+      tech: ["ext_esign_contract (SUPPLEMENT)", "sys_audit_log"]
     }
   ];
 

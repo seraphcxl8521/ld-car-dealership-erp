@@ -2,22 +2,22 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
-import type { PurchaseOrder, VehicleModel, VehicleUnit } from '../../api/types'
+import type { PurchaseOrder, VehicleSku, VehicleUnit } from '../../api/types'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
-const models = ref<VehicleModel[]>([])
+const vehicleSkus = ref<VehicleSku[]>([])
 const purchases = ref<PurchaseOrder[]>([])
 const saving = ref(false)
 const form = reactive({
   vin: '',
-  modelId: 4001,
+  vehicleSkuId: '4001',
   purchasePriceCents: 18000000,
 })
 
 async function load() {
-  ;[models.value, purchases.value] = await Promise.all([
-    api<VehicleModel[]>('/api/master/vehicle-models'),
+  ;[vehicleSkus.value, purchases.value] = await Promise.all([
+    api<VehicleSku[]>('/api/master/vehicle-skus'),
     api<PurchaseOrder[]>('/api/purchases'),
   ])
 }
@@ -57,13 +57,13 @@ onMounted(load)
         <el-form-item label="VIN">
           <el-input v-model="form.vin" placeholder="例如 VIN-A1-003" style="width: 220px" />
         </el-form-item>
-        <el-form-item label="车型">
-          <el-select v-model="form.modelId" style="width: 190px">
+        <el-form-item label="车型 SKU">
+          <el-select v-model="form.vehicleSkuId" style="width: 220px">
             <el-option
-              v-for="model in models"
-              :key="model.id"
-              :label="`${model.modelName} / ${model.modelCode}`"
-              :value="model.id"
+              v-for="sku in vehicleSkus"
+              :key="sku.id"
+              :label="`${sku.skuName} / ${sku.skuCode}`"
+              :value="sku.id"
             />
           </el-select>
         </el-form-item>

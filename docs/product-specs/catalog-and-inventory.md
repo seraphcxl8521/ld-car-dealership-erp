@@ -1,7 +1,7 @@
 # 商品目录与库存管理产品规格（Catalog & Inventory）
 
 - 状态：Approved
-- 最近更新：2026-12-17
+- 最近更新：2026-12-18
 - 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)、[采购入库规格](procurement-and-inbound.md)、[售后与配件 FIFO 规格](aftersales-workorder-and-parts-fifo.md)
 
 ---
@@ -21,7 +21,7 @@
 ## 2. 目标与非目标
 
 ### Goals
-1. 建立**集团统一 SKU 目录 + SKU 上下架上报集团审批 + 门店限价区间自主定价**的商品治理体系。
+1. 建立**品牌 → SPU → SKU 三级统一目录 + SKU 上下架上报集团审批 + 门店限价区间自主定价 + 门店品牌授权校验**的商品治理体系。
 2. 支持“新车精品大礼包”与“售后单次保养套餐”轻量化 **BOM 组合展开**，无缝复用底层 FIFO 领料与成本核算。
 3. 落地**移动端扫码盲盘 + 二级审批核销（FIFO 成本守恒）**的整车与配件盘点闭环。
 4. 建立整车库龄预警、配件安全库存上下限补货预警、呆滞件识别与集团优先调拨消化机制。
@@ -29,25 +29,32 @@
 ### Non-goals（一期不做）
 - 预付储值卡 / 多次保养计次卡（含跨店核销与递延收入分期摊销，二期扩展）。
 - 供应商 VMI 寄售库存与自动 EDI 补货下单。
+- 配件与车型的适配关系表（一期仅在配件 SPU 的 `common_spec_json` 中保留适配说明文本，后续需要精确适配查询时单独立项）。
 
 ---
 
 ## 3. 核心业务规则
 
-### 3.1 商品目录治理：集团统一编码 + SKU 上下架审批 + 门店限价定价
+### 3.1 商品目录治理：Brand → SPU → SKU 统一编码 + 审批 + 门店限价 + 品牌授权
 1. **统一目录与编码**：
-   - 整车车型（`mst_vehicle_model`）、原厂配件与精品（`mst_part`）、组合套餐（`mst_bundle`）全部属于租户级主数据，全集团统一 SKU 编码。
+   - 全集团目录采用单树：`Brand`（`mst_brand`）→ `SPU`（`mst_vehicle_spu` / `mst_part_spu`）→ `SKU`（`mst_vehicle_sku` / `mst_part_sku`）；组合套餐（`mst_bundle`）独立管理，可不归属品牌/SPU。
+   - 品牌支持 `brand_scope`（`VEHICLE` / `PART` / `BOTH`）；门店授权品牌维护在 `sys_store_brand`，彻底替代 `sys_store.brand_codes_json`。
+   - SPU 由**集团商品管理员**直接维护；门店新增 SKU 必须挂接已有 SPU，确需新增 SPU 时在同一 `SKU_CATALOG_CHANGE` 提报单中同时申请“新增 SPU + 新增 SKU”，由集团审批通过后一次创建。
+   - 整车 SKU 编码 `sku_code`、配件内部 SKU 编码 `sku_code` 租户内唯一；配件厂商件号 `oem_part_no` 允许跨品牌重复。SKU 上架或产生库存/单据引用后禁止更换所属 SPU，SPU 被引用后禁止更换所属品牌；确需调整只能新建替代 SKU 并停用旧 SKU。
    - **SKU 上下架必须走集团审批**：门店端仅可发起“新增 SKU / 申请上架 / 申请下架”提报单（经 `apr_instance`, `biz_type = SKU_CATALOG_CHANGE`），必须由**集团商品/采购管理员审批通过**后方可全集团生效，严禁门店绕过集团私自上下架或另立私有编码。
-   - **下架保护**：某 SKU 在任一门店仍有在库库存（`on_hand_qty > 0` 或存在 `IN_STOCK` 整车）或存在未完结在途/销售/工单引用时，禁止直接停用下架（仅允许标记“停止新采购”，待库存清零后正式下架）。
+   - **下架保护**：某 SKU 在任一门店仍有在库库存（`on_hand_qty > 0` 或存在 `IN_STOCK` 整车）或存在未完结在途/销售/工单引用时，禁止直接停用下架（仅允许标记“停止新采购”，待库存清零后正式下架）；SPU 存在 `ACTIVE` 或有库存/在途引用的 SKU 时禁止停用；品牌存在 `ACTIVE` SPU 或门店授权时禁止停用。
+   - **门店品牌授权校验**：新建采购/入库、销售（含期货单）、跨店调拨调入、售后新增领料时，校验 SKU 所属品牌在门店 `sys_store_brand` 中为 `ACTIVE`；未授权直接拒绝，特殊跨品牌调拨走显式审批豁免；存量库存和历史单据不追溯。
+   - **组织树与品牌解耦**：`sys_org_unit` 不增加 `brand_id`，也不建立组织-品牌映射表；门店可经营品牌唯一来源为 `sys_store_brand`。
+   - **三级查询与记账粒度**：库存、采购、销售、售后查询与报表支持按 Brand → SPU → SKU 三级筛选与汇总；库存与成本记账仍以 SKU / VIN / FIFO 批次为最小单元。
 2. **门店差异化定价（`mst_store_sku_price`）**：
-   - 集团在主数据上维护官方指导价（`msrp_cents` / `retail_price_cents`）及允许门店调整的价格上下限（`min_retail_price_cents` ~ `max_retail_price_cents`）。
+   - 集团在 SKU 主数据上维护官方指导价（`msrp_cents` / `retail_price_cents`）及允许门店调整的价格上下限（`min_retail_price_cents` ~ `max_retail_price_cents`）；`sku_type` 取值为 `VEHICLE_SKU` / `PART_SKU` / `BUNDLE`。
    - 各 4S 门店可在限价区间内自由维护本店零售价（`store_retail_price_cents`），立即生效并记审计；若需设置低于 `min_retail_price_cents` 的特价，须提交集团审批。
 
 ### 3.2 轻量组合商品 / 套餐 BOM 展开（`mst_bundle`）
 - 集团可维护两类组合商品（上下架同样遵循 3.1 集团审批规则）：
   - **新车精品礼包（`bundle_type = VEHICLE_ACCESSORY_PACK`）**：例如“豪华精品大礼包 = 龙膜太阳膜 + 360 航空软包脚垫 + 原厂行车记录仪”。
   - **售后单次保养套餐（`bundle_type = MAINTENANCE_PACK`）**：例如“基础小保养套餐 = 全合成机油 4L + 原厂机滤 1 个 + 油底壳垫片 1 个 + 标准保养工时”。
-- **下单/开单展开机制**：销售下单（`sal_order`）或售后开单（`aft_work_order`）选中 1 个组合包时，系统自动按 `mst_bundle_item` BOM 展开为底层标准 `mst_part` 与工时明细，并按比例分摊套餐售价（或保留套餐总价与分项成本）；出库与成本核算 100% 复用底层标准 FIFO 领料与单车/工单毛利链路，不额外引入独立的组合库存台账。
+- **下单/开单展开机制**：销售下单（`sal_order`）或售后开单（`aft_work_order`）选中 1 个组合包时，系统自动按 `mst_bundle_item` BOM 展开为底层标准 `mst_part_sku` 与工时明细，并按比例分摊套餐售价（或保留套餐总价与分项成本）；出库与成本核算 100% 复用底层标准 FIFO 领料与单车/工单毛利链路，不额外引入独立的组合库存台账。套餐保持独立，不强制归属品牌或 SPU，允许跨品牌组合。
 
 ### 3.3 实物盘点（移动端扫码盲盘 + 审批核销）
 1. **整车盘点（`veh_stocktake_order` / `veh_stocktake_item`）**：
@@ -58,7 +65,7 @@
    - 支持按仓库、配件分类或抽盘清单发起盘点；盘点启动时对范围内 `aft_part_stock` 置 `is_frozen = true`（冻结领料/入库防并发干扰，紧急工单需先移出盘点范围）。
    - **盲盘**：移动端实盘界面不显示账面 `on_hand_qty`，库管扫码录入实盘数量；提交后系统生成盘盈/盘亏差异及按 FIFO 估算的差异金额，自动解冻非差异 SKU。
    - **二级审批与 FIFO 核销**：盘盈/盘亏单经**门店总经理 + 门店财务**审批通过后自动过账：
-     - **盘盈**：按该配件最近有效入库批次成本（无历史批次则取 `mst_part.ref_cost_cents`）新建 `source_type = ADJUST_IN` 的 FIFO 批次，写不可变 `STOCK_ADJUST(IN)` 流水；
+     - **盘盈**：按该配件最近有效入库批次成本（无历史批次则取 `mst_part_sku.ref_cost_cents`）新建 `source_type = ADJUST_IN` 的 FIFO 批次，写不可变 `STOCK_ADJUST(IN)` 流水；
      - **盘亏**：按 FIFO 顺序（`received_at ASC`）逐批扣减批次余额并计算精确盘亏成本，写不可变 `STOCK_ADJUST(OUT)` 流水与财务损益记录。
 
 ### 3.4 三类核心库存预警
@@ -91,7 +98,7 @@
 ### AC-3：组合套餐 BOM 展开与 FIFO 精确扣减
 - **Given** 集团上架“基础小保养套餐”（含机油 4L + 机滤 1 个 + 保养工时 1 项，套餐价 499 元）。
 - **When** 服务顾问开立维保工单选择该套餐，库管领料出库。
-- **Then** 工单自动展开出机油、机滤与工时明细，库房按底层 `mst_part` 严格执行 FIFO 批次扣减，工单毛利精确扣除机油与机滤的实际 FIFO 批次成本。
+- **Then** 工单自动展开出机油、机滤与工时明细，库房按底层 `mst_part_sku` 严格执行 FIFO 批次扣减，工单毛利精确扣除机油与机滤的实际 FIFO 批次成本。
 
 ### AC-4：配件扫码盲盘与二级审批 FIFO 核销
 - **Given** 门店 A 配件 P1 账面有 2 批库存：B1（早入库，余 2 件，单价 100 元）与 B2（晚入库，余 5 件，单价 120 元），共 7 件。
@@ -102,3 +109,8 @@
 - **Given** 门店 A 配件 P2 可用量 2 件（低于安全库存下限 5 件）；门店 B 持有 P2 共 10 件且 210 天无出库（标记呆滞件）。
 - **When** 门店 A 触发安全库存预警并点击集团调拨推荐。
 - **Then** 系统优先推荐从持有呆滞件的门店 B 调拨，一键生成跨门店配件调拨单。
+
+### AC-6：品牌 / SPU / SKU 治理与门店品牌授权
+- **Given** 门店 A 已获授权品牌 T1（`ACTIVE`）、未获授权品牌 B2；集团目录已有 T1 → SPU-1，缺少 SPU-2。
+- **When** 场景 A：门店 A 提报“新增 SPU-2 + SKU-901”并经集团审批通过；场景 B：门店 A 尝试为品牌 B2 的 SKU 新建采购单。
+- **Then** 场景 A 中 SPU-2 与 SKU-901 在同一审批事务创建并可被门店 A 采购/销售；场景 B 因品牌 B2 无 `ACTIVE` 门店授权被拦截。

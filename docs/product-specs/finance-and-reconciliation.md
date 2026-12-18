@@ -1,7 +1,7 @@
 # 业务财务、支付对账与月结锁账产品规格（Finance & Reconciliation）
 
 - 状态：Approved
-- 最近更新：2026-12-17
+- 最近更新：2026-12-18
 - 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-002 外部集成与 Outbox](../design-docs/002-external-integrations-and-outbox.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)
 
 ---
@@ -66,9 +66,14 @@
 - **集团合并报表口径**：单店报表计入内部往来与单店考核；集团合并经营报表自动识别并抵消所有 `INTERNAL_STORE` 内部往来与内部调拨加价，防止虚增集团总收入和毛利。
 
 ### 4.5 发票登记与单车/工单毛利核算
-- **发票登记（`fin_invoice_record`）**：支持登记机动车销售统一发票、增值税专用发票、增值税普通发票（记录发票代码/号码、不含税金额、税额及 OSS 扫描件）；已开票单据在反结算或退车前，系统强制校验发票已登记红冲/作废。
-- **单车综合毛利**：`sal_order_item` 非赠品实收汇总 − `fin_vehicle_cost_item`（采购价 + 运费 + PDI/整备 + 精品 FIFO 实际成本 − 主机厂返利冲减）。
+- **发票登记（`fin_invoice_record`）**：支持登记机动车销售统一发票、增值税专用发票、增值税普通发票（记录发票代码/号码、不含税金额、税额及 OSS 扫描件）；`issued_at` 保留实际开票时间，`accounting_period` 记录财务入账账期；已开票单据在反结算或退车前，系统强制校验发票已登记红冲/作废。
 - **售后工单毛利**：工单工时实收 + 配件实收 − `aft_work_order_part.fifo_cost_total_cents` 严格 FIFO 批次成本。
+- **单车综合毛利（双口径，不新增快照表）**：`fin_vehicle_cost_item` 同时记录 `biz_occurred_at`（业务发生/确认时间）与 `accounting_period`（财务入账账期，`YYYY-MM`），`created_at` 仅作为落库时间：
+  - **交车账期快照毛利** = 交车收入 − `accounting_period <= 交车账期` 的已入账成本；
+  - **动态累计毛利** = 当前收入 − 全部已入账成本（含跨季主机厂返利）。
+- **跨期时间字段**：`sal_delivery_record` 增加 `accounting_period`（交车时从当前开放账期写入），`delivered_at` 保留实际交车时间；`fin_payment_txn` 沿用 `occurred_at` 作为业务发生时间并增加 `accounting_period`；`fin_refund_order` 增加 `accounting_period`（业务时间沿用申请/退款时间）；`fin_invoice_record` 沿用 `issued_at` 并增加 `accounting_period`。应收/应付表仍以单据生命周期为准，不绑定单一账期。
+- **返利与晚到成本**：主机厂返利与晚到成本的 `biz_occurred_at` 取实际确认/发生时间，`accounting_period` 取入账月，不追溯原销售月。
+- **收入不可回改**：交车后不直接修改原订单收入明细；后续调整通过新账期的红字/退款/补充单据体现。
 
 ### 4.6 日终自动对账与长短款闭环
 - 每日凌晨定时任务按门店 + 支付通道拉取前一日（T-1）第三方聚合支付/POS 对账单，逐笔比对本地 `fin_payment_txn` 并写入 `fin_reconciliation_batch` 与 `fin_reconciliation_diff`：
@@ -79,8 +84,12 @@
 ### 4.7 按门店按月财务锁账（关账）与金蝶/用友导出
 1. **月结锁账（`fin_accounting_period`）**：
    - 门店财务在次月初核对完成上月全部日终对账（无 `OPEN` 差异）与待复核线下收款单后，执行该门店该账期（如 `2026-12`）关账，状态置为 `CLOSED`。
-   - **锁账拦截范围**：账期关闭后，系统在应用层拦截所有落在该账期内的资金收退款、反结算、单车成本调整、开票登记与库存出入库补录操作。
-   - **反关账**：确需调整历史已关账期数据时，须发起**集团财务主管审批**执行反关账（状态回退 `REOPENED`），操作原因与后续修改全量写入 `sys_audit_log`。
+   - **全局账期守卫（`@PeriodGuard`）**：`erp-infra` 提供 `@PeriodGuard` 注解、AOP 拦截器与 `PeriodPolicy` SPI；`erp-finance` 基于 `fin_accounting_period` 实现账期查询与 `REOPENED` 审批校验。
+   - **受保护写 Action**：显式传入 `storeId + accountingPeriod`（`YYYY-MM`）；支持一次传入多组 `(storeId, accountingPeriod)`，跨店动作逐店校验，任一门店账期为 `CLOSED` 或未获审批的 `REOPENED`，整笔事务回滚。拆分动作（如调出确认、调入确认）各自守卫本店账期。
+   - **懒创建与 fail-closed**：当前自然月首次写入可幂等懒创建 `OPEN` 账期；历史/未来账期缺失、`CLOSED` 账期或查不到账期策略时，一律 fail-closed 拒绝写入。
+   - **锁账拦截范围**：账期关闭后，系统在应用层拦截所有落在该账期内且受 `@PeriodGuard` 保护的资金收退款、反结算、单车成本调整、开票登记、交车与库存出入库补录等写操作。
+   - **反关账**：确需调整历史已关账期数据时，按“门店 + 账期”发起反关账审批（不细化到具体单据）；由集团财务主管审批通过后状态回退 `REOPENED`，期间每笔写入仍强制记录 `sys_audit_log`。调整完成后由财务重新关账，不自动关账。
+   - `erp-vehicle` 通过 `erp-infra` 的 `@PeriodGuard` 使用守卫，不新增对 `erp-finance` 的依赖。
 2. **标准财务导出（对接金蝶/用友）**：
    - 一键导出 Excel/CSV 标准模板：收付款资金流水明细、应收/应付账龄表（30/60/90/180天+）、单车综合毛利明细表、售后工单结算汇总表、金蝶/用友标准凭证导入底稿。
    - 所有导出操作强制写入 `sys_audit_log(category = SENSITIVE_READ)` 记录导出人、账期、筛选条件与行数。
@@ -91,7 +100,7 @@
 
 - **支付回调重复并发到达**：通过 `ext_callback_log` 唯一键 `(provider, external_event_id)` + `fin_payment_order` 乐观锁确保仅入账一次、不重复累加 `received_cents`。
 - **对账单拉取失败（外部通道维护）**：经 Outbox/调度器指数退避重试，连续失败超过 3 次触发告警通知财务，支持财务手动上传通道账单 CSV 执行手工触发对账。
-- **跨月跨账期退款**：上月已关账的订单在本月发生退订退款，退款流水与红字单据记入**当前未关账的本月账期**，不得回改已关账的上月历史流水。
+- **跨月跨账期退款**：上月已关账的订单在本月发生退订退款，`fin_refund_order.accounting_period` 与 `fin_payment_txn.accounting_period` 记入**当前开放账期**，红字/退款单据在当月体现，不得回改已关账的上月历史流水。
 
 ---
 
@@ -121,6 +130,16 @@
 - **Given** 门店财务导出 2026-12 金蝶凭证底稿与单车毛利表（共 85 行）。
 - **When** 导出完成。
 - **Then** 导出文件金额与账本精确一致（分转元两位小数），同时 `sys_audit_log` 自动写入一条 `SENSITIVE_READ` 审计记录，包含操作人、门店、账期与导出行数 85。
+
+### AC-6：会计关账期全局守卫与 fail-closed
+- **Given** 门店 A 的 `2026-10` 与 `2026-11` 已关账（`CLOSED`），`2026-12` 尚未创建账期。
+- **When** 场景 A：向 `2026-10` 写入成本；场景 B：向 `2026-12` 首次写入；场景 C：集团财务主管批准 `2026-11` 反关账（`REOPENED`）后写入成本；场景 D：调整完成但尚未手动重新关账。
+- **Then** 场景 A 被 `@PeriodGuard` 拦截并 fail-closed；场景 B 幂等懒创建 `2026-12` 的 `OPEN` 账期后放行；场景 C 在 `2026-11` 的已审批 `REOPENED` 期间写入成功且强制写 `sys_audit_log`；场景 D 账期不会自动关闭，由财务手动重新关账。
+
+### AC-7：跨期返利与双口径单车毛利
+- **Given** 车辆于 `2026-03` 交车，交车收入 200,000 元，已入账成本 180,000 元；`2026-06` 主机厂确认返利 5,000 元并记入 `2026-06` 账期。
+- **When** 分别查询 `2026-03` 交车账期快照毛利与 `2026-06` 动态累计毛利。
+- **Then** 返利成本记录 `biz_occurred_at = 2026-06 实际确认时间`、`accounting_period = 2026-06`，不改写 `2026-03` 账期数据；交车账期快照毛利保持 20,000 元，动态累计毛利变为 25,000 元；原订单收入明细未被直接修改。
 
 ---
 

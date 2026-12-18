@@ -30,7 +30,7 @@
 
 - 所有租户级表强制包含 `tenant_id`；门店独立核算表同时包含 `tenant_id` 与 `store_id`。
 - 唯一索引（如员工手机号、单据号、同租户内 VIN 等）按业务语义包含 `tenant_id`（避免租户间唯一键冲突）。
-- 在 `erp-infra` 中统一配置 MyBatis-Plus `TenantLineInnerInterceptor`（强制租户过滤）与 `DataPermissionInterceptor`（按角色数据范围过滤门店/本人数据）。
+- 在 `erp-infra` 中统一配置 MyBatis-Plus `TenantLineInnerInterceptor`（强制租户过滤）与 `DataPermissionInterceptor`（按角色数据范围过滤门店/本人数据）。对协作单据与明细表采用声明式元数据：整车/配件调拨单按 `from_store_id` / `to_store_id` 放行，整车/配件采购单按 `store_id` / `target_store_id` 放行，明细表通过父单据 `EXISTS` 继承可见性；共享表使用显式白名单，未分类表 fail-closed；数据权限只控制“可见”，写动作由业务状态机与角色权限限定到具体一侧（详见 [ADR-007](007-domain-ontology-and-agent-readiness.md) O-2）。
 - 明确集团内跨门店共享边界：客户档案、车辆档案（VIN 及维保履历）归属租户级共享；整车/配件库存归属门店但支持集团视角查询与跨店调拨；销售订单、维保工单、财务收付款按门店隔离。
 
 ## 备选方案与取舍

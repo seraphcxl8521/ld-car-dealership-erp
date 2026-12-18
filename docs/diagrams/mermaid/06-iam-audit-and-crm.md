@@ -9,7 +9,7 @@ flowchart TD
     Req(["API 请求\nAuthorization: Bearer JWT + X-Store-Id"]) --> L1["第1层 租户隔离\n从验签 Token 解析唯一 tenant_id\n严禁信任前端入参 tenant_id"]
     L1 --> L2["第2层 会话与离职熔断\n校验 Redis 会话态与 sys_user.token_version\n(企微/钉钉离职同步递增版本秒级踢下线)"]
     L2 --> L3["第3层 动态门店角色合并\n校验 X-Store-Id 归属与授权\n合并: 全集团角色 + 当前门店 scope_store_id 角色"]
-    L3 --> L4["第4层 RBAC + 组织树 DataScope\n校验接口权限码 + MP DataPermissionInterceptor\n注入 ALL_TENANT / REGION(tree_path) / STORE / SELF"]
+    L3 --> L4["第4层 RBAC + 声明式 DataPermission\n校验接口权限码 + DataPermissionInterceptor\n注入 ALL_TENANT / REGION(tree_path) / STORE / SELF\n协作单据双店放行 + 明细父单据 EXISTS + 未分类 fail-closed\n数据权限只控可见，写动作由状态机 + 角色限定到具体一侧"]
     L4 --> L5["第5层 字段级敏感裁剪与脱敏\n1. 无底价权限 -> 采购价/FIFO成本/毛利直接返回 null\n2. 客户手机号/身份证默认掩码; 点查看明文记 SENSITIVE_READ 审计"]
 
     PltAdmin(["SaaS 平台运营人员"]) --> PltCheck{"访问租户\n业务数据?"}

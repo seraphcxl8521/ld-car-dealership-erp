@@ -222,7 +222,7 @@
       <h1>ld-car-dealership-erp 整体架构与核心业务流程全景图（v1）</h1>
       <p class="subtitle">4S 店车行集团多租户 SaaS ERP · Java 21 + Spring Boot 3.x 模块化单体 · MySQL 8.0 + Redis · Vue 3 双端 · 阿里云生产拓扑</p>
     </div>
-    <span class="tag">Offline Interactive Overview · 2026-12-17</span>
+    <span class="tag">Offline Interactive Overview · 2026-12-18</span>
   </div>
 
   <div class="nav-tabs">
@@ -266,6 +266,7 @@
         <span class="pill">🚦 防刷防机器人：Redis+Lua 按用户限流 · 高敏日配额 · 滑块挑战/冻结告警</span>
         <span class="pill">🔒 租户隔离：Token 解析 tenant_id + MP 拦截器</span>
         <span class="pill">🛡️ 权限护栏：自建+企微/钉钉 · RBAC + DataScope</span>
+        <span class="pill">⏱️ 账期守卫：@PeriodGuard / PeriodPolicy · 跨店逐店校验 fail-closed</span>
         <span class="pill">👁️ 字段安全：底价裁剪 null · PII 脱敏/明文强审计</span>
         <span class="pill">📜 全链路追溯：@AuditLog 字段级 Diff + VIN 生命周期</span>
       </div>
@@ -273,21 +274,21 @@
       <div class="grid-5">
         <div class="box clickable" onclick="showDetail('crm', this)"><div class="box-h">用户运营 <span class="code">erp-crm</span></div><div class="box-p">二级渠道归因、撞单提示、全周期维保关怀与预约</div></div>
         <div class="box clickable" onclick="showDetail('veh', this)"><div class="box-h">整车进销存 <span class="code">erp-vehicle</span></div><div class="box-p">自采/集采、在途 VIN、质损隔离、合格证质押与盲盘</div></div>
-        <div class="box clickable" onclick="showDetail('sal', this)"><div class="box-h">新车销售 <span class="code">erp-sales</span></div><div class="box-p">现车24h暂锁/期货、意向金、签章、PDI联动与放车</div></div>
-        <div class="box clickable" onclick="showDetail('aft', this)"><div class="box-h">售后与配件 <span class="code">erp-aftersales</span></div><div class="box-p">全量委托书签章、增项确认、严格 FIFO 领退料、拆单结算</div></div>
-        <div class="box clickable" onclick="showDetail('fin', this)"><div class="box-h">业务财务 <span class="code">erp-finance</span></div><div class="box-p">出纳复核、单车毛利、内部抵消、T-1 对账与月结锁账</div></div>
+        <div class="box clickable" onclick="showDetail('sal', this)"><div class="box-h">新车销售 <span class="code">erp-sales</span></div><div class="box-p">现车24h暂锁/期货、意向金、合同业务关联、PDI联动与 DeliverVehicle 放车守卫</div></div>
+        <div class="box clickable" onclick="showDetail('aft', this)"><div class="box-h">售后与配件 <span class="code">erp-aftersales</span></div><div class="box-p">全量委托书签章（ext_esign_contract）、增项确认、严格 FIFO 领退料、拆单结算</div></div>
+        <div class="box clickable" onclick="showDetail('fin', this)"><div class="box-h">业务财务 <span class="code">erp-finance</span></div><div class="box-p">出纳复核、双口径单车毛利、内部抵消、T-1 对账与 @PeriodGuard 锁账</div></div>
       </div>
       <div class="sec-label">集团支撑域 & 平台运营域</div>
       <div class="grid-4">
-        <div class="box clickable" onclick="showDetail('mst', this)"><div class="box-h">主数据与目录 <span class="code">erp-master</span></div><div class="box-p">SKU 上下架集团审批、门店限价定价、BOM 套餐、共享车籍</div></div>
+        <div class="box clickable" onclick="showDetail('mst', this)"><div class="box-h">主数据与目录 <span class="code">erp-master</span></div><div class="box-p">品牌 / 整车与配件 SPU/SKU 目录、门店品牌授权、SKU 上下架集团审批、限价定价、BOM 套餐、共享车籍</div></div>
         <div class="box clickable" onclick="showDetail('apr', this)"><div class="box-h">轻量审批引擎 <span class="code">erp-approval</span></div><div class="box-p">按门店/角色/金额阈值配置多级审批，无重型 BPMN</div></div>
         <div class="box clickable" onclick="showDetail('iam', this)"><div class="box-h">组织与权限 <span class="code">erp-iam</span></div><div class="box-p">组织树+门店表、跨店兼岗动态合并、企微同步与秒级踢下线</div></div>
         <div class="box clickable" onclick="showDetail('plt', this)"><div class="box-h">SaaS 平台运营 <span class="code">erp-platform</span></div><div class="box-p">租户开通配额；默认零可见 + 租户主动限时支持代登授权</div></div>
       </div>
       <div class="sec-label">基础设施与外部集成层</div>
       <div class="grid-4">
-        <div class="box clickable" onclick="showDetail('ext', this)"><div class="box-h">外部集成适配 <span class="code">erp-integration</span></div><div class="box-p">企微/钉钉、电子签章、聚合支付、OCR、验签幂等</div></div>
-        <div class="box clickable" onclick="showDetail('inf', this)"><div class="box-h">技术底座 <span class="code">erp-infra</span></div><div class="box-p">MP拦截器、Redis锁与防刷限流、Outbox调度、@AuditLog</div></div>
+        <div class="box clickable" onclick="showDetail('ext', this)"><div class="box-h">外部集成适配 <span class="code">erp-integration</span></div><div class="box-p">企微/钉钉、ext_esign_contract 电子签章合同、聚合支付、OCR、验签幂等</div></div>
+        <div class="box clickable" onclick="showDetail('inf', this)"><div class="box-h">技术底座 <span class="code">erp-infra</span></div><div class="box-p">MP拦截器、Redis锁与防刷限流、Outbox调度、@AuditLog、@PeriodGuard</div></div>
         <div class="box clickable" onclick="showDetail('com', this)"><div class="box-h">共享内核 <span class="code">erp-common</span></div><div class="box-p">TenantContext、Snowflake ID、金额分工具、异常码</div></div>
         <div class="box clickable" onclick="showDetail('boot', this)"><div class="box-h">启动装配层 <span class="code">erp-bootstrap</span></div><div class="box-p">Spring Boot 入口、Flyway 迁移、OpenAPI 与探针</div></div>
       </div>
@@ -356,7 +357,7 @@
       </div>
       <div class="branch-grid">
         <div class="rule-box warn"><div class="rule-title">按原批次采购退货卡控</div><div class="rule-text">错件/次品退供应商必须指定原入库 batch_id，且退货量不得超过 remaining_qty（已被工单领走的配件禁止直接退给供应商）；退货同步写 PURCHASE_RETURN 流水并冲减应付。</div></div>
-        <div class="rule-box ok"><div class="rule-title">SKU 目录与盲盘治理</div><div class="rule-text">所有 SKU 新增与上下架须门店提报集团审批；门店在集团限价区间内自主定价；月度整车/配件采用移动端扫码盲盘 + 店长/财务二级审批按 FIFO 核销。</div></div>
+        <div class="rule-box ok"><div class="rule-title">品牌 / SPU / SKU 目录与盲盘治理</div><div class="rule-text">集团维护 Brand → SPU → SKU 三级目录与门店授权品牌（sys_store_brand）；SKU 新增与上下架须门店提报集团审批；门店在集团限价区间内自主定价；月度整车/配件采用移动端扫码盲盘 + 店长/财务二级审批按 FIFO 核销。</div></div>
       </div>
     </div>
   </div>
@@ -371,13 +372,13 @@
       <div class="flow-row">
         <div class="step"><span class="step-num">1</span><div class="step-title">线索转化与建单</div><div class="step-body">crm_lead 固化二级渠道归因；建 sal_order 支持现车 SPOT 与期货 PRE_ORDER + 精品礼包 BOM 展开</div></div>
         <div class="step"><span class="step-num">2</span><div class="step-title">24h 暂锁 / 意向金</div><div class="step-body">现车未付定暂锁 24h 超时自动释放防占库；谈价阶段允许先收可退意向金</div></div>
-        <div class="step"><span class="step-num">3</span><div class="step-title">特价审批 + 电子签章</div><div class="step-body">低于底价走多级审批；签完电子购车合同转存私有 OSS，实收定金（意向金自动抵扣）转长期锁车</div></div>
+        <div class="step"><span class="step-num">3</span><div class="step-title">特价审批 + 电子签章</div><div class="step-body">低于底价走多级审批；ext_esign_contract 由 erp-integration 完成签章与 OSS 归档，销售保留订单状态机；实收定金（意向金自动抵扣）转长期锁车</div></div>
         <div class="step"><span class="step-num">4</span><div class="step-title">派发 PDI 内部工单</div><div class="step-body">一键派发售后 PDI_INSTALL 工单，按 FIFO 领精品施工，质检通过回写 pdi_status=PASSED 与真实精品成本</div></div>
-        <div class="step"><span class="step-num">5</span><div class="step-title">财务/特批放车交车</div><div class="step-body">全款 100% 结清；按揭首付结清+批复函+特批放车（贷款尾款挂账）；强卡合格证在店/已赎回</div></div>
-        <div class="step"><span class="step-num">6</span><div class="step-title">转档、毛利与关怀</div><div class="step-body">自动建集团车籍 mst_customer_vehicle、核算单车综合毛利、发布交车事件生成首保/回访任务</div></div>
+        <div class="step"><span class="step-num">5</span><div class="step-title">DeliverVehicle 守卫与特批</div><div class="step-body">VIN+PDI、合同及最新补充协议 SIGNED、资金、合格证四重校验；按揭尾款走 SPECIAL_DELIVERY(FINANCE_BALANCE)，未赎证走 CERT_DEFERRED，店长+财务双审批，无裸跳过开关</div></div>
+        <div class="step"><span class="step-num">6</span><div class="step-title">转档、双口径毛利与关怀</div><div class="step-body">写 sal_delivery_record.accounting_period；建集团车籍 mst_customer_vehicle；输出交车账期快照与动态累计毛利；发交车事件生成首保/回访任务</div></div>
       </div>
       <div class="branch-grid">
-        <div class="rule-box warn"><div class="rule-title">签约后变更（换 VIN / 改价 / 增减精品）</div><div class="rule-text">必须走变更审批并重算应收；涉及合同金额或 VIN 变更须发起电子补充协议（SUPPLEMENT）；换 VIN 在同一本地事务内原子释放旧车并锁定新车，全程写字段级 Diff 审计。</div></div>
+        <div class="rule-box warn"><div class="rule-title">签约后变更（换 VIN / 改价 / 增减精品）</div><div class="rule-text">必须走变更审批并重算应收；涉及合同金额或 VIN 变更须发起 ext_esign_contract 电子补充协议（SUPPLEMENT）；换 VIN 在同一本地事务内原子释放旧车并锁定新车，全程写字段级 Diff 审计。</div></div>
         <div class="rule-box danger"><div class="rule-title">退订与违约金核算</div><div class="rule-text">统一走 fin_refund_order 退款审批：意向金/门店原因全额原路退回；客户单方违约记录 penalty_cents 扣除违约金后退余款，成功后自动解锁 VIN 并作废未完工 PDI。</div></div>
       </div>
     </div>
@@ -417,7 +418,7 @@
         <div class="step"><span class="step-num">2</span><div class="step-title">不可变流水 & 挂账核销</div><div class="step-body">金额全链路 BIGINT(分)，fin_payment_txn 只追加禁删改；支持按揭/保险/索赔/供应商批量核销</div></div>
         <div class="step"><span class="step-num">3</span><div class="step-title">跨店调拨内部往来抵消</div><div class="step-body">调拨收货自动生成内部应收/应付；单店计考核，集团合并报表自动抵消不虚增总收入</div></div>
         <div class="step"><span class="step-num">4</span><div class="step-title">T-1 自动对账闭环</div><div class="step-body">每日凌晨拉通道账单比对：长款一键补单入账；短款/金额不符须财务主管审批调账或申诉</div></div>
-        <div class="step"><span class="step-num">5</span><div class="step-title">按门店按月关账 & 导出</div><div class="step-body">存在 OPEN 差异拦截关账；关账后锁死账期（反关账须集团财务审批）；导出金蝶/用友凭证底稿记审计</div></div>
+        <div class="step"><span class="step-num">5</span><div class="step-title">账期守卫、关账与导出</div><div class="step-body">存在 OPEN 差异拦截关账；@PeriodGuard 按 (storeId, accountingPeriod) 校验并 fail-closed，REOPENED 按门店+账期审批后手动复关；导出底稿并提供交车账期快照/动态累计毛利</div></div>
       </div>
     </div>
   </div>
@@ -435,7 +436,7 @@
           <div class="box-p">
             1. <b>防刷防机器人（零额外 WAF 成本）</b>：Redis+Lua 按 tenant+user+endpoint 三级限流 + 高敏日配额（防低频拖库），三阶处置：429 → 行为滑块挑战 → 冻结 30min 秒级踢下线并企微告警<br/>
             2. Token 解析唯一 tenant_id + MP 拦截器；企微/钉钉离职递增 token_version 踢下线<br/>
-            3. 跨店兼岗动态合并；底价裁剪 null；PII 脱敏 + 看明文强审计<br/>
+            3. 跨店兼岗动态合并；DataPermissionInterceptor 声明式放行协作单据、父单据 EXISTS 继承明细、未分类表 fail-closed；底价裁剪 null；PII 脱敏 + 看明文强审计<br/>
             4. SaaS 平台默认零可见，须租户主动开 2h 授权（plt_support_grant）并记 IMPERSONATED
           </div>
         </div>
@@ -469,15 +470,15 @@ const DETAILS = {
   edge: { title: '阿里云接入层（ALB + OSS 私有桶）', code: 'HTTPS + ICP 备案 + EIP', items: ['ALB 终止 HTTPS 并按 /actuator/health/readiness 做双机滚动发布健康检查。', 'OSS 强制私有读写，展示证件/合同/环检照前后端鉴权签发 5–15 分钟短时 URL。'] },
   crm: { title: '用户运营域（erp-crm）', code: 'crm_ · 8张核心表', items: ['管理二级获客渠道/活动、线索池与集团撞单提示，贯通成交 ROI。', '订阅交车与工单离厂事件，驱动全周期维保/续保/年检/关怀规则与双轨触达（防骚扰频控+退订）。'] },
   veh: { title: '整车进销存域（erp-vehicle）', code: 'veh_ · 8张核心表', items: ['一车一档 VIN 序列化台账：覆盖自采/集采、在途 VIN、质损强制隔离、合格证银行质押追踪、24h 暂锁超时释放、跨店调拨与扫码盲盘。'] },
-  sal: { title: '新车销售域（erp-sales）', code: 'sal_ · 4张核心表', items: ['现车/期货双模式、可退意向金转抵定金、电子购车合同/补充协议签章、一键派发售后 PDI+精品内部工单、全款结清与按揭特批放车。'] },
+  sal: { title: '新车销售域（erp-sales）', code: 'sal_ · 3张核心表', items: ['现车/期货双模式、可退意向金转抵定金、销售合同业务状态与签章业务关联、DeliverVehicle 四重放车守卫与 SPECIAL_DELIVERY 特批（FINANCE_BALANCE / CERT_DEFERRED）、一键派发售后 PDI+精品内部工单。'] },
   aft: { title: '售后与配件 FIFO 域（erp-aftersales）', code: 'aft_ · 12张核心表', items: ['移动端 OCR 环检、全量强制电子签章《维保委托书》、施工增项线上确认、严格零负库存 FIFO 批次领退料、缺件跨店调拨、多付费方拆单结算与二级审批反结算。'] },
-  fin: { title: '业务财务与对账域（erp-finance）', code: 'fin_ · 10张核心表', items: ['BIGINT 分存储 + 不可变资金流水；线下公户转账出纳复核到账；单车/工单精准毛利；跨店内部往来集团合并抵消；T-1 自动对账、按月关账与金蝶/用友凭证底稿导出。'] },
-  mst: { title: '主数据与商品目录域（erp-master）', code: 'mst_ · 10张核心表', items: ['全集团统一 SKU 编码，SKU 新增/上下架须门店提报集团审批；门店在限价区间内自主定价；支持精品礼包与保养套餐 BOM 展开；集团共享客户与车辆档案。'] },
-  apr: { title: '轻量审批引擎域（erp-approval）', code: 'apr_ · 3张核心表', items: ['按业务类型、门店与金额/让利阈值配置多级角色审批，零重型 BPMN 依赖，结果通过领域事件解耦回传。'] },
-  iam: { title: '组织与权限域（erp-iam）', code: 'sys_ · 10张核心表', items: ['通用组织树（tree_path）+ 门店商业表；支持全集团角色与门店专属角色动态合并；企微/钉钉同步不覆盖本地角色，离职递增 token_version 秒级踢下线。'] },
+  fin: { title: '业务财务与对账域（erp-finance）', code: 'fin_ · 10张核心表', items: ['BIGINT 分存储 + 不可变资金流水；线下公户转账出纳复核到账；实现 PeriodPolicy 与 @PeriodGuard 账期策略；交车账期快照毛利与动态累计毛利双口径（accounting_period / biz_occurred_at）；跨店内部往来集团合并抵消；T-1 自动对账、按月关账与金蝶/用友凭证底稿导出。'] },
+  mst: { title: '主数据与商品目录域（erp-master）', code: 'mst_ · 13张核心表', items: ['维护 Brand → 整车 SPU/SKU、配件 SPU/SKU 三级目录与门店品牌授权（sys_store_brand）；SKU 新增/上下架须门店提报集团审批，门店在限价区间内自主定价；支持精品礼包与保养套餐 BOM 展开；集团共享客户与车辆档案；文件对象与 FileObjectFacade 供 erp-integration 登记签章 PDF。'] },
+  apr: { title: '轻量审批引擎域（erp-approval）', code: 'apr_ · 3张核心表', items: ['按业务类型、门店与金额/让利阈值配置多级角色审批，零重型 BPMN 依赖，结果通过领域事件解耦回传；SPECIAL_DELIVERY 统一承载 FINANCE_BALANCE / CERT_DEFERRED 交车例外，店长 + 财务双审批，一个实例可覆盖两类例外。'] },
+  iam: { title: '组织与权限域（erp-iam）', code: 'sys_ · 11张核心表', items: ['通用组织树（tree_path）+ 门店商业表 + 门店授权品牌（sys_store_brand）；DataPermissionInterceptor 按声明式元数据放行协作单据（调拨单双门店、采购单发起/目标门店），明细通过父单据 EXISTS 继承，未分类表 fail-closed；数据权限只控制可见，写动作由状态机 + 角色限定到具体一侧；支持全集团角色与门店专属角色动态合并；企微/钉钉同步不覆盖本地角色，离职递增 token_version 秒级踢下线。'] },
   plt: { title: 'SaaS 平台运营域（erp-platform）', code: 'plt_ · 3张核心表', items: ['租户开通、套餐配额管理；默认对租户业务零可见，排查须凭租户主动开启的限时技术支持授权（plt_support_grant）并记 IMPERSONATED 审计。'] },
-  ext: { title: '外部集成适配域（erp-integration）', code: 'ext_ · 2张核心表', items: ['统一 SPI 收口企微/钉钉、电子签章、聚合支付/POS、行驶证/VIN OCR；租户密钥 AES-GCM 加密入库，回调强制验签 + 全局幂等防重。'] },
-  inf: { title: '技术底座（erp-infra）', code: '限流防刷 + Outbox + Audit', items: ['MyBatis-Plus 租户/数据权限拦截器、Redis 分布式锁、Transactional Outbox 调度器、@AuditLog 字段级 Diff 与脱敏序列化器。', '内置基于 Redis+Lua 的三级限流与防机器人护栏（按 user_id 防误杀门店共享 IP、高敏接口小时/日配额、429→滑块验证→冻结踢下线告警）。'] },
+  ext: { title: '外部集成适配域（erp-integration）', code: 'ext_ · 3张核心表', items: ['统一 SPI 收口企微/钉钉、电子签章、聚合支付/POS、行驶证/VIN OCR；新增 ext_esign_contract 统一承载新车合同/补充协议/维保委托书，负责签章流程、回调与文件归档；单向依赖 erp-master，经 FileObjectFacade 登记签章 PDF 到 mst_file_object；租户密钥 AES-GCM 加密入库，回调强制验签 + 全局幂等防重。'] },
+  inf: { title: '技术底座（erp-infra）', code: '限流防刷 + Outbox + Audit + PeriodGuard', items: ['MyBatis-Plus 租户/数据权限拦截器、Redis 分布式锁、Transactional Outbox 调度器、@AuditLog 字段级 Diff 与脱敏序列化器。', '提供 @PeriodGuard 注解、AOP 拦截器与 PeriodPolicy SPI，由 erp-finance 实现账期策略；受保护写 Action 按 (storeId, accountingPeriod) 校验，跨店逐店检查且 fail-closed。', '内置基于 Redis+Lua 的三级限流与防机器人护栏（按 user_id 防误杀门店共享 IP、高敏接口小时/日配额、429→滑块验证→冻结踢下线告警）。'] },
   com: { title: '共享内核（erp-common）', code: '零业务依赖', items: ['TenantContext、Snowflake/TSID 有序 ID、金额分工具类、统一异常与响应契约。'] },
   boot: { title: '启动装配层（erp-bootstrap）', code: 'Flyway + OpenAPI', items: ['单进程打包 Spring Boot 3.x 应用、版本化 Flyway SQL 迁移脚本与 Actuator 健康检查。'] },
   mysql: { title: '阿里云 RDS MySQL 8.0（本地 Docker）', code: '共享库共享表 + 演进预留', items: ['Snowflake BIGINT 主键、tenant_id 最左前缀索引、禁用外键、delete_token 防唯一键冲突。', '四阶段演进：读写分离归档 → 大租户独立库 → 按域垂直分库 → PolarDB-X 按 tenant_id 水平分片。'] },

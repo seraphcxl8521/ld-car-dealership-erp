@@ -9,7 +9,7 @@ public class PurchaseOrderItem {
     private Long tenantId;
     private Long storeId;
     private Long poId;
-    private Long modelId;
+    private Long vehicleSkuId;
     private String vin;
     private Long unitPriceCents;
     private String status;
@@ -46,12 +46,12 @@ public class PurchaseOrderItem {
         this.poId = poId;
     }
 
-    public Long getModelId() {
-        return modelId;
+    public Long getVehicleSkuId() {
+        return vehicleSkuId;
     }
 
-    public void setModelId(Long modelId) {
-        this.modelId = modelId;
+    public void setVehicleSkuId(Long vehicleSkuId) {
+        this.vehicleSkuId = vehicleSkuId;
     }
 
     public String getVin() {

@@ -308,7 +308,7 @@
     },
     exception: {
       title: "原路退款 / 违约金 / 跨月退款 / 集团审批反关账",
-      desc: "覆盖 3 类财务高风险风控：① 退款审批 + 违约金核算 + 线上原路退回（已开票必先红冲）；② 上月已关账订单本月退订，流水记入当前未关账的本月账期；③ 历史账期确需调整须集团财务主管审批反关账（REOPENED）。",
+      desc: "覆盖 3 类财务高风险风控：① 退款审批 + 违约金核算 + 线上原路退回（已开票必先红冲）；② 上月已关账订单本月退订，accounting_period 记入当前开放账期；③ 历史账期确需调整须按门店 + 账期由集团财务主管审批反关账（REOPENED），期间每笔写入审计，调整完成后财务手动复关。",
       nodes: ["ac_close_export","sys_lock_audit","b_refund_req","ac_reopen_req","gf_approve_reopen","ch_refund","ca_refund_out","c_recv_refund","sys_cross_month"]
     }
   };
@@ -427,12 +427,13 @@
     {
       id: "sys_margin", lane: "system", col: 3, step: "⚡", tag: "实时毛利", type: "system",
       title: "单车综合毛利 & 售后 FIFO 毛利", sub: "自动汇总实收、采购/PDI/FIFO成本与返利",
-      summary: "自动计算单车综合毛利（非赠品实收 − 采购/运费/PDI/精品FIFO实际成本 + 返利冲减）与售后工单毛利（工时配件实收 − 严格 FIFO 批次成本）。",
+      summary: "不新增快照表，按双口径汇总单车综合毛利：① 交车账期快照 = 交车收入 − accounting_period <= 交车账期的已入账成本；② 动态累计 = 当前收入 − 全部已入账成本（含跨季返利）。fin_vehicle_cost_item 记录 biz_occurred_at 与 accounting_period，created_at 仅作落库时间；同时计算售后工单 FIFO 毛利。",
       rules: [
-        "所有成本项均可下钻追溯至具体采购单、VIN 与 FIFO 领料批次。"
+        "所有成本项均可下钻追溯至具体采购单、VIN 与 FIFO 领料批次。",
+        "主机厂返利与晚到成本按实际确认/发生时间记录 biz_occurred_at、按入账月记录 accounting_period，不追溯原销售月；交车后不直接修改原订单收入明细。"
       ],
-      states: ["实时经营毛利台账"],
-      tech: ["fin_vehicle_cost_item", "fifo_cost_total_cents"]
+      states: ["交车账期快照毛利 / 动态累计毛利"],
+      tech: ["fin_vehicle_cost_item (biz_occurred_at, accounting_period)", "sal_delivery_record (accounting_period)", "fifo_cost_total_cents"]
     },
 
     // Col 4
@@ -494,7 +495,7 @@
     {
       id: "ac_close_export", lane: "accountant", col: 6, step: "07", tag: "关账与导出",
       title: "门店按月关账 & 导出金蝶/用友底稿", sub: "账期置 CLOSED；一键导出凭证/毛利/账龄表",
-      summary: "次月初核对无误后执行本门店该账期（如 2026-12）关账；一键导出金蝶/用友标准凭证导入底稿、资金流水、应收应付账龄表与单车/售后毛利表。",
+      summary: "次月初核对无误后执行本门店该账期（如 2026-12）关账；一键导出金蝶/用友标准凭证导入底稿、资金流水、应收应付账龄表与双口径单车/售后毛利表。",
       rules: [
         "一期通过标准化凭证底稿对接金蝶/用友，不内建复杂会计总账。",
         "导出金额分转元精确到两位小数，与账本 100% 一致。"
@@ -504,13 +505,14 @@
     },
     {
       id: "sys_lock_audit", lane: "system", col: 6, step: "⚡", tag: "锁账与导出审计", type: "gate",
-      title: "已关账期防篡改 & 敏感导出审计", sub: "拦截历史账期修改/反结算；写 SENSITIVE_READ",
-      summary: "账期 CLOSED 后，应用层全面拦截落在该账期内的收退款、反结算、成本调整、开票登记与库存补录；每次财务导出强制写入 SENSITIVE_READ 审计（含操作人/账期/行数）。",
+      title: "PeriodGuard 全局守卫 & 敏感导出审计", sub: "按 (storeId, accountingPeriod) 校验；fail-closed + SENSITIVE_READ",
+      summary: "erp-infra 提供 @PeriodGuard / PeriodPolicy SPI，erp-finance 基于 fin_accounting_period 实现：受保护写 Action 显式传入 (storeId, accountingPeriod)，跨店动作多组逐店校验，任一门店非 OPEN/已审批 REOPENED 即整笔回滚；当前自然月首次写入幂等懒创建 OPEN，历史/未来缺失、CLOSED 或策略缺失一律 fail-closed。每次财务导出强制写 SENSITIVE_READ 审计。",
       rules: [
-        "确保月底出完报表后与金蝶/用友总账 100% 锁定一致，零事后篡改。"
+        "确保月底出完报表后与金蝶/用友总账 100% 锁定一致，零事后篡改。",
+        "拆分动作（如调出确认、调入确认）各自守卫本店账期；erp-vehicle 只依赖 erp-infra 的 @PeriodGuard，不新增对 erp-finance 的依赖。"
       ],
       states: ["历史账期硬锁死 · 导出强审计"],
-      tech: ["fin_accounting_period", "sys_audit_log (SENSITIVE_READ)"]
+      tech: ["@PeriodGuard", "PeriodPolicy", "fin_accounting_period", "sys_audit_log (SENSITIVE_READ)"]
     },
 
     // Col 7 (Exception Zone)
@@ -557,9 +559,9 @@
     {
       id: "ac_reopen_req", lane: "accountant", col: 7, step: "E2", tag: "红冲/反关账", type: "exception",
       title: "发票红冲校验 & 申请反关账", sub: "已开票必先红冲；调整历史账期提反关账",
-      summary: "退车或反结算前核验并登记发票红冲/作废；若确需调整已关账历史账期数据，向集团财务主管发起反关账申请。",
+      summary: "退车或反结算前核验并登记发票红冲/作废；若确需调整已关账历史账期数据，按“门店 + 账期”向集团财务主管发起反关账申请，不细化到具体单据。",
       rules: [
-        "常规跨月退款无需反关账，直接记入本月未关账账期。"
+        "常规跨月退款无需反关账，fin_refund_order.accounting_period 与 fin_payment_txn.accounting_period 记入当前开放账期。"
       ],
       states: ["发票红冲 / 提反关账申请"],
       tech: ["fin_invoice_record", "fin_accounting_period"]
@@ -567,9 +569,9 @@
     {
       id: "gf_approve_reopen", lane: "groupfin", col: 7, step: "E3", tag: "高危审批", type: "approval",
       title: "退款审批 & 集团审批反关账", sub: "审批退订扣款；仅集团财务主管可批 REOPENED",
-      summary: "审批大额退款与违约金方案；历史已关账期的反关账权限严格收敛在集团财务主管，审批通过后账期回退 REOPENED。",
+      summary: "审批大额退款与违约金方案；历史已关账期的反关账权限严格收敛在集团财务主管，按门店 + 账期审批通过后状态回退 REOPENED；调整完成后由财务重新关账，不自动关账。",
       rules: [
-        "门店财务无权私自反关账，保障集团财报严肃性。"
+        "门店财务无权私自反关账，保障集团财报严肃性；REOPENED 期间每笔写入仍强制记录 sys_audit_log。"
       ],
       states: ["CLOSED → REOPENED / 放行退款"],
       tech: ["apr_instance", "fin_accounting_period"]
@@ -577,7 +579,7 @@
     {
       id: "sys_cross_month", lane: "system", col: 7, step: "⚡", tag: "跨月与强审计", type: "system",
       title: "跨月退款记本月 & 全量强审计", sub: "绝不回改上月流水；反关账全量记字段 Diff",
-      summary: "上月已关账订单在本月发生退订退款时，退款流水与红字单据严格记入当前未关账的本月账期；反关账原因及后续全部修改同事务写入 sys_audit_log。",
+      summary: "上月已关账订单在本月发生退订退款时，退款流水与红字单据通过 accounting_period 严格记入当前开放账期；反关账原因及 REOPENED 期间每笔修改均写入 sys_audit_log。",
       rules: [
         "满足企业会计准则与内控稽核要求，历史已关账流水永不被静默篡改。"
       ],

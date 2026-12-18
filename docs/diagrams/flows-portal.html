@@ -280,7 +280,7 @@
   <footer class="status-bar">
     <div class="status-left">
       <strong id="statusName">新车销售全流程</strong>
-      <span id="statusDesc">现车 24h 暂锁 / 期货配额 / 意向金转抵 / PDI 精品 / 按揭特批放车 / 退订违约金</span>
+      <span id="statusDesc">现车 24h 暂锁 / 期货配额 / 意向金转抵 / DeliverVehicle 守卫 / SPECIAL_DELIVERY 特批 / 双口径毛利</span>
     </div>
     <div>
       <span>当前文件：</span>
@@ -298,7 +298,7 @@
       name: "新车销售全流程",
       file: "interactive/01-sales-flow.html",
       color: "#2563eb",
-      desc: "线索防撞单 → 现车 24h 暂锁 / 期货配额 → 意向金转抵与电子签章 → PDI 精品 → 全款/按揭特批放车 → 车籍毛利与 CRM 关怀"
+      desc: "线索防撞单 → 现车 24h 暂锁 / 期货配额 → 意向金转抵与 ext_esign_contract 签章 → PDI 精品 → DeliverVehicle 守卫与 SPECIAL_DELIVERY 特批 → 双口径毛利与 CRM 关怀"
     },
     {
       id: "aftersales",
@@ -314,7 +314,7 @@
       name: "采购与验收入库",
       file: "interactive/03-procurement-flow.html",
       color: "#059669",
-      desc: "门店自采 / 集团集采 → 在途 VIN 预配 → 扫 VIN 验车与质损隔离 → 合格证库融赎证 → 配件不含税 FIFO 建批与原批次退货"
+      desc: "门店自采 / 集团集采 → 在途 VIN 预配 → 扫 VIN 验车与质损隔离 → 合格证库融赎证与延期补证特批 → 配件不含税 FIFO 建批与原批次退货"
     },
     {
       id: "finance",
@@ -322,7 +322,7 @@
       name: "业务财务与对账月结",
       file: "interactive/04-finance-flow.html",
       color: "#e11d48",
-      desc: "多渠道收款与公户双步复核 → 跨店内部往来自动抵消 → T-1 日终对账与长短款闭环 → 按月锁账防篡改 → 金蝶/用友凭证导出"
+      desc: "多渠道收款与公户双步复核 → 跨店内部往来自动抵消 → T-1 日终对账与长短款闭环 → @PeriodGuard 账期守卫与按月锁账 → 交车账期快照/动态累计毛利与金蝶/用友导出"
     },
     {
       id: "catalog",
@@ -330,7 +330,7 @@
       name: "商品目录与盘点预警",
       file: "interactive/05-catalog-inventory-flow.html",
       color: "#d97706",
-      desc: "集团统一 SKU 上下架审批 → 门店限价自主定价 → 套餐 BOM 展开 → 移动端扫码盲盘与 FIFO 二级核销 → 库龄/安全库存/呆滞件预警"
+      desc: "集团维护 Brand → SPU → SKU 目录与门店品牌授权 → SKU/SPU 上下架集团审批 → 门店限价自主定价 → 套餐 BOM 展开 → 移动端扫码盲盘与 FIFO 二级核销 → 库龄/安全库存/呆滞件预警"
     },
     {
       id: "iam-crm",
@@ -338,7 +338,7 @@
       name: "IAM 安全与 CRM 运营",
       file: "interactive/06-iam-crm-flow.html",
       color: "#0f766e",
-      desc: "五重权限防护与底价裁剪 → 跨店兼岗与企微离职秒踢 → SaaS 限时支持授权与热冷审计 → CRM 二级渠道归因与单一归属双轨关怀"
+      desc: "五重权限防护与声明式 DataPermissionInterceptor → 跨店兼岗与企微离职秒踢 → SaaS 限时支持授权与热冷审计 → CRM 二级渠道归因与单一归属双轨关怀"
     }
   ];
 

@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 
 @Service
@@ -127,6 +128,7 @@ public class PaymentService {
         txn.setAmountCents(pay.getAmountCents());
         txn.setOperatorId(current.userId());
         txn.setOccurredAt(LocalDateTime.now());
+        txn.setAccountingPeriod(YearMonth.now().toString());
         paymentTxnMapper.insert(txn);
 
         if ("PAID".equals(ar.getStatus()) && "VEHICLE_SALES".equals(ar.getBizType())) {

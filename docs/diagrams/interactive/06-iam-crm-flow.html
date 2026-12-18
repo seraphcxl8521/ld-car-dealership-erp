@@ -374,10 +374,11 @@
     {
       id: "sys_five_layers", lane: "system", col: 2, step: "⚡", tag: "五重防护", type: "gate",
       title: "五重权限防护 & 字段底价裁剪", sub: "租户→会话→兼岗合并→DataScope→底价null/脱敏",
-      summary: "每次 API 请求依次过 5 层：① 仅从验签 Token 取 tenant_id；② 校验 Redis 会话与 token_version；③ 校验 X-Store-Id 合并全集团+本店角色；④ RBAC 权限码 + MP 组织树 DataScope 注入；⑤ 响应阶段无底价权限直接裁剪返回 null，PII 默认掩码。",
+      summary: "每次 API 请求依次过 5 层：① 仅从验签 Token 取 tenant_id；② 校验 Redis 会话与 token_version；③ 校验 X-Store-Id 合并全集团+本店角色；④ RBAC 权限码 + DataPermissionInterceptor 按声明式元数据注入 DataScope；⑤ 响应阶段无底价权限直接裁剪返回 null，PII 默认掩码。",
       rules: [
         "销售顾问查车辆详情，purchasePriceCents 服务端直接返 null 绝不下发。",
-        "点看明文单独调解密接口并实时记 SENSITIVE_READ 审计（限流 <=30/h, <=100/天）。"
+        "点看明文单独调解密接口并实时记 SENSITIVE_READ 审计（限流 <=30/h, <=100/天）。",
+        "调拨单按 from_store_id/to_store_id、采购单按 store_id/target_store_id 放行，明细通过父单据 EXISTS 继承可见性；共享表白名单外未分类表 fail-closed；数据权限只控制可见，写动作由状态机 + 角色限定到具体一侧。"
       ],
       states: ["五重校验 + 服务端字段裁剪"],
       tech: ["TenantLineInnerInterceptor", "DataPermissionInterceptor"]

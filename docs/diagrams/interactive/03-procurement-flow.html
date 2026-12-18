@@ -325,10 +325,12 @@
     {
       id: "p_create", lane: "proc", col: 1, step: "01", tag: "双模式建单",
       title: "发起整车 / 配件采购单", sub: "门店自采（STORE）或 集团集采（GROUP）",
-      summary: "门店采购员或集团集采专员创建整车采购单（veh_purchase_order）或配件采购单（aft_part_purchase_order，含常规补货与售后急采）。",
+      summary: "门店采购员或集团集采专员创建整车采购单（veh_purchase_order，明细选 vehicle_sku_id）或配件采购单（aft_part_purchase_order，明细选 part_sku_id，含常规补货与售后急采）；建单与验收入库前校验 SKU 所属品牌在门店 sys_store_brand 中为 ACTIVE。",
       rules: [
         "门店自采：入本店仓，应付挂本店独立核算。",
-        "集团集采：支持「直发门店」或「先入集团总仓再调拨下发」，应付归属口径清晰可控。"
+        "集团集采：支持「直发门店」或「先入集团总仓再调拨下发」，应付归属口径清晰可控。",
+        "门店未授权品牌拒绝新建采购单及验收入库；特殊跨品牌调拨走显式审批豁免，存量库存与历史单据不追溯。",
+        "数据权限：采购单按 store_id 与 target_store_id 放行，明细通过父单据 EXISTS 继承可见性；发起方审批/取消，目标门店确认收货，数据权限只控制可见性。"
       ],
       states: ["采购单：DRAFT"],
       tech: ["veh_purchase_order", "aft_part_purchase_order"]
@@ -342,7 +344,7 @@
         "未发运作废的草稿单可直接置为 CANCELLED。"
       ],
       states: ["预警触发 → 一键生单"],
-      tech: ["mst_part", "aft_part_stock", "erp-aftersales"]
+      tech: ["mst_part_sku", "aft_part_stock", "erp-aftersales"]
     },
 
     // Col 2
@@ -461,7 +463,7 @@
       title: "并发锁更总库 & 写成本/入库流水", sub: "保证批次余额之和 == 总库存余额",
       summary: "配件入库按 lock:part 加 Redis 锁并乐观锁更新总库存，确保高并发入库与领料同时发生时账实 100% 相等；整车同步写入单车成本台账。",
       rules: [
-        "整车写入 fin_vehicle_cost_item (PURCHASE / FREIGHT) 与 veh_vehicle_txn (INBOUND)。",
+        "整车写入 fin_vehicle_cost_item (PURCHASE / FREIGHT，含 biz_occurred_at、accounting_period) 与 veh_vehicle_txn (INBOUND)。",
         "配件校验 aft_part_stock.version，同步写不可变 PURCHASE_IN 流水。"
       ],
       states: ["批次与总库严格守恒"],
@@ -482,12 +484,12 @@
     {
       id: "apr_cert_exc", lane: "approval", col: 5, step: "06C", tag: "特批放行", type: "approval",
       title: "合格证未赎回「先交车后补证」特批", sub: "门店总经理 + 财务双审批（例外场景）",
-      summary: "极少数需在合格证尚未赎回前先交车时，必须走门店总经理 + 财务双特批并留存强审计记录，否则系统一律拦截交车。",
+      summary: "极少数需在合格证尚未赎回前先交车时，必须走 apr_rule.biz_type = SPECIAL_DELIVERY（summary_json.exception_types 记录 CERT_DEFERRED），由店长 + 财务双审批并留存强审计记录，否则 DeliverVehicle 一律拦截交车；可与 FINANCE_BALANCE 共用同一审批实例。",
       rules: [
-        "严控合规风险，杜绝无授权放车导致客户无法上牌引发重大客诉。"
+        "交车时保持真实 cert_status（PLEDGED / NOT_ARRIVED）且 sal_delivery_record.certificate_handed_over=false；补证后 REDEEMED、移交后 HANDED_OVER 并回填 true，全程审计；无裸跳过开关。"
       ],
       states: ["特批放行 / 驳回拦截"],
-      tech: ["apr_instance", "sys_audit_log"]
+      tech: ["apr_instance (SPECIAL_DELIVERY)", "sal_delivery_record", "sys_audit_log"]
     },
     {
       id: "vw_damage_cert", lane: "vehwh", col: 5, step: "06", tag: "质损与合格证", type: "exception",
@@ -495,7 +497,7 @@
       summary: "运输质损车置为 DAMAGED_LOCKED 强制隔离，经售后整备完工质检后置 REPAIRED 解除锁定；同步维护每台车的合格证号与在店/质押状态。",
       rules: [
         "合格证处于 PLEDGED（银行质押）时允许销售锁车签约，但交车前必须赎证。",
-        "质损车隔离期间严禁任何销售锁车或跨店调拨。"
+        "质损车隔离期间严禁任何销售锁车或跨店调拨；先交车后补证例外不伪造合格证状态。"
       ],
       states: ["DAMAGED_LOCKED → REPAIRED", "cert_status: PLEDGED/IN_STORE"],
       tech: ["veh_vehicle_unit (damage_status, cert_status)"]
