@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.ld.cardealer</groupId>
-        <artifactId>ld-car-dealer-erp-demo</artifactId>
+        <artifactId>ld-car-dealer-erp</artifactId>
         <version>0.0.1-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>

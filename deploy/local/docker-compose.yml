@@ -1,0 +1,135 @@
+name: erp-local
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-local1234}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-erp_local}"
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${LOCAL_MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD:-local_dev_redis_password}"
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-local_dev_redis_password}"
+    ports:
+      - "127.0.0.1:${LOCAL_REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-local_dev_minio_password}"
+    ports:
+      - "127.0.0.1:${LOCAL_MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${LOCAL_MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  erp-backend:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/backend.Dockerfile
+    image: erp-backend:local
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: local-docker
+      LOCAL_DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-erp_local}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+      LOCAL_DB_USERNAME: root
+      LOCAL_DB_PASSWORD: "${MYSQL_ROOT_PASSWORD:-local1234}"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-local_dev_redis_password}"
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-local_dev_minio_password}"
+      JAVA_OPTS: "${BACKEND_JAVA_OPTS:--Xms256m -Xmx512m}"
+    ports:
+      - "127.0.0.1:${LOCAL_BACKEND_PORT:-18080}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  erp-web:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/web.Dockerfile
+    image: erp-web:local
+    restart: unless-stopped
+    environment:
+      BACKEND_UPSTREAM: erp-backend:8080
+    ports:
+      - "127.0.0.1:${LOCAL_WEB_PORT:-8080}:80"
+    depends_on:
+      erp-backend:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  mysql_data:
+  redis_data:
+  minio_data:

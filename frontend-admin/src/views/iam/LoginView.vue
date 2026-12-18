@@ -7,10 +7,11 @@ import { useSessionStore } from '../../stores/session'
 const router = useRouter()
 const session = useSessionStore()
 const loading = ref(false)
-const form = reactive({
-  tenantId: 1001,
-  username: 'sales-a1',
-  password: 'demo1234',
+const demoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+const form = reactive<{ tenantId: number | undefined; username: string; password: string }>({
+  tenantId: demoMode ? 1001 : undefined,
+  username: demoMode ? 'sales-a1' : '',
+  password: demoMode ? 'demo1234' : '',
 })
 
 const accounts = [
@@ -26,9 +27,14 @@ function pickAccount(account: (typeof accounts)[number]) {
 }
 
 async function submit() {
+  const tenantId = Number(form.tenantId)
+  if (!Number.isInteger(tenantId) || tenantId <= 0 || !form.username.trim() || !form.password) {
+    ElMessage.warning('请填写完整的租户 ID、账号和密码')
+    return
+  }
   loading.value = true
   try {
-    await session.login(form.tenantId, form.username, form.password)
+    await session.login(tenantId, form.username, form.password)
     router.push('/dashboard')
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '登录失败')
@@ -44,7 +50,7 @@ async function submit() {
       <div class="eyebrow">4S DEALERSHIP ERP · VERTICAL SLICE</div>
       <h1>车行集团业务后台</h1>
       <p class="subtitle">
-        演示链路：采购入库 → 锁车建单 → 线下转账复核 → PDI → 交车转档
+        {{ demoMode ? '演示链路：采购入库 → 锁车建单 → 线下转账复核 → PDI → 交车转档' : '多门店 4S 集团一体化业务管理平台' }}
       </p>
       <el-form label-position="top" @submit.prevent="submit">
         <el-form-item label="租户 ID">
@@ -60,19 +66,21 @@ async function submit() {
           登录
         </el-button>
       </el-form>
-      <el-divider>演示账号</el-divider>
-      <div class="accounts">
-        <el-button
-          v-for="account in accounts"
-          :key="account.username"
-          size="small"
-          plain
-          @click="pickAccount(account)"
-        >
-          {{ account.label }}
-        </el-button>
-      </div>
-      <p class="hint">密码仅用于本地 demo 种子账号：{{ form.password }}</p>
+      <template v-if="demoMode">
+        <el-divider>演示账号</el-divider>
+        <div class="accounts">
+          <el-button
+            v-for="account in accounts"
+            :key="account.username"
+            size="small"
+            plain
+            @click="pickAccount(account)"
+          >
+            {{ account.label }}
+          </el-button>
+        </div>
+        <p class="hint">密码仅用于本地 demo 种子账号：{{ form.password }}</p>
+      </template>
     </div>
   </div>
 </template>

@@ -79,5 +79,5 @@ docs/                既有产品、架构和流程图文档
 
 - H2 只用于本地 demo，不是 MySQL 8 验证结果。
 - 未接真实电子签章、支付、OCR、企微/钉钉、OSS。
-- 未实现售后、CRM、审批引擎、移动端页面、Docker Compose、Redis、Outbox。
+- 未实现售后、CRM、审批引擎、移动端页面；本地 Docker 仿真与双 ECS 生产部署模板已提供，但业务代码尚未接入 Redis / Outbox。
 - 字段级 PII 加密、生产级审计归档、完整 RBAC 管理界面不在本轮范围。

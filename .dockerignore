@@ -1,0 +1,15 @@
+.git
+.gitignore
+.run
+**/node_modules
+**/target
+**/dist
+**/*.mv.db
+**/*.trace.db
+backend/data
+backend/erp-bootstrap/data
+demo-promo
+e2e
+docs
+**/.env
+**/.env.*

@@ -23,5 +23,10 @@ playwright-report/
 # Runtime logs and PIDs
 .run/
 
+# Local environment files
+**/.env
+**/.env.*
+!**/.env.example
+
 # macOS
 .DS_Store

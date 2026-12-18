@@ -12,10 +12,10 @@
     </parent>
 
     <groupId>com.ld.cardealer</groupId>
-    <artifactId>ld-car-dealer-erp-demo</artifactId>
+    <artifactId>ld-car-dealer-erp</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>ld-car-dealer-erp-demo</name>
+    <name>ld-car-dealer-erp</name>
 
     <modules>
         <module>erp-common</module>

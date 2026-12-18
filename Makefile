@@ -3,11 +3,17 @@ ROOT := $(CURDIR)
 JAVA_HOME ?= /opt/homebrew/opt/openjdk@21
 MVN ?= /opt/homebrew/bin/mvn
 PNPM ?= pnpm
+TAG ?= $(shell git rev-parse --short HEAD)
+PLATFORM ?= linux/amd64
+DOCKER ?= docker
+ACR_REGISTRY ?=
+ACR_NAMESPACE ?=
 LOG_DIR := $(ROOT)/.run
 BACKEND_LOG := $(LOG_DIR)/backend.log
 FRONTEND_LOG := $(LOG_DIR)/frontend.log
 
-.PHONY: check-env demo-up demo-down demo-reset demo-status verify verify-backend verify-frontend verify-e2e
+.PHONY: check-env demo-up demo-down demo-reset demo-status verify verify-backend verify-frontend verify-e2e \
+	local-up local-down docker-build docker-push
 
 check-env:
 	@test -x "$(JAVA_HOME)/bin/java" || (echo "Need JDK 21 at $(JAVA_HOME). Run: brew install openjdk@21" && exit 1)
@@ -36,7 +42,7 @@ demo-up: check-env
 		echo "Frontend already running on 5173"; \
 	else \
 		echo "Starting frontend on 5173 (log: $(FRONTEND_LOG))"; \
-		cd frontend-admin && nohup $(PNPM) dev > "$(LOG_DIR)/frontend.log" 2>&1 & \
+		cd frontend-admin && VITE_DEMO_MODE=true nohup $(PNPM) dev > "$(LOG_DIR)/frontend.log" 2>&1 & \
 			echo $$! > "$(LOG_DIR)/frontend.pid"; \
 		sleep 2; \
 		curl -fsS http://localhost:5173 >/dev/null 2>&1 || (echo "Frontend failed to start; see $(FRONTEND_LOG)" && exit 1); \
@@ -77,3 +83,28 @@ verify-e2e: check-env
 
 verify: verify-backend verify-frontend
 	@echo "Backend tests and frontend checks passed. E2E: make verify-e2e"
+
+local-up:
+	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to start local stack" && exit 1)
+	$(DOCKER) compose -f deploy/local/docker-compose.yml up -d --build
+
+local-down:
+	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to stop local stack" && exit 1)
+	$(DOCKER) compose -f deploy/local/docker-compose.yml down
+
+docker-build:
+	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker with buildx to build images" && exit 1)
+	@test -n "$(TAG)" || (echo "TAG is required (defaults to git short sha)" && exit 1)
+	$(DOCKER) buildx build --platform "$(PLATFORM)" -f deploy/docker/backend.Dockerfile -t "erp-backend:$(TAG)" --load .
+	$(DOCKER) buildx build --platform "$(PLATFORM)" -f deploy/docker/web.Dockerfile -t "erp-web:$(TAG)" --load .
+
+docker-push:
+	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to push images" && exit 1)
+	@test -n "$(ACR_REGISTRY)" || (echo "ACR_REGISTRY is required" && exit 1)
+	@test -n "$(ACR_NAMESPACE)" || (echo "ACR_NAMESPACE is required" && exit 1)
+	@test -n "$(TAG)" || (echo "TAG is required" && exit 1)
+	@test "$(TAG)" != "latest" || (echo "TAG=latest is not allowed; push a git commit tag" && exit 1)
+	$(DOCKER) tag "erp-backend:$(TAG)" "$(ACR_REGISTRY)/$(ACR_NAMESPACE)/erp-backend:$(TAG)"
+	$(DOCKER) tag "erp-web:$(TAG)" "$(ACR_REGISTRY)/$(ACR_NAMESPACE)/erp-web:$(TAG)"
+	$(DOCKER) push "$(ACR_REGISTRY)/$(ACR_NAMESPACE)/erp-backend:$(TAG)"
+	$(DOCKER) push "$(ACR_REGISTRY)/$(ACR_NAMESPACE)/erp-web:$(TAG)"
