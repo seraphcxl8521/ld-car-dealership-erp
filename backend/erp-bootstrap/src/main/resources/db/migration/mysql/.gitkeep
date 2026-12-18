@@ -1,0 +1,1 @@
+-- Reserved for MySQL-specific Flyway migrations, such as sys_audit_log RANGE partitions.

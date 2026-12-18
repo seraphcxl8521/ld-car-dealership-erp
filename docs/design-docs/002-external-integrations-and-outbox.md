@@ -14,7 +14,7 @@
 
 ## 约束
 
-- 生产环境部署在阿里云（ECS + RDS MySQL 8.0 + Tair Redis + OSS），本地开发使用 Docker Compose（MySQL + Redis + MinIO）。
+- 生产起步环境部署在阿里云双 ECS + OSS（`ECS-App` 跑 Nginx/Spring Boot，`ECS-Data` 跑 Docker MySQL 8.0 + Redis 7.x，详见 [ADR-006](006-ecs-oss-docker-production-topology.md)），本地开发使用 Docker Compose（MySQL + Redis + MinIO）。
 - 一期不引入 RabbitMQ / RocketMQ，减少容器运维与排查面。
 - 证件、合同、环检照片包含敏感客户信息，不可公网裸奔。
 

@@ -1,0 +1,79 @@
+# Demo v1 垂直切片
+
+- 状态：Active
+- 负责人：Derek Chen
+- 开始日期：2026-12-18
+- 关联规格/设计：[新车销售全流程](../product-specs/vehicle-sales-flow.md)、[采购与验收入库](../product-specs/procurement-and-inbound.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)
+
+## 目标
+
+交付一个可在本机启动、可在浏览器中操作的 4S 店 ERP 技术 demo，跑通：
+
+`整车采购入库 → VIN 在库 → 锁车建单 → 线下转账出纳复核 → PDI 合格 → 交车转档`
+
+同时验证模块化单体边界、租户/门店隔离、显式状态机和 H2 + Flyway 启动链路。
+
+## 背景与约束
+
+- 仓库目前只有产品、架构和流程图文档，没有应用源码。
+- 本机没有 Java、Maven、Docker、MySQL；demo 使用 JDK 21 + Maven、H2 文件库、Vue 3 + Element Plus。
+- H2 只用于本地 demo，不能替代正式 MySQL 8 验证。
+- 不接真实电子签章、支付、OCR、企微/钉钉、OSS。
+- 不引入售后、CRM、审批引擎、平台运营端、移动端页面、Docker Compose、Redis、Outbox。
+
+## 范围
+
+- 后端 8 个 Maven 模块：`erp-common`、`erp-infra`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-finance`、`erp-bootstrap`。
+- 前端 `frontend-admin`：登录、工作台、整车库存、采购入库、销售订单、订单详情、出纳复核、交车结果。
+- Flyway 初始化表与 demo seed。
+- 启动、重置、验证脚本与最小测试。
+
+## 非目标
+
+- 不建 13 个后端模块的空壳。
+- 不做完整 RBAC 管理界面、MFA、字段级 PII 加密和附件上传。
+- 不做真实支付、签章、OCR、组织同步。
+- 不做生产级备份、监控、审计归档和性能压测。
+- 不把 H2 迁移结果声称为 MySQL 已验证。
+
+## 步骤
+
+- [x] 环境与骨架：JDK 21、Maven 多模块、Vue/Vite、H2 + Flyway、`make demo-up` 可启动
+- [x] 登录与租户/门店：种子租户、门店、用户、角色；登录、`X-Store-Id` 校验、跨租户拒绝
+- [x] 整车与采购：采购单、VIN 入库、在库列表、锁车/解锁与过期扫描
+- [x] 销售与收款：建单、锁车关联、应收生成、线下转账制单、出纳复核、状态推进
+- [x] 交车闭环：PDI 合格校验、交车确认、VIN 转客户车辆档案、交车记录、剩余应收
+- [x] 验证与演示材料：后端测试、前端类型检查/构建、Playwright 主流程、README-DEMO
+
+## 验证
+
+- `make demo-up`：后端 `8080`、前端 `5173` 启动并能打开登录页。
+- `curl http://localhost:8080/actuator/health`：返回 `UP`。
+- `make verify-backend`：后端测试通过。
+- `make verify-frontend`：前端类型检查和生产构建通过。
+- `make verify-e2e`：Playwright 使用本机 Chrome 跑通主流程。
+
+## 风险与回退
+
+- H2 与 MySQL 方言存在差异：在 README-DEMO 中标明，正式验收必须在 MySQL 8 上重跑迁移。
+- 锁车过期扫描需要演示时长可配置；种子和 demo profile 使用短时长，不等待真实 24 小时。
+- 若 Playwright 下载浏览器失败，使用本机 Chrome channel，不阻塞后端和前端验证。
+
+## 结果（完成时填写）
+
+- 实际结果：8 个后端 Maven 模块 + Vue PC 管理端 + H2/Flyway + Playwright E2E 已落地；主链路可真实操作。
+- 验证证据：
+  - `JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -f backend/pom.xml test`：通过（1 个集成测试，覆盖跨租户隔离、未复核不计实收、销售不能复核、未 PDI 不能交车）。
+  - `pnpm run typecheck && pnpm run build`：通过；构建有单 chunk > 500 kB 提示，非阻塞。
+  - `npx playwright test --reporter=line --timeout=30000`：1 passed，覆盖入库、锁车、PDI、线下转账、出纳复核、交车。
+  - 直接启动 jar 验证：`GET /api/vehicles` 返回 `id: "5001"` 等字符串 ID，避免 JavaScript 精度丢失。
+- 与计划的偏差：
+  - 未实现质损隔离演示字段的完整 UI；实体已保留 `damageStatus`，入库固定为 `NONE`。
+  - 未实现 `V900__demo_seed.sql` 独立 seed；种子直接放在 `V1__core_schema.sql`，因为本 demo 使用一次性 H2 文件库。
+  - 锁车过期扫描当前只扫描演示租户 `1001`，且未在 UI 暴露倒计时配置。
+  - `make demo-up` 在 Codex 命令会话结束后，后台进程可能被外层回收；`make verify-e2e` 改用 Playwright 自托管前后端，验证更稳定。
+- 遗留技术债：
+  - H2 与 MySQL 8 方言差异未验证。
+  - `@AuditLog` 切面只记录动作，未写入 targetId/vin/Diff；业务服务内另写了显式审计记录。
+  - 登录会话只支持密码登录，无 Refresh Token、无企微/钉钉。
+  - 详情页 `vehicleStatus` 在车辆已交付后会从当前门店列表消失，页面显示 `UNKNOWN`；这是演示数据范围问题。

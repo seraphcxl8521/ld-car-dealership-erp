@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: ld-car-dealer-erp
+  profiles:
+    default: demo
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+server:
+  port: 8080
+
+logging:
+  level:
+    com.ld.cardealer: INFO
+    org.springframework.web: WARN
+    org.flywaydb: INFO

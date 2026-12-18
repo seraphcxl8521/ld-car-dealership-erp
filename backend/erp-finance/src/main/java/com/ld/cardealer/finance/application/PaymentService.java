@@ -1,0 +1,147 @@
+package com.ld.cardealer.finance.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.Money;
+import com.ld.cardealer.finance.api.ReceivableFacade;
+import com.ld.cardealer.finance.api.ReceivablePaidEvent;
+import com.ld.cardealer.finance.domain.PaymentOrder;
+import com.ld.cardealer.finance.domain.PaymentTxn;
+import com.ld.cardealer.finance.domain.Receivable;
+import com.ld.cardealer.finance.infrastructure.PaymentOrderMapper;
+import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
+import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
+import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+public class PaymentService {
+
+    public record CreateTransferRequest(long arId, long amountCents, String voucherNote) {
+    }
+
+    private final PaymentOrderMapper paymentOrderMapper;
+    private final PaymentTxnMapper paymentTxnMapper;
+    private final ReceivableMapper receivableMapper;
+    private final ReceivableFacade receivableFacade;
+    private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
+
+    public PaymentService(PaymentOrderMapper paymentOrderMapper, PaymentTxnMapper paymentTxnMapper,
+                          ReceivableMapper receivableMapper, ReceivableFacade receivableFacade,
+                          AuditService auditService, ApplicationEventPublisher eventPublisher) {
+        this.paymentOrderMapper = paymentOrderMapper;
+        this.paymentTxnMapper = paymentTxnMapper;
+        this.receivableMapper = receivableMapper;
+        this.receivableFacade = receivableFacade;
+        this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
+    }
+
+    public List<PaymentOrder> pendingCashierQueue() {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireFinanceRole(current);
+        return paymentOrderMapper.selectList(new LambdaQueryWrapper<PaymentOrder>()
+                .eq(PaymentOrder::getStoreId, current.currentStoreId())
+                .eq(PaymentOrder::getStatus, "PENDING_CASHIER_CONFIRM")
+                .orderByAsc(PaymentOrder::getCreatedAt));
+    }
+
+    @Transactional
+    public PaymentOrder createTransfer(CreateTransferRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_CONSULTANT")) {
+            throw BizException.forbidden("Current role cannot create a transfer payment");
+        }
+        Money.requirePositive(request.amountCents(), "amountCents");
+        Receivable ar = receivableFacade.requireForStore(
+                current.tenantId(), current.currentStoreId(), request.arId());
+        long outstanding = ar.getReceivableCents() - ar.getReceivedCents();
+        if (request.amountCents() > outstanding) {
+            throw BizException.badRequest("Transfer amount exceeds outstanding receivable");
+        }
+
+        PaymentOrder pay = new PaymentOrder();
+        pay.setId(IdWorker.getId());
+        pay.setStoreId(current.currentStoreId());
+        pay.setPayOrderNo("PAY-" + IdWorker.getId());
+        pay.setArId(ar.getId());
+        pay.setBizType(ar.getBizType());
+        pay.setBizId(ar.getBizId());
+        pay.setPayChannel("BANK_TRANSFER");
+        pay.setAmountCents(request.amountCents());
+        pay.setStatus("PENDING_CASHIER_CONFIRM");
+        pay.setVoucherNote(request.voucherNote());
+        pay.setCreatedAt(LocalDateTime.now());
+        paymentOrderMapper.insert(pay);
+
+        auditService.record("WRITE", "TRANSFER_PAYMENT_CREATED", "PAYMENT_ORDER", pay.getId(),
+                pay.getPayOrderNo(), null,
+                "Transfer submitted, waiting for cashier confirmation", "SUCCESS");
+        return pay;
+    }
+
+    @Transactional
+    public PaymentOrder confirm(long paymentOrderId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireFinanceRole(current);
+        PaymentOrder pay = paymentOrderMapper.selectById(paymentOrderId);
+        if (pay == null || !pay.getStoreId().equals(current.currentStoreId())
+                || !pay.getTenantId().equals(current.tenantId())) {
+            throw BizException.notFound("Payment order is not in the current store");
+        }
+        if (!"PENDING_CASHIER_CONFIRM".equals(pay.getStatus())) {
+            throw BizException.conflict("Payment order is not waiting for cashier confirmation");
+        }
+        Receivable ar = receivableFacade.requireForStore(
+                current.tenantId(), current.currentStoreId(), pay.getArId());
+        long received = ar.getReceivedCents() + pay.getAmountCents();
+        if (received > ar.getReceivableCents()) {
+            throw BizException.badRequest("Confirmed amount exceeds receivable");
+        }
+
+        pay.setStatus("SUCCESS");
+        pay.setConfirmedBy(current.userId());
+        pay.setConfirmedAt(LocalDateTime.now());
+        paymentOrderMapper.updateById(pay);
+
+        ar.setReceivedCents(received);
+        ar.setStatus(received == ar.getReceivableCents() ? "PAID" : "PARTIAL_PAID");
+        receivableMapper.updateById(ar);
+
+        PaymentTxn txn = new PaymentTxn();
+        txn.setId(IdWorker.getId());
+        txn.setStoreId(current.currentStoreId());
+        txn.setTxnNo("TXN-" + IdWorker.getId());
+        txn.setDirection("IN");
+        txn.setPayChannel(pay.getPayChannel());
+        txn.setPayOrderId(pay.getId());
+        txn.setArId(ar.getId());
+        txn.setAmountCents(pay.getAmountCents());
+        txn.setOperatorId(current.userId());
+        txn.setOccurredAt(LocalDateTime.now());
+        paymentTxnMapper.insert(txn);
+
+        if ("PAID".equals(ar.getStatus()) && "VEHICLE_SALES".equals(ar.getBizType())) {
+            eventPublisher.publishEvent(new ReceivablePaidEvent(
+                    current.tenantId(), current.currentStoreId(), ar.getBizId()));
+        }
+
+        auditService.record("WRITE", "CASHIER_CONFIRMED_PAYMENT", "PAYMENT_ORDER", pay.getId(),
+                pay.getPayOrderNo(), null, "Cashier confirmed bank transfer", "SUCCESS");
+        return pay;
+    }
+
+    private void requireFinanceRole(TenantContext.CurrentUser current) {
+        if (!current.hasAnyRole("GROUP_ADMIN", "STORE_FINANCE")) {
+            throw BizException.forbidden("Current role cannot review cashier payments");
+        }
+    }
+}

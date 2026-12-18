@@ -1,0 +1,114 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { api } from '../../api/client'
+import type { PurchaseOrder, VehicleModel, VehicleUnit } from '../../api/types'
+import MoneyText from '../../components/MoneyText.vue'
+import StatusTag from '../../components/StatusTag.vue'
+
+const models = ref<VehicleModel[]>([])
+const purchases = ref<PurchaseOrder[]>([])
+const saving = ref(false)
+const form = reactive({
+  vin: '',
+  modelId: 4001,
+  purchasePriceCents: 18000000,
+})
+
+async function load() {
+  ;[models.value, purchases.value] = await Promise.all([
+    api<VehicleModel[]>('/api/master/vehicle-models'),
+    api<PurchaseOrder[]>('/api/purchases'),
+  ])
+}
+
+async function submit() {
+  saving.value = true
+  try {
+    const vehicle = await api<VehicleUnit>('/api/purchases/inbound', {
+      method: 'POST',
+      body: JSON.stringify(form),
+    })
+    ElMessage.success(`VIN ${vehicle.vin} 已入库，销售可锁车`)
+    form.vin = ''
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '入库失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div>
+    <div class="page-head">
+      <div>
+        <h2>采购入库</h2>
+        <p>模拟板车到店扫码验收：录入 VIN 后生成在库车辆与采购单。</p>
+      </div>
+      <el-tag type="info">PC 扫码模拟</el-tag>
+    </div>
+    <el-card>
+      <template #header>验收入库</template>
+      <el-form :inline="true" :model="form" @submit.prevent="submit">
+        <el-form-item label="VIN">
+          <el-input v-model="form.vin" placeholder="例如 VIN-A1-003" style="width: 220px" />
+        </el-form-item>
+        <el-form-item label="车型">
+          <el-select v-model="form.modelId" style="width: 190px">
+            <el-option
+              v-for="model in models"
+              :key="model.id"
+              :label="`${model.modelName} / ${model.modelCode}`"
+              :value="model.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="采购价（分）">
+          <el-input-number v-model="form.purchasePriceCents" :min="1" :step="10000" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="saving" :disabled="!form.vin" @click="submit">
+            扫码验收入库
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+    <el-card class="list-card">
+      <template #header>本店采购单</template>
+      <el-table :data="purchases" size="small">
+        <el-table-column prop="poNo" label="采购单号" min-width="190" />
+        <el-table-column prop="supplierName" label="供应商" min-width="150" />
+        <el-table-column label="金额" width="140">
+          <template #default="{ row }"><MoneyText :cents="row.totalAmountCents" /></template>
+        </el-table-column>
+        <el-table-column label="状态" width="120">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="创建时间" min-width="180" />
+      </el-table>
+    </el-card>
+  </div>
+</template>
+
+<style scoped>
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+h2 {
+  margin: 0 0 4px;
+}
+.page-head p {
+  margin: 0;
+  color: #8a94a3;
+}
+.list-card {
+  margin-top: 16px;
+}
+</style>

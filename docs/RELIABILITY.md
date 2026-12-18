@@ -1,7 +1,7 @@
 # Reliability
 
 > 职责：记录运行环境、部署拓扑、监控、备份恢复和故障处理方案。
-> 当前状态：本地 Docker 与阿里云生产拓扑已定稿（基线日期：2026-12-17）；尚未搭建实际运行环境与演练恢复。
+> 当前状态：本地 Docker 与阿里云双 ECS + OSS 全容器化生产拓扑已定稿（基线日期：2026-12-18，详见 [ADR-006](design-docs/006-ecs-oss-docker-production-topology.md)）；尚未搭建实际运行环境与演练恢复。
 
 ## 运行环境与部署拓扑
 
@@ -15,18 +15,17 @@
 - `redis`：Redis 7.x
 - `minio`：S3 兼容对象存储（模拟阿里云 OSS，预置私有桶）
 
-### 2. 阿里云生产环境拓扑
+### 2. 阿里云生产环境拓扑（双 ECS + OSS 全容器化起步）
 
-初期面向 10–50 个车行集团、数百家门店，采用**托管数据层 + 容器化应用层**架构，兼顾成本与高可用：
+初期仅付费采购 **2 台阿里云 ECS + OSS**（配套免费的 **ACR 个人版** 与 **ECS 基础云监控**），采用**应用与数据双机分离 + 全 Docker 容器化**架构，在严格控本的前提下隔离计算与存储 IO（详细取舍见 [ADR-006](design-docs/006-ecs-oss-docker-production-topology.md)）：
 
-| 层级 | 阿里云产品 | 部署与高可用约定 |
+| 节点 / 层级 | 选型与组件 | 部署与隔离约定 |
 | --- | --- | --- |
-| 入口与 HTTPS | ALB / SLB | 托管 SSL 证书做 HTTPS 终止，健康检查指向 `/actuator/health/readiness`，转发至 VPC 内网 ECS |
-| 应用计算 | 1–2 台 ECS（Docker Compose 起步）+ ACR | 镜像统一构建并推送阿里云 ACR（带 Git Commit Tag，禁止生产拉取 `latest`）；双 ECS 时通过 ALB 负载均衡并支持滚动发布；后续可无痛平滑迁移至 **SAE** 或 **ACK** |
-| 数据库 | RDS MySQL 8.0（高可用版） | 同 VPC 内网访问（禁开公网）；开启自动每日全量备份 + Binlog 实时备份（支持按时间点恢复 PITR） |
-| 缓存 | 云数据库 Tair（Redis 版） | 同 VPC 内网主从版；承载会话、权限缓存与分布式锁 |
-| 对象存储 | 阿里云 OSS（私有桶） | 后端走 OSS 内网 Endpoint（免流量费），前端/移动端走公网 HTTPS 签名直传与短时预览 |
-| 出口与合规 | EIP / NAT + ICP 备案域名 | 微信小程序、企微/钉钉、聚合支付、电子签章回调均需**已 ICP 备案域名 + HTTPS**；外部白名单统一绑定固定出口 EIP |
+| 应用节点 `ECS-App` | 1 台 ECS（绑定固定 EIP + ICP 备案域名）+ `erp-nginx` + `acme.sh/Certbot` + `erp-backend` | Nginx 负责 HTTPS 443 终止、静态资源托管与 `/api/**` 反向代理，证书自动续期；安全组公网仅放行 80/443，禁止暴露 `/actuator/**`；固定 EIP 同时作为外呼出口满足支付/签章/企微白名单 |
+| 数据节点 `ECS-Data` | 1 台 ECS（**禁绑公网 IP**）+ Docker `mysql`（8.0）+ Docker `redis`（7.x）+ 定时备份/归档任务 | 独立云盘挂载 `/data/mysql` 与 `/data/redis`；安全组仅放行 `ECS-App` 内网访问 `3306`/`6379`；通过同地域 OSS 内网 Endpoint 备份、通过 ACR 个人版内网地址拉镜像，全程无公网暴露 |
+| 镜像仓库 | 阿里云 ACR 个人版（免费） | CI/本地构建后按 Git Commit Tag 推送，禁止生产拉取 `latest`；两台 ECS 走 VPC 内网拉取，不在生产机编译 |
+| 对象存储 | 阿里云 OSS（业务私有桶 + 备份/审计归档私有桶） | 后端与备份任务走 OSS 内网 Endpoint（免流量费）；客户端走公网 HTTPS STS/预签名 URL 直传与短时预览 |
+| 合规与演进 | ICP 备案域名 + 固定 EIP；未来可无痛平迁托管 | 业务代码零改造即可按需演进：`ECS-Data` → RDS 高可用版 + Tair 主从版；`ECS-App` 前挂 ALB 并扩容多机（或迁移 SAE/ACK） |
 
 ## 数据库迁移与 Schema 变更
 
@@ -36,20 +35,22 @@
 
 ## 数据持久性与备份恢复目标（待演练验证）
 
-- **RDS MySQL**：开启自动备份（保留 >= 30 天）与 Binlog PITR；目标 **RPO <= 5 分钟，RTO <= 30 分钟**（需在上线前通过 RDS 克隆实例完成至少一次恢复演练并记录到 [QUALITY_SCORE.md](QUALITY_SCORE.md)）。
-- **阿里云 OSS**：开启版本控制（针对合同与重要单据前缀）及防误删策略；临时未关联业务的孤儿上传文件通过生命周期规则定期清理。
-- **Redis**：定位于可重建缓存与短时分布式锁，不作为唯一持久化真相源；Redis 故障重启后允许短时重新登录与缓存回源。
+- **Docker MySQL（`ECS-Data`）**：
+  - 开启 `binlog_format=ROW`、`sync_binlog=1`、`innodb_flush_log_at_trx_commit=1`，数据目录挂载独立云盘（开启云盘自动快照作二道防线）。
+  - 定时备份任务每日凌晨执行全量备份（XtraBackup 或 `mysqldump --single-transaction --source-data=2`）并经 OSS 内网 Endpoint 上传私有备份桶（保留 >= 30 天），同时**每 5–15 分钟增量同步 Binlog 至 OSS**，支持按时间点恢复（PITR）。
+  - 容灾目标：**RPO <= 15 分钟，RTO <= 1–2 小时**（单机故障需新建节点并从 OSS 全量+Binlog 恢复；上线前必须完成至少一次恢复演练并记录到 [QUALITY_SCORE.md](QUALITY_SCORE.md)）。
+- **阿里云 OSS**：业务桶开启版本控制（针对合同与重要单据前缀）及防误删策略，临时未关联业务的孤儿上传文件通过生命周期规则定期清理；审计归档桶开启 **WORM 合规保留 5 年不可删改**。
+- **Docker Redis（`ECS-Data`）**：定位于可重建缓存、限流窗口与短时分布式锁，不作为唯一持久化真相源；挂载独立卷并设置合理 `maxmemory` 与淘汰策略（避免 OOM 驱逐分布式锁），重启后允许短时重新登录与缓存回源。
 
 ## 可观测性
 
-- **健康检查**：暴露 Spring Boot Actuator `/actuator/health/liveness` 与 `/actuator/health/readiness`（仅内网/ALB 可达，不暴露公网）。
-- **结构化日志**：JSON 格式输出，统一注入 `trace_id`、`tenant_id`、`store_id`、`user_id`（严禁记录敏感明文）；初期走 Docker `json-file`（配置日志轮转防打满磁盘）+ ECS 云监控，后续接入阿里云 **SLS**。
-- **核心告警指标**：
-  - 应用 5xx 错误率、接口 P95 延迟、JVM 堆/GC 异常
-  - RDS CPU / 连接数 / 慢查询 / 磁盘水位
-  - Redis 内存使用率与连接数
-  - Outbox 积压量与 `DEAD_LETTER`（死信）数量 > 0
-  - 聚合支付日终对账长短款差异 > 0
+- **健康检查**：暴露 Spring Boot Actuator `/actuator/health/liveness` 与 `/actuator/health/readiness`（仅宿主机/内网巡检可达，Nginx 严禁暴露公网）。
+- **结构化日志**：JSON 格式输出，统一注入 `trace_id`、`tenant_id`、`store_id`、`user_id`（严禁记录敏感明文）；走 Docker `json-file` 严格配置日志轮转（如 `max-size: 50m, max-file: 5`）防打满磁盘。
+- **极简监控与告警（ECS 免费云监控 + 宿主机巡检脚本 → 企微/钉钉 Webhook）**：
+  - 容器与接口存活：`erp-backend` readiness、`erp-nginx`、`mysql`、`redis` 存活与 5xx/P95 异常
+  - 宿主机与存储水位：两台 ECS 的 CPU、内存及 `/`、`/data` 磁盘水位（>80% 告警）
+  - 自建数据库与缓存指标：MySQL 连接数、慢查询激增、**当日全量备份与最近 15 分钟 Binlog 上传 OSS 是否成功**；Redis 内存使用率与连接数
+  - 业务一致性告警：Outbox 积压量与 `DEAD_LETTER`（死信）数量 > 0；聚合支付日终对账长短款差异 > 0
 
 ## 外部依赖失败处理与降级
 
@@ -62,11 +63,11 @@
 
 ## 发布与回滚清单
 
-- 发布前：确认 Flyway 脚本可前向兼容、ACR 镜像 tag 明确、RDS 自动备份正常。
-- 发布时：双机部署先摘除单节点 ALB 权重 → 更新容器并验证 readiness → 恢复流量再更新另一节点。
-- 回滚：若应用异常，立即将容器镜像回退至上一稳定 Commit Tag；数据库变更优先通过前滚修复脚本处理，避免破坏性降级。
+- 发布前：确认 Flyway 脚本可前向兼容、ACR 个人版镜像 Commit Tag 明确、最近一次全量与 Binlog 备份已成功落入 OSS。
+- 发布时：安排在**夜间非营业维护窗口**，在 `ECS-App` 拉取新 Commit Tag 并执行 `docker compose up -d` 替换容器（约 15–30 秒短暂停机），随后通过本地 `/actuator/health/readiness` 与关键接口冒烟验证。
+- 回滚：若应用异常，立即将 `IMAGE_TAG` 回退至上一稳定 Commit Tag 并重启容器；数据库变更优先通过前滚修复脚本处理，避免破坏性降级。
 
 ## 安全边界
 
-- 环境配置与密钥通过安全方式注入容器（生产推荐 ECS 环境变量文件受限权限或阿里云 KMS），遵循 [SECURITY.md](SECURITY.md)。
-- 未实际执行过的备份恢复演练或压测必须标为 `Not measured`，不得默认达标。
+- 环境配置与密钥通过两台 ECS 宿主机受限 `.env` 文件（`chmod 600`，严禁入 Git）注入容器，AES-GCM 加密主密钥须离线加密备份，遵循 [SECURITY.md](SECURITY.md)。
+- 单点风险声明：当前双 ECS 起步拓扑中 `ECS-App` 与 `ECS-Data` 均为单节点，硬件级故障会产生停服窗口；未实际执行过的备份恢复演练或压测必须标为 `Not measured`，不得默认达标。

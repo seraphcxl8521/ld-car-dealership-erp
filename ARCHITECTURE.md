@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17）；应用源码尚未初始化。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -18,42 +18,47 @@ flowchart TB
         MobileApp["Vue 3 移动端 H5 / 小程序<br/>(扫码入库 / 接车环检 / 销售)"]
     end
 
-    subgraph AliyunEdge["阿里云接入层"]
-        ALB["ALB / SLB (HTTPS)"]
-        OSS["阿里云 OSS (私有桶)<br/>STS 直传 / 短时签名访问"]
+    subgraph AliyunCloud["阿里云基础设施（仅付费 ECS + OSS，配套免费 ACR 个人版）"]
+        OSS["阿里云 OSS (私有桶)<br/>业务文件 STS 直传 / 备份与审计 WORM 归档"]
+        ACR["ACR 个人版 (免费)<br/>VPC 内网镜像分发"]
     end
 
-    subgraph CoreApp["Spring Boot 模块化单体 (Docker / ECS)"]
-        API["REST API & Auth Gateway<br/>(限流防机器人 + RBAC + 数据权限 + 多租户上下文)"]
+    subgraph ECSApp["ECS-App（固定 EIP + 备案域名，VPC 内网）"]
+        Nginx["erp-nginx + acme.sh/Certbot<br/>HTTPS 终止 / 静态资源 / /api 反代"]
+        API["REST API & Auth Gateway<br/>(限流防机器人 + AJ-Captcha + RBAC + 多租户上下文)"]
         Modules["业务域模块<br/>组织权限 | 主数据 | 整车 | 销售 | 售后配件 | 用户运营CRM | 财务 | 审批 | 平台运营"]
         Integration["外部集成适配层 + Outbox 调度"]
-        API --> Modules --> Integration
+        Nginx --> API --> Modules --> Integration
     end
 
-    subgraph DataLayer["数据与缓存 (VPC 内网)"]
-        MySQL[("RDS MySQL 8.0<br/>共享库共享表 tenant_id + store_id")]
-        Redis[("Tair Redis<br/>会话 / 权限缓存 / 分布式锁")]
+    subgraph ECSData["ECS-Data（禁开公网 IP，仅内网放行 ECS-App）"]
+        MySQL[("Docker MySQL 8.0<br/>共享库共享表 tenant_id + store_id<br/>独立云盘卷 + ROW Binlog")]
+        Redis[("Docker Redis 7.x<br/>会话 / 权限缓存 / 分布式锁 / Lua 限流")]
+        Backup["定时备份与归档任务<br/>每日全量 + 5~15m Binlog + 月度审计归档"]
+        Backup --> MySQL
     end
 
     subgraph External["一期外部系统"]
-        WeComDing["企业微信 / 钉钉<br/>(扫码登录 + 组织同步)"]
+        WeComDing["企业微信 / 钉钉<br/>(扫码登录 + 组织同步 + 告警)"]
         ESign["电子签章<br/>(购车合同 / 维保委托书)"]
         Pay["聚合支付 / POS<br/>(收款 / 退款 / 对账)"]
         OCR["行驶证 / VIN OCR"]
+        SMS["阿里云短信<br/>(CRM 关怀 / 验证码)"]
     end
 
-    AdminWeb --> ALB
-    MobileApp --> ALB
+    AdminWeb -->|"HTTPS (443)"| Nginx
+    MobileApp -->|"HTTPS (443)"| Nginx
     AdminWeb -. "STS 直传/预览" .-> OSS
     MobileApp -. "STS 直传/预览" .-> OSS
-    ALB --> API
-    Modules --> MySQL
-    Modules --> Redis
-    Integration --> OSS
+    Modules -->|"VPC 内网 3306"| MySQL
+    Modules -->|"VPC 内网 6379"| Redis
+    Integration -->|"OSS 内网 Endpoint"| OSS
+    Backup -->|"OSS 内网 Endpoint"| OSS
     Integration --> WeComDing
     Integration --> ESign
     Integration --> Pay
     Integration --> OCR
+    Integration --> SMS
 ```
 
 ## 2. 技术栈总览
@@ -62,13 +67,13 @@ flowchart TB
 | --- | --- | --- |
 | 后端语言与框架 | Java 21 + Spring Boot 3.x | 虚拟线程友好、LTS 长期支持 |
 | 持久层与迁移 | MyBatis-Plus + Flyway + MapStruct | MyBatis-Plus 负责租户与数据权限拦截；Flyway 管理 SQL 版本迁移 |
-| 主数据库 | MySQL 8.0（生产：阿里云 RDS MySQL 8.0） | 共享库共享表多租户，InnoDB 强事务 |
-| 缓存与锁 | Redis（生产：阿里云 Tair Redis 版） | Token/黑名单、权限缓存、分布式锁（防车源/配件超卖） |
-| 对象存储 | S3 兼容（本地 MinIO / 生产阿里云 OSS） | 私有桶存环检照、合同、证件，客户端 STS 直传 |
+| 主数据库 | MySQL 8.0（生产起步：`ECS-Data` Docker MySQL 8.0 + OSS 全量/Binlog 备份；后续可平迁 RDS） | 共享库共享表多租户，InnoDB 强事务 |
+| 缓存与锁 | Redis 7.x（生产起步：`ECS-Data` Docker Redis 7.x；后续可平迁 Tair） | Token/黑名单、权限缓存、分布式锁（防车源/配件超卖）、Lua 限流 |
+| 对象存储 | S3 兼容（本地 MinIO / 生产阿里云 OSS） | 私有桶存环检照、合同、证件（客户端 STS 直传）及数据库备份/审计 WORM 归档 |
 | 异步与可靠事件 | Spring ApplicationEvent + MySQL 本地事件表（Outbox） | 一期不引入独立 MQ，降低容器与运维复杂度 |
 | PC 前端 | Vue 3 + TypeScript + Vite + Pinia + Element Plus | 详见 [docs/FRONTEND.md](docs/FRONTEND.md) |
 | 移动端 | Vue 3 + TypeScript + Vant / uni-app | 覆盖 H5 与小程序，复用类型与 API 契约 |
-| 容器与部署 | Docker Compose（开发/测试/生产起步）+ 阿里云 ACR/ECS/ALB | 详见 [docs/RELIABILITY.md](docs/RELIABILITY.md) |
+| 容器与部署 | Docker Compose（双 ECS 生产起步：`ECS-App` + `ECS-Data`）+ 免费 ACR 个人版 + OSS | 详见 [docs/RELIABILITY.md](docs/RELIABILITY.md) 与 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) |
 
 ## 3. 应用形态与模块划分（Modular Monolith）
 
@@ -167,7 +172,7 @@ flowchart TD
 - **跨外部系统一致性（Outbox）**：凡涉及外部调用（电子签章发起、企微同步、支付结果通知下游），在本地业务事务内同时写入 `sys_outbox_event` 表，由后台调度器异步投递并支持指数退避重试与死信告警，详见 [ADR-002](docs/design-docs/002-external-integrations-and-outbox.md)。
 
 ### 4.4 数据规模演进与分库分表预留约束
-- 演进顺序：**RDS 读写分离与冷数据归档 → 大租户按 `tenant_id` 动态路由独立库 → 按业务域垂直分库 → 阿里云 PolarDB-X / ShardingSphere 按 `tenant_id` 水平分片**（详见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md)）。
+- 演进顺序：**双 ECS 自建 Docker MySQL/Redis 起步 → 迁回托管 RDS/Tair + ALB 消除单点 → RDS 读写分离与冷数据归档 → 大租户按 `tenant_id` 动态路由独立库 → 按业务域垂直分库 → 阿里云 PolarDB-X / ShardingSphere 按 `tenant_id` 水平分片**（详见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md) 与 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md)）。
 - 一期建表与编码必须遵守 5 条约束：**禁用自增主键（统一 Snowflake/TSID `BIGINT`）、`tenant_id` 作为核心联合索引最左前缀、禁用数据库物理外键与跨模块 SQL JOIN、业务唯一索引包含 `tenant_id`、严禁跨租户写事务**。
 
 ## 5. 核心业务状态机与审批边界
@@ -232,6 +237,7 @@ ld-car-dealership-erp/
   - [ADR-003: 数据库核心模型设计（ER 图与分域表清单）](docs/design-docs/003-core-database-model.md)
   - [ADR-004: 全链路操作审计与业务追溯体系](docs/design-docs/004-audit-trail-and-traceability.md)
   - [ADR-005: 用户运营体系（获客渠道归因与购车后全周期维保关怀）](docs/design-docs/005-crm-acquisition-and-lifecycle-care.md)
+  - [ADR-006: 双 ECS + OSS 全容器化生产部署拓扑与演进路径](docs/design-docs/006-ecs-oss-docker-production-topology.md)
 
 ## 更新规则
 

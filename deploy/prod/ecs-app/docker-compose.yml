@@ -1,0 +1,84 @@
+name: erp-prod-app
+
+services:
+  erp-backend:
+    image: ${ACR_REGISTRY}/${ACR_NAMESPACE}/erp-backend:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: "${DB_URL}"
+      DB_USERNAME: "${DB_USERNAME}"
+      DB_PASSWORD: "${DB_PASSWORD}"
+      REDIS_HOST: "${REDIS_HOST}"
+      REDIS_PORT: "${REDIS_PORT:-6379}"
+      REDIS_PASSWORD: "${REDIS_PASSWORD}"
+      OSS_ENDPOINT: "${OSS_ENDPOINT:-}"
+      OSS_BUCKET: "${OSS_BUCKET:-}"
+      OSS_ACCESS_KEY_ID: "${OSS_ACCESS_KEY_ID:-}"
+      OSS_ACCESS_KEY_SECRET: "${OSS_ACCESS_KEY_SECRET:-}"
+      APP_CRYPTO_MASTER_KEY: "${APP_CRYPTO_MASTER_KEY:-}"
+      JAVA_OPTS: "${JAVA_OPTS:--Xms512m -Xmx1024m}"
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  erp-web:
+    image: ${ACR_REGISTRY}/${ACR_NAMESPACE}/erp-web:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      BACKEND_UPSTREAM: erp-backend:8080
+      SERVER_NAME: "${SERVER_NAME}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/erp-https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - acme_certs:/etc/nginx/certs:ro
+      - acme_webroot:/var/www/certbot:ro
+    depends_on:
+      erp-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  acme-sh:
+    image: neilpang/acme.sh:latest
+    restart: unless-stopped
+    environment:
+      ACME_DOMAIN: "${ACME_DOMAIN}"
+      ACME_EMAIL: "${ACME_EMAIL}"
+      ACME_SERVER: "${ACME_SERVER:-letsencrypt}"
+    volumes:
+      - acme_home:/acme.sh
+      - acme_certs:/etc/nginx/certs
+      - acme_webroot:/var/www/certbot
+    command: ["daemon"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+volumes:
+  acme_home:
+  acme_certs:
+  acme_webroot:
