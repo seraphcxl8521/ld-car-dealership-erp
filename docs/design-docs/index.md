@@ -13,6 +13,7 @@
 | [004-audit-trail-and-traceability.md](004-audit-trail-and-traceability.md) | Accepted | 全链路操作审计、字段级 Diff 追溯与热冷分层归档 | 2026-12-17 |
 | [005-crm-acquisition-and-lifecycle-care.md](005-crm-acquisition-and-lifecycle-care.md) | Accepted | 用户运营体系（获客渠道归因、全周期维保提醒与关怀闭环） | 2026-12-17 |
 | [006-ecs-oss-docker-production-topology.md](006-ecs-oss-docker-production-topology.md) | Accepted | 双 ECS + OSS 全容器化生产部署拓扑与平滑演进路径 | 2026-12-18 |
+| [007-domain-ontology-and-agent-readiness.md](007-domain-ontology-and-agent-readiness.md) | Accepted | 领域本体模型（Object/Link/Action/Invariant）、模型体检约束与 AI Agent 语义层基线 | 2026-12-18 |
 
 ## 状态约定
 

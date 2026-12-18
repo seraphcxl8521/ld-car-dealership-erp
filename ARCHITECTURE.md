@@ -238,6 +238,7 @@ ld-car-dealership-erp/
   - [ADR-004: 全链路操作审计与业务追溯体系](docs/design-docs/004-audit-trail-and-traceability.md)
   - [ADR-005: 用户运营体系（获客渠道归因与购车后全周期维保关怀）](docs/design-docs/005-crm-acquisition-and-lifecycle-care.md)
   - [ADR-006: 双 ECS + OSS 全容器化生产部署拓扑与演进路径](docs/design-docs/006-ecs-oss-docker-production-topology.md)
+  - [ADR-007: 领域本体模型（Domain Ontology）与 AI Agent 语义层演进基线](docs/design-docs/007-domain-ontology-and-agent-readiness.md)
 
 ## 更新规则
 
