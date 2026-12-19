@@ -18,10 +18,13 @@ public class ApprovalConditionEvaluator {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> FIELDS = Set.of(
-            "amount_cents", "discount_ratio_bps", "store_id", "store_ids", "exception_types");
+            "amount_cents", "discount_ratio_bps", "store_id", "store_ids", "exception_types",
+            "purchase_scope", "settlement_owner");
     private static final Set<String> OPS = Set.of("eq", "gte", "lte", "gt", "lt", "in");
     private static final Set<String> NUMERIC_FIELDS = Set.of(
             "amount_cents", "discount_ratio_bps", "store_id");
+    private static final Set<String> STRING_FIELDS = Set.of(
+            "purchase_scope", "settlement_owner");
 
     public boolean matches(String conditionJson, Map<String, Object> facts) {
         if (conditionJson == null || conditionJson.isBlank()) {
@@ -116,6 +119,36 @@ public class ApprovalConditionEvaluator {
             }
             return condition.isTextual() && factValues.contains(condition.asText());
         }
+        if (STRING_FIELDS.contains(field)) {
+            Object fact = facts.get(field);
+            if (fact == null) {
+                return false;
+            }
+            String value = fact.toString();
+            if (condition.isTextual()) {
+                return value.equals(condition.asText());
+            }
+            if (!condition.isObject()) {
+                return false;
+            }
+            Iterator<Map.Entry<String, JsonNode>> ops = condition.fields();
+            while (ops.hasNext()) {
+                Map.Entry<String, JsonNode> op = ops.next();
+                if ("eq".equals(op.getKey())) {
+                    return op.getValue().isTextual() && value.equals(op.getValue().asText());
+                }
+                if ("in".equals(op.getKey()) && op.getValue().isArray()) {
+                    for (JsonNode item : op.getValue()) {
+                        if (item.isTextual() && value.equals(item.asText())) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                return false;
+            }
+            return false;
+        }
         Object fact = facts.get(field);
         if (fact == null) {
             return false;
@@ -198,6 +231,35 @@ public class ApprovalConditionEvaluator {
                             throw BizException.badRequest("exception_types in requires strings");
                         }
                     }
+                }
+            }
+            return;
+        }
+        if (STRING_FIELDS.contains(field)) {
+            if (condition.isTextual()) {
+                return;
+            }
+            if (!condition.isObject()) {
+                throw BizException.badRequest(field + " condition must be a string or operator object");
+            }
+            Iterator<Map.Entry<String, JsonNode>> ops = condition.fields();
+            while (ops.hasNext()) {
+                Map.Entry<String, JsonNode> op = ops.next();
+                if ("eq".equals(op.getKey())) {
+                    if (!op.getValue().isTextual()) {
+                        throw BizException.badRequest(field + " eq requires a string");
+                    }
+                } else if ("in".equals(op.getKey())) {
+                    if (!op.getValue().isArray()) {
+                        throw BizException.badRequest(field + " in requires an array");
+                    }
+                    for (JsonNode item : op.getValue()) {
+                        if (!item.isTextual()) {
+                            throw BizException.badRequest(field + " in requires strings");
+                        }
+                    }
+                } else {
+                    throw BizException.badRequest("Unsupported " + field + " operator: " + op.getKey());
                 }
             }
             return;

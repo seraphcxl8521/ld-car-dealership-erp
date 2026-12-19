@@ -45,6 +45,7 @@ onMounted(async () => {
         <p>只读查看本店配件汇总与 FIFO 批次（按入库时间升序）。</p>
       </div>
       <div class="head-actions">
+        <el-button type="primary" @click="router.push('/aftersales/purchase-orders')">配件采购</el-button>
         <el-button @click="router.push('/aftersales/transfers')">配件调拨</el-button>
         <el-button @click="router.push('/aftersales/stocktakes')">配件盘点</el-button>
       </div>

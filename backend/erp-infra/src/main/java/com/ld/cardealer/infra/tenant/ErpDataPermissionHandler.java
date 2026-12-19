@@ -44,6 +44,10 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
                     "p.store_id = " + storeId);
             case "aft_part_purchase_order_item" -> existsParent("aft_part_purchase_order", "id", alias + ".po_id",
                     "p.store_id = " + storeId + " OR p.target_store_id = " + storeId);
+            case "aft_part_purchase_receipt_item" -> existsParent("aft_part_purchase_receipt", "id",
+                    alias + ".receipt_id", "p.store_id = " + storeId + " OR EXISTS (SELECT 1 FROM aft_part_purchase_order po WHERE po.id = p.po_id AND po.target_store_id = " + storeId + ")");
+            case "aft_part_purchase_return_item" -> existsParent("aft_part_purchase_return", "id",
+                    alias + ".return_id", "p.store_id = " + storeId + " OR EXISTS (SELECT 1 FROM aft_part_purchase_order po WHERE po.id = p.po_id AND po.target_store_id = " + storeId + ")");
             case "veh_transfer_order_item" -> existsParent("veh_transfer_order", "id",
                     alias + ".transfer_order_id",
                     "p.from_store_id = " + storeId + " OR p.to_store_id = " + storeId);
@@ -58,6 +62,12 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
         if ("aft_part_purchase_order".equals(tableName)) {
             return or(storeCondition(alias + ".store_id", storeId),
                     storeCondition(alias + ".target_store_id", storeId));
+        }
+        if ("aft_part_purchase_receipt".equals(tableName)
+                || "aft_part_purchase_return".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", storeId),
+                    existsParent("aft_part_purchase_order", "id", alias + ".po_id",
+                            "p.target_store_id = " + storeId));
         }
         return or(or(storeCondition(alias + ".store_id", storeId),
                         storeCondition(alias + ".from_store_id", storeId)),

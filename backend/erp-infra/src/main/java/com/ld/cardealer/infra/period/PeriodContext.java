@@ -17,6 +17,10 @@ public final class PeriodContext {
         TARGETS.get().add(new Target(storeId, accountingPeriod));
     }
 
+    public static void reset(List<Target> targets) {
+        TARGETS.set(new ArrayList<>(targets == null ? List.of() : targets));
+    }
+
     public static List<Target> drain() {
         List<Target> targets = new ArrayList<>(TARGETS.get());
         TARGETS.get().clear();

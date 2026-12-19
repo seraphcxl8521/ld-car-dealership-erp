@@ -35,7 +35,7 @@ class DataPermissionClassificationTest {
             }
         }
         assertThat(unclassified).isEmpty();
-        assertThat(tables).hasSize(56);
+        assertThat(tables).hasSize(62);
         assertThat(DataTableRegistry.categoryOf("veh_vehicle_unit"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("mst_customer"))
@@ -55,6 +55,18 @@ class DataPermissionClassificationTest {
         assertThat(DataTableRegistry.categoryOf("aft_work_order_reversal"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("aft_part_purchase_order_item"))
+                .isEqualTo(DataTableCategory.STORE_ITEM_INHERITED);
+        assertThat(DataTableRegistry.categoryOf("mst_supplier"))
+                .isEqualTo(DataTableCategory.TENANT_SHARED);
+        assertThat(DataTableRegistry.categoryOf("fin_payable"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("aft_part_purchase_receipt"))
+                .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
+        assertThat(DataTableRegistry.categoryOf("aft_part_purchase_return"))
+                .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
+        assertThat(DataTableRegistry.categoryOf("aft_part_purchase_receipt_item"))
+                .isEqualTo(DataTableCategory.STORE_ITEM_INHERITED);
+        assertThat(DataTableRegistry.categoryOf("aft_part_purchase_return_item"))
                 .isEqualTo(DataTableCategory.STORE_ITEM_INHERITED);
         assertThat(DataTableRegistry.categoryOf("plt_tenant_plan"))
                 .isEqualTo(DataTableCategory.PLATFORM);

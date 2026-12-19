@@ -8,9 +8,9 @@
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing | 后端 23 个测试通过（交车/特批/账期/毛利/品牌授权/权限分类/Agent 审计 + 售后 6 个 + Demo 对齐 4 个）；跨租户 403、锁超时等异常场景 E2E 待补 |
+| 自动化测试 | Passing | 后端 48 个测试通过（交车/特批/账期/毛利/品牌授权/权限分类/Agent 审计 + 售后 6 个 + Demo 对齐 4 个 + 采购/应付/发票 7 个）；跨租户 403、锁超时等异常场景 E2E 待补 |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；Vite 单块 >500 kB 告警非阻塞 |
-| 数据与 schema 一致性 | Passing | H2 Flyway 当前在 54 表（V1 + V2 售后 + V4 租户品牌 + V6 平台运营）上通过；MySQL 8.0.46 的 35 表 V1 验证是 2026-12-19 早先记录，加入 V2/V4/V6 后尚未重跑 MySQL |
+| 数据与 schema 一致性 | Passing | H2 Flyway 当前在 62 表（V1 ~ V14）上通过；MySQL 8.0.46 的 35 表 V1 验证是 2026-12-19 早先记录，加入 V2/V4/V6/V8/V10/V12/V13 后尚未重跑 MySQL |
 | 安全与隐私 | Not measured | 已有安全基线与跨租户隔离测试；未完成专项安全验收 |
 | 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
 | 体验与无障碍 | Passing | 2026-12-19 完成明暗主题、1024/720px 响应式、39 组页面/主题自动化文本对比度检查（0 失败）、键盘焦点走查与 axe-core WCAG 2.2 AA 自动化审计（过渡结束后 0 violations）；屏幕阅读器人工走查未做 |
@@ -232,6 +232,30 @@ Unverified / failing:
 ```
 
 ## 质量维度
+
+```text
+Date: 2026-12-19
+Commit: working tree (parts procurement, payables and tax invoice lifecycle)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- pnpm --dir frontend-admin run typecheck && pnpm --dir frontend-admin test && pnpm --dir frontend-admin run build
+- pnpm --dir e2e exec playwright test --reporter=line
+- make generate-db-schema
+Result: all passed (backend 48 tests incl. AftersalesPurchaseIntegrationTest 4, PayableAndInvoiceRegistrationIntegrationTest 2, TaxInvoiceIntegrationTest 3, ApprovalConditionEvaluatorTest 5; frontend 11 unit tests; Playwright 11 passed incl. parts-procurement x3; schema 62 tables)
+Scope:
+- erp-approval ApprovalGuard SPI; PART_PURCHASE approval rules; supplier master data
+- Parts purchase order/submit/cancel, batch receipt with freight allocation, FIFO batch creation, payable creation, original-batch purchase return and unpaid payable reduction
+- Payable query and bank-transfer payment registration with fin_payment_txn(OUT); input invoice registration only
+- TaxInvoiceProvider + DemoTaxInvoiceProvider; output invoice issue, full red-flush, current-period void, reissue with original invoice link, archive reference
+- ReversalInvoiceApprovalGuard blocks reversal approval with 409 while an ISSUED invoice exists; re-settlement required before reissue
+- Frontend: /aftersales/purchase-orders, /finance/payables, /finance/invoices; parts stock purchase entry
+Unverified / failing:
+- MySQL 8 empty-database migration for V1 -> V14 not re-run in this pass (Docker daemon unavailable locally)
+- Vite single-chunk >500 kB warning remains non-blocking
+- Existing list/detail views log unhandled API errors during route transitions; unrelated to this change
+Follow-up:
+- Run MySQL 8 prod/local-docker empty-database migration and health checks for V1 -> V14
+```
 
 1. **需求符合度：** 已批准规格中的正常流程、异常流程、权限和数据结果。
 2. **测试：** 单元、集成、端到端和回归测试的覆盖范围与结果。
