@@ -36,11 +36,11 @@ onMounted(async () => {
       </div>
       <el-tag>{{ session.user?.roles.join(' / ') }}</el-tag>
     </div>
-    <el-row :gutter="16">
-      <el-col :span="6"><el-card><div class="metric">可售现车</div><strong>{{ available }}</strong></el-card></el-col>
-      <el-col :span="6"><el-card><div class="metric">已锁车</div><strong>{{ locked }}</strong></el-card></el-col>
-      <el-col :span="6"><el-card><div class="metric">已交车</div><strong>{{ delivered }}</strong></el-card></el-col>
-      <el-col :span="6"><el-card><div class="metric">已结清订单</div><strong>{{ paidOrders }}</strong></el-card></el-col>
+    <el-row :gutter="16" class="metrics">
+      <el-col :xs="12" :sm="6"><el-card><div class="metric">可售现车</div><strong>{{ available }}</strong></el-card></el-col>
+      <el-col :xs="12" :sm="6"><el-card><div class="metric">已锁车</div><strong>{{ locked }}</strong></el-card></el-col>
+      <el-col :xs="12" :sm="6"><el-card><div class="metric">已交车</div><strong>{{ delivered }}</strong></el-card></el-col>
+      <el-col :xs="12" :sm="6"><el-card><div class="metric">已结清订单</div><strong>{{ paidOrders }}</strong></el-card></el-col>
     </el-row>
     <el-card class="flow-card">
       <template #header>本轮演示的业务卡控</template>
@@ -70,6 +70,8 @@ onMounted(async () => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: var(--space-6);
 }
 h2 {
@@ -98,5 +100,31 @@ strong {
 }
 .flow-card {
   margin: var(--space-4) 0;
+}
+.metrics .el-col {
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 720px) {
+  .metrics .el-col {
+    margin-bottom: var(--space-3);
+  }
+  .metrics .el-col:nth-child(odd) {
+    padding-right: 6px !important;
+  }
+  .metrics .el-col:nth-child(even) {
+    padding-left: 6px !important;
+  }
+  .flow-card :deep(.el-step__title) {
+    font-size: var(--font-size-sm);
+    line-height: 28px;
+  }
+  .flow-card :deep(.el-step__description) {
+    font-size: 11px;
+    line-height: 1.4;
+    padding-right: 6px;
+    margin-top: -2px;
+    white-space: normal;
+  }
 }
 </style>

@@ -19,6 +19,7 @@ const form = reactive({
   fuelLevelPct: 60,
   customerComplaint: '常规保养',
   repairType: 'MAINTENANCE',
+  origWoId: '',
   laborCode: 'MAINTENANCE_BASIC',
   laborName: '基础保养工时',
   stdHours: 1,
@@ -55,6 +56,7 @@ async function createReceptionAndOrder() {
       body: JSON.stringify({
         receptionId: reception.id,
         repairType: form.repairType,
+        origWoId: form.origWoId ? Number(form.origWoId) : null,
         labors: [
           {
             laborCode: form.laborCode,
@@ -125,7 +127,11 @@ onMounted(load)
             <el-option label="事故" value="ACCIDENT" />
             <el-option label="索赔" value="WARRANTY" />
             <el-option label="PDI装潢" value="PDI_INSTALL" />
+            <el-option label="返修" value="REWORK" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="form.repairType === 'REWORK'" label="原工单 ID">
+          <el-input v-model="form.origWoId" placeholder="已关闭的原工单 ID" style="width: 190px" />
         </el-form-item>
         <el-form-item label="主诉">
           <el-input v-model="form.customerComplaint" style="width: 180px" />
@@ -188,16 +194,22 @@ onMounted(load)
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
-h2 {
+h2,
+.page-head h2 {
   margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
 }
 .page-head p {
   margin: 0;
-  color: #8a94a3;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 .list-card {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 </style>

@@ -3,7 +3,7 @@ package com.ld.cardealer.sales.api;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.domain.Receivable;
-import com.ld.cardealer.infra.approval.ApprovalFacade;
+import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.sales.domain.SalesOrder;

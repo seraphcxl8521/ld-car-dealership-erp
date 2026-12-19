@@ -10,10 +10,10 @@
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
 | 自动化测试 | Passing | 后端 23 个测试通过（交车/特批/账期/毛利/品牌授权/权限分类/Agent 审计 + 售后 6 个 + Demo 对齐 4 个）；跨租户 403、锁超时等异常场景 E2E 待补 |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；Vite 单块 >500 kB 告警非阻塞 |
-| 数据与 schema 一致性 | Passing | H2 Flyway 当前在 48 表（V1 + V2 售后）上通过；MySQL 8.0.46 的 35 表 V1 验证是 2026-12-19 早先记录，加入 V2 后尚未重跑 MySQL |
+| 数据与 schema 一致性 | Passing | H2 Flyway 当前在 54 表（V1 + V2 售后 + V4 租户品牌 + V6 平台运营）上通过；MySQL 8.0.46 的 35 表 V1 验证是 2026-12-19 早先记录，加入 V2/V4/V6 后尚未重跑 MySQL |
 | 安全与隐私 | Not measured | 已有安全基线与跨租户隔离测试；未完成专项安全验收 |
 | 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
-| 体验与无障碍 | Not measured | Demo 管理端与操作手册已提供；未完成无障碍专项验证 |
+| 体验与无障碍 | Passing | 2026-12-19 完成明暗主题、1024/720px 响应式、39 组页面/主题自动化文本对比度检查（0 失败）、键盘焦点走查与 axe-core WCAG 2.2 AA 自动化审计（过渡结束后 0 violations）；屏幕阅读器人工走查未做 |
 | 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次补记 MySQL 8 实测证据 |
 
 ## 验证记录
@@ -184,6 +184,51 @@ Unverified / failing:
 Follow-up:
 - Re-run MySQL 8 empty-database validation against V1 + V2
 - Add AC-4 / AC-6 reversal / rework tests when the next slice lands
+```
+
+```text
+Date: 2026-12-19
+Commit: working tree (frontend theme, responsive and token cleanup)
+Checks:
+- pnpm --dir frontend-admin run typecheck && pnpm --dir frontend-admin test && pnpm --dir frontend-admin run build
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- pnpm --dir e2e exec playwright test --reporter=line
+Result: all passed (frontend 11 unit tests; backend tests green; Playwright 6 passed: main-flow, aftersales-flow, platform-flow, tenant-branding, theme-responsive x2)
+Visual checks (real Chrome):
+- Light/dark tokens applied; theme toggle persists via localStorage and tenant accent re-applies on switch
+- Automated text contrast audit: 39 page/theme/viewport combinations, 0 failures below WCAG AA thresholds
+- Responsive overflow audit: desktop 1440, tablet 900, mobile 390; login, dashboard, all tenant list/detail pages and platform pages have no page-level horizontal overflow
+- Keyboard focus rings verified on buttons, inputs, and menu items; hover/disabled states checked
+- Hardcoded color scan: no hex/rgb/hsl literals in frontend-admin/src/views, layouts, or components
+Accessibility audit:
+- axe-core WCAG 2.2 AA (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa) run in real Chrome over login, all tenant list pages, sales order/work order details, mobile pages and platform pages
+- 0 violations after Element Plus tag transition completes; fixed missing store selector aria-label and focusable descriptions scroll regions
+- axe incomplete items remain manual-review candidates: color-contrast on complex/background-gradient surfaces and th-has-data-cells
+Unverified / failing:
+- Vite single-chunk >500 kB warning remains non-blocking
+- Screen-reader manual walkthrough not executed; axe color-contrast incomplete items still require manual review
+- Existing list/detail views log unhandled API errors during route transitions; unrelated to styling and not changed in this pass
+```
+
+```text
+Date: 2026-12-19
+Commit: working tree (approval engine + aftersales parts ops)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- pnpm --dir frontend-admin run typecheck && pnpm --dir frontend-admin test && pnpm --dir frontend-admin run build
+- pnpm --dir e2e exec playwright test --reporter=line
+- bash scripts/generate-db-schema.sh
+Result: all passed (backend 38 tests incl. ApprovalConditionEvaluatorTest 4, ApprovalEngineIntegrationTest 3, AftersalesPartsOpsIntegrationTest 2, AftersalesReversalReworkIntegrationTest 2; frontend 11 unit tests; Playwright 8 passed incl. approval-parts-ops x2; schema 56 tables)
+Scope:
+- erp-approval module: declarative condition matching, store/default priority, role/user steps, withdraw/cancel, todo/mine/detail API, rule CRUD, audit actions, AFTER_COMMIT ApprovalCompletedEvent
+- Existing SPECIAL_DELIVERY, AFTER_DISCOUNT, PERIOD_REOPEN migrated; reopen now requires approval before REOPENED
+- Aftersales: cross-store transfer with cost conservation, stocktake freeze + loss/gain adjustment, reversal (AFTERSALES_MANAGER + STORE_FINANCE) with re-settlement, rework linked to closed original work order with STORE_INTERNAL default
+- Frontend: approval center, transfers page, stocktakes page, work-order rework/reversal entries
+Unverified / failing:
+- Real e-sign/payment/OCR/OSS/Redis/Outbox not implemented
+- Parts purchase order receiving and real invoice tax red-flush not implemented
+- Vite single-chunk >500 kB warning remains non-blocking
+- Full axe/WCAG AA audit and screen-reader walkthrough remain open
 ```
 
 ## 质量维度

@@ -147,10 +147,10 @@ onMounted(load)
     </div>
 
     <el-row :gutter="16">
-      <el-col :span="15">
+      <el-col :xs="24" :md="15">
         <el-card>
           <template #header>订单与车辆</template>
-          <el-descriptions :column="2" border>
+          <el-descriptions v-focusable-scroll :column="2" border>
             <el-descriptions-item label="订单状态">
               <StatusTag :status="detail.order.status" />
             </el-descriptions-item>
@@ -197,7 +197,7 @@ onMounted(load)
           </el-table>
         </el-card>
       </el-col>
-      <el-col :span="9">
+      <el-col :xs="24" :md="9">
         <el-card>
           <template #header>应收与收款</template>
           <div v-if="receivable" class="receivable">
@@ -288,20 +288,26 @@ onMounted(load)
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
-h2 {
+h2,
+.page-head h2 {
   margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
 }
 .page-head p {
   margin: 0;
-  color: #8a94a3;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 .pdi-btn {
   margin-top: 14px;
 }
 .items-card {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 .receivable {
   display: grid;
@@ -311,7 +317,7 @@ h2 {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #566273;
+  color: var(--color-text-secondary);
 }
 .full {
   width: 100%;
@@ -320,30 +326,30 @@ h2 {
   margin-top: 12px;
 }
 .note {
-  color: #9aa4b2;
-  font-size: 12px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
   line-height: 1.5;
   margin: 10px 0 0;
 }
 .approval-box {
   margin-top: 12px;
   padding: 10px;
-  background: #f7f9fc;
-  border-radius: 8px;
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-sm);
 }
 .pending-ar {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  color: #566273;
-  font-size: 13px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 .receivable-list {
   display: grid;
   gap: 6px;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed #d9e1ec;
+  border-top: 1px dashed var(--color-separator-strong);
 }
 .receivable-item,
 .approval-task {
@@ -351,8 +357,8 @@ h2 {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: #566273;
-  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 .approval-actions {
   display: flex;
@@ -362,7 +368,13 @@ h2 {
   margin-top: 10px;
 }
 .approval-hint {
-  color: #566273;
-  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+@media (max-width: 1024px) {
+  .items-card {
+    margin-bottom: var(--space-4);
+  }
 }
 </style>

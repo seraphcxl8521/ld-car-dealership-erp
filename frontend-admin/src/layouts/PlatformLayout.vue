@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import { usePlatformSessionStore } from '../stores/platformSession'
+import ThemeToggle from '../components/ThemeToggle.vue'
 
 const session = usePlatformSessionStore()
 const router = useRouter()
@@ -24,11 +25,11 @@ function logout() {
         router
         background-color="transparent"
         text-color="var(--color-text-primary)"
-        active-text-color="var(--el-color-primary)"
+        active-text-color="var(--color-text-primary)"
       >
-        <el-menu-item index="/platform/tenants">租户管理</el-menu-item>
-        <el-menu-item index="/platform/plans">套餐管理</el-menu-item>
-        <el-menu-item index="/platform/support-grants">技术支持授权</el-menu-item>
+        <el-menu-item index="/platform/tenants" tabindex="0">租户管理</el-menu-item>
+        <el-menu-item index="/platform/plans" tabindex="0">套餐管理</el-menu-item>
+        <el-menu-item index="/platform/support-grants" tabindex="0">技术支持授权</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
@@ -37,7 +38,10 @@ function logout() {
           <el-tag type="info">{{ session.user?.realName || session.user?.username }}</el-tag>
           <span class="tenant">SaaS 平台运营 · 默认零业务可见</span>
         </div>
-        <el-button link @click="logout">退出</el-button>
+        <div class="header-actions">
+          <ThemeToggle />
+          <el-button link @click="logout">退出</el-button>
+        </div>
       </el-header>
       <el-main>
         <router-view />
@@ -54,6 +58,7 @@ function logout() {
 .aside {
   background: var(--color-bg-sidebar);
   backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-right: 1px solid var(--color-separator);
 }
 .brand {
@@ -70,7 +75,7 @@ function logout() {
   height: 28px;
   border-radius: 7px;
   background: var(--el-color-primary);
-  color: #fff;
+  color: var(--color-text-on-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -88,6 +93,9 @@ function logout() {
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
 }
+.aside :deep(.el-menu-item:hover) {
+  background: var(--color-bg-hover);
+}
 .aside :deep(.el-menu-item.is-active) {
   background: var(--el-color-primary-light-9);
   font-weight: var(--font-weight-medium);
@@ -99,14 +107,69 @@ function logout() {
   height: var(--header-height);
   border-bottom: 1px solid var(--color-separator);
   background: var(--color-bg-header);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
 .context {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 .tenant {
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1024px) {
+  .platform-layout {
+    flex-direction: column;
+  }
+  .aside {
+    width: 100% !important;
+    border-right: none;
+    border-bottom: 1px solid var(--color-separator);
+  }
+  .brand {
+    padding: 12px 16px 4px;
+  }
+  .aside :deep(.el-menu) {
+    display: flex;
+    overflow-x: auto;
+    padding: 4px 8px 8px;
+    scrollbar-width: thin;
+  }
+  .aside :deep(.el-menu-item) {
+    flex-shrink: 0;
+  }
+  .header {
+    height: auto;
+    min-height: var(--header-height);
+    padding: 8px 16px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .context {
+    flex: 1 1 auto;
+  }
+  .el-main {
+    padding: var(--space-4) !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .tenant {
+    display: none;
+  }
+  .header-actions {
+    margin-left: auto;
+  }
 }
 </style>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { AftBatchView, AftStockView } from '../../api/types'
@@ -9,6 +10,7 @@ const stocks = ref<AftStockView[]>([])
 const batches = ref<AftBatchView[]>([])
 const selected = ref<string>('')
 const loading = ref(false)
+const router = useRouter()
 
 async function loadBatches(partSkuId: string) {
   selected.value = partSkuId
@@ -42,6 +44,10 @@ onMounted(async () => {
         <h2>配件库存</h2>
         <p>只读查看本店配件汇总与 FIFO 批次（按入库时间升序）。</p>
       </div>
+      <div class="head-actions">
+        <el-button @click="router.push('/aftersales/transfers')">配件调拨</el-button>
+        <el-button @click="router.push('/aftersales/stocktakes')">配件盘点</el-button>
+      </div>
     </div>
     <el-card v-loading="loading">
       <template #header>库存汇总</template>
@@ -71,20 +77,30 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.head-actions {
+  display: flex;
+  gap: var(--space-2);
+}
 .page-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
-h2 {
+h2,
+.page-head h2 {
   margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
 }
 .page-head p {
   margin: 0;
-  color: #8a94a3;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 .section {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 </style>

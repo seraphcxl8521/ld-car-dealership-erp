@@ -2,6 +2,8 @@ package com.ld.cardealer.finance.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
+import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.domain.AccountingPeriod;
 import com.ld.cardealer.finance.infrastructure.AccountingPeriodMapper;
@@ -10,9 +12,12 @@ import com.ld.cardealer.infra.period.PeriodPolicy;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.List;
 
 @Service
 public class AccountingPeriodService implements PeriodPolicy {
@@ -20,12 +25,14 @@ public class AccountingPeriodService implements PeriodPolicy {
     private final AccountingPeriodMapper accountingPeriodMapper;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
+    private final ApprovalFacade approvalFacade;
 
     public AccountingPeriodService(AccountingPeriodMapper accountingPeriodMapper, AuditService auditService,
-                                   JdbcTemplate jdbcTemplate) {
+                                   JdbcTemplate jdbcTemplate, ApprovalFacade approvalFacade) {
         this.accountingPeriodMapper = accountingPeriodMapper;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
+        this.approvalFacade = approvalFacade;
     }
 
     @Override
@@ -127,21 +134,57 @@ public class AccountingPeriodService implements PeriodPolicy {
         if (!"CLOSED".equals(period.getStatus())) {
             throw BizException.conflict("Only CLOSED period can be reopened");
         }
-        long approvalId = IdWorker.getId();
-        jdbcTemplate.update("""
-                        INSERT INTO apr_instance
-                        (id, tenant_id, store_id, biz_type, biz_id, biz_no, rule_id, applicant_id,
-                         title, summary_json, current_step, total_steps, status, finished_at, created_at)
-                        VALUES (?, ?, ?, 'PERIOD_REOPEN', ?, ?, NULL, ?, ?, NULL, 1, 1, 'APPROVED', ?, ?)
-                        """,
-                approvalId, current.tenantId(), storeId, period.getId(), periodMonth,
-                current.userId(), "反关账 " + periodMonth, LocalDateTime.now(), LocalDateTime.now());
-        period.setStatus("REOPENED");
-        period.setReopenApprovalId(approvalId);
+        ApprovalFacade.ApprovalResult result = approvalFacade.request(
+                new ApprovalFacade.ApprovalRequest(
+                        "PERIOD_REOPEN", period.getId(), periodMonth,
+                        "反关账 " + periodMonth,
+                        "{\"reason\":" + jsonString(reason)
+                                + ",\"period_month\":" + jsonString(periodMonth) + "}",
+                        java.util.Map.of("store_id", storeId),
+                        "REJECT_PENDING", storeId));
+        period.setReopenApprovalId(result.instanceId());
         period.setReopenReason(reason);
         accountingPeriodMapper.updateById(period);
-        auditService.record("APPROVAL", "ACCOUNTING_PERIOD_REOPENED", "ACCOUNTING_PERIOD", period.getId(),
-                periodMonth, null, reason, "SUCCESS");
         return period;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onApprovalCompleted(ApprovalCompletedEvent event) {
+        if (!"PERIOD_REOPEN".equals(event.bizType()) || !event.approved()) {
+            return;
+        }
+        TenantContext.CurrentUser previous = TenantContext.peek();
+        TenantContext.set(new TenantContext.CurrentUser(
+                event.tenantId(), 0L, "SYSTEM", event.storeId(),
+                List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
+        try {
+            AccountingPeriod period = accountingPeriodMapper.selectById(event.bizId());
+            if (period == null || !period.getTenantId().equals(event.tenantId())
+                    || !period.getStoreId().equals(event.storeId())) {
+                return;
+            }
+            if (!"CLOSED".equals(period.getStatus())) {
+                return;
+            }
+            period.setStatus("REOPENED");
+            period.setReopenApprovalId(event.instanceId());
+            accountingPeriodMapper.updateById(period);
+            auditService.record("APPROVAL", "ACCOUNTING_PERIOD_REOPENED", "ACCOUNTING_PERIOD",
+                    period.getId(), period.getPeriodMonth(), null,
+                    "Accounting period reopened via approval " + event.instanceId(), "SUCCESS");
+        } finally {
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.set(previous);
+            }
+        }
+    }
+
+    private String jsonString(String value) {
+        if (value == null) {
+            return "null";
+        }
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 }

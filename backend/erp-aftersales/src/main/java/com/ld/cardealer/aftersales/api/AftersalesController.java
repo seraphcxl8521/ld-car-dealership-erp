@@ -1,11 +1,14 @@
 package com.ld.cardealer.aftersales.api;
 
 import com.ld.cardealer.aftersales.application.AftersalesInventoryService;
+import com.ld.cardealer.aftersales.application.AftersalesReversalService;
 import com.ld.cardealer.aftersales.application.AftersalesService;
+import com.ld.cardealer.aftersales.application.AftersalesStocktakeService;
+import com.ld.cardealer.aftersales.application.AftersalesTransferService;
 import com.ld.cardealer.aftersales.domain.AftReception;
 import com.ld.cardealer.aftersales.domain.AftWorkOrder;
 import com.ld.cardealer.common.ApiResponse;
-import com.ld.cardealer.infra.approval.ApprovalFacade;
+import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,13 +27,22 @@ public class AftersalesController {
 
     private final AftersalesService aftersalesService;
     private final AftersalesInventoryService inventoryService;
+    private final AftersalesTransferService transferService;
+    private final AftersalesStocktakeService stocktakeService;
+    private final AftersalesReversalService reversalService;
     private final ApprovalFacade approvalFacade;
 
     public AftersalesController(AftersalesService aftersalesService,
                                 AftersalesInventoryService inventoryService,
+                                AftersalesTransferService transferService,
+                                AftersalesStocktakeService stocktakeService,
+                                AftersalesReversalService reversalService,
                                 ApprovalFacade approvalFacade) {
         this.aftersalesService = aftersalesService;
         this.inventoryService = inventoryService;
+        this.transferService = transferService;
+        this.stocktakeService = stocktakeService;
+        this.reversalService = reversalService;
         this.approvalFacade = approvalFacade;
     }
 
@@ -178,5 +190,97 @@ public class AftersalesController {
     @GetMapping("/parts/stocks/{partSkuId}/batches")
     public ApiResponse<List<AftersalesInventoryService.BatchView>> batches(@PathVariable long partSkuId) {
         return ApiResponse.ok(inventoryService.listBatches(partSkuId));
+    }
+
+    @GetMapping("/transfers")
+    public ApiResponse<List<Map<String, Object>>> transfers() {
+        return ApiResponse.ok(transferService.list());
+    }
+
+    @PostMapping("/transfers")
+    public ApiResponse<AftersalesTransferService.TransferView> createTransfer(
+            @RequestBody AftersalesTransferService.CreateTransferRequest request) {
+        return ApiResponse.ok(transferService.create(request));
+    }
+
+    @GetMapping("/transfers/{id}")
+    public ApiResponse<AftersalesTransferService.TransferView> transferDetail(@PathVariable long id) {
+        return ApiResponse.ok(transferService.detail(id));
+    }
+
+    @PostMapping("/transfers/{id}/approve")
+    public ApiResponse<AftersalesTransferService.TransferView> approveTransfer(@PathVariable long id) {
+        return ApiResponse.ok(transferService.approve(id, true));
+    }
+
+    @PostMapping("/transfers/{id}/reject")
+    public ApiResponse<AftersalesTransferService.TransferView> rejectTransfer(@PathVariable long id) {
+        return ApiResponse.ok(transferService.approve(id, false));
+    }
+
+    @PostMapping("/transfers/{id}/ship")
+    public ApiResponse<AftersalesTransferService.TransferView> shipTransfer(@PathVariable long id) {
+        return ApiResponse.ok(transferService.ship(id));
+    }
+
+    @PostMapping("/transfers/{id}/receive")
+    public ApiResponse<AftersalesTransferService.TransferView> receiveTransfer(@PathVariable long id) {
+        return ApiResponse.ok(transferService.receive(id));
+    }
+
+    @PostMapping("/transfers/{id}/cancel")
+    public ApiResponse<AftersalesTransferService.TransferView> cancelTransfer(
+            @PathVariable long id, @RequestBody(required = false) Map<String, String> body) {
+        return ApiResponse.ok(transferService.cancel(id, body == null ? null : body.get("reason")));
+    }
+
+    @GetMapping("/stocktakes")
+    public ApiResponse<List<Map<String, Object>>> stocktakes() {
+        return ApiResponse.ok(stocktakeService.list());
+    }
+
+    @PostMapping("/stocktakes")
+    public ApiResponse<AftersalesStocktakeService.StocktakeView> createStocktake(
+            @RequestBody AftersalesStocktakeService.CreateStocktakeRequest request) {
+        return ApiResponse.ok(stocktakeService.create(request));
+    }
+
+    @GetMapping("/stocktakes/{id}")
+    public ApiResponse<AftersalesStocktakeService.StocktakeView> stocktakeDetail(@PathVariable long id) {
+        return ApiResponse.ok(stocktakeService.detail(id));
+    }
+
+    @PostMapping("/stocktakes/{id}/count")
+    public ApiResponse<AftersalesStocktakeService.StocktakeView> countStocktake(
+            @PathVariable long id, @RequestBody AftersalesStocktakeService.CountRequest request) {
+        return ApiResponse.ok(stocktakeService.count(id, request));
+    }
+
+    @PostMapping("/stocktakes/{id}/submit")
+    public ApiResponse<AftersalesStocktakeService.StocktakeView> submitStocktake(@PathVariable long id) {
+        return ApiResponse.ok(stocktakeService.submit(id));
+    }
+
+    @PostMapping("/stocktakes/{id}/cancel")
+    public ApiResponse<AftersalesStocktakeService.StocktakeView> cancelStocktake(
+            @PathVariable long id, @RequestBody(required = false) Map<String, String> body) {
+        return ApiResponse.ok(stocktakeService.cancel(id, body == null ? null : body.get("reason")));
+    }
+
+    @GetMapping("/work-orders/{woId}/reversals")
+    public ApiResponse<List<Map<String, Object>>> reversals(@PathVariable long woId) {
+        return ApiResponse.ok(reversalService.list(woId));
+    }
+
+    @PostMapping("/work-orders/{woId}/reversal")
+    public ApiResponse<AftersalesReversalService.ReversalView> requestReversal(
+            @PathVariable long woId, @RequestBody AftersalesReversalService.CreateReversalRequest request) {
+        return ApiResponse.ok(reversalService.request(woId, request));
+    }
+
+    @PostMapping("/reversals/{id}/invoice-red-flush")
+    public ApiResponse<AftersalesReversalService.ReversalView> registerInvoiceRedFlush(
+            @PathVariable long id, @RequestBody Map<String, String> body) {
+        return ApiResponse.ok(reversalService.registerInvoiceRedFlush(id, body.get("note")));
     }
 }

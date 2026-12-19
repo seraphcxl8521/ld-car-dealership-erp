@@ -43,7 +43,7 @@ public class SalesOrderController {
     }
 
     @PostMapping("/{orderId}/special-delivery")
-    public ApiResponse<com.ld.cardealer.infra.approval.ApprovalFacade.ApprovalResult> requestSpecialDelivery(
+    public ApiResponse<com.ld.cardealer.approval.api.ApprovalFacade.ApprovalResult> requestSpecialDelivery(
             @PathVariable long orderId,
             @RequestBody SpecialDeliveryRequest request) {
         return ApiResponse.ok(salesOrderService.requestSpecialDelivery(orderId, request.exceptionTypes()));

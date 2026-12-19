@@ -1,4 +1,4 @@
-package com.ld.cardealer.infra.approval;
+package com.ld.cardealer.approval.api;
 
 public record ApprovalCompletedEvent(
         long tenantId,

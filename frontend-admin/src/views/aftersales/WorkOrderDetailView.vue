@@ -29,6 +29,8 @@ const addendum = reactive({
 })
 const discount = reactive({ discountCents: 3000, reason: '演示折让' })
 const claimFileId = ref('99001')
+const reversal = reactive({ newDiscountCents: 5000, reason: '计费修正' })
+const reversals = computed(() => detail.value?.reversals ?? [])
 
 const roles = computed(() => session.user?.roles ?? [])
 const can = (role: string) => roles.value.includes(role) || roles.value.includes('GROUP_ADMIN')
@@ -157,6 +159,16 @@ function approveDiscount() {
     '折让审批已通过',
   )
 }
+function requestReversal() {
+  return run(
+    () =>
+      post(`/api/aftersales/work-orders/${woId}/reversal`, {
+        newDiscountCents: reversal.newDiscountCents,
+        reason: reversal.reason,
+      }),
+    '反结算申请已提交，等待售后经理与财务审批',
+  )
+}
 function qc() {
   return run(() => post(`/api/aftersales/work-orders/${woId}/qc`), '质检通过')
 }
@@ -215,10 +227,10 @@ onMounted(async () => {
     </div>
 
     <el-row :gutter="16">
-      <el-col :span="15">
+      <el-col :xs="24" :md="15">
         <el-card>
           <template #header>工单信息</template>
-          <el-descriptions :column="2" border>
+          <el-descriptions v-focusable-scroll :column="2" border>
             <el-descriptions-item label="状态">
               <StatusTag :status="wo.status" />
             </el-descriptions-item>
@@ -246,6 +258,12 @@ onMounted(async () => {
             </el-descriptions-item>
             <el-descriptions-item label="定损/索赔文件">
               {{ wo.claimDocFileId ?? '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item v-if="detail.origWorkOrder" label="返修原工单">
+              {{ detail.origWorkOrder.woNo }}（{{ detail.origWorkOrder.status }}）
+            </el-descriptions-item>
+            <el-descriptions-item v-if="detail.reworkOrders?.length" label="关联返修单">
+              {{ detail.reworkOrders.map((item) => item.woNo).join(' / ') }}
             </el-descriptions-item>
           </el-descriptions>
         </el-card>
@@ -394,7 +412,7 @@ onMounted(async () => {
         </el-card>
       </el-col>
 
-      <el-col :span="9">
+      <el-col :xs="24" :md="9">
         <el-card>
           <template #header>流程动作</template>
           <div class="actions vertical">
@@ -476,6 +494,12 @@ onMounted(async () => {
             >
               放行离厂
             </el-button>
+            <template v-if="['SETTLED', 'CLOSED'].includes(wo.status) && (can('SERVICE_ADVISOR') || can('AFTERSALES_MANAGER'))">
+              <el-input-number v-model="reversal.newDiscountCents" :min="0" />
+              <el-button type="warning" :loading="busy" @click="requestReversal">
+                申请反结算
+              </el-button>
+            </template>
           </div>
           <p class="note">按钮仅按当前登录角色显示；服务端始终硬校验角色与状态。</p>
         </el-card>
@@ -516,6 +540,21 @@ onMounted(async () => {
             </el-button>
           </div>
         </el-card>
+
+        <el-card class="section">
+          <template #header>反结算记录</template>
+          <el-table v-if="reversals.length" :data="reversals" size="small">
+            <el-table-column prop="status" label="状态" width="120" />
+            <el-table-column prop="reason" label="原因" min-width="140" />
+            <el-table-column label="应退" width="110">
+              <template #default="{ row }"><MoneyText :cents="row.refund_cents" /></template>
+            </el-table-column>
+            <el-table-column label="应补收" width="110">
+              <template #default="{ row }"><MoneyText :cents="row.supplement_cents" /></template>
+            </el-table-column>
+          </el-table>
+          <p v-else class="note">暂无反结算记录。</p>
+        </el-card>
       </el-col>
     </el-row>
   </div>
@@ -526,6 +565,8 @@ onMounted(async () => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: var(--space-6);
 }
 h2 {
@@ -575,7 +616,7 @@ h2 {
   display: grid;
   gap: 6px;
   padding: 8px 0;
-  border-bottom: 1px dashed var(--color-separator);
+  border-bottom: 1px dashed var(--color-separator-strong);
 }
 .row {
   display: flex;
@@ -592,5 +633,11 @@ h2 {
   gap: var(--space-2);
   margin-top: var(--space-3);
   flex-wrap: wrap;
+}
+
+@media (max-width: 1024px) {
+  .section:first-of-type {
+    margin-bottom: var(--space-4);
+  }
 }
 </style>

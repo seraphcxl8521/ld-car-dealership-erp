@@ -412,7 +412,7 @@ make demo-up
 以下内容不在本轮 demo 中：
 
 - 真实电子签章、支付、OCR、企微/钉钉、OSS
-- CRM、完整审批引擎（当前只提供 `SPECIAL_DELIVERY` 交车特批与售后折让的最小闭环）
+- CRM、真实签章/支付/OCR/OSS、Redis/Outbox 业务接入；审批引擎已独立为 `erp-approval` 并提供审批中心
 - 移动端页面；`frontend-mobile/` 只有边界说明
 - Docker Compose、MySQL、Redis、Outbox
 - 完整 RBAC 管理界面、字段级 PII 加密、生产级审计归档

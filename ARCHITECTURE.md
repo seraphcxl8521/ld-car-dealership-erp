@@ -88,7 +88,7 @@ flowchart TB
 | `erp-platform` | 平台运营域（Demo 已实现） | SaaS 租户开通（初始化首店、9 个内置角色与集团管理员，通过 `erp-iam` 的 `IamProvisioningFacade`）、套餐/配额、租户暂停/恢复、限时技术支持授权与只读 `IMPERSONATED` 代登、平台审计 `plt_audit_log` | 租户内部业务单据；平台端默认零业务可见 |
 | `erp-iam` | 组织与权限域 | 集团/大区/门店/部门组织树、门店授权品牌关系（`sys_store_brand`）、员工账号、RBAC（菜单/按钮/API）、数据权限规则、企微/钉钉登录与组织同步 | 业务审批单细节 |
 | `erp-master` | 主数据域 | 品牌、整车 SPU/SKU、配件 SPU/SKU、仓库/库位、供应商、**集团共享客户档案与车辆档案（VIN 车籍/维保履历）**、文件对象与 `FileObjectFacade` | 库存数量变更与资金流水 |
-| `erp-approval` | 审批引擎域 | 轻量可配置多级审批规则（按角色/门店/金额阈值，含 `SPECIAL_DELIVERY` 交车特批）、审批任务流转、审批结果事件回调 | 具体业务单据的状态落库 |
+| `erp-approval` | 审批引擎域（Demo 已实现） | 轻量可配置多级审批规则（声明式条件、按角色/门店/金额阈值，含 `SPECIAL_DELIVERY`、`AFTER_DISCOUNT`、`PERIOD_REOPEN`、`AFTER_TRANSFER`、`AFTER_STOCKTAKE`、`AFTER_REVERSAL`）、通用待办/我发起/审批中心、审批结果事件回调 | 具体业务单据的状态落库 |
 | `erp-vehicle` | 整车进销存域 | 整车采购订单、入库（VIN 扫码）、在库状态机、PDI 检查、库龄统计、**跨门店调拨单** | 客户销售报价与收款 |
 | `erp-sales` | 新车销售域 | 报价与新车销售订单、锁车/解车、精品/金融保险附加项、销售合同业务状态与签章业务关联、**`DeliverVehicle` 交车放行守卫**与 `SPECIAL_DELIVERY` 特批例外 | 整车底账修改（调用 `erp-vehicle` API）、线索运营、通用电子签章流程与文件归档（归 `erp-integration`） |
 | `erp-crm` | 用户运营域 | 二级获客渠道与市场活动归因、轻量线索池与撞单提示、购车后全周期维保提醒/续保/年检/关怀规则引擎、双轨触达与维保预约闭环 | 销售成交单据与工单施工执行（通过领域事件订阅联动） |

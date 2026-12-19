@@ -12,6 +12,7 @@ backend/erp-bootstrap/data/
 # Frontend
 node_modules/
 dist/
+.pnpm-store/
 demo-promo/build/
 demo-promo/out/qa*/
 demo-promo/out/final-qa/

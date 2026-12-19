@@ -237,10 +237,28 @@ class Adr007GuardIntegrationTest {
                                 .formatted("VIN-CLOSED-" + System.nanoTime())))
                 .andExpect(status().isConflict());
 
-        body(post("/api/finance/accounting-periods/2026-12/reopen")
+        JsonNode reopen = body(post("/api/finance/accounting-periods/2026-12/reopen")
                 .header("Authorization", "Bearer " + gfinance)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"test reopen\"}"));
+        long reopenApprovalId = reopen.get("reopenApprovalId").asLong();
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT status FROM fin_accounting_period
+                WHERE tenant_id = 1001 AND store_id = 1101 AND period_month = '2026-12'
+                """, String.class)).isEqualTo("CLOSED");
+        mockMvc.perform(post("/api/approvals/" + reopenApprovalId + "/approve")
+                        .header("Authorization", "Bearer " + sales)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"sales cannot approve reopen\"}"))
+                .andExpect(status().isForbidden());
+        body(post("/api/approvals/" + reopenApprovalId + "/approve")
+                .header("Authorization", "Bearer " + gfinance)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"comment\":\"approve reopen\"}"));
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT status FROM fin_accounting_period
+                WHERE tenant_id = 1001 AND store_id = 1101 AND period_month = '2026-12'
+                """, String.class)).isEqualTo("REOPENED");
         body(post("/api/purchases/inbound")
                 .header("Authorization", "Bearer " + sales)
                 .contentType(MediaType.APPLICATION_JSON)

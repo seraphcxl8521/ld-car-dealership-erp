@@ -26,11 +26,13 @@ public final class DataTableRegistry {
             "apr_instance", "apr_task",
             "mst_warehouse",
             "aft_reception", "aft_work_order", "aft_work_order_labor", "aft_work_order_part",
+            "aft_work_order_reversal",
             "aft_part_stock", "aft_part_stock_batch", "aft_part_stock_txn",
             "aft_part_stocktake_order", "aft_part_stocktake_item"
     );
     private static final Set<String> STORE_ITEM_INHERITED_TABLES = Set.of(
-            "veh_purchase_order_item", "aft_part_purchase_order_item", "veh_transfer_order_item"
+            "veh_purchase_order_item", "aft_part_purchase_order_item", "veh_transfer_order_item",
+            "aft_part_transfer_order_item"
     );
     private static final Set<String> COLLABORATIVE_TABLES = Set.of(
             "veh_transfer_order", "aft_part_transfer_order", "aft_part_purchase_order"

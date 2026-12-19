@@ -139,16 +139,22 @@ watch(
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
-h2 {
+h2,
+.page-head h2 {
   margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
 }
 .page-head p {
   margin: 0;
-  color: #8a94a3;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 .list-card {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 </style>

@@ -47,6 +47,9 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
             case "veh_transfer_order_item" -> existsParent("veh_transfer_order", "id",
                     alias + ".transfer_order_id",
                     "p.from_store_id = " + storeId + " OR p.to_store_id = " + storeId);
+            case "aft_part_transfer_order_item" -> existsParent("aft_part_transfer_order", "id",
+                    alias + ".transfer_order_id",
+                    "p.from_store_id = " + storeId + " OR p.to_store_id = " + storeId);
             default -> throw new IllegalStateException("Unclassified inherited table: " + tableName);
         };
     }

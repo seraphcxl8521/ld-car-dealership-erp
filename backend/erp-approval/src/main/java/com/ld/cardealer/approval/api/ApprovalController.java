@@ -1,0 +1,70 @@
+package com.ld.cardealer.approval.api;
+
+import com.ld.cardealer.common.ApiResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/approvals")
+public class ApprovalController {
+
+    private final ApprovalFacade approvalFacade;
+
+    public ApprovalController(ApprovalFacade approvalFacade) {
+        this.approvalFacade = approvalFacade;
+    }
+
+    @GetMapping("/todo")
+    public ApiResponse<ApprovalFacade.PageResult<ApprovalFacade.ApprovalInstanceView>> todo(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(approvalFacade.todo(page, size));
+    }
+
+    @GetMapping("/mine")
+    public ApiResponse<ApprovalFacade.PageResult<ApprovalFacade.ApprovalInstanceView>> mine(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(approvalFacade.mine(page, size));
+    }
+
+    @GetMapping("/{instanceId}")
+    public ApiResponse<ApprovalFacade.ApprovalInstanceView> detail(@PathVariable long instanceId) {
+        return ApiResponse.ok(approvalFacade.detail(instanceId));
+    }
+
+    @PostMapping("/{instanceId}/approve")
+    public ApiResponse<Void> approve(@PathVariable long instanceId,
+                                     @RequestBody(required = false) Map<String, String> body) {
+        approvalFacade.act(instanceId, true, body == null ? null : body.get("comment"));
+        return ApiResponse.ok(null);
+    }
+
+    @PostMapping("/{instanceId}/reject")
+    public ApiResponse<Void> reject(@PathVariable long instanceId,
+                                    @RequestBody(required = false) Map<String, String> body) {
+        approvalFacade.act(instanceId, false, body == null ? null : body.get("comment"));
+        return ApiResponse.ok(null);
+    }
+
+    @PostMapping("/{instanceId}/withdraw")
+    public ApiResponse<ApprovalFacade.ApprovalResult> withdraw(
+            @PathVariable long instanceId,
+            @RequestBody(required = false) Map<String, String> body) {
+        return ApiResponse.ok(approvalFacade.withdraw(instanceId, body == null ? null : body.get("reason")));
+    }
+
+    @PostMapping("/{instanceId}/cancel")
+    public ApiResponse<ApprovalFacade.ApprovalResult> cancel(
+            @PathVariable long instanceId,
+            @RequestBody(required = false) Map<String, String> body) {
+        return ApiResponse.ok(approvalFacade.cancel(instanceId, body == null ? null : body.get("reason")));
+    }
+}
