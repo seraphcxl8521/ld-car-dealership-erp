@@ -39,6 +39,9 @@ const map: Record<string, { label: string; type: 'success' | 'warning' | 'danger
   IN_REPAIR: { label: '维修中', type: 'warning' },
   QC_PASSED: { label: '质检通过', type: 'success' },
   SETTLED: { label: '已结算', type: 'success' },
+  SUSPENDED: { label: '已暂停', type: 'danger' },
+  EXPIRED: { label: '已到期', type: 'info' },
+  ACTIVE: { label: '正常', type: 'success' },
 }
 
 const current = computed(

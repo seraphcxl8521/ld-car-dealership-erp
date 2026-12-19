@@ -411,12 +411,12 @@ erDiagram
 
 ## 5. 后续落地与验证方式
 
-1. **Flyway 初始化基线**：当前尚无已部署的 MySQL 存量库，最终模型直接压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。未上线阶段 ADR-007 的 Agent 审计字段与交车守卫字段已直接并入 `V1`；后续结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`。售后垂直切片已新增 `V2__aftersales.sql`（`mst_warehouse` + 12 张 `aft_*` 表 + `mst_customer_vehicle` 最近维保字段 + `aft_work_order.discount_approval_id`）与仅 demo 加载的 `db/migration/demo/V3__aftersales_demo_seed.sql`；租户品牌配置新增 `V4__tenant_branding.sql`（`plt_tenant.logo_url`、`plt_tenant.theme_color`）与仅 demo 加载的 `V5__tenant_branding_demo_seed.sql`，当前共 48 张表。
+1. **Flyway 初始化基线**：当前尚无已部署的 MySQL 存量库，最终模型直接压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。未上线阶段 ADR-007 的 Agent 审计字段与交车守卫字段已直接并入 `V1`；后续结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`。售后垂直切片已新增 `V2__aftersales.sql`（`mst_warehouse` + 12 张 `aft_*` 表 + `mst_customer_vehicle` 最近维保字段 + `aft_work_order.discount_approval_id`）与仅 demo 加载的 `db/migration/demo/V3__aftersales_demo_seed.sql`；租户品牌配置新增 `V4__tenant_branding.sql`（`plt_tenant.logo_url`、`plt_tenant.theme_color`）与仅 demo 加载的 `V5__tenant_branding_demo_seed.sql`；平台运营新增 `V6__platform.sql`（`plt_tenant` 联系人/套餐/配额/到期字段 + `plt_tenant_plan`、`plt_platform_user`、`plt_platform_session`、`plt_support_grant`、`plt_support_session`、`plt_audit_log`）与仅 demo 加载的 `V7__platform_demo_seed.sql`，当前共 54 张表。
 2. **ADR-007 决策落地（当前基线）**：不保留 V1→V2 升级链，直接固化 O-1 ~ O-6 的最终结构：
    - 目录与品牌：建立 `mst_brand` → `mst_vehicle_spu` → `mst_vehicle_sku` 与 `mst_part_spu` → `mst_part_sku` 单树，并保留 `sys_store_brand` 门店授权关系；旧 `mst_vehicle_model` / `model_id` 不再存在；
    - 电子合同：`ext_esign_contract` 取代设计中的 `sal_contract`，`signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；
    - 跨期字段与索引：`sal_delivery_record`、`fin_payment_txn`、`fin_refund_order`、`fin_invoice_record` 包含 `accounting_period`；`fin_vehicle_cost_item` 包含 `biz_occurred_at`、`accounting_period` 及账期查询索引；
-   - 中文注释：48 张业务表及所有字段均带中文表备注与列注释，由自动化测试校验无缺失；
+   - 中文注释：54 张业务表及所有字段均带中文表备注与列注释，由自动化测试校验无缺失；
    - 历史兼容：当前无 MySQL 存量数据，不提供 V1→V2 数据回填；本地 H2 通过 `make demo-reset` 重新初始化。
 3. **生成物校验**：通过 `make generate-db-schema` 从 `db/init/common` 的实际初始化结果生成 [docs/generated/db-schema.md](../generated/db-schema.md)；同一基线已在 MySQL 8.0.46 空库执行并确认无漂移（见 [QUALITY_SCORE.md](../QUALITY_SCORE.md)）。
 4. **关键测试覆盖**：

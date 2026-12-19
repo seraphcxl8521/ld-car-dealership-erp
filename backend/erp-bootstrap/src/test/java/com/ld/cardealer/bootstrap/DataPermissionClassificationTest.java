@@ -35,7 +35,7 @@ class DataPermissionClassificationTest {
             }
         }
         assertThat(unclassified).isEmpty();
-        assertThat(tables).hasSize(48);
+        assertThat(tables).hasSize(54);
         assertThat(DataTableRegistry.categoryOf("veh_vehicle_unit"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("mst_customer"))
@@ -52,5 +52,13 @@ class DataPermissionClassificationTest {
                 .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
         assertThat(DataTableRegistry.categoryOf("aft_part_purchase_order_item"))
                 .isEqualTo(DataTableCategory.STORE_ITEM_INHERITED);
+        assertThat(DataTableRegistry.categoryOf("plt_tenant_plan"))
+                .isEqualTo(DataTableCategory.PLATFORM);
+        assertThat(DataTableRegistry.categoryOf("plt_platform_user"))
+                .isEqualTo(DataTableCategory.PLATFORM);
+        assertThat(DataTableRegistry.categoryOf("plt_support_grant"))
+                .isEqualTo(DataTableCategory.PLATFORM);
+        assertThat(DataTableRegistry.categoryOf("plt_audit_log"))
+                .isEqualTo(DataTableCategory.PLATFORM);
     }
 }

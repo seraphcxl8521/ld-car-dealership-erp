@@ -11,12 +11,21 @@ import DeliveryView from '../views/sales/DeliveryView.vue'
 import WorkOrderListView from '../views/aftersales/WorkOrderListView.vue'
 import WorkOrderDetailView from '../views/aftersales/WorkOrderDetailView.vue'
 import PartsStockView from '../views/aftersales/PartsStockView.vue'
+import PlatformLayout from '../layouts/PlatformLayout.vue'
+import PlatformLoginView from '../views/platform/PlatformLoginView.vue'
+import PlatformTenantsView from '../views/platform/PlatformTenantsView.vue'
+import PlatformTenantDetailView from '../views/platform/PlatformTenantDetailView.vue'
+import PlatformPlansView from '../views/platform/PlatformPlansView.vue'
+import PlatformSupportGrantsView from '../views/platform/PlatformSupportGrantsView.vue'
+import SupportGrantsView from '../views/platform/SupportGrantsView.vue'
 import { useSessionStore } from '../stores/session'
+import { usePlatformSessionStore } from '../stores/platformSession'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: LoginView },
+    { path: '/platform/login', component: PlatformLoginView },
     {
       path: '/',
       component: AdminLayout,
@@ -32,12 +41,42 @@ const router = createRouter({
         { path: 'aftersales/work-orders', component: WorkOrderListView },
         { path: 'aftersales/work-orders/:id', component: WorkOrderDetailView },
         { path: 'aftersales/parts', component: PartsStockView },
+        { path: 'support-grants', component: SupportGrantsView },
+      ],
+    },
+    {
+      path: '/platform',
+      component: PlatformLayout,
+      children: [
+        { path: '', redirect: '/platform/tenants' },
+        { path: 'tenants', component: PlatformTenantsView },
+        { path: 'tenants/:id', component: PlatformTenantDetailView },
+        { path: 'plans', component: PlatformPlansView },
+        { path: 'support-grants', component: PlatformSupportGrantsView },
       ],
     },
   ],
 })
 
 router.beforeEach(async (to) => {
+  if (to.path.startsWith('/platform')) {
+    if (to.path === '/platform/login') {
+      return true
+    }
+    const platformSession = usePlatformSessionStore()
+    if (!platformSession.token) {
+      return '/platform/login'
+    }
+    if (!platformSession.user) {
+      try {
+        await platformSession.loadMe()
+      } catch {
+        platformSession.logout()
+        return '/platform/login'
+      }
+    }
+    return true
+  }
   const session = useSessionStore()
   if (to.path === '/login') {
     return true

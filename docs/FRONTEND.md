@@ -42,6 +42,7 @@ frontend-admin/src/
 - **权限边界**：前端基于后端下发的权限码控制路由和按钮显隐；这仅用于界面展示，最终权限与数据范围拦截一律在服务端执行，见 [SECURITY.md](SECURITY.md)。
 - **租户品牌与主题**：`SessionUser` 携带 `tenantName`、`tenantLogoUrl`、`tenantThemeColor`；`stores/session.ts` 在 `loadMe` / `switchStore` 后调用 `utils/theme.ts` 应用主题与标题，`logout` 时清理。`AdminLayout.vue` 的侧栏品牌区显示 logo 与集团名称，页头显示集团名称。
 - **主题色对比度保护**：`utils/theme.ts` 的 `ensureAccessibleOnWhite` 会计算与白色的 WCAG 对比度，不足 4.5:1 时向黑色混合调深后再生成 Element Plus 衍生变量；默认色 `#0071e3`。
+- **平台运营端**：独立路由前缀 `/platform/*` 与 `PlatformLayout.vue`（侧栏：租户管理、套餐管理、技术支持授权），独立会话 `stores/platformSession.ts`（`platform-token`）与 `api/platformClient.ts`；页面含平台登录、租户列表/开通、租户详情、套餐、平台授权列表与“只读进入”；租户端 `/support-grants` 由 `GROUP_ADMIN` 管理本租户授权与 `IMPERSONATED` 审计。租户 ID 在前端按字符串传递（19 位雪花 ID 不可经 JS Number）。
 - **表单与并发提交**：单据创建、锁车、领料、退款、审批按钮必须带防重提交（loading 禁用 + 幂等请求键），金额字段使用精确字符串/分位格式化展示，严禁前端浮点数直接累加做最终结算依据。
 
 ## OSS 直传与移动端专项约定

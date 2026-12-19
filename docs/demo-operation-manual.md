@@ -61,6 +61,13 @@ make demo-up
 - 登录 `sales-b1`（租户 1002）：侧栏显示「北方汽车集团」与青绿色标志，主色为 `#0f766e`。
 - 退出登录后主题色会清理、标题恢复为 `LD Car Dealer ERP Demo`。
 
+### 平台运营演示
+
+- 平台入口：`http://localhost:5173/platform/login`，账号 `platform-admin`（密码同统一 demo 密码）。
+- 租户管理：`/platform/tenants` 可开通新租户（同时初始化首店、9 个内置角色与集团管理员），可暂停/恢复租户、查看租户详情（配额、授权、平台审计）。
+- 套餐管理：`/platform/plans` 新建/启停套餐。
+- 技术支持授权：租户管理员（如 `admin-a`，租户 1001）在 `/support-grants` 签发 `READ_ONLY` 授权；平台在 `/platform/support-grants` 点击“只读进入”后以 `IMPERSONATED` 身份只读访问该租户，所有操作写入租户审计；租户撤销后支持会话立即失效（403）。
+
 ## 3. 标准演示流程
 
 建议准备两个浏览器窗口或无痕窗口：一个登录销售，一个登录出纳。这样可以在不退出登录的情况下演示“制单 → 复核”。
