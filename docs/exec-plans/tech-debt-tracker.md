@@ -8,16 +8,20 @@
 | --- | --- | --- | --- | --- | --- |
 | TD-001 | 测试 | E2E 尚未覆盖跨租户 403、锁车超时释放与完整特批异常链路 | 回归保护不完整 | Open | 在 `e2e/` 增加对应 Playwright/API 用例 |
 | TD-002 | 前端 | Vite 生产构建单 chunk >500 kB | 首屏加载偏大但非阻塞 | Open | 按路由拆分 `frontend-admin` 首页、车辆与销售页面 |
-| TD-003 | 数据权限 | 数据权限分类表已覆盖 62 张业务表；配件采购/收货/退货协作单据与明细继承、应付门店归属已落代码并验证，整车调拨/集采采购仍待实现 | 整车跨店协作与采购场景未验证 | Open | 实现整车调拨/集采采购时补 `store_id/target_store_id` 与父单据继承测试 |
+| TD-003 | 数据权限 | 数据权限分类表已覆盖 79 张业务表（分类表 79 张，Flyway 当前 79 张，含 Phase 2 新增表与 `veh_stocktake_order_item`/`fin_reconciliation_diff` 继承规则）；`SELF`、`REGION`、`X-Store-Id: ALL` 与 `WAREHOUSE_KEEPER` 已落地并有回归测试；历史只读跨模块 SQL：`MasterController.canRevealPii` 查询 `crm_lead` 判断本人负责顾问、`AftersalesPayableReferenceResolver` 联查 `mst_supplier`、`InvoiceService.registerInput` 读取 `veh_purchase_order` 归属门店、`IamStoreStaffQuery` 与 `AuthService` 读取 IAM/平台表属职责内；其余业务服务跨模块直查已清理，尚待补正式只读 Facade 端口 | 仍有少量历史只读跨模块 SQL 未端口化 | Open | 在后续阶段将剩余只读查询迁入 `erp-infra` 端口或对应 Facade，并补静态扫描测试 |
 | TD-004 | 审计 | `@AuditLog` 切面只记录动作摘要，未写入 targetId/vin/Diff；业务服务大多手工调用 `AuditService` | 审计字段覆盖不完整 | Open | 统一 Action 契约后补全 Diff 与目标标识 |
 | TD-005 | 集成 | 电子签章合同目前为 Demo 模拟签约，支付/OCR/企微/钉钉/OSS 未接入 | 不能用于生产环境 | Open | 接入 `erp-integration` 与真实厂商回调验签 |
 | TD-006 | 运维 | 本地 Docker Compose 与双 ECS 生产拓扑仅有模板，尚无生产环境备份恢复演练 | 生产上线前置缺失 | Open | 在测试 ECS 执行 `make local-up` 与备份恢复演练 |
 | TD-007 | 售后 | 跨店调拨 AC-4、配件盘点、反结算二级审批、质量返修关联、配件采购下单/收货/退货、应付付款登记、销项发票红冲/作废/重开已实现（税控为 Demo provider）；真实厂商税控、完整退款流程与质量考核报表未实现 | 售后规格部分异常链路与真实外部集成未覆盖 | Open | 下一期接真实税控/退款流程与质量考核报表 |
-| TD-008 | 售后 | 售后外部能力为 demo 桩；FIFO 并发控制使用数据库 `FOR UPDATE` 与条件更新，尚未接入 Redis 分布式锁与 `erp-integration` 真实厂商 | 不能用于生产，热点配件并发能力待压测 | Open | 接入 Redis 锁、真实签章/支付/OCR/OSS 与回调验签 |
+| TD-008 | 售后 | 售后外部能力为 demo 桩；Phase 1B 已为配件 FIFO 发料/退料、盘点创建与审批调整接入 `DistributedLock`（Redis 模式 Lua `SET NX PX`，Demo 内存实现），与数据库 `FOR UPDATE` 形成双重防护；但尚未压测，Redis 真实实例路径仅有单元/契约级验证 | 生产 Redis 并发行为与热点配件性能未压测 | Open | 在测试环境接入真实 Redis 7.x 压测锁争用，并接真实签章/支付/OCR/OSS 与回调验签 |
 | TD-009 | 前端设计 | 全部业务页已改用 token；已实现明暗主题与 1024/720px 响应式断点（2026-12-19 验证通过） | 无 | Resolved | 保持新增页面复用 token，不再引入页面级硬编码色值 |
 | TD-010 | 无障碍 | 已做对比度保护、focus-visible、reduced-motion，并通过自动化文本对比度检查与键盘焦点走查；未做完整 axe/WCAG AA 审计与屏幕阅读器走查 | 无障碍等级未确认 | Open | 用 axe/Playwright 做全量审计与屏幕阅读器走查并记录到 `docs/QUALITY_SCORE.md` |
 | TD-011 | 平台运营 | `LIMITED_WRITE` 支持写入未实现（仅存字段，代理会话一律只读）；租户内门店/用户管理接口与配额超限拦截未实现（仅在开通/修改配额时校验） | 平台支持无法进行受限修复；配额不是全链路强制 | Open | 下一期补 `LIMITED_WRITE` 白名单写与租户内门店/用户管理及配额拦截 |
 | TD-012 | 平台运营 | 平台账号未分角色、无平台账号管理页面、无审计查询大屏；平台初始密码需人工填写且未强制首次改密 | 平台运营权限与审计可追溯性有限 | Open | 增加平台角色/账号管理与强制改密、审计查询页面 |
+| TD-013 | 安全 | Phase 1B 已实现登录失败锁定与滑动窗口限流，但尚未落地 AJ-Captcha 人机挑战、高敏接口小时/日累计配额和 `RISK_BLOCK` 自动冻结告警链路；限流阈值与 Redis 实现需结合真实流量压测调优 | 高敏防拖库与机器人对抗能力不完整 | Open | 接 AJ-Captcha、高敏配额与 Outbox 告警，并在测试环境压测调优 `erp.security.*` 阈值 |
+| TD-014 | 安全 | 历史 `mst_customer` 未加密 seed 行仅在读取时兼容解密，尚未批量回填为 `enc:v1:` 密文与盲索引；`crm_lead.mobile` 仍保持明文 | 历史库存在未加密 PII 残留 | Open | 上线前编写一次性回填脚本（含校验与回滚）并在非生产库演练 |
+| TD-015 | 财务对账 | Phase 2 日终对账支持手动传入通道账单生成批次、差异核销/关闭与 OPEN 差异关账卡控；长款 `CHANNEL_ONLY` 当前只标记 `RESOLVED` 并写审计，未自动补齐 `fin_payment_order`/`fin_payment_txn`；通道拉单仍为演示模式 | 长款补单仍需人工登记资金流水 | Open | 接入真实聚合支付/POS 通道账单拉取与幂等补单事务，并在测试环境验证 |
+| TD-016 | 测试环境 | `make verify-e2e` 使用文件型 H2（`backend/data/demo.mv.db`），多次运行会消耗演示库存；Phase 2 已在 Makefile 中于 E2E 前清理本地 demo 库文件 | 并行或重复执行需依赖清库步骤 | Open | 后续将 E2E 切到独立内存库或每轮独立数据目录 |
 
 ## 记录格式
 

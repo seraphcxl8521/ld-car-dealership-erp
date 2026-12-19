@@ -91,6 +91,8 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: "${REDIS_PASSWORD:-local_dev_redis_password}"
+      APP_JWT_SECRET: "${APP_JWT_SECRET:-local-dev-only-jwt-secret-32bytes-change-me}"
+      APP_CRYPTO_MASTER_KEY: "${APP_CRYPTO_MASTER_KEY:-local-dev-only-master-key-change-me-32b}"
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
       MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-local_dev_minio_password}"

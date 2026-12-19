@@ -5,7 +5,7 @@
 ## 当前状态
 
 - 截至 2026-12-19，已完成产品基线与系统架构定稿（多租户 SaaS 4S 店车行集团 ERP，Java 21 + Spring Boot 3.x 模块化单体 + MyBatis-Plus + Flyway + MySQL 8.0 + Redis + Vue 3 双端 + Docker / 阿里云生产拓扑），详见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `docs/design-docs/`。
-- 可运行 Demo 垂直切片已落地：8 个后端 Maven 模块、`frontend-admin`（Vue 3 + Element Plus）、Flyway 单一初始化基线（35 张业务表、中文注释）、Playwright E2E，以及交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限分类和 Agent 委托审计字段。完整 13 模块目标架构、售后、CRM、移动端、真实签章/支付/OCR/OSS、Redis/Outbox 业务接入仍在后续阶段。
+- 可运行 Demo 垂直切片已落地：12 个后端 Maven 模块（`erp-common`、`erp-infra`、`erp-approval`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-crm`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-bootstrap`）、`frontend-admin`（Vue 3 + Element Plus）、Flyway `V1`~`V18`（demo 到 V19）共 79 张表（中文注释完整）、Playwright E2E，以及交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限分类、字段级底价/配件成本裁剪、客户 PII 脱敏与审计、SELF/REGION/ALL 数据范围、售后工单/配件 FIFO/盘点/调拨/采购/应付/发票、CRM 线索与关怀任务、平台运营端和最小 Outbox。Phase 2 已补齐整车采购审批/质损隔离/跨店调拨/盲盘、新车期货配车与草稿签约、统一退款单 `fin_refund_order`（销售退订与售后反结算共用）、日终对账/关账差异卡控/凭证底稿导出、IAM 与主数据管理 API 及 7 个 PC 视图。`erp-integration` 仍为规划模块（当前仅 `erp-infra` 内模拟签章与支付），移动端页面、真实第三方签章/支付/OCR/OSS/企微钉钉与 Redis 仍待后续阶段。
 - Demo 数据品牌为领克、极氪、吉利、宝马、奔驰；当前无 MySQL 存量库，未上线阶段 ADR-007 字段已并入单一 `V1` 基线，详见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
 - 文档中标注“待确认/待补充”的内容仍是未决问题，不代表已批准的需求或已实现的能力。
 

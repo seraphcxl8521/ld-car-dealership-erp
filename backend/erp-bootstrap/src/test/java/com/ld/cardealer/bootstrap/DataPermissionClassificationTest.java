@@ -35,7 +35,7 @@ class DataPermissionClassificationTest {
             }
         }
         assertThat(unclassified).isEmpty();
-        assertThat(tables).hasSize(72);
+        assertThat(tables).hasSize(79);
         assertThat(DataTableRegistry.categoryOf("veh_vehicle_unit"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("mst_customer"))
@@ -95,6 +95,18 @@ class DataPermissionClassificationTest {
         assertThat(DataTableRegistry.categoryOf("crm_touch_log"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("crm_service_appointment"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("veh_stocktake_order"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("veh_stocktake_order_item"))
+                .isEqualTo(DataTableCategory.STORE_ITEM_INHERITED);
+        assertThat(DataTableRegistry.categoryOf("fin_refund_order"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("fin_reconciliation_batch"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("fin_reconciliation_diff"))
+                .isEqualTo(DataTableCategory.STORE_ITEM_INHERITED);
+        assertThat(DataTableRegistry.categoryOf("mst_store_sku_price"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
     }
 }

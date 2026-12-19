@@ -3,6 +3,10 @@ package com.ld.cardealer.vehicle.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
+import com.ld.cardealer.approval.api.ApprovalFacade;
+import com.ld.cardealer.finance.api.PayableFacade;
+import com.ld.cardealer.finance.domain.Payable;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.cost.VehicleCostRecorder;
 import com.ld.cardealer.infra.period.PeriodGuard;
@@ -19,12 +23,31 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Service
 public class PurchaseService {
 
     public record InboundRequest(String vin, long vehicleSkuId, long purchasePriceCents) {
+    }
+
+    public record CreatePurchaseLine(String vin, long vehicleSkuId, long unitPriceCents) {
+    }
+
+    public record CreatePurchaseRequest(String supplierName, List<CreatePurchaseLine> items) {
+    }
+
+    public record ReceiveLine(long poItemId, String damageStatus) {
+    }
+
+    public record ReceiveRequest(List<ReceiveLine> items) {
+    }
+
+    public record PurchaseDetail(PurchaseOrder order, List<PurchaseOrderItem> items) {
     }
 
     private final PurchaseMapper purchaseMapper;
@@ -33,17 +56,22 @@ public class PurchaseService {
     private final AuditService auditService;
     private final VehicleCatalogFacade vehicleCatalogFacade;
     private final VehicleCostRecorder vehicleCostRecorder;
+    private final ApprovalFacade approvalFacade;
+    private final PayableFacade payableFacade;
 
     public PurchaseService(PurchaseMapper purchaseMapper, PurchaseItemMapper purchaseItemMapper,
                            VehicleMapper vehicleMapper, AuditService auditService,
                            VehicleCatalogFacade vehicleCatalogFacade,
-                           VehicleCostRecorder vehicleCostRecorder) {
+                           VehicleCostRecorder vehicleCostRecorder,
+                           ApprovalFacade approvalFacade, PayableFacade payableFacade) {
         this.purchaseMapper = purchaseMapper;
         this.purchaseItemMapper = purchaseItemMapper;
         this.vehicleMapper = vehicleMapper;
         this.auditService = auditService;
         this.vehicleCatalogFacade = vehicleCatalogFacade;
         this.vehicleCostRecorder = vehicleCostRecorder;
+        this.approvalFacade = approvalFacade;
+        this.payableFacade = payableFacade;
     }
 
     public List<PurchaseOrder> listCurrentStore() {
@@ -52,11 +80,207 @@ public class PurchaseService {
                 .orderByDesc(PurchaseOrder::getId));
     }
 
+    public PurchaseDetail detail(long poId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        PurchaseOrder order = purchaseMapper.selectById(poId);
+        if (order == null || !order.getTenantId().equals(current.tenantId())
+                || !order.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Purchase order is not in the current store");
+        }
+        List<PurchaseOrderItem> items = purchaseItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getPoId, poId)
+                        .orderByAsc(PurchaseOrderItem::getId));
+        return new PurchaseDetail(order, items);
+    }
+
+    @Transactional
+    public PurchaseDetail create(CreatePurchaseRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "WAREHOUSE_KEEPER", "STORE_GM")) {
+            throw BizException.forbidden("Current role cannot create a vehicle purchase order");
+        }
+        if (request.items() == null || request.items().isEmpty()) {
+            throw BizException.badRequest("At least one purchase item is required");
+        }
+        long total = 0;
+        List<PurchaseOrderItem> prepared = new ArrayList<>();
+        for (CreatePurchaseLine line : request.items()) {
+            if (line.vin() == null || line.vin().isBlank()) {
+                throw BizException.badRequest("VIN is required for each purchase item");
+            }
+            if (line.vehicleSkuId() <= 0 || line.unitPriceCents() <= 0) {
+                throw BizException.badRequest("vehicleSkuId and positive unitPriceCents are required");
+            }
+            vehicleCatalogFacade.requireAuthorizedSku(
+                    current.tenantId(), current.currentStoreId(), line.vehicleSkuId());
+            long existingVehicle = vehicleMapper.selectCount(new LambdaQueryWrapper<VehicleUnit>()
+                    .eq(VehicleUnit::getVin, line.vin()));
+            long existingItem = purchaseItemMapper.selectCount(new LambdaQueryWrapper<PurchaseOrderItem>()
+                    .eq(PurchaseOrderItem::getVin, line.vin()));
+            if (existingVehicle > 0 || existingItem > 0) {
+                throw BizException.conflict("VIN already exists: " + line.vin());
+            }
+            PurchaseOrderItem item = new PurchaseOrderItem();
+            item.setVehicleSkuId(line.vehicleSkuId());
+            item.setVin(line.vin());
+            item.setUnitPriceCents(line.unitPriceCents());
+            item.setStatus("PENDING");
+            prepared.add(item);
+            total += line.unitPriceCents();
+        }
+        long poId = IdWorker.getId();
+        PurchaseOrder order = new PurchaseOrder();
+        order.setId(poId);
+        order.setStoreId(current.currentStoreId());
+        order.setPoNo("PO-" + current.currentStoreId() + "-" + poId);
+        order.setSupplierName(request.supplierName() == null || request.supplierName().isBlank()
+                ? "Demo OEM supplier" : request.supplierName().trim());
+        order.setTotalAmountCents(total);
+        order.setStatus("DRAFT");
+        order.setCreatedAt(LocalDateTime.now());
+        purchaseMapper.insert(order);
+        for (PurchaseOrderItem item : prepared) {
+            item.setId(IdWorker.getId());
+            item.setStoreId(current.currentStoreId());
+            item.setPoId(poId);
+            purchaseItemMapper.insert(item);
+        }
+        auditService.record("WRITE", "VEHICLE_PURCHASE_CREATED", "VEHICLE_PURCHASE", poId,
+                order.getPoNo(), null, "Created vehicle purchase order", "SUCCESS");
+        return detail(poId);
+    }
+
+    @Transactional
+    public PurchaseDetail submit(long poId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        PurchaseOrder order = purchaseMapper.selectById(poId);
+        if (order == null || !order.getTenantId().equals(current.tenantId())
+                || !order.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Purchase order is not in the current store");
+        }
+        if (!"DRAFT".equals(order.getStatus())) {
+            throw BizException.conflict("Purchase order must be DRAFT before submission");
+        }
+        ApprovalFacade.ApprovalResult approval = approvalFacade.request(
+                new ApprovalFacade.ApprovalRequest(
+                        "VEH_PURCHASE", poId, order.getPoNo(), "整车采购 " + order.getPoNo(),
+                        "{\"po_id\":" + poId + ",\"amount_cents\":" + order.getTotalAmountCents() + "}",
+                        Map.of("amount_cents", order.getTotalAmountCents()),
+                        "REJECT_PENDING", current.currentStoreId()));
+        order.setStatus("PENDING_APPROVAL");
+        purchaseMapper.updateById(order);
+        auditService.record("WRITE", "VEHICLE_PURCHASE_SUBMITTED", "VEHICLE_PURCHASE", poId,
+                order.getPoNo(), null, "Submitted for approval " + approval.instanceId(), "SUCCESS");
+        return detail(poId);
+    }
+
+    @Transactional
+    public PurchaseDetail receive(long poId, ReceiveRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "WAREHOUSE_KEEPER", "STORE_GM")) {
+            throw BizException.forbidden("Current role cannot receive vehicle purchases");
+        }
+        PurchaseOrder order = purchaseMapper.selectById(poId);
+        if (order == null || !order.getTenantId().equals(current.tenantId())
+                || !order.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Purchase order is not in the current store");
+        }
+        if (!"APPROVED".equals(order.getStatus())) {
+            throw BizException.conflict("Purchase order must be APPROVED before receiving");
+        }
+        List<PurchaseOrderItem> items = purchaseItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>().eq(PurchaseOrderItem::getPoId, poId));
+        Map<Long, String> damageByItem = new java.util.HashMap<>();
+        if (request != null && request.items() != null) {
+            for (ReceiveLine line : request.items()) {
+                damageByItem.put(line.poItemId(), line.damageStatus());
+            }
+        }
+        for (PurchaseOrderItem item : items) {
+            if ("RECEIVED".equals(item.getStatus())) {
+                continue;
+            }
+            String damageStatus = damageByItem.getOrDefault(item.getId(), "NONE");
+            if (!List.of("NONE", "DAMAGED_LOCKED", "REPAIRED").contains(damageStatus)) {
+                throw BizException.badRequest("Unsupported damageStatus: " + damageStatus);
+            }
+            String vin = item.getVin();
+            if (vehicleMapper.selectCount(new LambdaQueryWrapper<VehicleUnit>()
+                    .eq(VehicleUnit::getVin, vin)) > 0) {
+                throw BizException.conflict("VIN is already in the vehicle ledger");
+            }
+            vehicleCatalogFacade.requireAuthorizedSku(
+                    current.tenantId(), current.currentStoreId(), item.getVehicleSkuId());
+            VehicleUnit unit = new VehicleUnit();
+            unit.setId(IdWorker.getId());
+            unit.setStoreId(current.currentStoreId());
+            unit.setVin(vin);
+            unit.setVehicleSkuId(item.getVehicleSkuId());
+            unit.setPurchasePriceCents(item.getUnitPriceCents());
+            unit.setCertStatus("IN_STORE");
+            unit.setStatus("IN_STOCK");
+            unit.setDamageStatus(damageStatus);
+            unit.setPdiStatus("PENDING");
+            unit.setInboundAt(LocalDateTime.now());
+            unit.setVersion(0);
+            vehicleMapper.insert(unit);
+            vehicleMapper.insertTxn(IdWorker.getId(), current.tenantId(), current.currentStoreId(),
+                    unit.getId(), vin, "INBOUND", null, "IN_STOCK", "VEHICLE_PURCHASE", poId,
+                    "Vehicle purchase received", LocalDateTime.now());
+            vehicleCostRecorder.recordCost(current.currentStoreId(), unit.getId(), vin,
+                    "PURCHASE", "ADD", item.getUnitPriceCents(), YearMonth.now().toString(),
+                    "VEHICLE_PURCHASE", poId, "Vehicle purchase cost");
+            item.setStatus("RECEIVED");
+            purchaseItemMapper.updateById(item);
+        }
+        boolean allReceived = items.stream().allMatch(i -> "RECEIVED".equals(i.getStatus()));
+        order.setStatus(allReceived ? "COMPLETED" : "PARTIAL_RECEIVED");
+        purchaseMapper.updateById(order);
+        payableFacade.createForVehiclePurchase(current.tenantId(), current.currentStoreId(),
+                poId, order.getSupplierName(), order.getTotalAmountCents());
+        auditService.record("WRITE", "VEHICLE_PURCHASE_RECEIVED", "VEHICLE_PURCHASE", poId,
+                order.getPoNo(), null, "Vehicle purchase received and payable created", "SUCCESS");
+        return detail(poId);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onApprovalCompleted(ApprovalCompletedEvent event) {
+        if (!"VEH_PURCHASE".equals(event.bizType())) {
+            return;
+        }
+        TenantContext.CurrentUser previous = TenantContext.peek();
+        TenantContext.set(new TenantContext.CurrentUser(event.tenantId(), 0L, "SYSTEM",
+                event.storeId(), List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
+        try {
+            PurchaseOrder order = purchaseMapper.selectById(event.bizId());
+            if (order == null || !order.getTenantId().equals(event.tenantId())) {
+                return;
+            }
+            if (event.approved() && "PENDING_APPROVAL".equals(order.getStatus())) {
+                order.setStatus("APPROVED");
+                purchaseMapper.updateById(order);
+                auditService.record("APPROVAL", "VEHICLE_PURCHASE_APPROVED", "VEHICLE_PURCHASE",
+                        order.getId(), order.getPoNo(), null,
+                        "Approved via instance " + event.instanceId(), "SUCCESS");
+            } else if (!event.approved() && "PENDING_APPROVAL".equals(order.getStatus())) {
+                order.setStatus("DRAFT");
+                purchaseMapper.updateById(order);
+            }
+        } finally {
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.set(previous);
+            }
+        }
+    }
+
     @Transactional
     @PeriodGuard
     public VehicleUnit inbound(InboundRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_CONSULTANT")) {
+        if (!current.hasAnyRole("GROUP_ADMIN", "WAREHOUSE_KEEPER")) {
             throw BizException.forbidden("Current role cannot receive a vehicle");
         }
         if (request.vin() == null || request.vin().isBlank()) {

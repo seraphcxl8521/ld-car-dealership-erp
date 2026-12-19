@@ -1,0 +1,278 @@
+package com.ld.cardealer.finance.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.finance.domain.PaymentOrder;
+import com.ld.cardealer.finance.domain.PaymentTxn;
+import com.ld.cardealer.finance.domain.ReconciliationBatch;
+import com.ld.cardealer.finance.domain.ReconciliationDiff;
+import com.ld.cardealer.finance.infrastructure.PaymentOrderMapper;
+import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
+import com.ld.cardealer.finance.infrastructure.ReconciliationBatchMapper;
+import com.ld.cardealer.finance.infrastructure.ReconciliationDiffMapper;
+import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class ReconciliationService {
+
+    public record ChannelBillItem(String payOrderNo, String extTradeNo, long amountCents) {
+    }
+
+    public record CreateBatchRequest(LocalDate billDate, String payChannel, List<ChannelBillItem> channelBills) {
+    }
+
+    public record DiffActionRequest(String action, String remark) {
+    }
+
+    public record BatchView(ReconciliationBatch batch, List<ReconciliationDiff> diffs) {
+    }
+
+    private final ReconciliationBatchMapper batchMapper;
+    private final ReconciliationDiffMapper diffMapper;
+    private final PaymentOrderMapper paymentOrderMapper;
+    private final PaymentTxnMapper paymentTxnMapper;
+    private final AuditService auditService;
+
+    public ReconciliationService(ReconciliationBatchMapper batchMapper, ReconciliationDiffMapper diffMapper,
+                                 PaymentOrderMapper paymentOrderMapper, PaymentTxnMapper paymentTxnMapper,
+                                 AuditService auditService) {
+        this.batchMapper = batchMapper;
+        this.diffMapper = diffMapper;
+        this.paymentOrderMapper = paymentOrderMapper;
+        this.paymentTxnMapper = paymentTxnMapper;
+        this.auditService = auditService;
+    }
+
+    public List<BatchView> list(LocalDate billDate, String month) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        LambdaQueryWrapper<ReconciliationBatch> query = new LambdaQueryWrapper<ReconciliationBatch>()
+                .eq(ReconciliationBatch::getTenantId, current.tenantId())
+                .orderByDesc(ReconciliationBatch::getBillDate)
+                .orderByDesc(ReconciliationBatch::getId);
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
+            query.eq(ReconciliationBatch::getStoreId, current.currentStoreId());
+        }
+        if (billDate != null) {
+            query.eq(ReconciliationBatch::getBillDate, billDate);
+        }
+        if (month != null && !month.isBlank()) {
+            YearMonth ym = YearMonth.parse(month);
+            query.ge(ReconciliationBatch::getBillDate, ym.atDay(1))
+                    .le(ReconciliationBatch::getBillDate, ym.atEndOfMonth());
+        }
+        return batchMapper.selectList(query).stream().map(this::toView).toList();
+    }
+
+    public BatchView detail(long batchId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        ReconciliationBatch batch = requireBatch(current, batchId);
+        return toView(batch);
+    }
+
+    @Transactional
+    public BatchView createBatch(CreateBatchRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "STORE_FINANCE")) {
+            throw BizException.forbidden("Current role cannot run reconciliation");
+        }
+        LocalDate billDate = request.billDate() == null ? LocalDate.now().minusDays(1) : request.billDate();
+        String payChannel = request.payChannel() == null || request.payChannel().isBlank()
+                ? "BANK_TRANSFER" : request.payChannel();
+        ReconciliationBatch existing = batchMapper.selectOne(new LambdaQueryWrapper<ReconciliationBatch>()
+                .eq(ReconciliationBatch::getTenantId, current.tenantId())
+                .eq(ReconciliationBatch::getStoreId, current.currentStoreId())
+                .eq(ReconciliationBatch::getPayChannel, payChannel)
+                .eq(ReconciliationBatch::getBillDate, billDate));
+        if (existing != null) {
+            return toView(existing);
+        }
+        LocalDateTime start = billDate.atStartOfDay();
+        LocalDateTime end = billDate.plusDays(1).atStartOfDay();
+        List<PaymentOrder> localOrders = paymentOrderMapper.selectList(new LambdaQueryWrapper<PaymentOrder>()
+                .eq(PaymentOrder::getTenantId, current.tenantId())
+                .eq(PaymentOrder::getStoreId, current.currentStoreId())
+                .eq(PaymentOrder::getPayChannel, payChannel)
+                .eq(PaymentOrder::getStatus, "SUCCESS")
+                .ge(PaymentOrder::getConfirmedAt, start)
+                .lt(PaymentOrder::getConfirmedAt, end)
+                .orderByAsc(PaymentOrder::getPayOrderNo));
+        List<PaymentTxn> localTxns = paymentTxnMapper.selectList(new LambdaQueryWrapper<PaymentTxn>()
+                .eq(PaymentTxn::getTenantId, current.tenantId())
+                .eq(PaymentTxn::getStoreId, current.currentStoreId())
+                .eq(PaymentTxn::getPayChannel, payChannel)
+                .ge(PaymentTxn::getOccurredAt, start)
+                .lt(PaymentTxn::getOccurredAt, end)
+                .orderByAsc(PaymentTxn::getId));
+        Map<String, Long> txnByOrder = new HashMap<>();
+        for (PaymentTxn txn : localTxns) {
+            txnByOrder.put(String.valueOf(txn.getPayOrderId()), txn.getAmountCents());
+        }
+        Map<String, Long> localByNo = new HashMap<>();
+        for (PaymentOrder order : localOrders) {
+            localByNo.put(order.getPayOrderNo(), txnByOrder.getOrDefault(String.valueOf(order.getId()),
+                    order.getAmountCents()));
+        }
+        Map<String, ChannelBillItem> channelByNo = new HashMap<>();
+        if (request.channelBills() != null) {
+            for (ChannelBillItem item : request.channelBills()) {
+                if (item.payOrderNo() == null || item.payOrderNo().isBlank()) {
+                    throw BizException.badRequest("payOrderNo is required in channel bill");
+                }
+                channelByNo.put(item.payOrderNo(), item);
+            }
+        }
+        long batchId = IdWorker.getId();
+        LocalDateTime now = LocalDateTime.now();
+        ReconciliationBatch batch = new ReconciliationBatch();
+        batch.setId(batchId);
+        batch.setTenantId(current.tenantId());
+        batch.setStoreId(current.currentStoreId());
+        batch.setBatchNo("RCB-" + batchId);
+        batch.setPayChannel(payChannel);
+        batch.setBillDate(billDate);
+        batch.setChannelCount(channelByNo.size());
+        batch.setChannelAmountCents(channelByNo.values().stream().mapToLong(ChannelBillItem::amountCents).sum());
+        batch.setLocalCount(localByNo.size());
+        batch.setLocalAmountCents(localByNo.values().stream().mapToLong(Long::longValue).sum());
+        batch.setCreatedBy(current.userId());
+        batch.setCreatedAt(now);
+        batch.setUpdatedAt(now);
+        int diffCount = 0;
+        for (Map.Entry<String, Long> entry : localByNo.entrySet()) {
+            String payOrderNo = entry.getKey();
+            long localAmount = entry.getValue();
+            ChannelBillItem channel = channelByNo.get(payOrderNo);
+            if (channel == null) {
+                insertDiff(batch, "LOCAL_ONLY", payOrderNo, null, 0L, localAmount, now);
+                diffCount++;
+            } else if (channel.amountCents() != localAmount) {
+                insertDiff(batch, "AMOUNT_MISMATCH", payOrderNo, channel.extTradeNo(),
+                        channel.amountCents(), localAmount, now);
+                diffCount++;
+            }
+        }
+        for (Map.Entry<String, ChannelBillItem> entry : channelByNo.entrySet()) {
+            if (!localByNo.containsKey(entry.getKey())) {
+                ChannelBillItem item = entry.getValue();
+                insertDiff(batch, "CHANNEL_ONLY", item.payOrderNo(), item.extTradeNo(),
+                        item.amountCents(), 0L, now);
+                diffCount++;
+            }
+        }
+        batch.setDiffCount(diffCount);
+        batch.setStatus(diffCount == 0 ? "MATCHED" : "HAS_DIFF");
+        batchMapper.insert(batch);
+        auditService.record("WRITE", "RECONCILIATION_BATCH_CREATED", "RECONCILIATION_BATCH",
+                batchId, batch.getBatchNo(), null,
+                "Daily reconciliation created with " + diffCount + " diffs", "SUCCESS");
+        return toView(batch);
+    }
+
+    @Transactional
+    public ReconciliationDiff resolveDiff(long diffId, DiffActionRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "STORE_FINANCE")) {
+            throw BizException.forbidden("Current role cannot resolve reconciliation diffs");
+        }
+        ReconciliationDiff diff = diffMapper.selectById(diffId);
+        if (diff == null || !diff.getTenantId().equals(current.tenantId())
+                || !diff.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Reconciliation diff is not in the current store");
+        }
+        if (!"OPEN".equals(diff.getHandleStatus())) {
+            throw BizException.conflict("Reconciliation diff is already handled");
+        }
+        String action = request == null || request.action() == null || request.action().isBlank()
+                ? "RESOLVE" : request.action().trim().toUpperCase();
+        if (!List.of("SUPPLEMENT", "ADJUST", "RESOLVE", "CLOSE").contains(action)) {
+            throw BizException.badRequest("Unsupported reconciliation action");
+        }
+        if ("SUPPLEMENT".equals(action) && !"CHANNEL_ONLY".equals(diff.getDiffType())) {
+            throw BizException.conflict("Only CHANNEL_ONLY long payment can be supplemented");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        diff.setHandleStatus("CLOSE".equals(action) ? "CLOSED" : "RESOLVED");
+        diff.setHandleAction(action);
+        diff.setHandleRemark(request == null ? null : request.remark());
+        diff.setHandledBy(current.userId());
+        diff.setHandledAt(now);
+        diffMapper.updateById(diff);
+        refreshBatchStatus(diff.getBatchId());
+        auditService.record("WRITE", "RECONCILIATION_DIFF_" + action, "RECONCILIATION_DIFF",
+                diffId, diff.getPayOrderNo(), null,
+                "Reconciliation diff handled: " + action, "SUCCESS");
+        return diff;
+    }
+
+    public long openDiffCount(long storeId, YearMonth month) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        Long count = diffMapper.selectCount(new LambdaQueryWrapper<ReconciliationDiff>()
+                .eq(ReconciliationDiff::getTenantId, current.tenantId())
+                .eq(ReconciliationDiff::getStoreId, storeId)
+                .eq(ReconciliationDiff::getHandleStatus, "OPEN")
+                .ge(ReconciliationDiff::getCreatedAt, month.atDay(1).atStartOfDay())
+                .lt(ReconciliationDiff::getCreatedAt, month.plusMonths(1).atDay(1).atStartOfDay()));
+        return count == null ? 0L : count;
+    }
+
+    private void insertDiff(ReconciliationBatch batch, String diffType, String payOrderNo,
+                            String extTradeNo, long channelAmountCents, long localAmountCents,
+                            LocalDateTime now) {
+        ReconciliationDiff diff = new ReconciliationDiff();
+        diff.setId(IdWorker.getId());
+        diff.setTenantId(batch.getTenantId());
+        diff.setStoreId(batch.getStoreId());
+        diff.setBatchId(batch.getId());
+        diff.setDiffType(diffType);
+        diff.setPayOrderNo(payOrderNo);
+        diff.setExtTradeNo(extTradeNo);
+        diff.setChannelAmountCents(channelAmountCents);
+        diff.setLocalAmountCents(localAmountCents);
+        diff.setHandleStatus("OPEN");
+        diff.setCreatedAt(now);
+        diffMapper.insert(diff);
+    }
+
+    private void refreshBatchStatus(long batchId) {
+        Long open = diffMapper.selectCount(new LambdaQueryWrapper<ReconciliationDiff>()
+                .eq(ReconciliationDiff::getBatchId, batchId)
+                .eq(ReconciliationDiff::getHandleStatus, "OPEN"));
+        ReconciliationBatch batch = batchMapper.selectById(batchId);
+        if (batch == null) {
+            return;
+        }
+        batch.setStatus(open != null && open > 0 ? "HAS_DIFF" : "RESOLVED");
+        batch.setUpdatedAt(LocalDateTime.now());
+        batchMapper.updateById(batch);
+    }
+
+    private BatchView toView(ReconciliationBatch batch) {
+        List<ReconciliationDiff> diffs = diffMapper.selectList(new LambdaQueryWrapper<ReconciliationDiff>()
+                .eq(ReconciliationDiff::getBatchId, batch.getId())
+                .orderByAsc(ReconciliationDiff::getId));
+        return new BatchView(batch, diffs);
+    }
+
+    private ReconciliationBatch requireBatch(TenantContext.CurrentUser current, long batchId) {
+        ReconciliationBatch batch = batchMapper.selectById(batchId);
+        if (batch == null || !batch.getTenantId().equals(current.tenantId())) {
+            throw BizException.notFound("Reconciliation batch not found");
+        }
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")
+                && !batch.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Reconciliation batch is not in the current store");
+        }
+        return batch;
+    }
+}

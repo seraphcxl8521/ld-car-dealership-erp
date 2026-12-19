@@ -358,8 +358,8 @@ onMounted(async () => {
             <el-table-column prop="reqQty" label="申请" width="60" />
             <el-table-column prop="issuedQty" label="已领" width="60" />
             <el-table-column prop="returnedQty" label="已退" width="60" />
-            <el-table-column label="FIFO 成本" width="110">
-              <template #default="{ row }"><MoneyText :cents="row.fifoCostTotalCents" /></template>
+            <el-table-column v-if="detail.parts.some((part) => part.fifoCostTotalCents !== null && part.fifoCostTotalCents !== undefined)" label="FIFO 成本" width="110">
+              <template #default="{ row }"><MoneyText :cents="row.fifoCostTotalCents ?? '0'" /></template>
             </el-table-column>
             <el-table-column label="金额" width="110">
               <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
@@ -399,11 +399,11 @@ onMounted(async () => {
           <el-table :data="detail.stockTxns" size="small" empty-text="暂无流水">
             <el-table-column prop="txn_type" label="类型" width="120" />
             <el-table-column prop="qty" label="数量" width="70" />
-            <el-table-column label="单位成本" width="110">
-              <template #default="{ row }"><MoneyText :cents="row.unit_cost_cents" /></template>
+            <el-table-column v-if="detail.stockTxns.some((txn) => txn.unit_cost_cents !== null && txn.unit_cost_cents !== undefined)" label="单位成本" width="110">
+              <template #default="{ row }"><MoneyText :cents="row.unit_cost_cents ?? '0'" /></template>
             </el-table-column>
-            <el-table-column label="总成本" width="120">
-              <template #default="{ row }"><MoneyText :cents="row.total_cost_cents" /></template>
+            <el-table-column v-if="detail.stockTxns.some((txn) => txn.total_cost_cents !== null && txn.total_cost_cents !== undefined)" label="总成本" width="120">
+              <template #default="{ row }"><MoneyText :cents="row.total_cost_cents ?? '0'" /></template>
             </el-table-column>
             <el-table-column prop="balance_after_qty" label="批次余额" width="90" />
             <el-table-column prop="batch_id" label="批次 ID" min-width="170" />

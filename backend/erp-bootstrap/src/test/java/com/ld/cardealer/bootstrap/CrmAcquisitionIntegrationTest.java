@@ -119,9 +119,10 @@ class CrmAcquisitionIntegrationTest {
         assertThat(customers).allMatch(node -> !node.get("mobile").asText().matches("\\d{11}"));
 
         // Convert lead by creating a sales order against a freshly inbound vehicle
+        String keeper = login(1001, "parts-a1", null);
         String vin = "VIN-CRM-E2E-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
-                .header("Authorization", "Bearer " + sales)
+                .header("Authorization", "Bearer " + keeper)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"vin":"%s","vehicleSkuId":4001,"purchasePriceCents":18000000}

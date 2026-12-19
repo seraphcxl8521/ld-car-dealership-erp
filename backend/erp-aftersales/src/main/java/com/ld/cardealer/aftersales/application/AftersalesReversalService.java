@@ -12,6 +12,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.ReceivableFacade;
+import com.ld.cardealer.finance.api.RefundFacade;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.period.PeriodGuard;
@@ -46,13 +47,15 @@ public class AftersalesReversalService {
     private final ApprovalFacade approvalFacade;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
+    private final RefundFacade refundFacade;
 
     public AftersalesReversalService(JdbcTemplate jdbcTemplate, AftWorkOrderMapper workOrderMapper,
                                      AftWorkOrderLaborMapper laborMapper,
                                      AftWorkOrderPartMapper partMapper,
                                      ReceivableFacade receivableFacade, ApprovalFacade approvalFacade,
                                      AuditService auditService,
-                                     ApplicationEventPublisher eventPublisher) {
+                                     ApplicationEventPublisher eventPublisher,
+                                     RefundFacade refundFacade) {
         this.jdbcTemplate = jdbcTemplate;
         this.workOrderMapper = workOrderMapper;
         this.laborMapper = laborMapper;
@@ -61,6 +64,7 @@ public class AftersalesReversalService {
         this.approvalFacade = approvalFacade;
         this.auditService = auditService;
         this.eventPublisher = eventPublisher;
+        this.refundFacade = refundFacade;
     }
 
     public List<Map<String, Object>> list(long woId) {
@@ -73,6 +77,7 @@ public class AftersalesReversalService {
     }
 
     @Transactional
+    @PeriodGuard
     public ReversalView request(long woId, CreateReversalRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR", "AFTERSALES_MANAGER");
@@ -130,6 +135,7 @@ public class AftersalesReversalService {
     }
 
     @Transactional
+    @PeriodGuard
     public ReversalView registerInvoiceRedFlush(long reversalId, String note) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireRole(current, "GROUP_ADMIN", "STORE_FINANCE", "AFTERSALES_MANAGER");
@@ -205,6 +211,10 @@ public class AftersalesReversalService {
         long newTotal = wo.getReceivableTotalCents();
         long refund = Math.max(0, received - newTotal);
         long supplement = Math.max(0, newTotal - received);
+        if (refund > 0) {
+            refundFacade.createApprovedRefund(event.tenantId(), event.storeId(), "WORK_ORDER", woId,
+                    refund, 0L, "Aftersales reversal refund for " + wo.getWoNo(), "BANK_TRANSFER");
+        }
         jdbcTemplate.update("""
                         UPDATE aft_work_order_reversal
                         SET status = 'COMPLETED', new_receivable_cents = ?, refund_cents = ?,

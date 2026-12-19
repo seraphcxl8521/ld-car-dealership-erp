@@ -37,7 +37,9 @@ class SchemaInitIntegrationTest {
                         "V10__aftersales_parts_ops.sql", "V11__aftersales_parts_ops_demo_seed.sql",
                         "V12__parts_procurement_and_payables.sql", "V13__invoice_lifecycle.sql",
                         "V14__parts_procurement_and_invoice_demo_seed.sql",
-                        "V15__crm.sql", "V16__crm_demo_seed.sql");
+                        "V15__crm.sql", "V16__crm_demo_seed.sql",
+                        "V17__phase1b_security_infra.sql", "V18__phase2_core_closure.sql",
+                        "V19__phase2_core_closure_demo_seed.sql");
 
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
@@ -46,7 +48,7 @@ class SchemaInitIntegrationTest {
                 """, String.class);
 
         assertThat(tables)
-                .hasSize(72)
+                .hasSize(79)
                 .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
                         "mst_part_spu", "mst_part_sku", "sys_store_brand",
                         "mst_supplier", "fin_payable", "aft_part_purchase_receipt",
@@ -72,7 +74,7 @@ class SchemaInitIntegrationTest {
                 SELECT table_name, remarks FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 """);
-        assertThat(tableRemarks).hasSize(72).allSatisfy(row ->
+        assertThat(tableRemarks).hasSize(79).allSatisfy(row ->
                 assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
 
         List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
@@ -132,6 +134,17 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='plt_tenant' AND column_name IN ('logo_url','theme_color')",
                 Integer.class)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_user' AND column_name = 'token_version'",
+                Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_user_session' AND column_name IN ('jti','refresh_jti','refresh_token_hash','refresh_expires_at','revoked_at','last_used_at')",
+                Integer.class)).isEqualTo(6);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer' AND column_name IN ('mobile_hash','id_card_hash')",
+                Integer.class)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT token_version FROM sys_user WHERE id = 3001", Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForMap(
                 "SELECT logo_url, theme_color FROM plt_tenant WHERE id = 1001"))
                 .containsEntry("logo_url", "/tenant-logos/tenant-a.svg")

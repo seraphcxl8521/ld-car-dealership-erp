@@ -68,6 +68,19 @@ const map: Record<string, { label: string; type: 'success' | 'warning' | 'danger
   BLOCKED_FREQ: { label: '频控拦截', type: 'warning' },
   INACTIVE: { label: '已停用', type: 'info' },
   DEAD_LETTER: { label: '死信', type: 'danger' },
+  TRANSFER_LOCKED: { label: '调拨锁定', type: 'warning' },
+  DAMAGED_LOCKED: { label: '质损锁定', type: 'danger' },
+  REPAIRED: { label: '已修复', type: 'success' },
+  REFUNDING: { label: '退款中', type: 'warning' },
+  MATCHED: { label: '对账一致', type: 'success' },
+  HAS_DIFF: { label: '有差异', type: 'warning' },
+  RESOLVED: { label: '已核销', type: 'success' },
+  DISABLED: { label: '已停用', type: 'info' },
+  STOP_PURCHASE: { label: '停止采购', type: 'warning' },
+  PRE_ORDER: { label: '期货', type: 'warning' },
+  SPOT: { label: '现车', type: 'success' },
+  REFUNDED: { label: '已退款', type: 'info' },
+  PROCESSING: { label: '处理中', type: 'warning' },
 }
 
 const current = computed(

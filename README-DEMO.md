@@ -35,7 +35,9 @@ make demo-up
 
 | 账号 | 租户 | 用途 |
 |---|---|---|
-| `sales-a1` | 1001 | 销售顾问，采购入库、建单、PDI、交车 |
+| `sales-a1` | 1001 | 销售顾问，建单、发起收款、交车（不可见采购底价，无入库/PDI/赎证权限） |
+| `parts-a1` | 1001 | 库管，整车入库、配件采购/调拨/盘点 |
+| `sa-a1` | 1001 | 服务顾问，PDI 质检与售后接车 |
 | `cashier-a1` | 1001 | 门店出纳，复核线下转账 |
 | `gm-a1` | 1001 | 门店总经理，交车特批第一级审批 |
 | `gfinance-a` | 1001 | 集团财务主管，交车特批第二级审批 / 关账 / 反关账 |
@@ -60,14 +62,14 @@ db/init/demo/V1__demo_init.sql      # 公共 schema + demo seed，一次 Flyway 
 db/init/common/V1__init_schema.sql  # 生产 schema-only 基线
 ```
 
-`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，ADR-007 所需字段已并入单一 `V1` 基线（包括 `sys_audit_log.actor_type/delegated_by_user_id` 与 `sal_order.order_mode/payment_method/finance_approval_file_id`），暂不再需要 `V2` 升级脚本：
+`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，ADR-007 所需字段与客户身份证脱敏字段已并入 `V1` 基线（包括 `sys_audit_log.actor_type/delegated_by_user_id`、`sal_order.order_mode/payment_method/finance_approval_file_id` 与 `mst_customer.id_card_no`）；后续模块表结构从 `V2` 起通过迁移脚本演进：
 
 ```bash
 make generate-db-init
 make generate-db-schema   # 更新 docs/generated/db-schema.md
 ```
 
-后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。V2 已加入售后工单与配件 FIFO 表结构，V3 为售后 demo seed。
+后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。`V2` 已加入售后工单与配件 FIFO 表结构，`V3` 为售后 demo seed；`V4`~`V16` 依次加入租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM 与 demo seed，当前共 72 张表。
 
 租户品牌：`V4__tenant_branding.sql` 为 `plt_tenant` 增加 `logo_url`、`theme_color`，`V5__tenant_branding_demo_seed.sql` 为两个 demo 租户配置各自的集团标志与主题色（1001 华东汽车集团 蓝色 `#1f6feb`，1002 北方汽车集团 青绿 `#0f766e`）；登录后侧栏、页头、`document.title` 与 Element Plus 主色按当前租户生效。
 
@@ -86,11 +88,11 @@ make verify-e2e
 
 `make verify-e2e` 使用本机 Chrome，由 Playwright 托管前后端，覆盖：
 
-- 销售登录并扫码入库
-- 建单锁车
+- 库管登录并扫码入库
+- 销售建单锁车
 - 销售发起线下转账
 - 出纳复核确认到账
-- 销售 PDI 合格并交车
+- 服务顾问 PDI 合格，销售确认交车
 - 交车后客户车辆档案写入
 - 交车合同、PDI、应收与合格证守卫（含特批路径）
 

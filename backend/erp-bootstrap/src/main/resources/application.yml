@@ -12,6 +12,21 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 
+erp:
+  redis:
+    enabled: false
+  jwt:
+    access-ttl-seconds: 7200
+    refresh-ttl-seconds: 604800
+  security:
+    login-max-failures: 5
+    login-lock-seconds: 900
+    login-rate-limit: 300
+    login-rate-window-seconds: 60
+    api-read-limit: 600
+    api-write-limit: 200
+    api-rate-window-seconds: 10
+
 management:
   endpoints:
     web:
@@ -26,3 +41,5 @@ logging:
     com.ld.cardealer: INFO
     org.springframework.web: WARN
     org.flywaydb: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [traceId=%X{traceId:-} tenantId=%X{tenantId:-} storeId=%X{storeId:-} userId=%X{userId:-}] %logger{36} - %msg%n"

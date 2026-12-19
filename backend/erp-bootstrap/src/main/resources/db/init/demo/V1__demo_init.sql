@@ -401,6 +401,7 @@ CREATE TABLE mst_customer (
     customer_no VARCHAR(64) NOT NULL COMMENT '客户编号',
     customer_name VARCHAR(128) NOT NULL COMMENT '客户姓名/名称',
     mobile VARCHAR(32) NOT NULL COMMENT '手机号',
+    id_card_no VARCHAR(32) COMMENT '身份证号',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='客户档案表';
 
@@ -717,11 +718,11 @@ VALUES
     (5101, 1002, 1201, 'VIN-LYNKCO-08-001', 4011, 20000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
     (5102, 1002, 1201, 'VIN-LYNKCO-08-002', 4011, 20000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0);
 
-INSERT INTO mst_customer (id, tenant_id, customer_no, customer_name, mobile, created_at) VALUES
-    (6001, 1001, 'CUS-A-001', '周先生', '13800001001', TIMESTAMP '2026-12-18 09:00:00'),
-    (6002, 1001, 'CUS-A-002', '吴女士', '13800001002', TIMESTAMP '2026-12-18 09:00:00'),
-    (6003, 1001, 'CUS-A-003', '孙先生', '13800001003', TIMESTAMP '2026-12-18 09:00:00'),
-    (6101, 1002, 'CUS-B-001', '郑先生', '13900002001', TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO mst_customer (id, tenant_id, customer_no, customer_name, mobile, id_card_no, created_at) VALUES
+    (6001, 1001, 'CUS-A-001', '周先生', '13800001001', '330102199001011234', TIMESTAMP '2026-12-18 09:00:00'),
+    (6002, 1001, 'CUS-A-002', '吴女士', '13800001002', '330102199202022345', TIMESTAMP '2026-12-18 09:00:00'),
+    (6003, 1001, 'CUS-A-003', '孙先生', '13800001003', '330102198803033456', TIMESTAMP '2026-12-18 09:00:00'),
+    (6101, 1002, 'CUS-B-001', '郑先生', '13900002001', '110102198804044567', TIMESTAMP '2026-12-18 09:00:00');
 
 INSERT INTO apr_rule
     (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at)

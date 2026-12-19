@@ -14,6 +14,7 @@ public class SalesOrder {
     private Long customerId;
     private Long salesConsultantId;
     private Long vehicleUnitId;
+    private Long vehicleSkuId;
     private String vin;
     private Long vehicleSalePriceCents;
     private Long paidAmountCents;
@@ -82,6 +83,14 @@ public class SalesOrder {
 
     public void setVehicleUnitId(Long vehicleUnitId) {
         this.vehicleUnitId = vehicleUnitId;
+    }
+
+    public Long getVehicleSkuId() {
+        return vehicleSkuId;
+    }
+
+    public void setVehicleSkuId(Long vehicleSkuId) {
+        this.vehicleSkuId = vehicleSkuId;
     }
 
     public String getVin() {

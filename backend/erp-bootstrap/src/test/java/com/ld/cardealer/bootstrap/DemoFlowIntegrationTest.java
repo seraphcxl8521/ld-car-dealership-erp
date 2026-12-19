@@ -91,6 +91,8 @@ class DemoFlowIntegrationTest {
     @Test
     void inboundDeliveryPersistsCatalogSnapshotsAndAccountingPeriods() throws Exception {
         String sales = login(1001, "sales-a1");
+        String keeper = login(1001, "parts-a1");
+        String advisor = login(1001, "sa-a1");
         String cashier = login(1001, "cashier-a1");
 
         JsonNode skus = body(get("/api/master/vehicle-skus").header("Authorization", "Bearer " + sales));
@@ -100,7 +102,7 @@ class DemoFlowIntegrationTest {
 
         String vin = "VIN-INIT-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
-                .header("Authorization", "Bearer " + sales)
+                .header("Authorization", "Bearer " + keeper)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"vin":"%s","vehicleSkuId":4001,"purchasePriceCents":18000000}
@@ -118,7 +120,7 @@ class DemoFlowIntegrationTest {
                         """.formatted(vehicleId)));
         long orderId = order.get("id").asLong();
         body(post("/api/vehicles/" + vehicleId + "/pdi?status=PASSED")
-                .header("Authorization", "Bearer " + sales));
+                .header("Authorization", "Bearer " + advisor));
 
         JsonNode detail = body(get("/api/sales-orders/" + orderId)
                 .header("Authorization", "Bearer " + sales));

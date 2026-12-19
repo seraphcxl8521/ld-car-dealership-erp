@@ -105,8 +105,8 @@
 - 新增 `AftersalesTransferService`（或独立类），状态机 `DRAFT → APPROVED → SHIPPED → RECEIVED`，`DRAFT/APPROVED → CANCELLED`。
 - 创建：校验同租户、同 SKU、调出门店库存可用、未盘点冻结；写单头 + items。
 - 审批：`AFTER_TRANSFER`，`AFTERSALES_MANAGER` 审批（`GROUP_ADMIN` 兜底）；驳回 `CANCELLED` 或退回 `DRAFT`（统一 `CANCELLED` 并记录原因）。
-- 发货：调出门店 `PARTS_CLERK/AFTERSALES_MANAGER`；按 `received_at ASC, id ASC` 扣减源批次，写 `TRANSFER_OUT` 流水，记录 `from_batch_id/unit_cost_cents/total_cost_cents`，更新 `shipped_qty`。
-- 收货：调入门店 `PARTS_CLERK/AFTERSALES_MANAGER`；按 item 成本创建 `source_type = TRANSFER_IN`、`source_biz_id = transfer_order_id` 的批次与 `TRANSFER_IN` 流水，更新 `received_qty` 与汇总库存；`RECEIVED`。
+- 发货：调出门店 `WAREHOUSE_KEEPER/AFTERSALES_MANAGER`；按 `received_at ASC, id ASC` 扣减源批次，写 `TRANSFER_OUT` 流水，记录 `from_batch_id/unit_cost_cents/total_cost_cents`，更新 `shipped_qty`。
+- 收货：调入门店 `WAREHOUSE_KEEPER/AFTERSALES_MANAGER`；按 item 成本创建 `source_type = TRANSFER_IN`、`source_biz_id = transfer_order_id` 的批次与 `TRANSFER_IN` 流水，更新 `received_qty` 与汇总库存；`RECEIVED`。
 - 守恒：调出成本 = 调入成本 = item `total_cost_cents`；未收货批次不可领料；发货/收货均写审计。
 - 接口：`GET/POST /api/aftersales/transfers`、`GET /api/aftersales/transfers/{id}`、`POST /api/aftersales/transfers/{id}/approve|reject|ship|receive|cancel`。
 

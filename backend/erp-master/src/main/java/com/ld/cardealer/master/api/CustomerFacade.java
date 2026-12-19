@@ -1,6 +1,9 @@
 package com.ld.cardealer.master.api;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.infra.privacy.PiiCryptoService;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.domain.Customer;
 import com.ld.cardealer.master.infrastructure.CustomerMapper;
@@ -14,9 +17,11 @@ import java.util.List;
 public class CustomerFacade {
 
     private final CustomerMapper customerMapper;
+    private final PiiCryptoService piiCryptoService;
 
-    public CustomerFacade(CustomerMapper customerMapper) {
+    public CustomerFacade(CustomerMapper customerMapper, PiiCryptoService piiCryptoService) {
         this.customerMapper = customerMapper;
+        this.piiCryptoService = piiCryptoService;
     }
 
     public Customer requireCustomer(long customerId) {
@@ -28,10 +33,27 @@ public class CustomerFacade {
         return customer;
     }
 
+    public Customer decryptPii(Customer customer) {
+        if (customer == null) {
+            return null;
+        }
+        customer.setMobile(piiCryptoService.decrypt(customer.getMobile()));
+        customer.setIdCardNo(piiCryptoService.decrypt(customer.getIdCardNo()));
+        return customer;
+    }
+
     public List<Customer> findByMobile(long tenantId, String mobile) {
-        return customerMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Customer>()
+        if (mobile == null || mobile.isBlank()) {
+            return List.of();
+        }
+        String normalized = mobile.trim();
+        String hash = piiCryptoService.hmacHash(normalized);
+        return customerMapper.selectList(new LambdaQueryWrapper<Customer>()
                 .eq(Customer::getTenantId, tenantId)
-                .eq(Customer::getMobile, mobile));
+                .and(wrapper -> wrapper
+                        .eq(Customer::getMobileHash, hash)
+                        .or()
+                        .eq(Customer::getMobile, normalized)));
     }
 
     public Customer requireOrCreateByMobile(String customerName, String mobile, Long sourceStoreId,
@@ -45,15 +67,16 @@ public class CustomerFacade {
         if (!existing.isEmpty()) {
             Customer customer = existing.getFirst();
             updateFirstTouchIfBlank(customer, sourceStoreId, channelId, campaignId, referrerCustomerId);
-            return requireCustomer(customer.getId());
+            return decryptPii(requireCustomer(customer.getId()));
         }
         Customer customer = new Customer();
-        long id = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
+        long id = IdWorker.getId();
         customer.setId(id);
         customer.setTenantId(current.tenantId());
         customer.setCustomerNo("CUS-" + id);
         customer.setCustomerName(customerName == null || customerName.isBlank() ? "客户" : customerName.trim());
-        customer.setMobile(normalizedMobile);
+        customer.setMobile(piiCryptoService.encrypt(normalizedMobile));
+        customer.setMobileHash(piiCryptoService.hmacHash(normalizedMobile));
         customer.setCustomerType("INDIVIDUAL");
         customer.setSourceStoreId(sourceStoreId);
         customer.setFirstChannelId(channelId);
@@ -62,7 +85,82 @@ public class CustomerFacade {
         customer.setDoNotDisturb(false);
         customer.setCreatedAt(LocalDateTime.now());
         customerMapper.insert(customer);
-        return customer;
+        return decryptPii(customer);
+    }
+
+    public Customer create(String customerName, String mobile, String idCardNo, String customerType,
+                           LocalDate birthday) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (mobile == null || mobile.isBlank()) {
+            throw BizException.badRequest("mobile is required");
+        }
+        String normalizedMobile = mobile.trim();
+        List<Customer> existing = findByMobile(current.tenantId(), normalizedMobile);
+        if (!existing.isEmpty()) {
+            throw BizException.conflict("Customer mobile already exists");
+        }
+        Customer customer = new Customer();
+        long id = IdWorker.getId();
+        customer.setId(id);
+        customer.setTenantId(current.tenantId());
+        customer.setCustomerNo("CUS-" + id);
+        customer.setCustomerName(customerName == null || customerName.isBlank() ? "客户" : customerName.trim());
+        customer.setMobile(piiCryptoService.encrypt(normalizedMobile));
+        customer.setMobileHash(piiCryptoService.hmacHash(normalizedMobile));
+        String normalizedIdCard = idCardNo == null || idCardNo.isBlank() ? null : idCardNo.trim();
+        customer.setIdCardNo(piiCryptoService.encrypt(normalizedIdCard));
+        customer.setIdCardHash(piiCryptoService.hmacHash(normalizedIdCard));
+        customer.setCustomerType(customerType == null || customerType.isBlank()
+                ? "INDIVIDUAL" : customerType.trim());
+        customer.setBirthday(birthday);
+        customer.setDoNotDisturb(false);
+        customer.setCreatedAt(LocalDateTime.now());
+        customerMapper.insert(customer);
+        return decryptPii(customer);
+    }
+
+    public Customer update(long customerId, String customerName, String mobile, String idCardNo,
+                           String customerType, LocalDate birthday) {
+        Customer customer = requireCustomer(customerId);
+        boolean changed = false;
+        if (customerName != null && !customerName.isBlank()
+                && !customerName.trim().equals(customer.getCustomerName())) {
+            customer.setCustomerName(customerName.trim());
+            changed = true;
+        }
+        if (mobile != null && !mobile.isBlank()) {
+            String normalized = mobile.trim();
+            if (!piiCryptoService.isEncrypted(normalized)) {
+                List<Customer> existing = findByMobile(customer.getTenantId(), normalized);
+                if (existing.stream().anyMatch(item -> !item.getId().equals(customerId))) {
+                    throw BizException.conflict("Customer mobile already exists");
+                }
+                customer.setMobile(piiCryptoService.encrypt(normalized));
+                customer.setMobileHash(piiCryptoService.hmacHash(normalized));
+                changed = true;
+            }
+        }
+        if (idCardNo != null) {
+            String normalized = idCardNo.isBlank() ? null : idCardNo.trim();
+            if (!piiCryptoService.isEncrypted(normalized)) {
+                customer.setIdCardNo(piiCryptoService.encrypt(normalized));
+                customer.setIdCardHash(piiCryptoService.hmacHash(normalized));
+                changed = true;
+            }
+        }
+        if (customerType != null && !customerType.isBlank()
+                && !customerType.trim().equals(customer.getCustomerType())) {
+            customer.setCustomerType(customerType.trim());
+            changed = true;
+        }
+        if (birthday != null && !birthday.equals(customer.getBirthday())) {
+            customer.setBirthday(birthday);
+            changed = true;
+        }
+        if (changed) {
+            customerMapper.updateById(customer);
+        }
+        return decryptPii(requireCustomer(customerId));
     }
 
     public void updateFirstTouchIfBlank(Customer customer, Long sourceStoreId, Long channelId,

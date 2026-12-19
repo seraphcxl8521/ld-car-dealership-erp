@@ -28,4 +28,21 @@ public class IamStoreStaffQuery implements StoreStaffQuery {
                 ORDER BY u.id
                 """, Long.class, tenantId, roleCode, storeId);
     }
+
+    @Override
+    public boolean isActiveStaff(long tenantId, long storeId, long userId) {
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM sys_user u
+                JOIN sys_user_role ur ON ur.user_id = u.id AND ur.tenant_id = u.tenant_id
+                WHERE u.tenant_id = ? AND u.id = ? AND u.status = 'ACTIVE'
+                  AND (ur.scope_store_id = ? OR ur.scope_store_id = 0)
+                """, Long.class, tenantId, userId, storeId);
+        return count != null && count > 0;
+    }
+
+    @Override
+    public List<Long> storeIds(long tenantId) {
+        return jdbcTemplate.queryForList(
+                "SELECT id FROM sys_store WHERE tenant_id = ? ORDER BY id", Long.class, tenantId);
+    }
 }

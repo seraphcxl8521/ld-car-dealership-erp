@@ -15,4 +15,15 @@ public final class PiiMasking {
         }
         return trimmed.substring(0, 3) + "****" + trimmed.substring(trimmed.length() - 4);
     }
+
+    public static String maskIdCard(String idCardNo) {
+        if (idCardNo == null || idCardNo.isBlank()) {
+            return idCardNo;
+        }
+        String trimmed = idCardNo.trim();
+        if (trimmed.length() < 10) {
+            return "****";
+        }
+        return trimmed.substring(0, 4) + "**********" + trimmed.substring(trimmed.length() - 4);
+    }
 }

@@ -94,7 +94,7 @@ flowchart TB
 | `erp-crm` | 用户运营域 | 二级获客渠道与市场活动归因、轻量线索池与撞单提示、购车后全周期维保提醒/续保/年检/关怀规则引擎、双轨触达与维保预约闭环 | 销售成交单据与工单施工执行（通过领域事件订阅联动） |
 | `erp-aftersales` | 售后与配件域 | 接车环检（OCR+拍照）、维保工单、工时项目、配件采购/入库/盘点/跨店调拨、工单领料/退料、完工质检 | 最终资金实收（调用 `erp-finance`） |
 | `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、**会计期间管理与 `PeriodPolicy` 实现**、单车成本与双口径毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
-| `erp-integration` | 外部集成域 | 统一外部适配层（企微/钉钉、**通用电子签章合同 `ext_esign_contract` 及签章流程/回调/归档**、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关、经 `FileObjectFacade` 登记/读取签章 PDF | 业务状态机决策（销售与售后各自保留业务状态机） |
+| `erp-integration` | 外部集成域（规划中，尚未建 Maven 模块） | 目标职责：统一外部适配层（企微/钉钉、通用电子签章合同 `ext_esign_contract`、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关、经 `FileObjectFacade` 登记/读取签章 PDF；当前 Demo 仅由 `erp-infra` 提供模拟电子签章与支付单能力 | 业务状态机决策（销售与售后各自保留业务状态机） |
 | `erp-bootstrap` | 启动装配层 | Spring Boot 启动入口、全局配置、Flyway 迁移脚本聚合、OpenAPI 文档 | 业务逻辑 |
 
 ### 3.2 模块依赖规则（强约束）
@@ -115,24 +115,29 @@ flowchart TD
     Sales --> Finance
     Sales --> Master["erp-master"]
     Sales --> Approval["erp-approval"]
-    Sales --> Integration["erp-integration"]
+    Sales -. "目标依赖（未建）" .-> Integration["erp-integration（规划）"]
     Sales --> CRM
+    CRM --> Infra
 
     CRM --> Master
 
     Aftersales --> Finance
     Aftersales --> Master
     Aftersales --> Approval
-    Aftersales --> Integration
+    Aftersales -. "目标依赖（未建）" .-> Integration
 
     Vehicle --> Master
     Vehicle --> Approval
+    Vehicle --> Finance
     Finance --> Master
     Finance --> Approval
-    Finance --> Integration
-    IAM --> Integration
-    Integration --> Master
+    Finance -. "目标依赖（未建）" .-> Integration
+    IAM -. "目标依赖（未建）" .-> Integration
+    Integration -.-> Master
 
+    Boot --> Approval["erp-approval"]
+    Boot --> Master
+    Boot --> Infra
     Platform --> Infra["erp-infra"]
     IAM --> Infra
     Master --> Infra
@@ -150,8 +155,8 @@ flowchart TD
 2. **禁止循环依赖**：例如 `erp-sales` 可调用 `erp-vehicle` 锁车/放车，`erp-vehicle` 不得反向依赖 `erp-sales`；状态回传通过领域事件解耦。
 3. **审批与回调反向解耦**：`erp-approval` 和 `erp-integration`（支付/签章异步回调）不依赖具体业务模块，统一发布领域事件（或经 Outbox 投递）由各业务模块订阅消费。
 4. **电子签章合同与文件归档边界**：`erp-integration` 可单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`ext_esign_contract.signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；`erp-master` 不得反向依赖 `erp-integration`。销售与售后各自保留业务状态机，电签状态是子状态，不替代销售订单或维保工单状态。
-5. **CRM 当前实现边界**：`erp-sales` 通过 `CrmLeadFacade` 单向调用 `erp-crm` 固化成交归因；`erp-crm` 暂通过内部 `CrmMessageProvider` SPI 发送消息，不新增 `erp-integration` 模块。交车与离厂事实先写 `sys_outbox_event`，由 `erp-crm` 幂等消费。
-6. **CRM 跨模块端口**：`erp-aftersales` 不依赖 `erp-crm`，预约校验与到店回填通过 `erp-infra` 的 `AppointmentLookup` 端口，由 `erp-crm` 实现；CRM 派发顾问时通过 `erp-infra` 的 `StoreStaffQuery` 端口读取 IAM 提供的门店活跃员工；CRM 的撞单已成交判断与 ROI 成交汇总通过 `erp-infra` 的 `SalesDealQuery` 端口读取销售事实。`erp-crm` 不直接查 IAM/销售表，也不在 Maven 中新增对 `erp-iam`/`erp-sales` 的依赖。
+5. **CRM 当前实现边界**：`erp-sales` 通过 `CrmLeadFacade` 单向调用 `erp-crm` 固化成交归因；`erp-crm` 暂通过内部 `CrmMessageProvider` SPI 发送消息，不新增 `erp-integration` 模块。交车与离厂事实先写 `sys_outbox_event`，由 `erp-crm` 幂等消费；整车合格证移交通过 `CertificateHandedOverEvent` 领域事件回填 `sal_delivery_record`，`erp-vehicle` 不反向写销售表。
+6. **CRM 跨模块端口**：`erp-aftersales` 不依赖 `erp-crm`，预约校验与到店回填通过 `erp-infra` 的 `AppointmentLookup` 端口，由 `erp-crm` 实现；CRM 派发/分配顾问时通过 `erp-infra` 的 `StoreStaffQuery` 端口读取 IAM 提供的门店活跃员工与门店列表；CRM 的撞单已成交判断与 ROI 成交汇总通过 `erp-infra` 的 `SalesDealQuery` 端口读取销售事实；CRM 读取整车动力类型/品牌通过 `CrmReferenceQuery` 端口由 `erp-master` 实现；定时扫描活跃租户通过 `ActiveTenantQuery` 端口由 `erp-platform` 实现。`erp-crm` 不直接查 IAM/销售/主数据/平台表，也不在 Maven 中新增对 `erp-iam`/`erp-sales`/`erp-platform` 的依赖。
 
 ## 4. 数据归属、多租户隔离与一致性
 
@@ -183,6 +188,7 @@ flowchart TD
 - **防超卖并发控制**：整车（按 `VIN`）和配件（按 `store_id + part_sku_id`）库存扣减/锁定采用 **Redis 分布式锁 + 数据库乐观锁（`version`）或条件更新（`WHERE stock >= qty`）** 双重防护。
 - **跨外部系统一致性（Outbox）**：凡涉及外部调用（电子签章发起、企微同步、支付结果通知下游），在本地业务事务内同时写入 `sys_outbox_event` 表，由后台调度器异步投递并支持指数退避重试与死信告警，详见 [ADR-002](docs/design-docs/002-external-integrations-and-outbox.md)。
 - **会计关账期守卫**：受保护写 Action 通过 `erp-infra` 的 `@PeriodGuard` 显式传入 `(storeId, accountingPeriod)`；跨店动作一次传入多组并逐店校验，任一门店账期为 `CLOSED` 或未获审批的 `REOPENED` 时整笔回滚。`erp-finance` 实现 `PeriodPolicy`：当前自然月首次写入可幂等懒创建 `OPEN`，历史/未来账期缺失、`CLOSED` 或策略缺失 fail-closed；反关账按“门店 + 账期”授权，期间每笔写入仍审计，调整完成后财务手动复关；`erp-vehicle` 不因此依赖 `erp-finance`。
+- **Phase 2 模块协作边界**：`erp-vehicle` 在整车调拨收车后通过 `erp-finance` 的 `ReceivableFacade` / `PayableFacade` 生成内部应收与应付，不直写 `fin_*` 表；`erp-finance` 的退款放款发布 `RefundApprovedEvent`，由 `erp-sales` 监听后解锁 VIN 并将销售订单置 `CANCELLED`（财务不直写 `sal_order`/`veh_vehicle_unit`）；`erp-aftersales` 反结算审批通过且存在应退金额时调用 `RefundFacade` 创建统一退款单。
 
 ### 4.4 数据规模演进与分库分表预留约束
 - 演进顺序：**双 ECS 自建 Docker MySQL/Redis 起步 → 迁回托管 RDS/Tair + ALB 消除单点 → RDS 读写分离与冷数据归档 → 大租户按 `tenant_id` 动态路由独立库 → 按业务域垂直分库 → 阿里云 PolarDB-X / ShardingSphere 按 `tenant_id` 水平分片**（详见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md) 与 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md)）。
@@ -226,8 +232,7 @@ ld-car-dealership-erp/
 │   ├── erp-crm/
 │   ├── erp-aftersales/
 │   ├── erp-finance/
-│   ├── erp-integration/
-│   └── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
+│   ├── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
 ├── frontend-admin/              # Vue 3 + TS + Element Plus (PC 租户后台 + 平台运营端)
 ├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (移动端 H5 / 小程序)
 ├── deploy/                      # Dockerfile、docker-compose.yml、Nginx 配置、环境变量模板

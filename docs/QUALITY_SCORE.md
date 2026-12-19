@@ -8,15 +8,39 @@
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing | 后端 53 个测试通过（既有 48 个 + Outbox 2 个 + CRM 获客 1 个 + CRM 关怀/预约/事件 3 个）；前端 13 个单测、Playwright 14 条 E2E 通过（既有 11 + CRM 3） |
+| 自动化测试 | Passing | 后端 83 个测试通过（23 个测试类，含 Phase 1B 安全基线、Phase 2 新增 `Phase2CoreClosureIntegrationTest` 6 项）；前端 18 个单测；Playwright E2E 17 条全部通过（以 `make verify-e2e` 实测为准） |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；Vite 单块 >500 kB 告警非阻塞 |
-| 数据与 schema 一致性 | Passing | H2 Flyway 当前在 72 表（V1 ~ V15，demo 到 V16）上通过，`docs/generated/db-schema.md` 已更新为 72 张表、0 物理外键、中文注释完整；MySQL 8.0.46 的 35 表 V1 验证是 2026-12-19 早先记录，加入 V2 之后的迁移（含 V15 CRM）后尚未重跑 MySQL |
-| 安全与隐私 | Not measured | 已有安全基线与跨租户隔离测试；未完成专项安全验收 |
+| 数据与 schema 一致性 | Passing | H2 Flyway 当前在 79 表（V1 ~ V18，demo 到 V19）上通过，`docs/generated/db-schema.md` 已重生成（79 张表、0 物理外键、中文注释完整，包含 `V18__phase2_core_closure.sql`）；MySQL 8.0.46 的 35 表 V1 验证是早先记录，加入 V2 ~ V18 之后尚未重跑 MySQL |
+| 安全与隐私 | Baseline | Phase 1B 已落地 JWT/Refresh Token、登出黑名单、`token_version` 秒级踢下线、登录 5 次失败锁定 15 分钟、滑动窗口限流、Redis/内存双模式锁与状态存储、PII AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；已补 8 项安全集成测试。生产 Redis 真实实例压测、AJ-Captcha 与高敏配额未完成 |
 | 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
 | 体验与无障碍 | Passing | 2026-12-19 完成明暗主题、1024/720px 响应式、39 组页面/主题自动化文本对比度检查（0 失败）、键盘焦点走查与 axe-core WCAG 2.2 AA 自动化审计（过渡结束后 0 violations）；屏幕阅读器人工走查未做 |
 | 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次补记 MySQL 8 实测证据 |
 
 ## 验证记录
+
+```text
+Date: 2026-12-19
+Commit: working tree (Phase 2 core closure)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build
+- make verify-e2e
+- bash scripts/generate-db-schema.sh
+Result: backend 23 classes / 83 tests passed (incl. Phase2CoreClosureIntegrationTest 6); frontend typecheck passed, 4 test files / 18 tests passed, production build passed; Playwright 17 passed; db-schema regenerated for 79 tables with V18__phase2_core_closure.sql applied (0 physical foreign keys, Chinese remarks complete)
+Scope:
+- V18__phase2_core_closure.sql adds veh_transfer_order/_item, veh_stocktake_order/_item, fin_reconciliation_batch/_diff, mst_store_sku_price; extends fin_refund_order and sal_order (vehicle_sku_id, nullable vehicle_unit_id/vin for PRE_ORDER); V19 demo seed adds VEH_PURCHASE/VEH_TRANSFER/SALES_REFUND/VEH_STOCKTAKE rules and demo store prices
+- Vehicle: multi-step vehicle purchase (DRAFT -> VEH_PURCHASE approval -> receive with payable), damage lock/repair guards (409), cross-store transfer create/approve/ship/receive with internal AR/AP via facades, blind stocktake hiding book VINs and reporting gain/loss
+- Sales/finance: PRE_ORDER allocation, optional draft + /sign, cancel-request with penalty and SALES_REFUND approval, unified fin_refund_order, cashier disbursement writes OUT txn and releases VIN/order via RefundApprovedEvent; aftersales reversal approval creates unified refund order when refund > 0
+- Reconciliation batches with CHANNEL_ONLY/LOCAL_ONLY/AMOUNT_MISMATCH diffs, resolve/close API, OPEN diff blocks period close with 409; KINGDEE/YONYOU voucher CSV export with SENSITIVE_READ audit
+- IAM: user list, enable/disable with last active GROUP_ADMIN guard, role update with token_version kick-out, kick-out, store brand authorization; Master: catalog status guards, store SKU price CRUD
+- Frontend: /vehicle/transfers, /finance/periods, /finance/refunds, /finance/reconciliation, /iam/users, /master/catalog, /master/customers; token-only styling and role menus
+Unverified / failing:
+- MySQL 8 empty-database migration for V1..V18 has not been re-run in this pass
+- Real payment/esign/tax/Redis integrations remain demo providers; CHANNEL_ONLY long payment currently resolves the diff with audit only (no synthetic payment txn)
+- Vite single-chunk >500 kB warning remains non-blocking
+Follow-up:
+- Run MySQL 8 full-schema migration and integration checks; add live payment-channel reconciliation callback path
+```
 
 ```text
 Date: 2026-12-18
@@ -285,4 +309,56 @@ Checks:
 Result:
 Unverified / failing:
 Follow-up:
+```
+
+```text
+Date: 2026-12-19
+Commit: working tree (Phase 1B security baseline and infrastructure)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build
+- make verify-e2e
+- bash scripts/generate-db-schema.sh
+Result: backend 21 classes / 72 tests passed (incl. Phase1BSecurityInfraIntegrationTest 8, ProductionConfigTest 5); frontend typecheck passed, 4 test files / 18 tests passed, production build passed; Playwright 14 passed (23.9s); db-schema regenerated for 72 tables with V17 applied (0 physical foreign keys, Chinese remarks complete)
+Scope:
+- V17__phase1b_security_infra.sql adds sys_user.token_version, sys_user_session jti/refresh token/revocation columns, mst_customer mobile/id_card_no ciphertext capacity and HMAC blind index columns
+- erp-infra: HS256 JwtTokenProvider (Access 2h / Refresh 7d, jti/sub/tid/sid/tv/act), PiiCryptoService (AES-256-GCM enc:v1 + HMAC-SHA256), DistributedLock/RateLimiter/SecurityStateStore Redis (StringRedisTemplate + Lua) and in-memory implementations selected by erp.redis.enabled
+- erp-iam AuthService/AuthController/AuthInterceptor: login returns token + refreshToken + expiresInSeconds; /api/auth/refresh rotates tokens; /api/auth/logout blacklists JTI and revokes session; revokeUserTokens increments token_version for immediate kick-out; login locks after 5 consecutive failures for 15 minutes and clears on success; platform IMPERSONATED read-only support sessions remain intact
+- ApiRateLimitInterceptor: login/IP and API/read-write sliding windows return 429 with Retry-After; thresholds configurable via erp.security.*
+- VehicleService/SalesOrderService lock and deliver plus AftersalesInventoryService issue/return and AftersalesStocktakeService create/adjust acquire DistributedLock (sorted multi-key acquisition, release after transaction)
+- PII: MasterController create/update encrypt mobile and idCardNo, list masks and decrypts for display only, /pii decrypts with SENSITIVE_READ audit; CustomerFacade findByMobile matches ciphertext blind index or legacy plaintext; CRM duplicate candidates and new leads coordinate via lock and partial index
+- TraceIdFilter reads/generates X-Trace-Id, propagates response header and MDC; AuthInterceptor adds tenantId/storeId/userId; application.yml/prod/local-docker log pattern includes MDC fields
+- Frontend: session store persists demo-refresh-token and calls /api/auth/logout on signOut; client.ts single-flight refresh queue replays concurrent 401 requests and clears session on refresh failure; client.spec.ts covers concurrent single-flight, token rotation and refresh failure
+Unverified / failing:
+- Real Redis 7.x instance path (RedisDistributedLock/RedisRateLimiter/RedisSecurityStateStore) has not been exercised against a live Redis in this pass; demo/H2 uses in-memory implementations and no local Redis server/docker daemon is available
+- MySQL 8 empty-database migration for V1..V17 has not been re-run in this pass
+- Vite single-chunk >500 kB warning remains non-blocking
+- Legacy mst_customer plaintext seed rows are decrypted on read (compatibility) but not backfilled to ciphertext; crm_lead.mobile remains plaintext
+Follow-up:
+- Run MySQL 8 + Redis 7 integration in a test environment and backfill legacy PII rows
+- Implement AJ-Captcha and high-sensitivity hourly/daily quotas (TD-013)
+```
+
+
+```text
+Date: 2026-12-19
+Commit: working tree (Phase 1A baseline convergence)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build
+- make verify-e2e
+- bash scripts/generate-db-schema.sh
+Result: backend 61 tests passed (including Phase1ABaselineConvergenceIntegrationTest 8), frontend 16 unit tests passed and build passed, Playwright 14 E2E passed (22.5s), db-schema regenerated for 72 tables
+Scope:
+- Cost fields nulled for unauthorized roles; PII idCardNo masking; scoped roles and SELF/REGION/ALL data scope; frontend X-Store-Id/menu/dashboard filters
+- WAREHOUSE_KEEPER unified; sales consultant write permissions revoked; FINANCE downPaymentCents and deferred financeApprovalFileId; IN_STORE certificate handover via domain event
+- Blind stocktake bookQty hiding, zero-diff unfreeze, ref_cost fallback, frozen stock issue 409, freight remainder allocation, reversal/transfer PeriodGuard, transfer internal AR/AP, cashier reject, period close pending cashier guard, vehicle purchase input invoice
+- VehicleService no longer writes sal_delivery_record; CRM direct cross-domain SQL replaced by ports; acme.sh pinned to 3.0.7
+Unverified / failing:
+- MySQL 8 empty-database migration not re-run in this pass
+- Vite single-chunk >500 kB warning remains non-blocking
+- Real external e-sign/payment/OCR/OSS/Redis not implemented
+Follow-up:
+- Re-run MySQL 8 empty-database migration for V1..V16
+- Split frontend bundle by route
 ```

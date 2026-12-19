@@ -12,8 +12,13 @@ import com.ld.cardealer.crm.infrastructure.CrmChannelMapper;
 import com.ld.cardealer.crm.infrastructure.CrmLeadFollowUpMapper;
 import com.ld.cardealer.crm.infrastructure.CrmLeadMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.security.DistributedLock;
+import com.ld.cardealer.infra.security.LockKeys;
+import com.ld.cardealer.infra.security.LockSupport;
 import com.ld.cardealer.infra.port.SalesDealQuery;
+import com.ld.cardealer.infra.port.StoreStaffQuery;
 import com.ld.cardealer.infra.privacy.PiiMasking;
+import com.ld.cardealer.infra.privacy.PiiCryptoService;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
@@ -23,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -86,14 +92,19 @@ public class CrmAcquisitionService {
     private final CustomerFacade customerFacade;
     private final CustomerVehicleFacade customerVehicleFacade;
     private final SalesDealQuery salesDealQuery;
+    private final StoreStaffQuery storeStaffQuery;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
+    private final PiiCryptoService piiCryptoService;
+    private final DistributedLock distributedLock;
 
     public CrmAcquisitionService(CrmChannelMapper channelMapper, CrmCampaignMapper campaignMapper,
                                  CrmLeadMapper leadMapper, CrmLeadFollowUpMapper followUpMapper,
                                  CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
-                                 SalesDealQuery salesDealQuery, AuditService auditService,
-                                 JdbcTemplate jdbcTemplate) {
+                                 SalesDealQuery salesDealQuery, StoreStaffQuery storeStaffQuery,
+                                 AuditService auditService, JdbcTemplate jdbcTemplate,
+                                 PiiCryptoService piiCryptoService,
+                                 DistributedLock distributedLock) {
         this.channelMapper = channelMapper;
         this.campaignMapper = campaignMapper;
         this.leadMapper = leadMapper;
@@ -101,8 +112,11 @@ public class CrmAcquisitionService {
         this.customerFacade = customerFacade;
         this.customerVehicleFacade = customerVehicleFacade;
         this.salesDealQuery = salesDealQuery;
+        this.storeStaffQuery = storeStaffQuery;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
+        this.piiCryptoService = piiCryptoService;
+        this.distributedLock = distributedLock;
     }
 
     // ---------- Channels ----------
@@ -360,23 +374,28 @@ public class CrmAcquisitionService {
         if (mobile == null || mobile.isBlank()) {
             return List.of();
         }
+        String normalizedMobile = mobile.trim();
         List<DuplicateCandidate> result = new ArrayList<>();
         List<Map<String, Object>> otherLeads = jdbcTemplate.queryForList("""
                 SELECT store_id, owner_user_id, status, mobile
                 FROM crm_lead
-                WHERE tenant_id = ? AND mobile = ? AND store_id <> ?
+                WHERE tenant_id = ? AND store_id <> ?
                   AND status IN ('NEW', 'FOLLOWING', 'TEST_DRIVEN')
-                """, tenantId, mobile, currentStoreId);
+                """, tenantId, currentStoreId);
         for (Map<String, Object> other : otherLeads) {
+            String otherMobile = piiCryptoService.decrypt(String.valueOf(other.get("mobile")));
+            if (!normalizedMobile.equals(otherMobile)) {
+                continue;
+            }
             result.add(new DuplicateCandidate(String.valueOf(other.get("store_id")),
                     String.valueOf(other.get("owner_user_id")), String.valueOf(other.get("status")),
-                    PiiMasking.maskMobile(String.valueOf(other.get("mobile"))), "LEAD"));
+                    PiiMasking.maskMobile(otherMobile), "LEAD"));
         }
-        List<Customer> customers = customerFacade.findByMobile(tenantId, mobile);
+        List<Customer> customers = customerFacade.findByMobile(tenantId, normalizedMobile);
         for (Customer customer : customers) {
             if (salesDealQuery.hasDeliveredDeal(tenantId, customer.getId(), currentStoreId)) {
                 result.add(new DuplicateCandidate("OTHER", "0", "DELIVERED",
-                        PiiMasking.maskMobile(mobile), "DELIVERED_DEAL"));
+                        PiiMasking.maskMobile(normalizedMobile), "DELIVERED_DEAL"));
             }
         }
         return result;
@@ -410,6 +429,13 @@ public class CrmAcquisitionService {
             throw BizException.forbidden("Only managers can assign leads to another user");
         }
         String mobile = request.mobile().trim();
+        DistributedLock.LockHandle lockHandle = distributedLock.tryAcquire(
+                "lock:pii:mobile:" + current.tenantId() + ":" + piiCryptoService.hmacHash(mobile),
+                Duration.ofSeconds(15));
+        if (lockHandle == null) {
+            throw BizException.conflict("Customer mobile is being processed by another request; retry later");
+        }
+        LockSupport.releaseAfterTransaction(lockHandle);
         Customer customer = customerFacade.requireOrCreateByMobile(
                 request.customerName(), mobile, current.currentStoreId(),
                 request.channelId(), request.campaignId(), request.referrerCustomerId());
@@ -601,7 +627,7 @@ public class CrmAcquisitionService {
         }
         auditService.record("SENSITIVE_READ", "CRM_LEAD_PII_REVEALED", "CRM_LEAD", lead.getId(),
                 lead.getLeadNo(), null, "Lead mobile revealed", "SUCCESS");
-        return lead.getMobile();
+        return piiCryptoService.decrypt(lead.getMobile());
     }
 
     // ---------- ROI ----------
@@ -768,22 +794,19 @@ public class CrmAcquisitionService {
     }
 
     private List<Long> visibleStoreIds(TenantContext.CurrentUser current) {
-        if (current.hasAllTenantScope()) {
-            return jdbcTemplate.queryForList(
-                    "SELECT id FROM sys_store WHERE tenant_id = ? ORDER BY id",
-                    Long.class, current.tenantId());
+        if (current.hasAllTenantScope() || current.hasAllStores()) {
+            return current.permittedStoreIds().isEmpty()
+                    ? storeStaffQuery.storeIds(current.tenantId())
+                    : current.permittedStoreIds();
+        }
+        if (current.hasRegionScope() && !current.permittedStoreIds().isEmpty()) {
+            return current.permittedStoreIds();
         }
         return List.of(current.currentStoreId());
     }
 
     private void requireActiveStaff(long tenantId, long storeId, long userId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM sys_user u
-                JOIN sys_user_role ur ON ur.user_id = u.id AND ur.tenant_id = u.tenant_id
-                WHERE u.tenant_id = ? AND u.id = ? AND u.status = 'ACTIVE'
-                  AND (ur.scope_store_id = ? OR ur.scope_store_id = 0)
-                """, Long.class, tenantId, userId, storeId);
-        if (count == null || count == 0) {
+        if (!storeStaffQuery.isActiveStaff(tenantId, storeId, userId)) {
             throw BizException.badRequest("Assignee is not active staff of the store");
         }
     }

@@ -20,18 +20,22 @@ async function login(page: Page, tenantId: number, username: string) {
 
 test('inbound, lock, cashier confirm, PDI, delivery', async ({ browser }) => {
   const salesContext = await browser.newContext({ baseURL: BASE_URL })
+  const keeperContext = await browser.newContext({ baseURL: BASE_URL })
   const cashierContext = await browser.newContext({ baseURL: BASE_URL })
+  const advisorContext = await browser.newContext({ baseURL: BASE_URL })
   const salesPage = await salesContext.newPage()
+  const keeperPage = await keeperContext.newPage()
   const cashierPage = await cashierContext.newPage()
+  const advisorPage = await advisorContext.newPage()
+
+  await login(keeperPage, 1001, 'parts-a1')
+  await keeperPage.goto(`${BASE_URL}/purchases`)
+  const vin = `VIN-E2E-${Date.now()}`
+  await keeperPage.getByPlaceholder('例如 VIN-LYNKCO-03-003').fill(vin)
+  await keeperPage.getByRole('button', { name: '扫码验收入库' }).click()
+  await expect(keeperPage.getByText(`VIN ${vin} 已入库，销售可锁车`)).toBeVisible()
 
   await login(salesPage, 1001, 'sales-a1')
-
-  await salesPage.goto(`${BASE_URL}/purchases`)
-  const vin = `VIN-E2E-${Date.now()}`
-  await salesPage.getByPlaceholder('例如 VIN-LYNKCO-03-003').fill(vin)
-  await salesPage.getByRole('button', { name: '扫码验收入库' }).click()
-  await expect(salesPage.getByText(`VIN ${vin} 已入库，销售可锁车`)).toBeVisible()
-
   await salesPage.goto(`${BASE_URL}/sales-orders`)
   const vehicleSelect = salesPage.locator('.el-form-item').filter({ hasText: '现车' }).locator('.el-select')
   await expect(vehicleSelect).toContainText('VIN-')
@@ -40,8 +44,10 @@ test('inbound, lock, cashier confirm, PDI, delivery', async ({ browser }) => {
   const orderUrl = salesPage.url()
   await expect(salesPage.getByText('订单详情')).toBeVisible()
 
-  await salesPage.getByRole('button', { name: '标记 PDI 合格' }).click()
-  await expect(salesPage.getByText('PDI 已标记为合格')).toBeVisible()
+  await login(advisorPage, 1001, 'sa-a1')
+  await advisorPage.goto(orderUrl)
+  await advisorPage.getByRole('button', { name: '标记 PDI 合格' }).click()
+  await expect(advisorPage.getByText('PDI 已标记为合格')).toBeVisible()
 
   await salesPage.getByRole('button', { name: '提交线下转账收款单' }).click()
   await expect(salesPage.getByText(/已提交，等待出纳复核/)).toBeVisible()
@@ -60,5 +66,7 @@ test('inbound, lock, cashier confirm, PDI, delivery', async ({ browser }) => {
   await expect(salesPage.getByText('已交车').first()).toBeVisible()
 
   await salesContext.close()
+  await keeperContext.close()
   await cashierContext.close()
+  await advisorContext.close()
 })

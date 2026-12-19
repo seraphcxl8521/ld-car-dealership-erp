@@ -147,6 +147,33 @@ public class PaymentService {
         return pay;
     }
 
+    @Transactional
+    public PaymentOrder reject(long paymentOrderId, String reason) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireFinanceRole(current);
+        if (reason == null || reason.isBlank()) {
+            throw BizException.badRequest("Reject reason is required");
+        }
+        PaymentOrder pay = paymentOrderMapper.selectById(paymentOrderId);
+        if (pay == null || !pay.getStoreId().equals(current.currentStoreId())
+                || !pay.getTenantId().equals(current.tenantId())) {
+            throw BizException.notFound("Payment order is not in the current store");
+        }
+        int rejected = paymentOrderMapper.rejectPending(current.tenantId(), current.currentStoreId(),
+                pay.getId(), current.userId(), LocalDateTime.now(), reason.trim());
+        if (rejected == 0) {
+            throw BizException.conflict("Payment order is not waiting for cashier confirmation");
+        }
+        pay.setStatus("REJECTED");
+        pay.setVoucherNote(pay.getVoucherNote() == null ? "REJECTED: " + reason.trim()
+                : pay.getVoucherNote() + " | REJECTED: " + reason.trim());
+        pay.setConfirmedBy(current.userId());
+        pay.setConfirmedAt(LocalDateTime.now());
+        auditService.record("WRITE", "CASHIER_REJECTED_PAYMENT", "PAYMENT_ORDER", pay.getId(),
+                pay.getPayOrderNo(), null, "Cashier rejected bank transfer: " + reason.trim(), "SUCCESS");
+        return pay;
+    }
+
     private void requireFinanceRole(TenantContext.CurrentUser current) {
         if (!current.hasAnyRole("GROUP_ADMIN", "STORE_FINANCE")) {
             throw BizException.forbidden("Current role cannot review cashier payments");

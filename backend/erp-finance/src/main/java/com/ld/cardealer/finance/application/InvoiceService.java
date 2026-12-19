@@ -326,8 +326,9 @@ public class InvoiceService {
     public Map<String, Object> registerInput(InputInvoiceRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current);
-        if (!"PART_PURCHASE_RECEIPT".equals(request.bizType())) {
-            throw BizException.badRequest("Only PART_PURCHASE_RECEIPT input invoices can be registered");
+        if (!List.of("PART_PURCHASE_RECEIPT", "VEHICLE_PURCHASE_RECEIPT",
+                "VEHICLE_PURCHASE").contains(request.bizType())) {
+            throw BizException.badRequest("Unsupported input invoice business type: " + request.bizType());
         }
         if (request.invoiceNo() == null || request.invoiceNo().isBlank()) {
             throw BizException.badRequest("invoiceNo is required");
@@ -339,6 +340,13 @@ public class InvoiceService {
             throw BizException.conflict("Invoice number already exists");
         }
         Long receiptStoreId = referenceResolver.findStoreId(current.tenantId(), request.bizId());
+        if (receiptStoreId == null && ("VEHICLE_PURCHASE_RECEIPT".equals(request.bizType())
+                || "VEHICLE_PURCHASE".equals(request.bizType()))) {
+            List<Long> stores = jdbcTemplate.queryForList("""
+                    SELECT store_id FROM veh_purchase_order WHERE tenant_id = ? AND id = ?
+                    """, Long.class, current.tenantId(), request.bizId());
+            receiptStoreId = stores.isEmpty() ? null : stores.getFirst();
+        }
         if (receiptStoreId == null) {
             throw BizException.notFound("Purchase receipt not found");
         }

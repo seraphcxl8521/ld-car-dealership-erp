@@ -7,8 +7,21 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD}
   flyway:
     locations: classpath:db/init/common,classpath:db/migration/common,classpath:db/migration/mysql
+
+erp:
+  redis:
+    enabled: true
+  jwt:
+    secret: ${APP_JWT_SECRET}
+  crypto:
+    master-key: ${APP_CRYPTO_MASTER_KEY}
 
 springdoc:
   api-docs:
@@ -26,3 +39,7 @@ management:
       enabled: true
     readinessstate:
       enabled: true
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [traceId=%X{traceId:-} tenantId=%X{tenantId:-} storeId=%X{storeId:-} userId=%X{userId:-}] %logger{36} - %msg%n"

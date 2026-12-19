@@ -17,6 +17,7 @@ services:
       OSS_ACCESS_KEY_ID: "${OSS_ACCESS_KEY_ID:-}"
       OSS_ACCESS_KEY_SECRET: "${OSS_ACCESS_KEY_SECRET:-}"
       APP_CRYPTO_MASTER_KEY: "${APP_CRYPTO_MASTER_KEY:-}"
+      APP_JWT_SECRET: "${APP_JWT_SECRET:-}"
       JAVA_OPTS: "${JAVA_OPTS:--Xms512m -Xmx1024m}"
     expose:
       - "8080"
@@ -61,7 +62,7 @@ services:
         max-file: "5"
 
   acme-sh:
-    image: neilpang/acme.sh:latest
+    image: neilpang/acme.sh:3.0.7
     restart: unless-stopped
     environment:
       ACME_DOMAIN: "${ACME_DOMAIN}"

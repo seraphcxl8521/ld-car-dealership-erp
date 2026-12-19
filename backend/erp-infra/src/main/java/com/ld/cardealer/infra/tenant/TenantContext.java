@@ -12,25 +12,63 @@ public final class TenantContext {
             List<String> roleCodes,
             String dataScope,
             String actorType,
-            Long delegatedByUserId
+            Long delegatedByUserId,
+            List<Long> permittedStoreIds,
+            boolean allStores
     ) {
         public CurrentUser(long tenantId, long userId, String userName, long currentStoreId,
                            List<String> roleCodes) {
-            this(tenantId, userId, userName, currentStoreId, roleCodes, "STORE", "HUMAN", null);
+            this(tenantId, userId, userName, currentStoreId, roleCodes, "STORE", "HUMAN", null,
+                    List.of(), false);
+        }
+
+        public CurrentUser(long tenantId, long userId, String userName, long currentStoreId,
+                           List<String> roleCodes, String dataScope, String actorType,
+                           Long delegatedByUserId) {
+            this(tenantId, userId, userName, currentStoreId, roleCodes, dataScope, actorType,
+                    delegatedByUserId, List.of(), false);
         }
 
         public CurrentUser {
             dataScope = dataScope == null ? "STORE" : dataScope;
             actorType = actorType == null ? "HUMAN" : actorType;
+            permittedStoreIds = permittedStoreIds == null ? List.of() : List.copyOf(permittedStoreIds);
         }
 
         public CurrentUser withActor(String actorType, Long delegatedByUserId) {
             return new CurrentUser(tenantId, userId, userName, currentStoreId, roleCodes,
-                    dataScope, actorType, delegatedByUserId);
+                    dataScope, actorType, delegatedByUserId, permittedStoreIds, allStores);
+        }
+
+        public CurrentUser withAllStores() {
+            return new CurrentUser(tenantId, userId, userName, currentStoreId, roleCodes,
+                    dataScope, actorType, delegatedByUserId, permittedStoreIds, true);
         }
 
         public boolean hasAllTenantScope() {
             return "ALL_TENANT".equals(dataScope);
+        }
+
+        public boolean hasRegionScope() {
+            return "REGION".equals(dataScope);
+        }
+
+        public boolean hasSelfScope() {
+            return "SELF".equals(dataScope);
+        }
+
+        public boolean hasAllStores() {
+            return allStores;
+        }
+
+        public boolean canViewVehicleCost() {
+            return hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                    "STORE_GM", "STORE_FINANCE", "SALES_MANAGER");
+        }
+
+        public boolean canViewPartCost() {
+            return hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                    "STORE_GM", "STORE_FINANCE", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         }
 
         public boolean hasRole(String roleCode) {

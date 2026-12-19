@@ -441,7 +441,13 @@ public class AftersalesService {
         AftWorkOrder wo = requireWorkOrder(current, woId);
         AftReception reception = wo.getReceptionId() == null ? null
                 : receptionMapper.selectById(wo.getReceptionId());
-        return new DetailView(wo, reception, listLabors(woId), listParts(woId),
+        List<AftWorkOrderPart> parts = listParts(woId);
+        if (!current.canViewPartCost()) {
+            for (AftWorkOrderPart part : parts) {
+                part.setFifoCostTotalCents(null);
+            }
+        }
+        return new DetailView(wo, reception, listLabors(woId), parts,
                 receivableFacade.listByBiz(current.tenantId(), current.currentStoreId(), "WORK_ORDER", woId),
                 contractFacade.listForBiz(current.currentStoreId(), "AFTERSALES_AUTH", woId),
                 approvalFacade.findByBiz("AFTER_DISCOUNT", woId),

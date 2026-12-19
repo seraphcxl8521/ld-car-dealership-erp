@@ -399,6 +399,7 @@ CREATE TABLE mst_customer (
     customer_no VARCHAR(64) NOT NULL COMMENT '客户编号',
     customer_name VARCHAR(128) NOT NULL COMMENT '客户姓名/名称',
     mobile VARCHAR(32) NOT NULL COMMENT '手机号',
+    id_card_no VARCHAR(32) COMMENT '身份证号',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='客户档案表';
 

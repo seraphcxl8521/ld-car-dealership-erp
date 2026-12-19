@@ -11,6 +11,7 @@ import com.ld.cardealer.infra.platform.SupportSessionResolver;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -71,13 +72,23 @@ public class AuthInterceptor implements HandlerInterceptor {
             }
             String storeHeader = request.getHeader("X-Store-Id");
             if (storeHeader != null && !storeHeader.isBlank()) {
-                long requested = Long.parseLong(storeHeader);
-                if (requested != current.currentStoreId()) {
-                    current = authService.switchStore(current, requested);
-                    authService.updateSessionStore(token, requested);
+                String normalizedStore = storeHeader.trim();
+                if ("ALL".equalsIgnoreCase(normalizedStore)) {
+                    current = authService.switchToAllStores(current);
+                } else {
+                    long requested = Long.parseLong(normalizedStore);
+                    if (requested != current.currentStoreId()) {
+                        current = authService.switchStore(current, requested);
+                        if (support == null) {
+                            authService.updateSessionStore(token, requested);
+                        }
+                    }
                 }
             }
             TenantContext.set(current);
+            MDC.put("tenantId", String.valueOf(current.tenantId()));
+            MDC.put("storeId", String.valueOf(current.currentStoreId()));
+            MDC.put("userId", String.valueOf(current.userId()));
             if (support != null) {
                 auditService.record("SENSITIVE_READ", "SUPPORT_ACCESS", "HTTP", null, null, null,
                         current.userName() + " " + request.getMethod() + " " + request.getRequestURI(),
@@ -86,6 +97,9 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         } catch (BizException ex) {
             writeError(response, ex.getCode(), ex.getMessage());
+            return false;
+        } catch (IllegalStateException ex) {
+            writeError(response, 401, "Session expired or invalid");
             return false;
         } catch (NumberFormatException ex) {
             writeError(response, 400, "X-Store-Id must be numeric");
@@ -98,6 +112,9 @@ public class AuthInterceptor implements HandlerInterceptor {
                                 Object handler, Exception ex) {
         TenantContext.clear();
         PlatformContext.clear();
+        MDC.remove("tenantId");
+        MDC.remove("storeId");
+        MDC.remove("userId");
     }
 
     private void writeError(HttpServletResponse response, int code, String message) throws IOException {

@@ -6,6 +6,8 @@ import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.api.ReceivablePaidEvent;
+import com.ld.cardealer.finance.api.RefundApprovedEvent;
+import com.ld.cardealer.finance.api.RefundFacade;
 import com.ld.cardealer.finance.api.VehicleMarginFacade;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.approval.api.ApprovalFacade;
@@ -16,6 +18,9 @@ import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.outbox.OutboxWriter;
 import com.ld.cardealer.infra.period.PeriodGuard;
+import com.ld.cardealer.infra.security.DistributedLock;
+import com.ld.cardealer.infra.security.LockKeys;
+import com.ld.cardealer.infra.security.LockSupport;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.VehicleCatalogFacade;
 import com.ld.cardealer.master.api.CustomerFacade;
@@ -35,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +49,18 @@ import java.util.Map;
 public class SalesOrderService {
 
     public record CreateOrderRequest(long customerId, long vehicleId, long salePriceCents,
-                                     String paymentMethod, Long financeApprovalFileId, Long leadId) {
+                                     String paymentMethod, Long financeApprovalFileId, Long leadId,
+                                     Long downPaymentCents, String orderMode, Boolean draft,
+                                     Long vehicleSkuId) {
+        public CreateOrderRequest(long customerId, long vehicleId, long salePriceCents,
+                                  String paymentMethod, Long financeApprovalFileId, Long leadId,
+                                  Long downPaymentCents) {
+            this(customerId, vehicleId, salePriceCents, paymentMethod, financeApprovalFileId,
+                    leadId, downPaymentCents, null, null, null);
+        }
+    }
+
+    public record CancelRequest(long penaltyCents, String reason) {
     }
 
     public record OrderView(SalesOrder order, List<SalesOrderItem> items, List<Receivable> receivables) {
@@ -75,6 +92,8 @@ public class SalesOrderService {
     private final OutboxWriter outboxWriter;
     private final ObjectMapper objectMapper;
     private final int lockMinutes;
+    private final DistributedLock distributedLock;
+    private final RefundFacade refundFacade;
 
     public SalesOrderService(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper,
                              CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
@@ -85,7 +104,9 @@ public class SalesOrderService {
                              VehicleMarginFacade vehicleMarginFacade, ContractFacade contractFacade,
                              CrmLeadFacade crmLeadFacade, OutboxWriter outboxWriter,
                              ObjectMapper objectMapper,
-                             @Value("${demo.lock-minutes:1440}") int lockMinutes) {
+                             @Value("${demo.lock-minutes:1440}") int lockMinutes,
+                             DistributedLock distributedLock,
+                             RefundFacade refundFacade) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
         this.customerFacade = customerFacade;
@@ -103,12 +124,14 @@ public class SalesOrderService {
         this.outboxWriter = outboxWriter;
         this.objectMapper = objectMapper;
         this.lockMinutes = lockMinutes;
+        this.distributedLock = distributedLock;
+        this.refundFacade = refundFacade;
     }
 
     @Transactional
     public SalesOrder create(CreateOrderRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_CONSULTANT")) {
+        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_CONSULTANT", "SALES_MANAGER")) {
             throw BizException.forbidden("Current role cannot create a sales order");
         }
         Money.requirePositive(request.salePriceCents(), "salePriceCents");
@@ -120,10 +143,42 @@ public class SalesOrderService {
                 throw BizException.badRequest("Lead customer does not match order customer");
             }
         }
-        VehicleUnit unit = vehicleFacade.requireForStore(
-                current.tenantId(), current.currentStoreId(), request.vehicleId());
-        vehicleCatalogFacade.requireAuthorizedSku(
-                current.tenantId(), current.currentStoreId(), unit.getVehicleSkuId());
+        String orderMode = request.orderMode() == null || request.orderMode().isBlank()
+                ? "SPOT" : request.orderMode().trim().toUpperCase();
+        if (!"SPOT".equals(orderMode) && !"PRE_ORDER".equals(orderMode)) {
+            throw BizException.badRequest("orderMode must be SPOT or PRE_ORDER");
+        }
+        boolean draft = Boolean.TRUE.equals(request.draft());
+        VehicleUnit unit = null;
+        long vehicleSkuId;
+        if ("PRE_ORDER".equals(orderMode)) {
+            if (request.vehicleSkuId() == null || request.vehicleSkuId() <= 0) {
+                throw BizException.badRequest("vehicleSkuId is required for PRE_ORDER");
+            }
+            vehicleCatalogFacade.requireAuthorizedSku(
+                    current.tenantId(), current.currentStoreId(), request.vehicleSkuId());
+            vehicleSkuId = request.vehicleSkuId();
+        } else {
+            if (request.vehicleId() <= 0) {
+                throw BizException.badRequest("vehicleId is required for SPOT");
+            }
+            unit = vehicleFacade.requireForStore(
+                    current.tenantId(), current.currentStoreId(), request.vehicleId());
+            vehicleCatalogFacade.requireAuthorizedSku(
+                    current.tenantId(), current.currentStoreId(), unit.getVehicleSkuId());
+            DistributedLock.LockHandle lockHandle = distributedLock.tryAcquire(
+                    LockKeys.vehicle(current.tenantId(), unit.getVin()), Duration.ofSeconds(15));
+            if (lockHandle == null) {
+                throw BizException.conflict("Vehicle is busy; please retry");
+            }
+            LockSupport.releaseAfterTransaction(lockHandle);
+            unit = vehicleFacade.requireForStore(
+                    current.tenantId(), current.currentStoreId(), request.vehicleId());
+            if (!"IN_STOCK".equals(unit.getStatus())) {
+                throw BizException.conflict("Vehicle is not available for sale");
+            }
+            vehicleSkuId = unit.getVehicleSkuId();
+        }
 
         SalesOrder order = new SalesOrder();
         order.setId(IdWorker.getId());
@@ -131,19 +186,17 @@ public class SalesOrderService {
         order.setOrderNo("SO-" + IdWorker.getId());
         order.setCustomerId(customer.getId());
         order.setSalesConsultantId(current.userId());
-        order.setVehicleUnitId(unit.getId());
-        order.setVin(unit.getVin());
+        order.setVehicleUnitId(unit == null ? null : unit.getId());
+        order.setVin(unit == null ? null : unit.getVin());
+        order.setVehicleSkuId(vehicleSkuId);
         order.setVehicleSalePriceCents(request.salePriceCents());
         order.setPaidAmountCents(0L);
-        order.setStatus("SIGNED");
+        order.setStatus(draft ? "DRAFT" : "SIGNED");
         String paymentMethod = request.paymentMethod() == null ? "FULL" : request.paymentMethod();
         if (!"FULL".equals(paymentMethod) && !"FINANCE".equals(paymentMethod)) {
             throw BizException.badRequest("paymentMethod must be FULL or FINANCE");
         }
-        if ("FINANCE".equals(paymentMethod) && request.financeApprovalFileId() == null) {
-            throw BizException.badRequest("financeApprovalFileId is required for FINANCE order");
-        }
-        order.setOrderMode("SPOT");
+        order.setOrderMode(orderMode);
         order.setPaymentMethod(paymentMethod);
         order.setFinanceApprovalFileId(request.financeApprovalFileId());
         if (attribution != null) {
@@ -158,23 +211,34 @@ public class SalesOrderService {
             crmLeadFacade.markConverted(attribution.leadId(), order.getId());
         }
 
-        vehicleFacade.lock(current.tenantId(), current.currentStoreId(), unit.getId(),
-                order.getId(), LocalDateTime.now().plusMinutes(lockMinutes));
-        contractFacade.createSignedDemoContract(current.tenantId(), current.currentStoreId(),
-                order.getId(), order.getOrderNo(), unit.getVin());
+        if (unit != null) {
+            vehicleFacade.lock(current.tenantId(), current.currentStoreId(), unit.getId(),
+                    order.getId(), LocalDateTime.now().plusMinutes(lockMinutes));
+        }
+        if (draft) {
+            contractFacade.createDemoContract(current.currentStoreId(), "VEHICLE_SALES",
+                    order.getId(), "MAIN", order.getOrderNo());
+        } else {
+            contractFacade.createSignedDemoContract(current.tenantId(), current.currentStoreId(),
+                    order.getId(), order.getOrderNo(), unit == null ? "" : unit.getVin());
+        }
 
         SalesOrderItem item = new SalesOrderItem();
         item.setId(IdWorker.getId());
         item.setStoreId(current.currentStoreId());
         item.setOrderId(order.getId());
         item.setItemType("VEHICLE");
-        item.setItemName(unit.getVin());
+        item.setItemName(unit == null ? "期货车型 SKU-" + vehicleSkuId : unit.getVin());
         item.setAmountCents(request.salePriceCents());
         item.setGift(false);
         salesOrderItemMapper.insert(item);
 
         if ("FINANCE".equals(paymentMethod)) {
-            long downPayment = request.salePriceCents() / 3;
+            long downPayment = request.downPaymentCents() == null
+                    ? request.salePriceCents() / 3 : request.downPaymentCents();
+            if (downPayment <= 0 || downPayment >= request.salePriceCents()) {
+                throw BizException.badRequest("downPaymentCents must be greater than 0 and less than salePriceCents");
+            }
             long loan = request.salePriceCents() - downPayment;
             receivableFacade.createForFinanceOrder(current.tenantId(), current.currentStoreId(),
                     order.getId(), request.salePriceCents(), downPayment, loan, customer.getCustomerName());
@@ -207,6 +271,124 @@ public class SalesOrderService {
     }
 
     @Transactional
+    public SalesOrder sign(long orderId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_MANAGER", "SALES_CONSULTANT")) {
+            throw BizException.forbidden("Current role cannot sign a sales order");
+        }
+        SalesOrder order = requireOrder(current, orderId);
+        if (!"DRAFT".equals(order.getStatus())) {
+            throw BizException.conflict("Only DRAFT sales order can be signed");
+        }
+        contractFacade.signLatestDemoContract(current.currentStoreId(), "VEHICLE_SALES",
+                orderId, "MAIN");
+        order.setStatus("SIGNED");
+        salesOrderMapper.updateById(order);
+        auditService.record("WRITE", "SALES_ORDER_SIGNED", "SALES_ORDER", orderId,
+                order.getOrderNo(), order.getVin(), "Sales order signed", "SUCCESS");
+        return order;
+    }
+
+    @Transactional
+    public SalesOrder allocateVehicle(long orderId, long vehicleId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_MANAGER", "SALES_CONSULTANT", "WAREHOUSE_KEEPER")) {
+            throw BizException.forbidden("Current role cannot allocate a vehicle");
+        }
+        SalesOrder order = requireOrder(current, orderId);
+        if (!"PRE_ORDER".equals(order.getOrderMode())) {
+            throw BizException.conflict("Only PRE_ORDER sales order can allocate a vehicle");
+        }
+        if (order.getVehicleUnitId() != null) {
+            throw BizException.conflict("Sales order already has a vehicle assigned");
+        }
+        if (!List.of("DRAFT", "SIGNED", "DEPOSIT_PAID", "FULL_PAID").contains(order.getStatus())) {
+            throw BizException.conflict("Sales order cannot allocate a vehicle in " + order.getStatus());
+        }
+        VehicleUnit unit = vehicleFacade.requireForStore(
+                current.tenantId(), current.currentStoreId(), vehicleId);
+        vehicleCatalogFacade.requireAuthorizedSku(
+                current.tenantId(), current.currentStoreId(), unit.getVehicleSkuId());
+        if (!"IN_STOCK".equals(unit.getStatus())) {
+            throw BizException.conflict("Vehicle is not available for allocation");
+        }
+        DistributedLock.LockHandle lockHandle = distributedLock.tryAcquire(
+                LockKeys.vehicle(current.tenantId(), unit.getVin()), Duration.ofSeconds(15));
+        if (lockHandle == null) {
+            throw BizException.conflict("Vehicle is busy; please retry");
+        }
+        LockSupport.releaseAfterTransaction(lockHandle);
+        vehicleFacade.lock(current.tenantId(), current.currentStoreId(), unit.getId(),
+                order.getId(), order.getPaidAmountCents() != null && order.getPaidAmountCents() > 0
+                        ? null : LocalDateTime.now().plusMinutes(lockMinutes));
+        order.setVehicleUnitId(unit.getId());
+        order.setVin(unit.getVin());
+        salesOrderMapper.updateById(order);
+        auditService.record("WRITE", "SALES_ORDER_VEHICLE_ALLOCATED", "SALES_ORDER", orderId,
+                order.getOrderNo(), unit.getVin(), "Vehicle allocated to pre-order", "SUCCESS");
+        return order;
+    }
+
+    @Transactional
+    public ApprovalFacade.ApprovalResult requestCancel(long orderId, CancelRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_MANAGER", "SALES_CONSULTANT", "STORE_GM")) {
+            throw BizException.forbidden("Current role cannot request cancellation");
+        }
+        SalesOrder order = requireOrder(current, orderId);
+        if (List.of("DELIVERED", "CANCELLED", "REFUNDING").contains(order.getStatus())) {
+            throw BizException.conflict("Sales order cannot be cancelled from " + order.getStatus());
+        }
+        long penalty = request == null || request.penaltyCents() < 0 ? 0L : request.penaltyCents();
+        long paid = order.getPaidAmountCents() == null ? 0L : order.getPaidAmountCents();
+        if (penalty > paid) {
+            throw BizException.badRequest("penaltyCents cannot exceed paid amount");
+        }
+        String reason = request == null || request.reason() == null || request.reason().isBlank()
+                ? "Customer cancellation" : request.reason().trim();
+        ApprovalFacade.ApprovalResult approval = approvalFacade.request(
+                new ApprovalFacade.ApprovalRequest(
+                        "SALES_REFUND", orderId, order.getOrderNo(),
+                        "新车退订 " + order.getOrderNo(),
+                        "{\"order_id\":" + orderId + ",\"penalty_cents\":" + penalty
+                                + ",\"refund_cents\":" + (paid - penalty)
+                                + ",\"reason\":\"" + reason.replace("\"", "\\\"") + "\"}",
+                        Map.of("amount_cents", paid),
+                        "REJECT_PENDING", current.currentStoreId()));
+        order.setStatus("REFUNDING");
+        salesOrderMapper.updateById(order);
+        auditService.record("WRITE", "SALES_CANCEL_REQUESTED", "SALES_ORDER", orderId,
+                order.getOrderNo(), order.getVin(),
+                "Cancellation requested; penalty " + penalty + "; " + reason, "SUCCESS");
+        refundFacade.createPendingSalesRefund(current.tenantId(), current.currentStoreId(),
+                orderId, paid - penalty, penalty, reason,
+                approval.instanceId());
+        return approval;
+    }
+
+    public void onRefundDisbursed(RefundApprovedEvent event) {
+        if (!"VEHICLE_SALES".equals(event.bizType())) {
+            return;
+        }
+        SalesOrder order = salesOrderMapper.selectById(event.bizId());
+        if (order == null || !order.getTenantId().equals(event.tenantId())
+                || !order.getStoreId().equals(event.storeId())) {
+            return;
+        }
+        if (!"REFUNDING".equals(order.getStatus())) {
+            return;
+        }
+        if (order.getVehicleUnitId() != null) {
+            vehicleFacade.unlock(order.getTenantId(), order.getStoreId(), order.getVehicleUnitId());
+        }
+        order.setStatus("CANCELLED");
+        salesOrderMapper.updateById(order);
+        auditService.record("WRITE", "SALES_ORDER_CANCELLED_AFTER_REFUND", "SALES_ORDER",
+                order.getId(), order.getOrderNo(), order.getVin(),
+                "Refund disbursed; VAT/vehicle lock released and order cancelled", "SUCCESS");
+    }
+
+    @Transactional
     @PeriodGuard
     public DeliveryResult deliver(long orderId) {
         TenantContext.CurrentUser current = TenantContext.require();
@@ -224,6 +406,12 @@ public class SalesOrderService {
         }
         VehicleUnit unit = vehicleFacade.requireForStore(
                 current.tenantId(), current.currentStoreId(), order.getVehicleUnitId());
+        DistributedLock.LockHandle lockHandle = distributedLock.tryAcquire(
+                LockKeys.vehicle(current.tenantId(), unit.getVin()), Duration.ofSeconds(15));
+        if (lockHandle == null) {
+            throw BizException.conflict("Vehicle is busy; please retry delivery");
+        }
+        LockSupport.releaseAfterTransaction(lockHandle);
         if (!"PASSED".equals(unit.getPdiStatus())) {
             throw BizException.conflict("PDI must pass before delivery");
         }
@@ -328,6 +516,11 @@ public class SalesOrderService {
             order.setStatus("DELIVERY_APPROVED");
             salesOrderMapper.updateById(order);
         }
+    }
+
+    @org.springframework.context.event.EventListener
+    public void onCertificateHandedOver(com.ld.cardealer.infra.event.CertificateHandedOverEvent event) {
+        deliveryMapper.markCertificateHandedOver(event.tenantId(), event.vehicleUnitId());
     }
 
     private SalesOrder requireOrder(TenantContext.CurrentUser current, long orderId) {

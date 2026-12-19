@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { VehicleUnit } from '../../api/types'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useSessionStore } from '../../stores/session'
 
 const vehicles = ref<VehicleUnit[]>([])
 const loading = ref(false)
 const route = useRoute()
+const session = useSessionStore()
+const canMarkPdi = computed(() => {
+  const roles = session.user?.roles ?? []
+  return ['GROUP_ADMIN', 'AFTERSALES_MANAGER', 'QC_INSPECTOR', 'STORE_GM', 'SERVICE_ADVISOR'].some((role) => roles.includes(role))
+})
 
 async function load() {
   loading.value = true
@@ -49,8 +55,8 @@ watch(
     <el-table v-loading="loading" :data="vehicles">
       <el-table-column prop="vin" label="VIN" min-width="150" />
       <el-table-column prop="vehicleSkuId" label="SKU ID" width="100" />
-      <el-table-column label="采购价" width="140">
-        <template #default="{ row }"><MoneyText :cents="row.purchasePriceCents" /></template>
+      <el-table-column v-if="vehicles.some((item) => item.purchasePriceCents !== null && item.purchasePriceCents !== undefined)" label="采购价" width="140">
+        <template #default="{ row }"><MoneyText :cents="row.purchasePriceCents ?? '0'" /></template>
       </el-table-column>
       <el-table-column label="状态" width="130">
         <template #default="{ row }"><StatusTag :status="row.status" /></template>
@@ -62,7 +68,7 @@ watch(
         <template #default="{ row }"><StatusTag :status="row.pdiStatus" /></template>
       </el-table-column>
       <el-table-column prop="lockExpireAt" label="锁车到期" min-width="180" />
-      <el-table-column label="操作" width="210">
+      <el-table-column v-if="canMarkPdi" label="操作" width="210">
         <template #default="{ row }">
           <el-button size="small" :disabled="row.pdiStatus === 'PASSED'" @click="markPdi(row, 'PASSED')">
             PDI 合格

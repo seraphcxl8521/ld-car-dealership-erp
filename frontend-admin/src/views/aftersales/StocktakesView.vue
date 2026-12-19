@@ -51,7 +51,7 @@ async function openCount(row: AftStocktakeOrder) {
     const detail = await api<{ items: Array<Record<string, unknown>> }>(`/api/aftersales/stocktakes/${row.id}`)
     countItems.value = detail.items.map((item) => ({
       itemId: String(item.id),
-      countedQty: Number(item.counted_qty ?? item.book_qty ?? 0),
+      countedQty: item.counted_qty === null || item.counted_qty === undefined ? 0 : Number(item.counted_qty),
       remark: '',
     }))
     countTarget.value = row

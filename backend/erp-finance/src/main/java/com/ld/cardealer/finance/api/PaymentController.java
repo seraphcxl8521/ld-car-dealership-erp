@@ -6,8 +6,15 @@ import com.ld.cardealer.finance.application.AccountingPeriodService;
 import com.ld.cardealer.finance.application.InvoiceService;
 import com.ld.cardealer.finance.application.PaymentService;
 import com.ld.cardealer.finance.application.PayableService;
+import com.ld.cardealer.finance.application.ReconciliationService;
+import com.ld.cardealer.finance.application.RefundService;
+import com.ld.cardealer.finance.application.VoucherExportService;
+import com.ld.cardealer.finance.domain.RefundOrder;
 import com.ld.cardealer.finance.domain.AccountingPeriod;
 import com.ld.cardealer.finance.domain.PaymentOrder;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,15 +34,23 @@ public class PaymentController {
     private final VehicleMarginFacade vehicleMarginFacade;
     private final PayableService payableService;
     private final InvoiceService invoiceService;
+    private final RefundService refundService;
+    private final ReconciliationService reconciliationService;
+    private final VoucherExportService voucherExportService;
 
     public PaymentController(PaymentService paymentService, AccountingPeriodService accountingPeriodService,
                              VehicleMarginFacade vehicleMarginFacade, PayableService payableService,
-                             InvoiceService invoiceService) {
+                             InvoiceService invoiceService, RefundService refundService,
+                             ReconciliationService reconciliationService,
+                             VoucherExportService voucherExportService) {
         this.paymentService = paymentService;
         this.accountingPeriodService = accountingPeriodService;
         this.vehicleMarginFacade = vehicleMarginFacade;
         this.payableService = payableService;
         this.invoiceService = invoiceService;
+        this.refundService = refundService;
+        this.reconciliationService = reconciliationService;
+        this.voucherExportService = voucherExportService;
     }
 
     @GetMapping("/cashier-queue")
@@ -54,10 +69,23 @@ public class PaymentController {
         return ApiResponse.ok(paymentService.confirm(paymentOrderId));
     }
 
+    @PostMapping("/payments/{paymentOrderId}/reject")
+    public ApiResponse<PaymentOrder> reject(@PathVariable long paymentOrderId,
+                                            @RequestBody RejectRequest request) {
+        return ApiResponse.ok(paymentService.reject(paymentOrderId,
+                request == null ? null : request.reason()));
+    }
+
     @PostMapping("/accounting-periods/{periodMonth}/close")
     public ApiResponse<AccountingPeriod> closePeriod(@PathVariable String periodMonth) {
         return ApiResponse.ok(accountingPeriodService.close(
                 com.ld.cardealer.infra.tenant.TenantContext.storeId(), periodMonth));
+    }
+
+    @GetMapping("/accounting-periods")
+    public ApiResponse<java.util.List<AccountingPeriod>> accountingPeriods(
+            @RequestParam(required = false) String status) {
+        return ApiResponse.ok(accountingPeriodService.listPeriods(status));
     }
 
     @PostMapping("/accounting-periods/{periodMonth}/reopen")
@@ -141,5 +169,74 @@ public class PaymentController {
     }
 
     public record ReopenRequest(String reason) {
+    }
+
+    public record RejectRequest(String reason) {
+    }
+
+    @GetMapping("/refunds")
+    public ApiResponse<java.util.List<RefundOrder>> refunds() {
+        return ApiResponse.ok(refundService.list());
+    }
+
+    @GetMapping("/refunds/{id}")
+    public ApiResponse<RefundOrder> refund(@PathVariable long id) {
+        return ApiResponse.ok(refundService.findById(id));
+    }
+
+    @PostMapping("/refunds/{id}/disburse")
+    public ApiResponse<RefundOrder> disburseRefund(@PathVariable long id,
+                                                   @RequestBody(required = false) RefundDisburseRequest request) {
+        return ApiResponse.ok(refundService.disburse(id, request == null ? null : request.extRefundNo()));
+    }
+
+    @PostMapping("/refunds/{id}/review")
+    public ApiResponse<Void> reviewRefund(@PathVariable long id,
+                                          @RequestBody(required = false) RefundReviewRequest request) {
+        refundService.approveOrReject(id, request == null || !Boolean.FALSE.equals(request.approve()),
+                request == null ? null : request.reason());
+        return ApiResponse.ok(null);
+    }
+
+    @GetMapping("/reconciliation-batches")
+    public ApiResponse<java.util.List<ReconciliationService.BatchView>> reconciliationBatches(
+            @RequestParam(required = false) String billDate,
+            @RequestParam(required = false) String month) {
+        return ApiResponse.ok(reconciliationService.list(
+                billDate == null || billDate.isBlank() ? null : java.time.LocalDate.parse(billDate), month));
+    }
+
+    @PostMapping("/reconciliation-batches")
+    public ApiResponse<ReconciliationService.BatchView> createReconciliationBatch(
+            @RequestBody ReconciliationService.CreateBatchRequest request) {
+        return ApiResponse.ok(reconciliationService.createBatch(request));
+    }
+
+    @GetMapping("/reconciliation-batches/{id}")
+    public ApiResponse<ReconciliationService.BatchView> reconciliationBatch(@PathVariable long id) {
+        return ApiResponse.ok(reconciliationService.detail(id));
+    }
+
+    @PostMapping("/reconciliation-diffs/{id}/resolve")
+    public ApiResponse<com.ld.cardealer.finance.domain.ReconciliationDiff> resolveReconciliationDiff(
+            @PathVariable long id, @RequestBody(required = false) ReconciliationService.DiffActionRequest request) {
+        return ApiResponse.ok(reconciliationService.resolveDiff(id, request));
+    }
+
+    @GetMapping("/exports/vouchers")
+    public ResponseEntity<byte[]> exportVouchers(@RequestParam String period,
+                                                 @RequestParam(defaultValue = "KINGDEE") String template) {
+        byte[] csv = voucherExportService.exportVouchers(period, template);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8));
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"vouchers-" + period + "-" + template.toUpperCase() + ".csv\"");
+        return ResponseEntity.ok().headers(headers).body(csv);
+    }
+
+    public record RefundDisburseRequest(String extRefundNo) {
+    }
+
+    public record RefundReviewRequest(Boolean approve, String reason) {
     }
 }

@@ -39,6 +39,12 @@ public class VehicleController {
         return ApiResponse.ok(vehicleService.markPdi(vehicleId, status));
     }
 
+    @PostMapping("/{vehicleId}/damage")
+    public ApiResponse<VehicleUnit> markDamage(@PathVariable long vehicleId,
+                                               @RequestParam String status) {
+        return ApiResponse.ok(vehicleService.markDamage(vehicleId, status));
+    }
+
     @PostMapping("/{vehicleId}/certificate/redeem")
     public ApiResponse<VehicleUnit> redeemCertificate(@PathVariable long vehicleId) {
         return ApiResponse.ok(vehicleService.redeemCertificate(vehicleId));

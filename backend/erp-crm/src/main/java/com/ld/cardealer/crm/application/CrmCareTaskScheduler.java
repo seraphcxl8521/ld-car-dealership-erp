@@ -1,8 +1,8 @@
 package com.ld.cardealer.crm.application;
 
+import com.ld.cardealer.infra.port.ActiveTenantQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -12,13 +12,13 @@ import java.util.List;
 @Component
 public class CrmCareTaskScheduler {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ActiveTenantQuery activeTenantQuery;
     private final CrmCareService careService;
     private final boolean autoScan;
 
-    public CrmCareTaskScheduler(JdbcTemplate jdbcTemplate, CrmCareService careService,
+    public CrmCareTaskScheduler(ActiveTenantQuery activeTenantQuery, CrmCareService careService,
                                 @Value("${demo.crm.care-scan-enabled:true}") boolean autoScan) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.activeTenantQuery = activeTenantQuery;
         this.careService = careService;
         this.autoScan = autoScan;
     }
@@ -32,8 +32,7 @@ public class CrmCareTaskScheduler {
     }
 
     public int scanAllTenants(LocalDate today) {
-        List<Long> tenantIds = jdbcTemplate.queryForList(
-                "SELECT id FROM plt_tenant WHERE status = 'ACTIVE' ORDER BY id", Long.class);
+        List<Long> tenantIds = activeTenantQuery.activeTenantIds();
         int total = 0;
         TenantContext.CurrentUser previous = TenantContext.peek();
         try {

@@ -4,19 +4,19 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-19 20:46:18 +08:00
+- 生成时间：2026-12-19 23:24:10 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`b535c76`（工作区 dirty）
-- 业务表数量：72
+- 来源提交：`5ffdfb5`（工作区 dirty）
+- 业务表数量：79
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | init schema | `V1__init_schema.sql` | -1473844171 |
+| `1` | init schema | `V1__init_schema.sql` | 34320931 |
 | `2` | aftersales | `V2__aftersales.sql` | -547261468 |
 | `4` | tenant branding | `V4__tenant_branding.sql` | 327196920 |
 | `6` | platform | `V6__platform.sql` | 1392074868 |
@@ -25,6 +25,8 @@
 | `12` | parts procurement and payables | `V12__parts_procurement_and_payables.sql` | 712013986 |
 | `13` | invoice lifecycle | `V13__invoice_lifecycle.sql` | -677242836 |
 | `15` | crm | `V15__crm.sql` | -1067474014 |
+| `17` | phase1b security infra | `V17__phase1b_security_infra.sql` | 471039548 |
+| `18` | phase2 core closure | `V18__phase2_core_closure.sql` | 1677834960 |
 
 ## 表概览
 
@@ -43,15 +45,16 @@
 | `sys_role` | 角色表 | 6 | 2 |
 | `sys_store` | 门店主表 | 6 | 2 |
 | `sys_store_brand` | 门店授权品牌关系表 | 6 | 3 |
-| `sys_user` | 用户账号表 | 8 | 2 |
+| `sys_user` | 用户账号表 | 9 | 2 |
 | `sys_user_role` | 用户角色关联表 | 5 | 2 |
-| `sys_user_session` | 用户会话表 | 6 | 2 |
+| `sys_user_session` | 用户会话表 | 12 | 4 |
 | `mst_brand` | 品牌主表 | 9 | 3 |
-| `mst_customer` | 客户档案表 | 13 | 4 |
+| `mst_customer` | 客户档案表 | 16 | 6 |
 | `mst_customer_vehicle` | 客户车辆档案表 | 18 | 4 |
 | `mst_file_object` | 文件对象表 | 11 | 3 |
 | `mst_part_sku` | 配件SKU主表 | 14 | 5 |
 | `mst_part_spu` | 配件SPU（商品族）主表 | 11 | 4 |
+| `mst_store_sku_price` | 门店SKU限价与自主定价表 | 10 | 3 |
 | `mst_supplier` | 供应商主表 | 7 | 3 |
 | `mst_vehicle_sku` | 整车SKU（可售车型配置）主表 | 15 | 4 |
 | `mst_vehicle_spu` | 整车SPU（车系）主表 | 9 | 3 |
@@ -61,10 +64,14 @@
 | `apr_task` | 审批任务表 | 12 | 3 |
 | `veh_purchase_order` | 整车采购订单表 | 8 | 3 |
 | `veh_purchase_order_item` | 整车采购订单明细表 | 8 | 3 |
+| `veh_stocktake_order` | 整车库存盲盘单表 | 15 | 3 |
+| `veh_stocktake_order_item` | 整车库存盲盘明细表 | 11 | 3 |
+| `veh_transfer_order` | 整车跨店调拨单表 | 14 | 4 |
+| `veh_transfer_order_item` | 整车跨店调拨单明细表 | 10 | 3 |
 | `veh_vehicle_txn` | 整车库存流水表 | 12 | 2 |
 | `veh_vehicle_unit` | 整车在库单元表/VIN | 16 | 6 |
 | `sal_delivery_record` | 整车交车记录表 | 12 | 3 |
-| `sal_order` | 新车销售订单表 | 20 | 5 |
+| `sal_order` | 新车销售订单表 | 21 | 6 |
 | `sal_order_item` | 销售订单明细表 | 8 | 2 |
 | `crm_campaign` | 市场活动表 | 12 | 3 |
 | `crm_care_rule` | 关怀规则表 | 15 | 2 |
@@ -81,7 +88,9 @@
 | `fin_payment_order` | 支付单表 | 16 | 4 |
 | `fin_payment_txn` | 实收实付流水表 | 13 | 5 |
 | `fin_receivable` | 应收单表 | 12 | 3 |
-| `fin_refund_order` | 退款单表 | 15 | 4 |
+| `fin_reconciliation_batch` | 日终对账批次表 | 15 | 4 |
+| `fin_reconciliation_diff` | 日终对账差异明细表 | 15 | 3 |
+| `fin_refund_order` | 退款单表 | 20 | 5 |
 | `fin_vehicle_cost_item` | 单车成本明细表 | 14 | 4 |
 | `ext_esign_contract` | 电子签章合同表 | 13 | 4 |
 | `aft_part_purchase_order` | 配件采购订单表 | 18 | 3 |
@@ -414,6 +423,7 @@
 | `primary_store_id` | `BIGINT` | 是 | - | 主门店ID |
 | `status` | `VARCHAR(16)` | 否 | - | 账号状态（ACTIVE-正常/DISABLED-禁用/RESIGNED-离职） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `token_version` | `INT` | 否 | `1` | 令牌版本号（递增后旧令牌立即失效） |
 
 索引与约束：
 
@@ -453,10 +463,18 @@
 | `current_store_id` | `BIGINT` | 否 | - | 当前门店ID |
 | `expires_at` | `TIMESTAMP` | 否 | - | 会话过期时间 |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `jti` | `VARCHAR(64)` | 是 | - | 最新 Access Token 的 JTI |
+| `refresh_jti` | `VARCHAR(64)` | 是 | - | Refresh Token 的 JTI |
+| `refresh_token_hash` | `VARCHAR(128)` | 是 | - | Refresh Token 的 SHA-256 哈希 |
+| `refresh_expires_at` | `TIMESTAMP` | 是 | - | Refresh Token 过期时间 |
+| `revoked_at` | `TIMESTAMP` | 是 | - | 会话撤销时间（登出或强制踢下线） |
+| `last_used_at` | `TIMESTAMP` | 是 | - | 会话最近使用时间 |
 
 索引与约束：
 
 - PRIMARY KEY (`token`)
+- INDEX `idx_sys_user_session_active` (`tenant_id`, `user_id`, `revoked_at`)
+- INDEX `idx_sys_user_session_refresh` (`tenant_id`, `refresh_jti`)
 - INDEX `idx_sys_user_session_user` (`tenant_id`, `user_id`)
 
 物理外键：无
@@ -495,7 +513,8 @@
 | `tenant_id` | `BIGINT` | 否 | - | 租户ID |
 | `customer_no` | `VARCHAR(64)` | 否 | - | 客户编号 |
 | `customer_name` | `VARCHAR(128)` | 否 | - | 客户姓名/名称 |
-| `mobile` | `VARCHAR(32)` | 否 | - | 手机号 |
+| `mobile` | `VARCHAR(256)` | 否 | - | 手机号（AES-256-GCM 密文，兼容历史明文） |
+| `id_card_no` | `VARCHAR(256)` | 是 | - | 身份证号（AES-256-GCM 密文，兼容历史明文） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
 | `customer_type` | `VARCHAR(32)` | 否 | `'INDIVIDUAL'` | 客户类型（INDIVIDUAL-个人/ENTERPRISE-企业） |
 | `birthday` | `DATE` | 是 | - | 客户生日 |
@@ -504,13 +523,17 @@
 | `first_campaign_id` | `BIGINT` | 是 | - | 首次获客活动ID |
 | `referrer_customer_id` | `BIGINT` | 是 | - | 转介绍客户ID |
 | `do_not_disturb` | `BOOLEAN` | 否 | `FALSE` | 免打扰或退订标记 |
+| `mobile_hash` | `VARCHAR(128)` | 是 | - | 手机号 HMAC-SHA256 盲索引（精确查重） |
+| `id_card_hash` | `VARCHAR(128)` | 是 | - | 身份证号 HMAC-SHA256 盲索引（精确查重） |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_mst_customer_no` (`tenant_id`, `customer_no`)
 - INDEX `idx_mst_customer_first_channel` (`tenant_id`, `first_channel_id`)
+- INDEX `idx_mst_customer_id_card_hash` (`tenant_id`, `id_card_hash`)
 - INDEX `idx_mst_customer_mobile` (`tenant_id`, `mobile`)
+- INDEX `idx_mst_customer_mobile_hash` (`tenant_id`, `mobile_hash`)
 
 物理外键：无
 
@@ -629,6 +652,31 @@
 - UNIQUE INDEX `uk_mst_part_spu_code` (`tenant_id`, `spu_code`)
 - INDEX `idx_mst_part_spu_brand` (`tenant_id`, `brand_id`, `status`)
 - INDEX `idx_mst_part_spu_category` (`tenant_id`, `category_code`, `status`)
+
+物理外键：无
+
+### `mst_store_sku_price`
+
+中文表备注：门店SKU限价与自主定价表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `sku_type` | `VARCHAR(32)` | 否 | - | SKU类型（VEHICLE_SKU-整车SKU/PART_SKU-配件SKU/BUNDLE-组合套餐） |
+| `sku_id` | `BIGINT` | 否 | - | SKU主键ID |
+| `store_retail_price_cents` | `BIGINT` | 否 | - | 门店零售价（分） |
+| `status` | `VARCHAR(32)` | 否 | - | 状态（ACTIVE-生效/INACTIVE-停用） |
+| `updated_by` | `BIGINT` | 否 | - | 最后修改人用户ID |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_mst_store_sku_price_key` (`tenant_id`, `store_id`, `sku_type`, `sku_id`)
+- INDEX `idx_mst_store_sku_price_sku` (`tenant_id`, `sku_type`, `sku_id`, `status`)
 
 物理外键：无
 
@@ -863,6 +911,117 @@
 
 物理外键：无
 
+### `veh_stocktake_order`
+
+中文表备注：整车库存盲盘单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 盘点门店ID |
+| `stocktake_no` | `VARCHAR(64)` | 否 | - | 盲盘单号 |
+| `is_blind` | `BOOLEAN` | 否 | `TRUE` | 是否盲盘（隐蔽账面VIN与数量） |
+| `book_count` | `INT` | 否 | `0` | 账面车辆数量（盘完前不向盘点人返回） |
+| `counted_count` | `INT` | 否 | `0` | 实盘车辆数量 |
+| `gain_count` | `INT` | 否 | `0` | 盘盈数量 |
+| `loss_count` | `INT` | 否 | `0` | 盘亏数量 |
+| `status` | `VARCHAR(32)` | 否 | - | 盘点状态（IN_PROGRESS-盘点中/COMPLETED-已完成/CANCELLED-已取消） |
+| `created_by` | `BIGINT` | 否 | - | 创建人用户ID |
+| `completed_by` | `BIGINT` | 是 | - | 完成人用户ID |
+| `completed_at` | `TIMESTAMP` | 是 | - | 完成时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_veh_stocktake_order_no` (`tenant_id`, `stocktake_no`)
+- INDEX `idx_veh_stocktake_order_store` (`tenant_id`, `store_id`, `status`)
+
+物理外键：无
+
+### `veh_stocktake_order_item`
+
+中文表备注：整车库存盲盘明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 盘点门店ID |
+| `stocktake_id` | `BIGINT` | 否 | - | 盲盘单ID |
+| `vehicle_unit_id` | `BIGINT` | 是 | - | 账面或实盘对应的车辆单元ID |
+| `vin` | `VARCHAR(32)` | 否 | - | 车架号 |
+| `book_present` | `BOOLEAN` | 否 | - | 是否账面车辆 |
+| `counted_present` | `BOOLEAN` | 否 | - | 是否实盘车辆 |
+| `diff_type` | `VARCHAR(32)` | 否 | - | 差异类型（MATCH-一致/LOSS-盘亏/GAIN-盘盈） |
+| `remark` | `VARCHAR(512)` | 是 | - | 备注 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_veh_stocktake_item_order` (`tenant_id`, `stocktake_id`)
+- INDEX `idx_veh_stocktake_item_vin` (`tenant_id`, `vin`)
+
+物理外键：无
+
+### `veh_transfer_order`
+
+中文表备注：整车跨店调拨单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 发起的调出门店ID |
+| `transfer_no` | `VARCHAR(64)` | 否 | - | 调拨单号 |
+| `from_store_id` | `BIGINT` | 否 | - | 调出门店ID |
+| `to_store_id` | `BIGINT` | 否 | - | 调入门店ID |
+| `approval_instance_id` | `BIGINT` | 是 | - | 调拨审批实例ID |
+| `total_cost_cents` | `BIGINT` | 否 | `0` | 调拨成本总额（分） |
+| `status` | `VARCHAR(32)` | 否 | - | 调拨单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/SHIPPED-已发车/RECEIVED-已收车/CANCELLED-已取消） |
+| `shipped_at` | `TIMESTAMP` | 是 | - | 调出方发车时间 |
+| `received_at` | `TIMESTAMP` | 是 | - | 调入方收车时间 |
+| `created_by` | `BIGINT` | 否 | - | 创建人用户ID |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_veh_transfer_order_no` (`tenant_id`, `transfer_no`)
+- INDEX `idx_veh_transfer_order_from` (`tenant_id`, `from_store_id`, `status`)
+- INDEX `idx_veh_transfer_order_to` (`tenant_id`, `to_store_id`, `status`)
+
+物理外键：无
+
+### `veh_transfer_order_item`
+
+中文表备注：整车跨店调拨单明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 调出门店ID |
+| `transfer_order_id` | `BIGINT` | 否 | - | 调拨单ID |
+| `vehicle_unit_id` | `BIGINT` | 否 | - | 整车在库单元ID |
+| `vin` | `VARCHAR(32)` | 否 | - | 车架号 |
+| `vehicle_sku_id` | `BIGINT` | 否 | - | 整车SKU ID |
+| `cost_cents` | `BIGINT` | 否 | `0` | 调拨成本（分） |
+| `status` | `VARCHAR(32)` | 否 | - | 明细状态（DRAFT-草稿/SHIPPED-已发车/RECEIVED-已收车/CANCELLED-已取消） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_veh_transfer_item_vehicle` (`tenant_id`, `transfer_order_id`, `vin`)
+- INDEX `idx_veh_transfer_item_order` (`tenant_id`, `transfer_order_id`)
+
+物理外键：无
+
 ### `veh_vehicle_txn`
 
 中文表备注：整车库存流水表
@@ -962,8 +1121,8 @@
 | `order_no` | `VARCHAR(64)` | 否 | - | 订单号 |
 | `customer_id` | `BIGINT` | 否 | - | 客户ID |
 | `sales_consultant_id` | `BIGINT` | 否 | - | 销售顾问ID |
-| `vehicle_unit_id` | `BIGINT` | 否 | - | 锁定/配车后的VIN车辆单元ID |
-| `vin` | `VARCHAR(32)` | 否 | - | 车架号 |
+| `vehicle_unit_id` | `BIGINT` | 是 | - | 锁定/配车后的VIN车辆单元ID（期货未配车时为空） |
+| `vin` | `VARCHAR(32)` | 是 | - | 车架号（期货未配车时为空） |
 | `vehicle_sale_price_cents` | `BIGINT` | 否 | - | 整车成交价（分） |
 | `paid_amount_cents` | `BIGINT` | 否 | - | 已收金额（分） |
 | `status` | `VARCHAR(32)` | 否 | - | 订单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/SIGNED-已签约/DEPOSIT_PAID-已付定金/FULL_PAID-已结清/DELIVERY_APPROVED-放车审批通过/DELIVERED-已交车/REFUNDING-退款中/CANCELLED-已取消） |
@@ -976,12 +1135,14 @@
 | `source_channel_id` | `BIGINT` | 是 | - | 成交归因渠道ID |
 | `source_campaign_id` | `BIGINT` | 是 | - | 成交归因活动ID |
 | `referrer_customer_id` | `BIGINT` | 是 | - | 转介绍客户ID |
+| `vehicle_sku_id` | `BIGINT` | 是 | - | 整车SKU ID（期货下单时必填，配车后仍保留） |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_sal_order_no` (`tenant_id`, `order_no`)
 - INDEX `idx_sal_order_lead` (`tenant_id`, `lead_id`)
+- INDEX `idx_sal_order_sku` (`tenant_id`, `vehicle_sku_id`, `status`)
 - INDEX `idx_sal_order_source_channel` (`tenant_id`, `source_channel_id`, `created_at`)
 - INDEX `idx_sal_order_store_status` (`tenant_id`, `store_id`, `status`)
 
@@ -1452,6 +1613,67 @@
 
 物理外键：无
 
+### `fin_reconciliation_batch`
+
+中文表备注：日终对账批次表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 对账门店ID |
+| `batch_no` | `VARCHAR(64)` | 否 | - | 对账批次号 |
+| `pay_channel` | `VARCHAR(32)` | 否 | - | 支付渠道 |
+| `bill_date` | `DATE` | 否 | - | 对账账单日期 |
+| `channel_count` | `INT` | 否 | `0` | 支付通道账单笔数 |
+| `channel_amount_cents` | `BIGINT` | 否 | `0` | 支付通道账单金额（分） |
+| `local_count` | `INT` | 否 | `0` | 本地系统账务笔数 |
+| `local_amount_cents` | `BIGINT` | 否 | `0` | 本地系统账务金额（分） |
+| `diff_count` | `INT` | 否 | `0` | 差异笔数 |
+| `status` | `VARCHAR(32)` | 否 | - | 对账状态（MATCHED-一致/HAS_DIFF-有差异/RESOLVED-差异已处理） |
+| `created_by` | `BIGINT` | 否 | - | 生成人用户ID |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_fin_recon_batch_key` (`tenant_id`, `store_id`, `pay_channel`, `bill_date`)
+- UNIQUE INDEX `uk_fin_recon_batch_no` (`tenant_id`, `batch_no`)
+- INDEX `idx_fin_recon_batch_store` (`tenant_id`, `store_id`, `bill_date`, `status`)
+
+物理外键：无
+
+### `fin_reconciliation_diff`
+
+中文表备注：日终对账差异明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 对账门店ID |
+| `batch_id` | `BIGINT` | 否 | - | 对账批次ID |
+| `diff_type` | `VARCHAR(32)` | 否 | - | 差异类型（CHANNEL_ONLY-仅通道有/LOCAL_ONLY-仅本地有/AMOUNT_MISMATCH-金额不一致） |
+| `pay_order_no` | `VARCHAR(64)` | 否 | - | 支付商户单号 |
+| `ext_trade_no` | `VARCHAR(128)` | 是 | - | 第三方支付交易号 |
+| `channel_amount_cents` | `BIGINT` | 否 | `0` | 通道金额（分） |
+| `local_amount_cents` | `BIGINT` | 否 | `0` | 本地金额（分） |
+| `handle_status` | `VARCHAR(32)` | 否 | - | 处理状态（OPEN-待处理/RESOLVED-已处理/CLOSED-已关闭） |
+| `handle_action` | `VARCHAR(32)` | 是 | - | 处理动作（SUPPLEMENT-长款补单/ADJUST-调账/RESOLVE-核销/CLOSE-关闭） |
+| `handle_remark` | `VARCHAR(512)` | 是 | - | 处理备注 |
+| `handled_by` | `BIGINT` | 是 | - | 处理人用户ID |
+| `handled_at` | `TIMESTAMP` | 是 | - | 处理时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_fin_recon_diff_batch` (`tenant_id`, `batch_id`, `handle_status`)
+- INDEX `idx_fin_recon_diff_store` (`tenant_id`, `store_id`, `handle_status`)
+
+物理外键：无
+
 ### `fin_refund_order`
 
 中文表备注：退款单表
@@ -1473,11 +1695,17 @@
 | `refunded_at` | `TIMESTAMP` | 是 | - | 退款完成时间 |
 | `accounting_period` | `VARCHAR(7)` | 是 | - | 财务入账账期（YYYY-MM，业务时间沿用申请/退款时间） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `biz_type` | `VARCHAR(32)` | 否 | `'VEHICLE_SALES'` | 退款业务类型（VEHICLE_SALES-新车退订/WORK_ORDER-售后反结算） |
+| `biz_id` | `BIGINT` | 否 | `0` | 退款业务单据ID |
+| `pay_channel` | `VARCHAR(32)` | 否 | `'BANK_TRANSFER'` | 退款支付渠道 |
+| `created_by` | `BIGINT` | 否 | `0` | 发起退款申请的用户ID |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_fin_refund_order_no` (`tenant_id`, `refund_no`)
+- INDEX `idx_fin_refund_order_biz` (`tenant_id`, `biz_type`, `biz_id`)
 - INDEX `idx_fin_refund_order_pay` (`tenant_id`, `orig_pay_order_id`)
 - INDEX `idx_fin_refund_order_period` (`tenant_id`, `store_id`, `accounting_period`)
 
