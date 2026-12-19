@@ -3,7 +3,7 @@ package com.ld.cardealer.infra.tenant;
 import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.LongValue;
-import net.sf.jsqlparser.expression.Parenthesis;
+import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.expression.operators.conditional.OrExpression;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -69,6 +69,10 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
                     existsParent("aft_part_purchase_order", "id", alias + ".po_id",
                             "p.target_store_id = " + storeId));
         }
+        if ("crm_campaign".equals(tableName) || "crm_care_rule".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L),
+                    storeCondition(alias + ".store_id", storeId));
+        }
         return or(or(storeCondition(alias + ".store_id", storeId),
                         storeCondition(alias + ".from_store_id", storeId)),
                 storeCondition(alias + ".to_store_id", storeId));
@@ -90,8 +94,6 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
     }
 
     private Expression or(Expression left, Expression right) {
-        Parenthesis parenthesis = new Parenthesis();
-        parenthesis.setExpression(new OrExpression(left, right));
-        return parenthesis;
+        return new ParenthesedExpressionList<>(new OrExpression(left, right));
     }
 }

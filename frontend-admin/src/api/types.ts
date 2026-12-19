@@ -28,6 +28,160 @@ export interface Customer {
   customerNo: string
   customerName: string
   mobile: string
+  customerType?: string
+  firstChannelId?: string
+  firstCampaignId?: string
+  doNotDisturb?: boolean
+}
+
+export interface CrmChannel {
+  id: string
+  parentId: string
+  channelLevel: number
+  channelCode: string
+  channelName: string
+  channelType: string
+  status: string
+  createdAt?: string
+}
+
+export interface CrmCampaign {
+  id: string
+  storeId: string
+  campaignCode: string
+  campaignName: string
+  channelId: string
+  startAt?: string
+  endAt?: string
+  budgetCents: string
+  actualCostCents: string
+  status: string
+  createdAt?: string
+}
+
+export interface CrmLead {
+  id: string
+  storeId: string
+  leadNo: string
+  customerId?: string
+  customerName: string
+  mobile?: string
+  channelId: string
+  campaignId?: string
+  intentionVehicleSkuId?: string
+  intentionLevel?: string
+  ownerUserId: string
+  status: string
+  isGroupDuplicate: boolean
+  nextFollowAt?: string
+  convertedOrderId?: string
+  lostReason?: string
+  createdAt?: string
+}
+
+export interface CrmDuplicateCandidate {
+  storeId: string
+  ownerUserId: string
+  status: string
+  maskedMobile: string
+  kind: string
+}
+
+export interface CrmLeadFollowUp {
+  id: string
+  leadId: string
+  operatorId: string
+  followType: string
+  content: string
+  nextFollowAt?: string
+  createdAt?: string
+}
+
+export interface CrmLeadView {
+  lead: CrmLead
+  maskedMobile: string
+  duplicates: CrmDuplicateCandidate[]
+  followUps: CrmLeadFollowUp[]
+}
+
+export interface CrmCareRule {
+  id: string
+  storeId: string
+  brandId?: string
+  fuelType: string
+  careType: string
+  triggerMonths?: number
+  triggerKm?: number
+  advanceDays: number
+  autoTouchChannelsJson?: string
+  msgTemplateCode?: string
+  freqLimitDays: number
+  status: string
+}
+
+export interface CrmCareTask {
+  id: string
+  storeId: string
+  taskNo: string
+  ruleId?: string
+  careType: string
+  cycleKey: string
+  customerId: string
+  customerVehicleId: string
+  vin: string
+  dueDate: string
+  assigneeUserId?: string
+  status: string
+  followResult?: string
+  appointmentId?: string
+  completedAt?: string
+  createdAt?: string
+}
+
+export interface CrmTouchLog {
+  id: string
+  storeId: string
+  careTaskId?: string
+  customerId: string
+  channel: string
+  templateCode?: string
+  contentSummary?: string
+  sendStatus: string
+  extMsgId?: string
+  failReason?: string
+  sentAt?: string
+  createdAt?: string
+}
+
+export interface CrmAppointment {
+  id: string
+  storeId: string
+  apptNo: string
+  careTaskId?: string
+  customerId: string
+  customerVehicleId: string
+  vin: string
+  plateNo?: string
+  serviceAdvisorId?: string
+  apptTime: string
+  serviceType: string
+  remark?: string
+  status: string
+  receptionId?: string
+  createdAt?: string
+}
+
+export interface CrmRoiRow {
+  channelId?: string
+  campaignId?: string
+  name: string
+  leadCount: number
+  testDriveCount: number
+  orderCount: number
+  conversionRate?: number | string | null
+  cplCents?: string | null
+  cacCents?: string | null
+  actualCostCents: string
 }
 
 export interface VehicleUnit {

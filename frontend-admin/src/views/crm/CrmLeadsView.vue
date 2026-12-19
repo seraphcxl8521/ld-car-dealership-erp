@@ -1,0 +1,350 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { api } from '../../api/client'
+import type { CrmCampaign, CrmChannel, CrmLeadView } from '../../api/types'
+import StatusTag from '../../components/StatusTag.vue'
+
+const router = useRouter()
+const leads = ref<CrmLeadView[]>([])
+const channels = ref<CrmChannel[]>([])
+const campaigns = ref<CrmCampaign[]>([])
+const loading = ref(false)
+const saving = ref(false)
+const filter = reactive({ status: '', channelId: '', keyword: '' })
+const form = reactive({
+  customerName: '',
+  mobile: '',
+  channelId: '',
+  campaignId: '',
+  intentionVehicleSkuId: '',
+  intentionLevel: 'B',
+  nextFollowAt: '',
+})
+const activeLead = ref<CrmLeadView | null>(null)
+const drawerVisible = ref(false)
+const followUpForm = reactive({ followType: 'PHONE', content: '', nextFollowAt: '' })
+const revealMobile = ref('')
+
+async function load() {
+  loading.value = true
+  try {
+    const params = new URLSearchParams()
+    if (filter.status) params.set('status', filter.status)
+    if (filter.channelId) params.set('channelId', filter.channelId)
+    if (filter.keyword) params.set('keyword', filter.keyword)
+    const query = params.toString()
+    ;[leads.value, channels.value, campaigns.value] = await Promise.all([
+      api<CrmLeadView[]>(`/api/crm/leads${query ? `?${query}` : ''}`),
+      api<CrmChannel[]>('/api/crm/channels'),
+      api<CrmCampaign[]>('/api/crm/campaigns'),
+    ])
+    if (!form.channelId && channels.value.length) {
+      form.channelId = channels.value.find((item) => item.channelLevel === 2)?.id ?? channels.value[0].id
+    }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载线索失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function createLead() {
+  if (!form.customerName.trim() || !form.mobile.trim()) {
+    ElMessage.warning('请填写姓名和手机号')
+    return
+  }
+  saving.value = true
+  try {
+    const created = await api<CrmLeadView>('/api/crm/leads', {
+      method: 'POST',
+      body: JSON.stringify({
+        customerName: form.customerName,
+        mobile: form.mobile,
+        channelId: form.channelId,
+        campaignId: form.campaignId || null,
+        intentionVehicleSkuId: form.intentionVehicleSkuId || null,
+        intentionLevel: form.intentionLevel,
+        nextFollowAt: form.nextFollowAt || null,
+      }),
+    })
+    if (created.duplicates.length > 0) {
+      ElMessage.warning(`已建档；发现 ${created.duplicates.length} 条集团撞单提示`)
+    } else {
+      ElMessage.success(`线索 ${created.lead.leadNo} 已创建`)
+    }
+    form.customerName = ''
+    form.mobile = ''
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '创建线索失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+function openLead(view: CrmLeadView) {
+  activeLead.value = view
+  drawerVisible.value = true
+  revealMobile.value = ''
+  followUpForm.content = ''
+  followUpForm.followType = 'PHONE'
+  followUpForm.nextFollowAt = ''
+}
+
+async function refreshActive(leadId: string) {
+  const detail = await api<CrmLeadView>(`/api/crm/leads/${leadId}`)
+  activeLead.value = detail
+  await load()
+}
+
+async function addFollowUp() {
+  if (!activeLead.value || !followUpForm.content.trim()) {
+    ElMessage.warning('请填写跟进内容')
+    return
+  }
+  try {
+    await api(`/api/crm/leads/${activeLead.value.lead.id}/follow-ups`, {
+      method: 'POST',
+      body: JSON.stringify({
+        followType: followUpForm.followType,
+        content: followUpForm.content,
+        nextFollowAt: followUpForm.nextFollowAt || null,
+      }),
+    })
+    ElMessage.success('跟进记录已保存')
+    followUpForm.content = ''
+    await refreshActive(activeLead.value.lead.id)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '保存跟进失败')
+  }
+}
+
+async function advance(status: string) {
+  if (!activeLead.value) return
+  try {
+    await api(`/api/crm/leads/${activeLead.value.lead.id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    })
+    ElMessage.success('线索状态已更新')
+    await refreshActive(activeLead.value.lead.id)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '状态更新失败')
+  }
+}
+
+async function loseLead() {
+  if (!activeLead.value) return
+  const reason = window.prompt('请输入战败原因')
+  if (!reason) return
+  try {
+    await api(`/api/crm/leads/${activeLead.value.lead.id}/lose`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    })
+    ElMessage.success('线索已标记战败')
+    await refreshActive(activeLead.value.lead.id)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '标记失败')
+  }
+}
+
+async function showMobile() {
+  if (!activeLead.value) return
+  try {
+    const result = await api<{ mobile: string }>(`/api/crm/leads/${activeLead.value.lead.id}/pii`)
+    revealMobile.value = result.mobile
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '无权查看明文')
+  }
+}
+
+function createOrderFromLead() {
+  if (!activeLead.value) return
+  router.push({
+    path: '/sales-orders',
+    query: { leadId: activeLead.value.lead.id, customerId: activeLead.value.lead.customerId },
+  })
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div>
+    <div class="page-head">
+      <div>
+        <h2>CRM 线索</h2>
+        <p>门店线索建档、集团撞单提示、跟进与成交归因。</p>
+      </div>
+      <el-button :loading="loading" @click="load">刷新</el-button>
+    </div>
+
+    <el-card>
+      <template #header>新建线索</template>
+      <el-form :inline="true" :model="form" @submit.prevent="createLead">
+        <el-form-item label="姓名">
+          <el-input v-model="form.customerName" placeholder="客户姓名" style="width: 140px" />
+        </el-form-item>
+        <el-form-item label="手机号">
+          <el-input v-model="form.mobile" placeholder="11 位手机号" style="width: 160px" />
+        </el-form-item>
+        <el-form-item label="渠道">
+          <el-select v-model="form.channelId" style="width: 150px">
+            <el-option v-for="c in channels" :key="c.id" :label="c.channelName" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="活动">
+          <el-select v-model="form.campaignId" clearable placeholder="可选" style="width: 190px">
+            <el-option v-for="c in campaigns" :key="c.id" :label="c.campaignName" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="意向车型 ID">
+          <el-input v-model="form.intentionVehicleSkuId" placeholder="可选" style="width: 120px" />
+        </el-form-item>
+        <el-form-item label="意向级别">
+          <el-select v-model="form.intentionLevel" style="width: 100px">
+            <el-option label="H" value="H" />
+            <el-option label="A" value="A" />
+            <el-option label="B" value="B" />
+            <el-option label="C" value="C" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="saving" :disabled="!form.channelId" @click="createLead">创建线索</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card class="section">
+      <template #header>
+        <div class="card-head">
+          <span>线索列表</span>
+          <el-form :inline="true" :model="filter" class="filter-form" @submit.prevent="load">
+            <el-form-item>
+              <el-select v-model="filter.status" clearable placeholder="状态" style="width: 130px">
+                <el-option label="新建" value="NEW" />
+                <el-option label="跟进中" value="FOLLOWING" />
+                <el-option label="已试驾" value="TEST_DRIVEN" />
+                <el-option label="已成交" value="ORDERED" />
+                <el-option label="已战败" value="LOST" />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-input v-model="filter.keyword" clearable placeholder="姓名/手机号/编号" style="width: 180px" />
+            </el-form-item>
+            <el-form-item>
+              <el-button @click="load">筛选</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </template>
+      <el-table v-loading="loading" :data="leads" size="small" empty-text="暂无线索">
+        <el-table-column prop="lead.leadNo" label="线索编号" min-width="170" />
+        <el-table-column prop="lead.customerName" label="客户" min-width="100" />
+        <el-table-column prop="maskedMobile" label="手机号" min-width="130" />
+        <el-table-column label="撞单" width="100">
+          <template #default="{ row }">
+            <el-tag v-if="row.lead.isGroupDuplicate" type="warning" effect="light">撞单提示</el-tag>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="lead.intentionLevel" label="意向" width="70" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }"><StatusTag :status="row.lead.status" /></template>
+        </el-table-column>
+        <el-table-column prop="lead.nextFollowAt" label="下次跟进" min-width="160" />
+        <el-table-column label="操作" width="100">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openLead(row)">详情</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-drawer v-model="drawerVisible" :size="480" title="线索详情">
+      <template v-if="activeLead">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="线索编号">{{ activeLead.lead.leadNo }}</el-descriptions-item>
+          <el-descriptions-item label="客户">{{ activeLead.lead.customerName }}</el-descriptions-item>
+          <el-descriptions-item label="手机号">
+            {{ revealMobile || activeLead.maskedMobile }}
+            <el-button link type="primary" @click="showMobile">查看明文</el-button>
+          </el-descriptions-item>
+          <el-descriptions-item label="状态"><StatusTag :status="activeLead.lead.status" /></el-descriptions-item>
+          <el-descriptions-item label="撞单提示">
+            <div v-if="activeLead.duplicates.length">
+              <div v-for="(dup, idx) in activeLead.duplicates" :key="idx">
+                {{ dup.kind }} · 门店 {{ dup.storeId }} · 负责人 {{ dup.ownerUserId }} · {{ dup.maskedMobile }}
+              </div>
+            </div>
+            <span v-else>无</span>
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <div class="action-row">
+          <el-button v-if="activeLead.lead.status === 'NEW'" @click="advance('FOLLOWING')">开始跟进</el-button>
+          <el-button v-if="['NEW', 'FOLLOWING'].includes(activeLead.lead.status)" @click="advance('TEST_DRIVEN')">
+            标记已试驾
+          </el-button>
+          <el-button
+            v-if="['NEW', 'FOLLOWING', 'TEST_DRIVEN'].includes(activeLead.lead.status)"
+            type="primary"
+            @click="createOrderFromLead"
+          >
+            转销售订单
+          </el-button>
+          <el-button
+            v-if="['NEW', 'FOLLOWING', 'TEST_DRIVEN'].includes(activeLead.lead.status)"
+            type="danger"
+            plain
+            @click="loseLead"
+          >
+            标记战败
+          </el-button>
+        </div>
+
+        <h4>登记跟进</h4>
+        <el-form label-width="76px" @submit.prevent="addFollowUp">
+          <el-form-item label="方式">
+            <el-select v-model="followUpForm.followType" style="width: 150px">
+              <el-option label="电话" value="PHONE" />
+              <el-option label="企业微信" value="WECOM" />
+              <el-option label="到店" value="VISIT" />
+              <el-option label="试驾" value="TEST_DRIVE" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="内容">
+            <el-input v-model="followUpForm.content" type="textarea" :rows="2" />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" @click="addFollowUp">保存跟进</el-button>
+          </el-form-item>
+        </el-form>
+
+        <h4>跟进记录</h4>
+        <el-timeline v-if="activeLead.followUps.length">
+          <el-timeline-item
+            v-for="item in activeLead.followUps"
+            :key="item.id"
+            :timestamp="item.createdAt"
+          >
+            {{ item.followType }}：{{ item.content }}
+          </el-timeline-item>
+        </el-timeline>
+        <p v-else class="muted">暂无跟进记录</p>
+      </template>
+    </el-drawer>
+  </div>
+</template>
+
+<style scoped>
+.section { margin-top: var(--space-4); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.filter-form { margin: 0; }
+.action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0; }
+.muted { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+h4 { margin: var(--space-4) 0 var(--space-2); color: var(--color-text-primary); }
+</style>

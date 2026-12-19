@@ -3,7 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
-import type { Customer, SalesOrder, VehicleUnit } from '../../api/types'
+import type { CrmLeadView, Customer, SalesOrder, VehicleUnit } from '../../api/types'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { useSessionStore } from '../../stores/session'
@@ -14,9 +14,11 @@ const session = useSessionStore()
 const orders = ref<SalesOrder[]>([])
 const customers = ref<Customer[]>([])
 const vehicles = ref<VehicleUnit[]>([])
+const leads = ref<CrmLeadView[]>([])
 const saving = ref(false)
 const form = reactive({
   customerId: '6001',
+  leadId: '',
   vehicleId: '',
   salePriceCents: 20000000,
   paymentMethod: 'FULL',
@@ -24,14 +26,21 @@ const form = reactive({
 })
 
 async function load() {
-  ;[orders.value, customers.value, vehicles.value] = await Promise.all([
+  ;[orders.value, customers.value, vehicles.value, leads.value] = await Promise.all([
     api<SalesOrder[]>('/api/sales-orders'),
     api<Customer[]>('/api/master/customers'),
     api<VehicleUnit[]>('/api/vehicles'),
+    api<CrmLeadView[]>('/api/crm/leads').catch(() => []),
   ])
   const available = vehicles.value.find((item) => item.status === 'IN_STOCK')
   if (available && !form.vehicleId) {
     form.vehicleId = available.id
+  }
+  if (route.query.leadId) {
+    form.leadId = String(route.query.leadId)
+  }
+  if (route.query.customerId) {
+    form.customerId = String(route.query.customerId)
   }
 }
 
@@ -40,7 +49,10 @@ async function submit() {
   try {
     const order = await api<SalesOrder>('/api/sales-orders', {
       method: 'POST',
-      body: JSON.stringify(form),
+      body: JSON.stringify({
+        ...form,
+        leadId: form.leadId || null,
+      }),
     })
     ElMessage.success(`订单 ${order.orderNo} 已创建并锁车`)
     await router.push(`/sales-orders/${order.id}`)
@@ -76,6 +88,16 @@ watch(
               :key="customer.id"
               :label="`${customer.customerName} / ${customer.mobile}`"
               :value="customer.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关联线索">
+          <el-select v-model="form.leadId" clearable placeholder="可选：门店活跃线索" style="width: 220px">
+            <el-option
+              v-for="item in leads.filter((row) => ['NEW', 'FOLLOWING', 'TEST_DRIVEN'].includes(row.lead.status))"
+              :key="item.lead.id"
+              :label="`${item.lead.customerName} / ${item.maskedMobile} / ${item.lead.leadNo}`"
+              :value="item.lead.id"
             />
           </el-select>
         </el-form-item>

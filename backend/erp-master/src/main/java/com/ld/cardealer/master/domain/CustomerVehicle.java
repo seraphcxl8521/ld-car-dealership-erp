@@ -2,6 +2,8 @@ package com.ld.cardealer.master.domain;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @TableName("mst_customer_vehicle")
@@ -19,6 +21,12 @@ public class CustomerVehicle {
     private Long soldOrderId;
     private LocalDateTime deliveredAt;
     private LocalDateTime createdAt;
+    private Long lastServiceStoreId;
+    private LocalDateTime lastServiceAt;
+    private Long lastServiceMileageKm;
+    private LocalDate insuranceExpireAt;
+    private LocalDate firstRegDate;
+    private BigDecimal avgDailyKm;
 
     public Long getId() {
         return id;
@@ -115,4 +123,17 @@ public class CustomerVehicle {
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
+
+    public Long getLastServiceStoreId() { return lastServiceStoreId; }
+    public void setLastServiceStoreId(Long lastServiceStoreId) { this.lastServiceStoreId = lastServiceStoreId; }
+    public LocalDateTime getLastServiceAt() { return lastServiceAt; }
+    public void setLastServiceAt(LocalDateTime lastServiceAt) { this.lastServiceAt = lastServiceAt; }
+    public Long getLastServiceMileageKm() { return lastServiceMileageKm; }
+    public void setLastServiceMileageKm(Long lastServiceMileageKm) { this.lastServiceMileageKm = lastServiceMileageKm; }
+    public LocalDate getInsuranceExpireAt() { return insuranceExpireAt; }
+    public void setInsuranceExpireAt(LocalDate insuranceExpireAt) { this.insuranceExpireAt = insuranceExpireAt; }
+    public LocalDate getFirstRegDate() { return firstRegDate; }
+    public void setFirstRegDate(LocalDate firstRegDate) { this.firstRegDate = firstRegDate; }
+    public BigDecimal getAvgDailyKm() { return avgDailyKm; }
+    public void setAvgDailyKm(BigDecimal avgDailyKm) { this.avgDailyKm = avgDailyKm; }
 }

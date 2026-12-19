@@ -8,7 +8,9 @@ import com.ld.cardealer.master.infrastructure.CustomerMapper;
 import com.ld.cardealer.master.infrastructure.CustomerVehicleMapper;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 public class CustomerVehicleFacade {
@@ -66,5 +68,36 @@ public class CustomerVehicleFacade {
         vehicle.setCreatedAt(LocalDateTime.now());
         customerVehicleMapper.insert(vehicle);
         return vehicle.getId();
+    }
+
+    public CustomerVehicle requireById(long customerVehicleId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        CustomerVehicle vehicle = customerVehicleMapper.selectById(customerVehicleId);
+        if (vehicle == null || !vehicle.getTenantId().equals(current.tenantId())) {
+            throw BizException.notFound("Customer vehicle not found");
+        }
+        return vehicle;
+    }
+
+    public List<CustomerVehicle> listAll(long tenantId) {
+        return customerVehicleMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CustomerVehicle>()
+                        .eq(CustomerVehicle::getTenantId, tenantId));
+    }
+
+    public void updateServiceInfo(long customerVehicleId, long storeId, LocalDateTime servicedAt,
+                                  Integer mileageKm, BigDecimal avgDailyKm) {
+        CustomerVehicle vehicle = requireById(customerVehicleId);
+        vehicle.setLastServiceStoreId(storeId);
+        if (servicedAt != null) {
+            vehicle.setLastServiceAt(servicedAt);
+        }
+        if (mileageKm != null) {
+            vehicle.setLastServiceMileageKm(mileageKm.longValue());
+        }
+        if (avgDailyKm != null) {
+            vehicle.setAvgDailyKm(avgDailyKm);
+        }
+        customerVehicleMapper.updateById(vehicle);
     }
 }

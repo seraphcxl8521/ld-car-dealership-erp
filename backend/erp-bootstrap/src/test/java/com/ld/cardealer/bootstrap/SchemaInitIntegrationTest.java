@@ -36,7 +36,8 @@ class SchemaInitIntegrationTest {
                         "V8__approval_engine.sql", "V9__approval_engine_demo_seed.sql",
                         "V10__aftersales_parts_ops.sql", "V11__aftersales_parts_ops_demo_seed.sql",
                         "V12__parts_procurement_and_payables.sql", "V13__invoice_lifecycle.sql",
-                        "V14__parts_procurement_and_invoice_demo_seed.sql");
+                        "V14__parts_procurement_and_invoice_demo_seed.sql",
+                        "V15__crm.sql", "V16__crm_demo_seed.sql");
 
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
@@ -45,7 +46,7 @@ class SchemaInitIntegrationTest {
                 """, String.class);
 
         assertThat(tables)
-                .hasSize(62)
+                .hasSize(72)
                 .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
                         "mst_part_spu", "mst_part_sku", "sys_store_brand",
                         "mst_supplier", "fin_payable", "aft_part_purchase_receipt",
@@ -61,14 +62,17 @@ class SchemaInitIntegrationTest {
                         "aft_work_order_reversal",
                         "aft_part_stocktake_order", "aft_part_stocktake_item",
                         "plt_tenant_plan", "plt_platform_user", "plt_platform_session",
-                        "plt_support_grant", "plt_support_session", "plt_audit_log")
+                        "plt_support_grant", "plt_support_session", "plt_audit_log",
+                        "sys_outbox_event", "crm_processed_event",
+                        "crm_channel", "crm_campaign", "crm_lead", "crm_lead_follow_up",
+                        "crm_care_rule", "crm_care_task", "crm_touch_log", "crm_service_appointment")
                 .doesNotContain("mst_vehicle_model");
 
         List<Map<String, Object>> tableRemarks = jdbcTemplate.queryForList("""
                 SELECT table_name, remarks FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 """);
-        assertThat(tableRemarks).hasSize(62).allSatisfy(row ->
+        assertThat(tableRemarks).hasSize(72).allSatisfy(row ->
                 assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
 
         List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
@@ -113,6 +117,18 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer_vehicle' AND column_name IN ('last_service_store_id','last_service_at','last_service_mileage_km')",
                 Integer.class)).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer' AND column_name IN ('customer_type','birthday','source_store_id','first_channel_id','first_campaign_id','referrer_customer_id','do_not_disturb')",
+                Integer.class)).isEqualTo(7);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer_vehicle' AND column_name IN ('insurance_expire_at','first_reg_date','avg_daily_km')",
+                Integer.class)).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sal_order' AND column_name IN ('lead_id','source_channel_id','source_campaign_id','referrer_customer_id')",
+                Integer.class)).isEqualTo(4);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_outbox_event' AND column_name IN ('event_type','biz_key','payload_json','status','retry_count','max_retries','next_retry_at','last_error')",
+                Integer.class)).isEqualTo(8);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='plt_tenant' AND column_name IN ('logo_url','theme_color')",
                 Integer.class)).isEqualTo(2);

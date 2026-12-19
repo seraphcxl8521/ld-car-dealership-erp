@@ -10,7 +10,7 @@
 | `docs/exec-plans/completed/` | 已完成并验证过的计划，保留结果与证据 |
 | `docs/exec-plans/tech-debt-tracker.md` | 已知但暂缓处理的技术债 |
 
-当前进行中的执行计划：`active/2026-12-19-parts-procurement-and-tax-invoice.md`；`completed/` 已归档 `2026-12-18-demo-v1-vertical-slice.md`、`2026-12-19-aftersales-vertical-slice.md`、`2026-12-19-apple-design-system.md`、`2026-12-19-platform-ops.md`、`2026-12-19-tenant-branding.md`、`2026-12-19-frontend-theme-responsive.md`、`2026-12-19-approval-engine-and-aftersales-parts-ops.md`。
+当前进行中的执行计划：`active/2026-12-19-parts-procurement-and-tax-invoice.md`、`active/2026-12-19-crm.md`；`completed/` 已归档 `2026-12-18-demo-v1-vertical-slice.md`、`2026-12-19-aftersales-vertical-slice.md`、`2026-12-19-apple-design-system.md`、`2026-12-19-platform-ops.md`、`2026-12-19-tenant-branding.md`、`2026-12-19-frontend-theme-responsive.md`、`2026-12-19-approval-engine-and-aftersales-parts-ops.md`。
 
 ## 命名与流转
 
