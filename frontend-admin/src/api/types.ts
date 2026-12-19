@@ -6,6 +6,9 @@ export interface SessionUser {
   storeName: string
   allowedStores: string[]
   roles: string[]
+  tenantName?: string
+  tenantLogoUrl?: string | null
+  tenantThemeColor?: string | null
 }
 
 export interface VehicleSku {

@@ -14,6 +14,8 @@
 
 - **包管理器与锁文件**：推荐 `pnpm`（锁定 `pnpm-lock.yaml`），Node.js 使用 LTS 版本（20+）。
 - **构建与类型检查命令（当前 Demo）**：`pnpm run typecheck`、`pnpm run build`、`pnpm dev`；E2E 使用 `e2e/` 下的 `pnpm exec playwright test`。完整 lint/unit test 尚未配置。
+- **前端单元测试（2026-12-19 起）**：`frontend-admin` 已配置 `vitest`（`vite.config.ts` 的 `test.environment = 'jsdom'`），`pnpm test` 运行 `src/**/*.spec.ts`；当前覆盖 `src/utils/theme.ts` 的主题色校验、衍生色生成与 DOM 应用。
+- **样式入口与设计 token**：`src/main.ts` 按 `element-plus/dist/index.css` → `src/styles/tokens.css` → `src/styles/overrides.css` 顺序引入；组件样式只通过全局覆盖与 scoped 样式使用 token，禁止新增硬编码色值（现有未改造页面除外）。
 
 ## 目录与模块边界
 
@@ -38,6 +40,8 @@ frontend-admin/src/
   - 请求头统一携带 `Authorization: Bearer <access_token>` 与当前操作门店上下文（如 `X-Store-Id`，后端必须校验该用户是否拥有该门店权限）。
   - Token 刷新通过 Refresh Token 队列机制处理，避免并发请求重复触发刷新或误踢下线。
 - **权限边界**：前端基于后端下发的权限码控制路由和按钮显隐；这仅用于界面展示，最终权限与数据范围拦截一律在服务端执行，见 [SECURITY.md](SECURITY.md)。
+- **租户品牌与主题**：`SessionUser` 携带 `tenantName`、`tenantLogoUrl`、`tenantThemeColor`；`stores/session.ts` 在 `loadMe` / `switchStore` 后调用 `utils/theme.ts` 应用主题与标题，`logout` 时清理。`AdminLayout.vue` 的侧栏品牌区显示 logo 与集团名称，页头显示集团名称。
+- **主题色对比度保护**：`utils/theme.ts` 的 `ensureAccessibleOnWhite` 会计算与白色的 WCAG 对比度，不足 4.5:1 时向黑色混合调深后再生成 Element Plus 衍生变量；默认色 `#0071e3`。
 - **表单与并发提交**：单据创建、锁车、领料、退款、审批按钮必须带防重提交（loading 禁用 + 幂等请求键），金额字段使用精确字符串/分位格式化展示，严禁前端浮点数直接累加做最终结算依据。
 
 ## OSS 直传与移动端专项约定

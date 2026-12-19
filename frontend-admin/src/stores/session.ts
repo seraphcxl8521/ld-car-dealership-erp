@@ -1,6 +1,17 @@
 import { defineStore } from 'pinia'
 import { api } from '../api/client'
 import type { SessionUser } from '../api/types'
+import { applyTenantTheme, applyTenantTitle, clearTenantTheme } from '../utils/theme'
+
+function applyBranding(user: SessionUser | null) {
+  if (!user) {
+    clearTenantTheme()
+    applyTenantTitle(null)
+    return
+  }
+  applyTenantTheme(user.tenantThemeColor)
+  applyTenantTitle(user.tenantName)
+}
 
 interface SessionState {
   token: string
@@ -24,16 +35,19 @@ export const useSessionStore = defineStore('session', {
     },
     async loadMe() {
       this.user = await api<SessionUser>('/api/auth/me')
+      applyBranding(this.user)
     },
     async switchStore(storeId: string) {
       this.user = await api<SessionUser>(`/api/auth/store?storeId=${storeId}`, {
         method: 'PUT',
       })
+      applyBranding(this.user)
     },
     logout() {
       this.token = ''
       this.user = null
       localStorage.removeItem('demo-token')
+      applyBranding(null)
     },
   },
 })

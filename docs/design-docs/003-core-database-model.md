@@ -123,7 +123,7 @@ erDiagram
 
 | 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
 | --- | --- | --- | --- |
-| `plt_tenant`（租户主表） | 可变 | `tenant_code`(租户编码，全局唯一), `tenant_name`(租户名称/车行集团名称), `contact_name`(联系人姓名), `contact_mobile`(联系人手机号), `status`(租户状态：ACTIVE-正常/SUSPENDED-暂停/EXPIRED-到期), `plan_id`(套餐ID，逻辑关联 `plt_tenant_plan.id`), `max_stores`(允许开通门店数上限), `max_users`(允许开通用户数上限), `expired_at`(租户服务到期时间) | `UK(tenant_code, delete_token)` |
+| `plt_tenant`（租户主表） | 可变 | `tenant_code`(租户编码，全局唯一), `tenant_name`(租户名称/车行集团名称), `logo_url`(集团标志URL，站内路径或外链，可空), `theme_color`(集团主题主色，`#RRGGBB`，可空), `contact_name`(联系人姓名), `contact_mobile`(联系人手机号), `status`(租户状态：ACTIVE-正常/SUSPENDED-暂停/EXPIRED-到期), `plan_id`(套餐ID，逻辑关联 `plt_tenant_plan.id`), `max_stores`(允许开通门店数上限), `max_users`(允许开通用户数上限), `expired_at`(租户服务到期时间) | `UK(tenant_code, delete_token)` |
 | `plt_tenant_plan`（租户套餐表） | 可变 | `plan_code`(套餐编码), `plan_name`(套餐名称), `default_max_stores`(默认门店数上限), `default_max_users`(默认用户数上限), `feature_flags_json`(功能开关配置JSON), `status`(套餐状态：ACTIVE-启用/INACTIVE-停用) | `UK(plan_code, delete_token)` |
 | `plt_support_grant`（平台限时支持授权表） | 可变 | `target_tenant_id`(被授权排查的目标租户ID), `granted_by_user_id`(发起授权的租户管理员用户ID), `platform_user_id`(获授权的平台运维用户ID), `grant_scope`(授权范围：READ_ONLY-只读/LIMITED_WRITE-受限写入), `reason`(授权原因), `status`(授权状态：ACTIVE-生效/REVOKED-已撤销/EXPIRED-已过期), `expired_at`(授权到期时间), `revoked_at`(撤销时间) | `IDX(target_tenant_id, status, expired_at)` |
 
@@ -411,7 +411,7 @@ erDiagram
 
 ## 5. 后续落地与验证方式
 
-1. **Flyway 初始化基线**：当前尚无已部署的 MySQL 存量库，最终模型直接压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。未上线阶段 ADR-007 的 Agent 审计字段与交车守卫字段已直接并入 `V1`；后续结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`。售后垂直切片已新增 `V2__aftersales.sql`（`mst_warehouse` + 12 张 `aft_*` 表 + `mst_customer_vehicle` 最近维保字段 + `aft_work_order.discount_approval_id`）与仅 demo 加载的 `db/migration/demo/V3__aftersales_demo_seed.sql`，当前共 48 张表。
+1. **Flyway 初始化基线**：当前尚无已部署的 MySQL 存量库，最终模型直接压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。未上线阶段 ADR-007 的 Agent 审计字段与交车守卫字段已直接并入 `V1`；后续结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`。售后垂直切片已新增 `V2__aftersales.sql`（`mst_warehouse` + 12 张 `aft_*` 表 + `mst_customer_vehicle` 最近维保字段 + `aft_work_order.discount_approval_id`）与仅 demo 加载的 `db/migration/demo/V3__aftersales_demo_seed.sql`；租户品牌配置新增 `V4__tenant_branding.sql`（`plt_tenant.logo_url`、`plt_tenant.theme_color`）与仅 demo 加载的 `V5__tenant_branding_demo_seed.sql`，当前共 48 张表。
 2. **ADR-007 决策落地（当前基线）**：不保留 V1→V2 升级链，直接固化 O-1 ~ O-6 的最终结构：
    - 目录与品牌：建立 `mst_brand` → `mst_vehicle_spu` → `mst_vehicle_sku` 与 `mst_part_spu` → `mst_part_sku` 单树，并保留 `sys_store_brand` 门店授权关系；旧 `mst_vehicle_model` / `model_id` 不再存在；
    - 电子合同：`ext_esign_contract` 取代设计中的 `sal_contract`，`signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；

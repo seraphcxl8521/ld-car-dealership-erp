@@ -30,7 +30,8 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForList(
                 "SELECT script FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
                 String.class))
-                .containsExactly("V1__demo_init.sql", "V2__aftersales.sql", "V3__aftersales_demo_seed.sql");
+                .containsExactly("V1__demo_init.sql", "V2__aftersales.sql", "V3__aftersales_demo_seed.sql",
+                        "V4__tenant_branding.sql", "V5__tenant_branding_demo_seed.sql");
 
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
@@ -100,6 +101,17 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer_vehicle' AND column_name IN ('last_service_store_id','last_service_at','last_service_mileage_km')",
                 Integer.class)).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='plt_tenant' AND column_name IN ('logo_url','theme_color')",
+                Integer.class)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForMap(
+                "SELECT logo_url, theme_color FROM plt_tenant WHERE id = 1001"))
+                .containsEntry("logo_url", "/tenant-logos/tenant-a.svg")
+                .containsEntry("theme_color", "#1f6feb");
+        assertThat(jdbcTemplate.queryForMap(
+                "SELECT logo_url, theme_color FROM plt_tenant WHERE id = 1002"))
+                .containsEntry("logo_url", "/tenant-logos/tenant-b.svg")
+                .containsEntry("theme_color", "#0f766e");
     }
 
     @Test

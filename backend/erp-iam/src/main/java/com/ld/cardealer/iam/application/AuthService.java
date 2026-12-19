@@ -20,8 +20,11 @@ public class AuthService {
     }
 
     public record SessionUser(long tenantId, long userId, String userName, long storeId,
-                              String storeName, List<Long> allowedStores, List<String> roles) {
+                              String storeName, List<Long> allowedStores, List<String> roles,
+                              String tenantName, String tenantLogoUrl, String tenantThemeColor) {
     }
+
+    private static final java.util.regex.Pattern THEME_COLOR = java.util.regex.Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final JdbcTemplate jdbcTemplate;
     private final StoreAccessService storeAccessService;
@@ -109,8 +112,36 @@ public class AuthService {
                 current.tenantId(), current.userId(), dataScope);
         String storeName = allowed.isEmpty() ? "" : jdbcTemplate.queryForObject(
                 "SELECT store_name FROM sys_store WHERE id = ?", String.class, current.currentStoreId());
+        TenantBrandingView branding = tenantBranding(current.tenantId());
         return new SessionUser(current.tenantId(), current.userId(), current.userName(),
-                current.currentStoreId(), storeName, allowed, current.roleCodes());
+                current.currentStoreId(), storeName, allowed, current.roleCodes(),
+                branding.tenantName(), branding.logoUrl(), branding.themeColor());
+    }
+
+    private TenantBrandingView tenantBranding(long tenantId) {
+        List<java.util.Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT tenant_name, logo_url, theme_color
+                FROM plt_tenant
+                WHERE id = ?
+                """, tenantId);
+        if (rows.isEmpty()) {
+            return new TenantBrandingView("", null, null);
+        }
+        java.util.Map<String, Object> row = rows.getFirst();
+        String name = row.get("tenant_name") == null ? "" : row.get("tenant_name").toString();
+        String logoUrl = row.get("logo_url") == null ? null : row.get("logo_url").toString();
+        if (logoUrl != null && logoUrl.isBlank()) {
+            logoUrl = null;
+        }
+        Object rawColor = row.get("theme_color");
+        String color = rawColor == null ? null : rawColor.toString();
+        if (color != null && !THEME_COLOR.matcher(color).matches()) {
+            color = null;
+        }
+        return new TenantBrandingView(name, logoUrl, color);
+    }
+
+    private record TenantBrandingView(String tenantName, String logoUrl, String themeColor) {
     }
 
     public TenantContext.CurrentUser switchStore(TenantContext.CurrentUser current, long storeId) {
