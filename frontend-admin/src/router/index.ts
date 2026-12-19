@@ -21,6 +21,9 @@ import SupportGrantsView from '../views/platform/SupportGrantsView.vue'
 import ApprovalCenterView from '../views/approval/ApprovalCenterView.vue'
 import TransfersView from '../views/aftersales/TransfersView.vue'
 import StocktakesView from '../views/aftersales/StocktakesView.vue'
+import PurchaseOrdersView from '../views/aftersales/PurchaseOrdersView.vue'
+import PayablesView from '../views/finance/PayablesView.vue'
+import InvoicesView from '../views/finance/InvoicesView.vue'
 import { useSessionStore } from '../stores/session'
 import { usePlatformSessionStore } from '../stores/platformSession'
 
@@ -40,12 +43,15 @@ const router = createRouter({
         { path: 'sales-orders', component: SalesOrderListView },
         { path: 'sales-orders/:id', component: SalesOrderDetailView },
         { path: 'finance/cashier', component: CashierReviewView },
+        { path: 'finance/payables', component: PayablesView },
+        { path: 'finance/invoices', component: InvoicesView },
         { path: 'delivery/:orderId', component: DeliveryView },
         { path: 'aftersales/work-orders', component: WorkOrderListView },
         { path: 'aftersales/work-orders/:id', component: WorkOrderDetailView },
         { path: 'aftersales/parts', component: PartsStockView },
         { path: 'aftersales/transfers', component: TransfersView },
         { path: 'aftersales/stocktakes', component: StocktakesView },
+        { path: 'aftersales/purchase-orders', component: PurchaseOrdersView },
         { path: 'support-grants', component: SupportGrantsView },
         { path: 'approvals', component: ApprovalCenterView },
       ],

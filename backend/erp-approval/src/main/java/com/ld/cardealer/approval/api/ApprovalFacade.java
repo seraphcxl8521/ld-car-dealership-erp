@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 @Service
 public class ApprovalFacade {
@@ -64,14 +65,20 @@ public class ApprovalFacade {
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final ApprovalConditionEvaluator conditionEvaluator;
+    private final Map<String, ApprovalGuard> guards;
 
     public ApprovalFacade(JdbcTemplate jdbcTemplate, AuditService auditService,
                           ApplicationEventPublisher eventPublisher,
-                          ApprovalConditionEvaluator conditionEvaluator) {
+                          ApprovalConditionEvaluator conditionEvaluator,
+                          List<ApprovalGuard> approvalGuards) {
         this.jdbcTemplate = jdbcTemplate;
         this.auditService = auditService;
         this.eventPublisher = eventPublisher;
         this.conditionEvaluator = conditionEvaluator;
+        this.guards = (approvalGuards == null ? List.<ApprovalGuard>of() : approvalGuards)
+                .stream()
+                .collect(Collectors.toMap(ApprovalGuard::bizType, guard -> guard,
+                        (first, ignored) -> first, LinkedHashMap::new));
     }
 
     @Transactional
@@ -260,6 +267,14 @@ public class ApprovalFacade {
             }
         } else {
             throw BizException.conflict("Approval task has no assignee");
+        }
+        if (approve) {
+            long bizIdForGuard = ((Number) instance.get("biz_id")).longValue();
+            ApprovalGuard guard = guards.get(text(instance.get("biz_type")));
+            if (guard != null) {
+                guard.beforeApprove(current.tenantId(), instanceStoreId,
+                        text(instance.get("biz_type")), bizIdForGuard, instanceId);
+            }
         }
         LocalDateTime now = LocalDateTime.now();
         jdbcTemplate.update("""

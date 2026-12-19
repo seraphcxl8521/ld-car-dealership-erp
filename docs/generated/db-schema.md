@@ -4,12 +4,12 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-19 17:30:39 +08:00
+- 生成时间：2026-12-19 18:46:56 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`b46d082`（工作区 dirty）
-- 业务表数量：56
+- 来源提交：`c255d79`（工作区 dirty）
+- 业务表数量：62
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
@@ -22,6 +22,8 @@
 | `6` | platform | `V6__platform.sql` | 1392074868 |
 | `8` | approval engine | `V8__approval_engine.sql` | -801447197 |
 | `10` | aftersales parts ops | `V10__aftersales_parts_ops.sql` | -930698957 |
+| `12` | parts procurement and payables | `V12__parts_procurement_and_payables.sql` | 712013986 |
+| `13` | invoice lifecycle | `V13__invoice_lifecycle.sql` | -677242836 |
 
 ## 表概览
 
@@ -48,6 +50,7 @@
 | `mst_file_object` | 文件对象表 | 11 | 3 |
 | `mst_part_sku` | 配件SKU主表 | 14 | 5 |
 | `mst_part_spu` | 配件SPU（商品族）主表 | 11 | 4 |
+| `mst_supplier` | 供应商主表 | 7 | 3 |
 | `mst_vehicle_sku` | 整车SKU（可售车型配置）主表 | 15 | 4 |
 | `mst_vehicle_spu` | 整车SPU（车系）主表 | 9 | 3 |
 | `mst_warehouse` | 仓库主表 | 9 | 3 |
@@ -62,15 +65,20 @@
 | `sal_order` | 新车销售订单表 | 16 | 3 |
 | `sal_order_item` | 销售订单明细表 | 8 | 2 |
 | `fin_accounting_period` | 会计期间表 | 10 | 2 |
-| `fin_invoice_record` | 发票记录表 | 17 | 4 |
-| `fin_payment_order` | 支付单表 | 14 | 3 |
-| `fin_payment_txn` | 实收实付流水表 | 12 | 4 |
+| `fin_invoice_record` | 发票记录表 | 27 | 7 |
+| `fin_payable` | 应付单表 | 13 | 4 |
+| `fin_payment_order` | 支付单表 | 16 | 4 |
+| `fin_payment_txn` | 实收实付流水表 | 13 | 5 |
 | `fin_receivable` | 应收单表 | 12 | 3 |
 | `fin_refund_order` | 退款单表 | 15 | 4 |
 | `fin_vehicle_cost_item` | 单车成本明细表 | 14 | 4 |
 | `ext_esign_contract` | 电子签章合同表 | 13 | 4 |
-| `aft_part_purchase_order` | 配件采购订单表 | 13 | 3 |
+| `aft_part_purchase_order` | 配件采购订单表 | 18 | 3 |
 | `aft_part_purchase_order_item` | 配件采购单明细表 | 10 | 2 |
+| `aft_part_purchase_receipt` | 配件采购收货单表 | 11 | 3 |
+| `aft_part_purchase_receipt_item` | 配件采购收货单明细表 | 11 | 3 |
+| `aft_part_purchase_return` | 配件采购退货单表 | 11 | 3 |
+| `aft_part_purchase_return_item` | 配件采购退货单明细表 | 12 | 2 |
 | `aft_part_stock` | 配件库存汇总表 | 15 | 4 |
 | `aft_part_stock_batch` | 配件FIFO批次表 | 13 | 3 |
 | `aft_part_stock_txn` | 配件库存流水表 | 18 | 3 |
@@ -574,6 +582,28 @@
 
 物理外键：无
 
+### `mst_supplier`
+
+中文表备注：供应商主表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `supplier_code` | `VARCHAR(64)` | 否 | - | 供应商编码（租户内唯一） |
+| `supplier_name` | `VARCHAR(128)` | 否 | - | 供应商名称 |
+| `status` | `VARCHAR(16)` | 否 | - | 供应商状态（ACTIVE-启用/INACTIVE-停用） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_mst_supplier_code` (`tenant_id`, `supplier_code`)
+- INDEX `idx_mst_supplier_status` (`tenant_id`, `status`)
+
+物理外键：无
+
 ### `mst_vehicle_sku`
 
 中文表备注：整车SKU（可售车型配置）主表
@@ -970,13 +1000,55 @@
 | `issued_at` | `TIMESTAMP` | 否 | - | 开票时间（业务发生时间） |
 | `accounting_period` | `VARCHAR(7)` | 是 | - | 财务入账账期（YYYY-MM） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `invoice_direction` | `VARCHAR(16)` | 否 | `'OUTPUT'` | 发票方向（OUTPUT-销项/INPUT-进项） |
+| `original_invoice_id` | `BIGINT` | 是 | - | 原发票记录ID（重开时关联） |
+| `provider` | `VARCHAR(64)` | 是 | - | 税控服务商编码 |
+| `external_invoice_no` | `VARCHAR(128)` | 是 | - | 外部税控发票号 |
+| `archive_ref` | `VARCHAR(512)` | 是 | - | 票面归档引用 |
+| `red_flush_reason` | `VARCHAR(512)` | 是 | - | 红冲原因 |
+| `action_reason` | `VARCHAR(512)` | 是 | - | 作废或重开原因 |
+| `action_period` | `VARCHAR(7)` | 是 | - | 红冲或作废动作账期（YYYY-MM） |
+| `external_action_no` | `VARCHAR(128)` | 是 | - | 外部红字或作废凭证号 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_fin_invoice_external_no` (`tenant_id`, `external_invoice_no`)
 - INDEX `idx_fin_invoice_biz` (`tenant_id`, `store_id`, `biz_type`, `biz_id`)
+- INDEX `idx_fin_invoice_biz_status` (`tenant_id`, `biz_type`, `biz_id`, `status`)
 - INDEX `idx_fin_invoice_no` (`tenant_id`, `invoice_no`)
+- INDEX `idx_fin_invoice_original` (`tenant_id`, `original_invoice_id`)
 - INDEX `idx_fin_invoice_period` (`tenant_id`, `store_id`, `accounting_period`)
+
+物理外键：无
+
+### `fin_payable`
+
+中文表备注：应付单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 应付归属门店ID |
+| `payable_no` | `VARCHAR(64)` | 否 | - | 应付单号 |
+| `supplier_id` | `BIGINT` | 否 | - | 供应商ID |
+| `biz_type` | `VARCHAR(32)` | 否 | - | 业务类型（PART_PURCHASE_RECEIPT-配件采购收货） |
+| `biz_id` | `BIGINT` | 否 | - | 业务ID |
+| `original_amount_cents` | `BIGINT` | 否 | - | 原始应付金额（分） |
+| `adjusted_amount_cents` | `BIGINT` | 否 | - | 退货冲减后应付金额（分） |
+| `paid_amount_cents` | `BIGINT` | 否 | `0` | 已付款金额（分） |
+| `status` | `VARCHAR(32)` | 否 | - | 应付状态（UNPAID-未付/PARTIAL_PAID-部分付款/PAID-已付清/CLOSED-已关闭） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_fin_payable_biz` (`tenant_id`, `biz_type`, `biz_id`)
+- UNIQUE INDEX `uk_fin_payable_no` (`tenant_id`, `payable_no`)
+- INDEX `idx_fin_payable_store_status` (`tenant_id`, `store_id`, `status`, `created_at`)
 
 物理外键：无
 
@@ -990,7 +1062,7 @@
 | `tenant_id` | `BIGINT` | 否 | - | 租户ID |
 | `store_id` | `BIGINT` | 否 | - | 门店ID |
 | `pay_order_no` | `VARCHAR(64)` | 否 | - | 支付商户单号 |
-| `ar_id` | `BIGINT` | 否 | - | 关联应收单ID |
+| `ar_id` | `BIGINT` | 是 | - | 关联应收单ID（收款时必填） |
 | `biz_type` | `VARCHAR(32)` | 否 | - | 业务类型 |
 | `biz_id` | `BIGINT` | 否 | - | 业务ID |
 | `pay_channel` | `VARCHAR(32)` | 否 | - | 支付渠道（AGG_WECHAT-微信聚合支付/AGG_ALIPAY-支付宝聚合支付/POS-刷卡/BANK_TRANSFER-银行转账/CASH-现金） |
@@ -1000,11 +1072,14 @@
 | `confirmed_by` | `BIGINT` | 是 | - | 出纳复核人用户ID |
 | `confirmed_at` | `TIMESTAMP` | 是 | - | 出纳复核时间 |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `payable_id` | `BIGINT` | 是 | - | 关联应付单ID |
+| `voucher_file_id` | `BIGINT` | 是 | - | 线下回单文件ID |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_fin_payment_order_no` (`tenant_id`, `pay_order_no`)
+- INDEX `idx_fin_payment_order_payable` (`tenant_id`, `payable_id`)
 - INDEX `idx_fin_payment_store_status` (`tenant_id`, `store_id`, `status`)
 
 物理外键：无
@@ -1022,17 +1097,19 @@
 | `direction` | `VARCHAR(8)` | 否 | - | 资金方向（IN-收款/OUT-付款或退款） |
 | `pay_channel` | `VARCHAR(32)` | 否 | - | 支付渠道 |
 | `pay_order_id` | `BIGINT` | 否 | - | 关联支付单ID |
-| `ar_id` | `BIGINT` | 否 | - | 关联应收单ID |
+| `ar_id` | `BIGINT` | 是 | - | 关联应收单ID（收款时必填） |
 | `amount_cents` | `BIGINT` | 否 | - | 交易金额（分） |
 | `operator_id` | `BIGINT` | 否 | - | 操作人用户ID |
 | `occurred_at` | `TIMESTAMP` | 否 | - | 资金实际发生时间（业务发生时间） |
 | `accounting_period` | `VARCHAR(7)` | 是 | - | 财务入账账期（YYYY-MM） |
+| `payable_id` | `BIGINT` | 是 | - | 关联应付单ID |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_fin_payment_txn_no` (`tenant_id`, `txn_no`)
 - INDEX `idx_fin_payment_txn_occurred` (`tenant_id`, `store_id`, `occurred_at`)
+- INDEX `idx_fin_payment_txn_payable` (`tenant_id`, `payable_id`)
 - INDEX `idx_fin_payment_txn_period` (`tenant_id`, `store_id`, `accounting_period`)
 
 物理外键：无
@@ -1173,6 +1250,11 @@
 | `freight_cents` | `BIGINT` | 否 | `0` | 运费（分） |
 | `status` | `VARCHAR(32)` | 否 | - | 采购单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/PARTIAL_RECEIVED-部分收货/COMPLETED-已完成/CANCELLED-已取消） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `settlement_owner` | `VARCHAR(32)` | 否 | `'TARGET_STORE'` | 应付归属（GROUP-集团/TARGET_STORE-目标门店） |
+| `approval_instance_id` | `BIGINT` | 是 | - | 采购审批实例ID |
+| `created_by` | `BIGINT` | 是 | - | 创建人用户ID |
+| `freight_allocated_cents` | `BIGINT` | 否 | `0` | 已分摊运费（分） |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
 
 索引与约束：
 
@@ -1203,6 +1285,110 @@
 
 - PRIMARY KEY (`id`)
 - INDEX `idx_aft_part_po_item_po` (`tenant_id`, `po_id`)
+
+物理外键：无
+
+### `aft_part_purchase_receipt`
+
+中文表备注：配件采购收货单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 收货门店ID |
+| `po_id` | `BIGINT` | 否 | - | 采购单ID |
+| `receipt_no` | `VARCHAR(64)` | 否 | - | 收货单号 |
+| `goods_tax_included_cents` | `BIGINT` | 否 | - | 实收含税货款（分） |
+| `freight_allocated_cents` | `BIGINT` | 否 | `0` | 本次分摊运费（分） |
+| `payable_cents` | `BIGINT` | 否 | - | 本次应付金额（分） |
+| `received_by` | `BIGINT` | 否 | - | 收货人用户ID |
+| `received_at` | `TIMESTAMP` | 否 | - | 收货时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_part_receipt_no` (`tenant_id`, `receipt_no`)
+- INDEX `idx_aft_part_receipt_po` (`tenant_id`, `po_id`, `received_at`)
+
+物理外键：无
+
+### `aft_part_purchase_receipt_item`
+
+中文表备注：配件采购收货单明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 收货门店ID |
+| `receipt_id` | `BIGINT` | 否 | - | 收货单ID |
+| `po_item_id` | `BIGINT` | 否 | - | 采购单明细ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID |
+| `qty` | `INT` | 否 | - | 实收数量 |
+| `freight_allocated_cents` | `BIGINT` | 否 | `0` | 本行分摊运费（分） |
+| `unit_cost_cents` | `BIGINT` | 否 | - | 不含税入库单价含运费分摊（分） |
+| `batch_id` | `BIGINT` | 否 | - | 生成FIFO批次ID |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_part_receipt_item_po_item` (`tenant_id`, `po_item_id`)
+- INDEX `idx_aft_part_receipt_item_receipt` (`tenant_id`, `receipt_id`)
+
+物理外键：无
+
+### `aft_part_purchase_return`
+
+中文表备注：配件采购退货单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 发起退货门店ID |
+| `po_id` | `BIGINT` | 否 | - | 采购单ID |
+| `receipt_id` | `BIGINT` | 否 | - | 来源收货单ID |
+| `supplier_id` | `BIGINT` | 否 | - | 供应商ID |
+| `return_no` | `VARCHAR(64)` | 否 | - | 采购退货单号 |
+| `reason` | `VARCHAR(512)` | 否 | - | 退货原因 |
+| `total_payable_reduction_cents` | `BIGINT` | 否 | `0` | 冲减应付金额（分） |
+| `created_by` | `BIGINT` | 否 | - | 操作人用户ID |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_part_return_no` (`tenant_id`, `return_no`)
+- INDEX `idx_aft_part_return_po` (`tenant_id`, `po_id`, `created_at`)
+
+物理外键：无
+
+### `aft_part_purchase_return_item`
+
+中文表备注：配件采购退货单明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 发起退货门店ID |
+| `return_id` | `BIGINT` | 否 | - | 退货单ID |
+| `receipt_item_id` | `BIGINT` | 否 | - | 原收货明细ID |
+| `po_item_id` | `BIGINT` | 否 | - | 采购单明细ID |
+| `batch_id` | `BIGINT` | 否 | - | 原入库批次ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID |
+| `qty` | `INT` | 否 | - | 退货数量 |
+| `freight_per_unit_cents` | `BIGINT` | 否 | `0` | 每单位运费分摊（分） |
+| `payable_reduction_cents` | `BIGINT` | 否 | - | 本行冲减应付金额（分） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_part_return_item_return` (`tenant_id`, `return_id`)
 
 物理外键：无
 

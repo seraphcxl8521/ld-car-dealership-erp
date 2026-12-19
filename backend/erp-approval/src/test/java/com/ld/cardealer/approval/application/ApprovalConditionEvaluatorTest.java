@@ -43,6 +43,20 @@ class ApprovalConditionEvaluatorTest {
     }
 
     @Test
+    void procurementScopeAndSettlementOwnerMatchStrings() {
+        Map<String, Object> facts = Map.of(
+                "purchase_scope", "GROUP_CENTRAL",
+                "settlement_owner", "GROUP");
+        assertThat(evaluator.matches("{\"purchase_scope\":\"GROUP_CENTRAL\"}", facts)).isTrue();
+        assertThat(evaluator.matches("{\"settlement_owner\":{\"in\":[\"GROUP\",\"TARGET_STORE\"]}}", facts))
+                .isTrue();
+        assertThat(evaluator.matches("{\"purchase_scope\":\"STORE\"}", facts)).isFalse();
+        evaluator.validate("{\"settlement_owner\":{\"in\":[\"GROUP\"]}}");
+        assertThatThrownBy(() -> evaluator.validate("{\"purchase_scope\":{\"regex\":\".*\"}}"))
+                .isInstanceOf(BizException.class);
+    }
+
+    @Test
     void invalidConditionsAreRejected() {
         assertThatThrownBy(() -> evaluator.validate("not-json")).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> evaluator.validate("{\"unknown\":1}")).isInstanceOf(BizException.class);

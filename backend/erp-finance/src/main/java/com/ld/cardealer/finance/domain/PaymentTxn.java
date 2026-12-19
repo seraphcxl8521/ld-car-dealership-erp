@@ -15,6 +15,7 @@ public class PaymentTxn {
     private String payChannel;
     private Long payOrderId;
     private Long arId;
+    private Long payableId;
     private Long amountCents;
     private Long operatorId;
     private LocalDateTime occurredAt;
@@ -83,6 +84,9 @@ public class PaymentTxn {
     public void setArId(Long arId) {
         this.arId = arId;
     }
+
+    public Long getPayableId() { return payableId; }
+    public void setPayableId(Long payableId) { this.payableId = payableId; }
 
     public Long getAmountCents() {
         return amountCents;

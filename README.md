@@ -2,7 +2,7 @@
 
 面向多门店 4S 店车行集团的**多租户 SaaS ERP**。仓库同时包含已定稿的架构、产品与领域设计文档，以及可本机运行的 Demo 垂直切片。
 
-> **当前状态（2026-12-19）**：架构与产品基线已定稿（ADR-001 ~ ADR-007、6 份 `Approved` 产品规格、离线架构总览与 6 大业务域交互泳道图）；可运行 Demo 已落地，覆盖 `采购入库 → VIN 在库 → 建单锁车 → 线下转账出纳复核 → PDI → 交车转客户档案`，并补齐交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限与 Agent 委托审计预留字段。目录模型按 ADR-007 落地为 `Brand → SPU → SKU`，数据库使用单一初始化基线，全部业务表与字段带中文注释；Demo 种子品牌为领克、极氪、吉利、宝马、奔驰。
+> **当前状态（2026-12-19）**：架构与产品基线已定稿（ADR-001 ~ ADR-007、6 份 `Approved` 产品规格、离线架构总览与 6 大业务域交互泳道图）；可运行 Demo 已落地，覆盖 `采购入库 → VIN 在库 → 建单锁车 → 线下转账出纳复核 → PDI → 交车转客户档案`，并补齐交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限与 Agent 委托审计预留字段；售后已落地配件调拨、盘点、反结算、返修、配件采购收货/退货、应付付款登记、销项发票登记/红冲/作废/重开与反结算发票卡控。目录模型按 ADR-007 落地为 `Brand → SPU → SKU`，数据库使用单一初始化基线，全部业务表与字段带中文注释；Demo 种子品牌为领克、极氪、吉利、宝马、奔驰。
 
 ## 快速开始（Demo）
 
@@ -23,9 +23,9 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 - **后端 Demo**：11 个 Maven 模块（`erp-common`、`erp-infra`、`erp-approval`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-bootstrap`）；完整 13 模块目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 - **平台运营**：`/platform/login`（Demo 账号 `platform-admin`）支持租户开通（初始化首店、9 个内置角色、集团管理员）、套餐与配额、暂停/恢复、限时技术支持授权与只读代登（`IMPERSONATED` 审计）；租户端 `/support-grants` 由 `GROUP_ADMIN` 签发/撤销授权。
-- **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车确认，以及售后工单与配件库存页面。
-- **数据库**：H2（MySQL 兼容模式）+ Flyway；56 张业务表，全部带中文表备注与字段注释（V1 基线 35 张 + V2 售后 13 张 + V6 平台运营 6 张 + V10 售后配件运营 2 张）；当前未上线，ADR-007 相关字段已并入单一 `V1` 基线。
-- **初始化与迁移**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)，并按 `V2__aftersales.sql`、`V3__aftersales_demo_seed.sql` 继续迁移。生产 Profile 不加载 demo 数据。
+- **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车确认、售后工单、配件库存、配件调拨、配件盘点、配件采购、应付管理与发票管理页面。
+- **数据库**：H2（MySQL 兼容模式）+ Flyway；62 张业务表，全部带中文表备注与字段注释（V1 基线 35 张 + V2 售后 13 张 + V6 平台运营 6 张 + V10 售后配件运营 2 张 + V12/V13 采购、应付与发票扩展 6 张）；当前未上线，ADR-007 相关字段已并入单一 `V1` 基线。
+- **初始化与迁移**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)，并按 `V2` ~ `V14` 迁移脚本继续迁移。生产 Profile 不加载 demo 数据。
 - **测试与文档生成**：后端测试覆盖初始化基线、中文注释、租户隔离、收款复核与交车链路；Playwright 覆盖主流程；[SchemaDocGenerator.java](backend/erp-bootstrap/src/test/java/com/ld/cardealer/bootstrap/SchemaDocGenerator.java) 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
 - **部署模板**：`deploy/local`（MySQL 8.0 + Redis 7 + MinIO 本地 Docker 仿真）与 `deploy/prod`（双 ECS 生产拓扑模板）。
 
@@ -55,7 +55,7 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 - **生产基线**：`backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（schema-only）。
 - **demo/local-docker 基线**：`backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql`，由公共基线 + `db/seed/demo/demo_seed.sql` 生成，一次 Flyway 初始化完成建表与演示数据；该文件禁止放入生产 classpath 初始化路径。
 - **后续迁移**：从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`。
-- **Schema 快照**：[docs/generated/db-schema.md](docs/generated/db-schema.md) 由 `make generate-db-schema` 生成，记录 56 张业务表、中文注释、字段与索引（V1 基线 35 张 + V2 售后 13 张 + V6 平台运营 6 张 + V10 售后配件运营 2 张）。
+- **Schema 快照**：[docs/generated/db-schema.md](docs/generated/db-schema.md) 由 `make generate-db-schema` 生成，记录 62 张业务表、中文注释、字段与索引（V1 基线 35 张 + V2 售后 13 张 + V6 平台运营 6 张 + V10 售后配件运营 2 张 + V12/V13 采购、应付与发票扩展 6 张）。
 
 ## 仓库结构
 

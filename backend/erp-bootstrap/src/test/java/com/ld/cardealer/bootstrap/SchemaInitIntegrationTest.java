@@ -34,7 +34,9 @@ class SchemaInitIntegrationTest {
                         "V4__tenant_branding.sql", "V5__tenant_branding_demo_seed.sql",
                         "V6__platform.sql", "V7__platform_demo_seed.sql",
                         "V8__approval_engine.sql", "V9__approval_engine_demo_seed.sql",
-                        "V10__aftersales_parts_ops.sql", "V11__aftersales_parts_ops_demo_seed.sql");
+                        "V10__aftersales_parts_ops.sql", "V11__aftersales_parts_ops_demo_seed.sql",
+                        "V12__parts_procurement_and_payables.sql", "V13__invoice_lifecycle.sql",
+                        "V14__parts_procurement_and_invoice_demo_seed.sql");
 
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
@@ -43,9 +45,12 @@ class SchemaInitIntegrationTest {
                 """, String.class);
 
         assertThat(tables)
-                .hasSize(56)
+                .hasSize(62)
                 .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
                         "mst_part_spu", "mst_part_sku", "sys_store_brand",
+                        "mst_supplier", "fin_payable", "aft_part_purchase_receipt",
+                        "aft_part_purchase_receipt_item", "aft_part_purchase_return",
+                        "aft_part_purchase_return_item",
                         "ext_esign_contract", "mst_file_object", "apr_rule", "apr_instance", "apr_task",
                         "fin_refund_order", "fin_invoice_record", "fin_vehicle_cost_item",
                         "fin_accounting_period", "mst_warehouse",
@@ -63,7 +68,7 @@ class SchemaInitIntegrationTest {
                 SELECT table_name, remarks FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 """);
-        assertThat(tableRemarks).hasSize(56).allSatisfy(row ->
+        assertThat(tableRemarks).hasSize(62).allSatisfy(row ->
                 assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
 
         List<Map<String, Object>> columns = jdbcTemplate.queryForList("""

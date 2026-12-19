@@ -15,7 +15,7 @@ public final class DataTableRegistry {
             "sys_store", "sys_role", "sys_permission", "sys_user", "sys_user_role", "sys_user_session",
             "sys_audit_log", "mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
             "mst_part_spu", "mst_part_sku", "mst_customer", "mst_customer_vehicle",
-            "mst_file_object", "sys_store_brand", "ext_esign_contract",
+            "mst_file_object", "mst_supplier", "sys_store_brand", "ext_esign_contract",
             "apr_rule"
     );
     private static final Set<String> STORE_SINGLE_TABLES = Set.of(
@@ -23,6 +23,7 @@ public final class DataTableRegistry {
             "sal_order", "sal_order_item", "sal_delivery_record",
             "fin_receivable", "fin_payment_order", "fin_payment_txn",
             "fin_refund_order", "fin_invoice_record", "fin_vehicle_cost_item", "fin_accounting_period",
+            "fin_payable",
             "apr_instance", "apr_task",
             "mst_warehouse",
             "aft_reception", "aft_work_order", "aft_work_order_labor", "aft_work_order_part",
@@ -32,10 +33,12 @@ public final class DataTableRegistry {
     );
     private static final Set<String> STORE_ITEM_INHERITED_TABLES = Set.of(
             "veh_purchase_order_item", "aft_part_purchase_order_item", "veh_transfer_order_item",
-            "aft_part_transfer_order_item"
+            "aft_part_transfer_order_item", "aft_part_purchase_receipt_item",
+            "aft_part_purchase_return_item"
     );
     private static final Set<String> COLLABORATIVE_TABLES = Set.of(
-            "veh_transfer_order", "aft_part_transfer_order", "aft_part_purchase_order"
+            "veh_transfer_order", "aft_part_transfer_order", "aft_part_purchase_order",
+            "aft_part_purchase_receipt", "aft_part_purchase_return"
     );
 
     static {

@@ -1,6 +1,7 @@
 package com.ld.cardealer.aftersales.api;
 
 import com.ld.cardealer.aftersales.application.AftersalesInventoryService;
+import com.ld.cardealer.aftersales.application.AftersalesPurchaseService;
 import com.ld.cardealer.aftersales.application.AftersalesReversalService;
 import com.ld.cardealer.aftersales.application.AftersalesService;
 import com.ld.cardealer.aftersales.application.AftersalesStocktakeService;
@@ -30,6 +31,7 @@ public class AftersalesController {
     private final AftersalesTransferService transferService;
     private final AftersalesStocktakeService stocktakeService;
     private final AftersalesReversalService reversalService;
+    private final AftersalesPurchaseService purchaseService;
     private final ApprovalFacade approvalFacade;
 
     public AftersalesController(AftersalesService aftersalesService,
@@ -37,12 +39,14 @@ public class AftersalesController {
                                 AftersalesTransferService transferService,
                                 AftersalesStocktakeService stocktakeService,
                                 AftersalesReversalService reversalService,
+                                AftersalesPurchaseService purchaseService,
                                 ApprovalFacade approvalFacade) {
         this.aftersalesService = aftersalesService;
         this.inventoryService = inventoryService;
         this.transferService = transferService;
         this.stocktakeService = stocktakeService;
         this.reversalService = reversalService;
+        this.purchaseService = purchaseService;
         this.approvalFacade = approvalFacade;
     }
 
@@ -282,5 +286,54 @@ public class AftersalesController {
     public ApiResponse<AftersalesReversalService.ReversalView> registerInvoiceRedFlush(
             @PathVariable long id, @RequestBody Map<String, String> body) {
         return ApiResponse.ok(reversalService.registerInvoiceRedFlush(id, body.get("note")));
+    }
+
+    @GetMapping("/purchase-orders")
+    public ApiResponse<List<Map<String, Object>>> purchaseOrders() {
+        return ApiResponse.ok(purchaseService.list());
+    }
+
+    @PostMapping("/purchase-orders")
+    public ApiResponse<AftersalesPurchaseService.PurchaseView> createPurchase(
+            @RequestBody AftersalesPurchaseService.CreatePurchaseRequest request) {
+        return ApiResponse.ok(purchaseService.create(request));
+    }
+
+    @GetMapping("/purchase-orders/{id}")
+    public ApiResponse<AftersalesPurchaseService.PurchaseView> purchaseDetail(@PathVariable long id) {
+        return ApiResponse.ok(purchaseService.detail(id));
+    }
+
+    @GetMapping("/purchase-orders/{id}/receipts")
+    public ApiResponse<List<Map<String, Object>>> purchaseReceipts(@PathVariable long id) {
+        return ApiResponse.ok(purchaseService.receipts(id));
+    }
+
+    @GetMapping("/purchase-orders/{id}/returns")
+    public ApiResponse<List<Map<String, Object>>> purchaseReturns(@PathVariable long id) {
+        return ApiResponse.ok(purchaseService.returns(id));
+    }
+
+    @PostMapping("/purchase-orders/{id}/submit")
+    public ApiResponse<AftersalesPurchaseService.PurchaseView> submitPurchase(@PathVariable long id) {
+        return ApiResponse.ok(purchaseService.submit(id));
+    }
+
+    @PostMapping("/purchase-orders/{id}/cancel")
+    public ApiResponse<AftersalesPurchaseService.PurchaseView> cancelPurchase(
+            @PathVariable long id, @RequestBody(required = false) Map<String, String> body) {
+        return ApiResponse.ok(purchaseService.cancel(id, body == null ? null : body.get("reason")));
+    }
+
+    @PostMapping("/purchase-orders/{id}/receipts")
+    public ApiResponse<Map<String, Object>> receivePurchase(
+            @PathVariable long id, @RequestBody AftersalesPurchaseService.ReceiveRequest request) {
+        return ApiResponse.ok(purchaseService.receive(id, request));
+    }
+
+    @PostMapping("/purchase-orders/{id}/returns")
+    public ApiResponse<Map<String, Object>> returnPurchase(
+            @PathVariable long id, @RequestBody AftersalesPurchaseService.ReturnRequest request) {
+        return ApiResponse.ok(purchaseService.returnParts(id, request));
     }
 }

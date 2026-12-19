@@ -12,12 +12,14 @@ public class PaymentOrder {
     private Long storeId;
     private String payOrderNo;
     private Long arId;
+    private Long payableId;
     private String bizType;
     private Long bizId;
     private String payChannel;
     private Long amountCents;
     private String status;
     private String voucherNote;
+    private Long voucherFileId;
     private Long confirmedBy;
     private LocalDateTime confirmedAt;
     private LocalDateTime createdAt;
@@ -61,6 +63,9 @@ public class PaymentOrder {
     public void setArId(Long arId) {
         this.arId = arId;
     }
+
+    public Long getPayableId() { return payableId; }
+    public void setPayableId(Long payableId) { this.payableId = payableId; }
 
     public String getBizType() {
         return bizType;
@@ -109,6 +114,9 @@ public class PaymentOrder {
     public void setVoucherNote(String voucherNote) {
         this.voucherNote = voucherNote;
     }
+
+    public Long getVoucherFileId() { return voucherFileId; }
+    public void setVoucherFileId(Long voucherFileId) { this.voucherFileId = voucherFileId; }
 
     public Long getConfirmedBy() {
         return confirmedBy;

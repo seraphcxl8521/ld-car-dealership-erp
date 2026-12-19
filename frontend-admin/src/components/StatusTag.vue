@@ -47,6 +47,11 @@ const map: Record<string, { label: string; type: 'success' | 'warning' | 'danger
   IN_PROGRESS: { label: '盘点中', type: 'warning' },
   REVERSAL: { label: '反结算', type: 'warning' },
   WITHDRAWN: { label: '已撤回', type: 'info' },
+  PARTIAL_RECEIVED: { label: '部分收货', type: 'warning' },
+  PARTIAL_PAID: { label: '部分付款', type: 'warning' },
+  RED_DASHED: { label: '已红冲', type: 'danger' },
+  VOIDED: { label: '已作废', type: 'info' },
+  REGISTERED: { label: '已登记', type: 'success' },
 }
 
 const current = computed(
