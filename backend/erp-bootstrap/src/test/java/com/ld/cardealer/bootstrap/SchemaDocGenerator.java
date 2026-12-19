@@ -27,7 +27,7 @@ import java.util.UUID;
 class SchemaDocGenerator {
 
     private static final List<String> PREFIX_ORDER = List.of(
-            "plt_", "sys_", "mst_", "apr_", "veh_", "sal_", "fin_", "ext_");
+            "plt_", "sys_", "mst_", "apr_", "veh_", "sal_", "fin_", "ext_", "aft_");
 
     @Test
     void generateSchemaDoc() throws Exception {
@@ -40,7 +40,7 @@ class SchemaDocGenerator {
         DriverManagerDataSource dataSource = new DriverManagerDataSource(url, "sa", "");
         Flyway flyway = Flyway.configure()
                 .dataSource(dataSource)
-                .locations("classpath:db/init/common")
+                .locations("classpath:db/init/common", "classpath:db/migration/common")
                 .load();
         flyway.migrate();
 
@@ -91,8 +91,8 @@ class SchemaDocGenerator {
                 .append('\n');
         markdown.append("- 数据库：").append(cell(product + " " + productVersion))
                 .append("（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）\n");
-        markdown.append("- 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/`")
-                .append("（生产基线，不加载 `db/init/demo` 演示数据）\n");
+        markdown.append("- 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + ")
+                .append("`db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）\n");
         markdown.append("- 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）\n");
         markdown.append("- 来源提交：`").append(System.getProperty("schema.doc.commit", "unknown"))
                 .append("`（工作区 ").append(System.getProperty("schema.doc.worktree", "unknown"))

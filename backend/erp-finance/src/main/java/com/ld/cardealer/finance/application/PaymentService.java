@@ -63,7 +63,7 @@ public class PaymentService {
     @Transactional
     public PaymentOrder createTransfer(CreateTransferRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_CONSULTANT")) {
+        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_CONSULTANT", "SERVICE_ADVISOR")) {
             throw BizException.forbidden("Current role cannot create a transfer payment");
         }
         Money.requirePositive(request.amountCents(), "amountCents");
@@ -104,24 +104,26 @@ public class PaymentService {
                 || !pay.getTenantId().equals(current.tenantId())) {
             throw BizException.notFound("Payment order is not in the current store");
         }
-        if (!"PENDING_CASHIER_CONFIRM".equals(pay.getStatus())) {
+        int confirmed = paymentOrderMapper.confirmPending(
+                current.tenantId(), current.currentStoreId(), pay.getId(),
+                current.userId(), LocalDateTime.now());
+        if (confirmed == 0) {
             throw BizException.conflict("Payment order is not waiting for cashier confirmation");
         }
-        Receivable ar = receivableFacade.requireForStore(
-                current.tenantId(), current.currentStoreId(), pay.getArId());
-        long received = ar.getReceivedCents() + pay.getAmountCents();
-        if (received > ar.getReceivableCents()) {
-            throw BizException.badRequest("Confirmed amount exceeds receivable");
-        }
-
         pay.setStatus("SUCCESS");
         pay.setConfirmedBy(current.userId());
         pay.setConfirmedAt(LocalDateTime.now());
-        paymentOrderMapper.updateById(pay);
 
-        ar.setReceivedCents(received);
-        ar.setStatus(received == ar.getReceivableCents() ? "PAID" : "PARTIAL_PAID");
-        receivableMapper.updateById(ar);
+        Receivable ar = receivableFacade.requireForStore(
+                current.tenantId(), current.currentStoreId(), pay.getArId());
+        if (ar.getReceivedCents() + pay.getAmountCents() > ar.getReceivableCents()) {
+            throw BizException.badRequest("Confirmed amount exceeds receivable");
+        }
+        int applied = receivableMapper.applyPayment(
+                current.tenantId(), current.currentStoreId(), ar.getId(), pay.getAmountCents());
+        if (applied == 0) {
+            throw BizException.conflict("Receivable was changed by another confirmation; retry");
+        }
 
         PaymentTxn txn = new PaymentTxn();
         txn.setId(IdWorker.getId());
@@ -137,10 +139,8 @@ public class PaymentService {
         txn.setAccountingPeriod(YearMonth.now().toString());
         paymentTxnMapper.insert(txn);
 
-        if ("PAID".equals(ar.getStatus()) && "VEHICLE_SALES".equals(ar.getBizType())) {
-            eventPublisher.publishEvent(new ReceivablePaidEvent(
-                    current.tenantId(), current.currentStoreId(), ar.getBizId()));
-        }
+        eventPublisher.publishEvent(new ReceivablePaidEvent(
+                current.tenantId(), current.currentStoreId(), ar.getBizType(), ar.getBizId()));
 
         auditService.record("WRITE", "CASHIER_CONFIRMED_PAYMENT", "PAYMENT_ORDER", pay.getId(),
                 pay.getPayOrderNo(), null, "Cashier confirmed bank transfer", "SUCCESS");

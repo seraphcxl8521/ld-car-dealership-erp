@@ -39,9 +39,10 @@ public interface VehicleMapper extends BaseMapper<VehicleUnit> {
                 delivered_at = CURRENT_TIMESTAMP,
                 version = version + 1
             WHERE tenant_id = #{tenantId} AND id = #{vehicleId} AND version = #{version}
-              AND status = 'SALES_LOCKED'
+              AND status = 'SALES_LOCKED' AND locked_biz_type = 'SALES_ORDER'
+              AND locked_biz_id = #{orderId}
             """)
-    int deliverVehicle(long tenantId, long vehicleId, int version);
+    int deliverVehicle(long tenantId, long vehicleId, int version, long orderId);
 
     @Insert("""
             INSERT INTO veh_vehicle_txn

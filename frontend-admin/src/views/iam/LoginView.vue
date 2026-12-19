@@ -19,6 +19,11 @@ const accounts = [
   { label: '门店出纳 · A1 店', tenantId: 1001, username: 'cashier-a1' },
   { label: '集团管理员 · 跨门店', tenantId: 1001, username: 'admin-a' },
   { label: '租户 B 销售 · B1 店', tenantId: 1002, username: 'sales-b1' },
+  { label: '服务顾问 · A1 店', tenantId: 1001, username: 'sa-a1' },
+  { label: '维修技师 · A1 店', tenantId: 1001, username: 'tech-a1' },
+  { label: '质检员 · A1 店', tenantId: 1001, username: 'qc-a1' },
+  { label: '配件库管 · A1 店', tenantId: 1001, username: 'parts-a1' },
+  { label: '售后经理 · A1 店', tenantId: 1001, username: 'aftmgr-a1' },
 ]
 
 function pickAccount(account: (typeof accounts)[number]) {

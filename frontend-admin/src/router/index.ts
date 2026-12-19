@@ -8,6 +8,9 @@ import SalesOrderListView from '../views/sales/SalesOrderListView.vue'
 import SalesOrderDetailView from '../views/sales/SalesOrderDetailView.vue'
 import CashierReviewView from '../views/finance/CashierReviewView.vue'
 import DeliveryView from '../views/sales/DeliveryView.vue'
+import WorkOrderListView from '../views/aftersales/WorkOrderListView.vue'
+import WorkOrderDetailView from '../views/aftersales/WorkOrderDetailView.vue'
+import PartsStockView from '../views/aftersales/PartsStockView.vue'
 import { useSessionStore } from '../stores/session'
 
 const router = createRouter({
@@ -26,6 +29,9 @@ const router = createRouter({
         { path: 'sales-orders/:id', component: SalesOrderDetailView },
         { path: 'finance/cashier', component: CashierReviewView },
         { path: 'delivery/:orderId', component: DeliveryView },
+        { path: 'aftersales/work-orders', component: WorkOrderListView },
+        { path: 'aftersales/work-orders/:id', component: WorkOrderDetailView },
+        { path: 'aftersales/parts', component: PartsStockView },
       ],
     },
   ],

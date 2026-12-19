@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
@@ -15,6 +15,27 @@ const vehicle = ref<VehicleUnit | null>(null)
 const result = ref<DeliveryResult | null>(null)
 const delivering = ref(false)
 const certificateLoading = ref(false)
+const handingOver = ref(false)
+
+const allReceivablesPaid = computed(() =>
+  (detail.value?.receivables ?? []).every((ar) => ar.status === 'PAID'))
+const pendingReceivables = computed(() =>
+  (detail.value?.receivables ?? []).filter((ar) => ar.status !== 'PAID'))
+const receivedCents = computed(() =>
+  (detail.value?.receivables ?? []).reduce((sum, ar) => sum + Number(ar.receivedCents), 0))
+const certDeferred = computed(() =>
+  vehicle.value?.certStatus === 'PLEDGED' || vehicle.value?.certStatus === 'NOT_ARRIVED')
+const financeDeferred = computed(() =>
+  (detail.value?.receivables ?? []).some(
+    (ar) => ar.feeCategory === 'LOAN_BALANCE' && ar.status !== 'PAID'))
+const specialDeliveryApproved = computed(() =>
+  detail.value?.specialDelivery?.approved === true)
+const readyForDelivery = computed(() =>
+  vehicle.value?.pdiStatus === 'PASSED'
+  && (detail.value?.order.paymentMethod === 'FINANCE'
+    ? allReceivablesPaid.value || (financeDeferred.value && specialDeliveryApproved.value)
+    : allReceivablesPaid.value)
+  && (!certDeferred.value || specialDeliveryApproved.value))
 
 async function load() {
   detail.value = await api<SalesOrderDetail>(`/api/sales-orders/${orderId}`)
@@ -48,6 +69,23 @@ async function redeemCertificate() {
   }
 }
 
+async function handoverCertificate() {
+  if (!vehicle.value) return
+  handingOver.value = true
+  try {
+    await api(`/api/vehicles/${vehicle.value.id}/certificate/handover`, { method: 'POST' })
+    ElMessage.success('合格证已移交给车主')
+    await load()
+    if (result.value && vehicle.value) {
+      result.value = { ...result.value, vehicle: vehicle.value }
+    }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '合格证移交失败')
+  } finally {
+    handingOver.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -67,7 +105,12 @@ onMounted(load)
         <el-descriptions-item label="车辆状态"><StatusTag :status="vehicle?.status ?? 'UNKNOWN'" /></el-descriptions-item>
         <el-descriptions-item label="PDI"><StatusTag :status="vehicle?.pdiStatus ?? 'UNKNOWN'" /></el-descriptions-item>
         <el-descriptions-item label="应收">
-          <StatusTag :status="detail.receivables[0]?.status ?? 'UNKNOWN'" />
+          <StatusTag :status="allReceivablesPaid ? 'PAID' : 'UNPAID'" />
+        </el-descriptions-item>
+        <el-descriptions-item v-if="pendingReceivables.length" label="未结应收">
+          <div v-for="ar in pendingReceivables" :key="ar.id">
+            {{ ar.feeCategory }} <StatusTag :status="ar.status" />
+          </div>
         </el-descriptions-item>
         <el-descriptions-item label="合格证">
           <StatusTag :status="vehicle?.certStatus ?? 'UNKNOWN'" />
@@ -76,27 +119,39 @@ onMounted(load)
           <MoneyText :cents="detail.order.vehicleSalePriceCents" />
         </el-descriptions-item>
         <el-descriptions-item label="已收">
-          <MoneyText :cents="detail.receivables[0]?.receivedCents" />
+          <MoneyText :cents="receivedCents" />
         </el-descriptions-item>
       </el-descriptions>
       <el-alert
-        v-if="vehicle?.pdiStatus !== 'PASSED' || detail.receivables[0]?.status !== 'PAID'
-          || vehicle?.certStatus === 'PLEDGED' || vehicle?.certStatus === 'NOT_ARRIVED'"
+        v-if="!readyForDelivery"
         class="alert"
         type="warning"
         title="交车条件未满足"
         description="必须 PDI 合格、应收结清且合格证在店/已赎回；例外需店长与财务特批。"
         :closable="false"
       />
+      <el-alert
+        v-if="detail.specialDelivery"
+        class="alert"
+        type="info"
+        :title="`交车特批：${detail.specialDelivery.exceptionTypes.join(' / ')}`"
+        :description="`状态：${detail.specialDelivery.status ?? (detail.specialDelivery.approved ? 'APPROVED' : 'PENDING_APPROVAL')}`"
+        :closable="false"
+      />
       <el-button
-        v-if="vehicle && (vehicle.certStatus === 'PLEDGED' || vehicle.certStatus === 'NOT_ARRIVED')"
+        v-if="vehicle && certDeferred"
         class="cert-btn"
         :loading="certificateLoading"
         @click="redeemCertificate"
       >
         登记合格证已赎回
       </el-button>
-      <el-button type="success" class="deliver-btn" :loading="delivering" @click="deliver">
+      <el-button
+        type="success"
+        class="deliver-btn"
+        :loading="delivering"
+        @click="deliver"
+      >
         确认交车
       </el-button>
     </el-card>
@@ -108,10 +163,35 @@ onMounted(load)
             <el-descriptions-item label="订单状态"><StatusTag :status="result.order.status" /></el-descriptions-item>
             <el-descriptions-item label="车辆状态"><StatusTag :status="result.vehicle.status" /></el-descriptions-item>
             <el-descriptions-item label="应收">
-              <StatusTag :status="result.receivable.status" />
+              <div v-for="ar in result.receivables" :key="ar.id">
+                {{ ar.feeCategory }} <StatusTag :status="ar.status" />
+              </div>
+            </el-descriptions-item>
+            <el-descriptions-item label="合格证">
+              <StatusTag :status="vehicle?.certStatus ?? result.vehicle.certStatus" />
             </el-descriptions-item>
             <el-descriptions-item label="客户车辆档案 ID">{{ result.customerVehicleId }}</el-descriptions-item>
+            <el-descriptions-item v-if="result.margin" label="双口径毛利（快照 / 动态）">
+              <MoneyText :cents="result.margin.snapshotGrossMarginCents" /> /
+              <MoneyText :cents="result.margin.dynamicGrossMarginCents" />
+            </el-descriptions-item>
           </el-descriptions>
+          <el-button
+            v-if="vehicle?.certStatus === 'PLEDGED' || vehicle?.certStatus === 'NOT_ARRIVED'"
+            class="cert-btn"
+            :loading="certificateLoading"
+            @click="redeemCertificate"
+          >
+            登记合格证已赎回
+          </el-button>
+          <el-button
+            v-if="vehicle?.certStatus === 'REDEEMED'"
+            class="cert-btn"
+            :loading="handingOver"
+            @click="handoverCertificate"
+          >
+            登记合格证已移交车主
+          </el-button>
         </template>
       </el-result>
     </el-card>

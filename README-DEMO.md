@@ -67,7 +67,7 @@ make generate-db-init
 make generate-db-schema   # 更新 docs/generated/db-schema.md
 ```
 
-后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。
+后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。V2 已加入售后工单与配件 FIFO 表结构（迁移到 48 张表），V3 为售后 demo seed。
 
 ## 验证
 
@@ -91,7 +91,7 @@ make verify-e2e
 ## 目录
 
 ```text
-backend/             8 个 Maven 模块，只包含本切片实际使用的模块
+backend/             9 个 Maven 模块，只包含本切片实际使用的模块
 frontend-admin/      Vue 3 + TypeScript + Element Plus
 frontend-mobile/     仅保留移动端边界说明
 e2e/                 Playwright 主流程测试
@@ -103,5 +103,5 @@ docs/                既有产品、架构和流程图文档
 
 - H2 用于本地 demo（MySQL 兼容模式）；MySQL 8.0 目标环境仍需单独执行迁移验证（本轮已在 MySQL 8.0.46 空库验证单一基线）。
 - 未接真实电子签章、支付、OCR、企微/钉钉、OSS。
-- 未实现售后、CRM、完整审批引擎、移动端页面；已实现 `SPECIAL_DELIVERY` 交车特批最小闭环。本地 Docker 仿真与双 ECS 生产部署模板已提供，但业务代码尚未接入 Redis / Outbox。
+- 售后已提供工单、电子委托书、增项确认、FIFO 发料/退料、折让审批、结算与配件库存演示；CRM、完整审批引擎、移动端页面仍未实现。已实现 `SPECIAL_DELIVERY` 交车特批最小闭环。本地 Docker 仿真与双 ECS 生产部署模板已提供，但业务代码尚未接入 Redis / Outbox。
 - 字段级 PII 加密、生产级审计归档、完整 RBAC 管理界面不在本轮范围。

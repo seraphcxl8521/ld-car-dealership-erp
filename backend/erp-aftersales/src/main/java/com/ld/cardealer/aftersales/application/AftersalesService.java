@@ -1,0 +1,826 @@
+package com.ld.cardealer.aftersales.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.ld.cardealer.aftersales.domain.AftReception;
+import com.ld.cardealer.aftersales.domain.AftWorkOrder;
+import com.ld.cardealer.aftersales.domain.AftWorkOrderLabor;
+import com.ld.cardealer.aftersales.domain.AftWorkOrderPart;
+import com.ld.cardealer.aftersales.infrastructure.AftReceptionMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderLaborMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
+import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.Money;
+import com.ld.cardealer.finance.api.ReceivableFacade;
+import com.ld.cardealer.finance.domain.Receivable;
+import com.ld.cardealer.infra.approval.ApprovalCompletedEvent;
+import com.ld.cardealer.infra.approval.ApprovalFacade;
+import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.integration.ContractFacade;
+import com.ld.cardealer.infra.tenant.TenantContext;
+import com.ld.cardealer.master.api.CustomerFacade;
+import com.ld.cardealer.master.api.CustomerVehicleFacade;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class AftersalesService {
+
+    private static final List<String> READ_ONLY_STATUSES = List.of("SETTLED", "CLOSED", "CANCELLED");
+
+    public record LaborCatalogItem(String laborCode, String laborName, BigDecimal stdHours,
+                                   long hourPriceCents) {
+    }
+
+    public record CreateReceptionRequest(String vin, String plateNo, Long customerId, Long customerVehicleId,
+                                         Integer mileageKm, Integer fuelLevelPct, String customerComplaint,
+                                         String damageMarksJson, List<Long> photoFileIds, String ocrRawJson) {
+    }
+
+    public record CreateLaborLine(String laborCode, String laborName, BigDecimal stdHours,
+                                  long hourPriceCents, String payerType, Long payerId) {
+    }
+
+    public record CreatePartLine(long partSkuId, int qty, String payerType, Long payerId) {
+    }
+
+    public record CreateWorkOrderRequest(long receptionId, String repairType, Long origWoId,
+                                         List<CreateLaborLine> labors, List<CreatePartLine> parts) {
+    }
+
+    public record AddAddendumRequest(List<CreateLaborLine> labors, List<CreatePartLine> parts) {
+    }
+
+    public record DispatchRequest(long technicianId) {
+    }
+
+    public record DiscountRequest(long discountCents, String reason) {
+    }
+
+    public record DetailView(AftWorkOrder workOrder, AftReception reception,
+                             List<AftWorkOrderLabor> labors, List<AftWorkOrderPart> parts,
+                             List<Receivable> receivables, List<ContractFacade.ContractView> contracts,
+                             ApprovalFacade.ApprovalResult discountApproval,
+                             List<Map<String, Object>> stockTxns,
+                             List<AftersalesInventoryService.StockView> stock) {
+    }
+
+    private final AftReceptionMapper receptionMapper;
+    private final AftWorkOrderMapper workOrderMapper;
+    private final AftWorkOrderLaborMapper laborMapper;
+    private final AftWorkOrderPartMapper partMapper;
+    private final AftersalesInventoryService inventoryService;
+    private final ReceivableFacade receivableFacade;
+    private final ApprovalFacade approvalFacade;
+    private final ContractFacade contractFacade;
+    private final AuditService auditService;
+    private final CustomerFacade customerFacade;
+    private final CustomerVehicleFacade customerVehicleFacade;
+    private final JdbcTemplate jdbcTemplate;
+    private final long addendumEsignThresholdCents;
+
+    public AftersalesService(AftReceptionMapper receptionMapper, AftWorkOrderMapper workOrderMapper,
+                             AftWorkOrderLaborMapper laborMapper, AftWorkOrderPartMapper partMapper,
+                             AftersalesInventoryService inventoryService, ReceivableFacade receivableFacade,
+                             ApprovalFacade approvalFacade, ContractFacade contractFacade,
+                             AuditService auditService, CustomerFacade customerFacade,
+                             CustomerVehicleFacade customerVehicleFacade, JdbcTemplate jdbcTemplate,
+                             @Value("${demo.aftersales.addendum-esign-threshold-cents:50000}")
+                             long addendumEsignThresholdCents) {
+        this.receptionMapper = receptionMapper;
+        this.workOrderMapper = workOrderMapper;
+        this.laborMapper = laborMapper;
+        this.partMapper = partMapper;
+        this.inventoryService = inventoryService;
+        this.receivableFacade = receivableFacade;
+        this.approvalFacade = approvalFacade;
+        this.contractFacade = contractFacade;
+        this.auditService = auditService;
+        this.customerFacade = customerFacade;
+        this.customerVehicleFacade = customerVehicleFacade;
+        this.jdbcTemplate = jdbcTemplate;
+        this.addendumEsignThresholdCents = addendumEsignThresholdCents;
+    }
+
+    public List<LaborCatalogItem> laborCatalog() {
+        return List.of(
+                new LaborCatalogItem("MAINTENANCE_BASIC", "基础保养工时", new BigDecimal("1.00"), 15000L),
+                new LaborCatalogItem("BRAKE_REPLACE", "更换刹车片工时", new BigDecimal("1.50"), 20000L),
+                new LaborCatalogItem("DIAGNOSIS", "故障诊断工时", new BigDecimal("1.00"), 18000L),
+                new LaborCatalogItem("PDI_INSTALL", "PDI 装潢工时", new BigDecimal("2.00"), 26000L));
+    }
+
+    @Transactional
+    public AftReception createReception(CreateReceptionRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "SERVICE_ADVISOR")) {
+            throw BizException.forbidden("Current role cannot create a reception");
+        }
+        if (request.vin() == null || request.vin().isBlank()) {
+            throw BizException.badRequest("vin is required");
+        }
+        String vin = request.vin().trim().toUpperCase();
+        String plateNo = request.plateNo() == null || request.plateNo().isBlank()
+                ? null : request.plateNo().trim();
+        Map<String, Object> existingVehicle = jdbcTemplate.queryForList("""
+                SELECT id, customer_id FROM mst_customer_vehicle
+                WHERE tenant_id = ? AND vin = ?
+                """, current.tenantId(), vin).stream().findFirst().orElse(null);
+        long customerId;
+        long customerVehicleId;
+        if (existingVehicle != null) {
+            customerVehicleId = ((Number) existingVehicle.get("id")).longValue();
+            customerId = request.customerId() != null
+                    ? request.customerId() : ((Number) existingVehicle.get("customer_id")).longValue();
+            customerFacade.requireCustomer(customerId);
+        } else {
+            if (request.customerId() == null) {
+                throw BizException.badRequest("customerId is required for an external vehicle");
+            }
+            customerId = request.customerId();
+            customerFacade.requireCustomer(customerId);
+            customerVehicleId = customerVehicleFacade.createExternal(customerId, vin, plateNo);
+        }
+        String ocrJson = request.ocrRawJson();
+        if (ocrJson == null) {
+            ocrJson = "{\"source\":\"DEMO_OCR\",\"vin\":\"" + vin + "\",\"plateNo\":\""
+                    + (plateNo == null ? "" : plateNo) + "\"}";
+        }
+        String photosJson = null;
+        if (request.photoFileIds() != null && !request.photoFileIds().isEmpty()) {
+            long receptionPlaceholder = IdWorker.getId();
+            List<String> ids = new ArrayList<>();
+            for (Long fileId : request.photoFileIds()) {
+                ids.add(String.valueOf(fileId));
+            }
+            photosJson = "[" + String.join(",", ids) + "]";
+        }
+        AftReception reception = new AftReception();
+        reception.setId(IdWorker.getId());
+        reception.setTenantId(current.tenantId());
+        reception.setStoreId(current.currentStoreId());
+        reception.setReceptionNo("RC-" + reception.getId());
+        reception.setCustomerId(customerId);
+        reception.setCustomerVehicleId(customerVehicleId);
+        reception.setVin(vin);
+        reception.setPlateNo(plateNo);
+        reception.setServiceAdvisorId(current.userId());
+        reception.setMileageKm(request.mileageKm());
+        reception.setFuelLevelPct(request.fuelLevelPct());
+        reception.setOcrRawJson(ocrJson);
+        reception.setInspectionPhotoIdsJson(photosJson);
+        reception.setDamageMarksJson(request.damageMarksJson());
+        reception.setCustomerComplaint(request.customerComplaint());
+        reception.setStatus("DRAFT");
+        reception.setCreatedAt(LocalDateTime.now());
+        receptionMapper.insert(reception);
+        auditService.record("WRITE", "AFT_RECEPTION_CREATED", "AFT_RECEPTION", reception.getId(),
+                reception.getReceptionNo(), vin, "Reception created", "SUCCESS");
+        return reception;
+    }
+
+    public List<AftReception> listReceptions() {
+        TenantContext.CurrentUser current = TenantContext.require();
+        return receptionMapper.selectList(new LambdaQueryWrapper<AftReception>()
+                .eq(AftReception::getStoreId, current.currentStoreId())
+                .orderByDesc(AftReception::getId));
+    }
+
+    @Transactional
+    public AftWorkOrder createWorkOrder(CreateWorkOrderRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "SERVICE_ADVISOR")) {
+            throw BizException.forbidden("Current role cannot create a work order");
+        }
+        AftReception reception = receptionMapper.selectById(request.receptionId());
+        if (reception == null || !reception.getTenantId().equals(current.tenantId())
+                || !reception.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Reception not found in the current store");
+        }
+        if (!"DRAFT".equals(reception.getStatus())) {
+            throw BizException.conflict("Reception is not DRAFT");
+        }
+        String repairType = request.repairType() == null ? "MAINTENANCE" : request.repairType();
+        if (!List.of("MAINTENANCE", "REPAIR", "ACCIDENT", "WARRANTY", "PDI_INSTALL", "REWORK")
+                .contains(repairType)) {
+            throw BizException.badRequest("Unsupported repairType");
+        }
+        if ("REWORK".equals(repairType) && request.origWoId() == null) {
+            throw BizException.badRequest("origWoId is required for REWORK");
+        }
+        AftWorkOrder wo = new AftWorkOrder();
+        wo.setId(IdWorker.getId());
+        wo.setTenantId(current.tenantId());
+        wo.setStoreId(current.currentStoreId());
+        wo.setWoNo("WO-" + wo.getId());
+        wo.setReceptionId(reception.getId());
+        wo.setOrigWoId(request.origWoId());
+        wo.setCustomerId(reception.getCustomerId());
+        wo.setCustomerVehicleId(reception.getCustomerVehicleId());
+        wo.setVin(reception.getVin());
+        wo.setPlateNo(reception.getPlateNo());
+        wo.setServiceAdvisorId(current.userId());
+        wo.setRepairType(repairType);
+        wo.setIsWaitingParts(false);
+        wo.setHasPendingAddendum(false);
+        wo.setLaborTotalCents(0L);
+        wo.setPartTotalCents(0L);
+        wo.setDiscountCents(0L);
+        wo.setReceivableTotalCents(0L);
+        wo.setPaidTotalCents(0L);
+        wo.setStatus("RECEPTION");
+        wo.setCreatedAt(LocalDateTime.now());
+        workOrderMapper.insert(wo);
+        addLines(wo, request.labors(), request.parts(), false);
+        reception.setStatus("CONVERTED");
+        receptionMapper.updateById(reception);
+        auditService.record("WRITE", "AFT_WORK_ORDER_CREATED", "WORK_ORDER", wo.getId(),
+                wo.getWoNo(), wo.getVin(), "Work order created", "SUCCESS");
+        return wo;
+    }
+
+    private void addLines(AftWorkOrder wo, List<CreateLaborLine> labors, List<CreatePartLine> parts,
+                          boolean addendum) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (labors != null) {
+            for (CreateLaborLine line : labors) {
+                AftWorkOrderLabor labor = new AftWorkOrderLabor();
+                labor.setId(IdWorker.getId());
+                labor.setTenantId(current.tenantId());
+                labor.setStoreId(current.currentStoreId());
+                labor.setWoId(wo.getId());
+                labor.setLaborCode(line.laborCode() == null ? "CUSTOM" : line.laborCode());
+                labor.setLaborName(line.laborName() == null ? "维修工时" : line.laborName());
+                BigDecimal hours = line.stdHours() == null ? BigDecimal.ONE : line.stdHours();
+                labor.setStdHours(hours);
+                Money.requirePositive(line.hourPriceCents(), "hourPriceCents");
+                labor.setHourPriceCents(line.hourPriceCents());
+                long amount = BigDecimal.valueOf(line.hourPriceCents()).multiply(hours)
+                        .setScale(0, RoundingMode.HALF_UP).longValueExact();
+                labor.setDiscountCents(0L);
+                labor.setAmountCents(amount);
+                String payerType = line.payerType() == null ? "CUSTOMER" : line.payerType();
+                if (!List.of("CUSTOMER", "INSURANCE", "OEM_WARRANTY", "STORE_INTERNAL").contains(payerType)) {
+                    throw BizException.badRequest("Unsupported payerType");
+                }
+                labor.setPayerType(payerType);
+                labor.setPayerId(line.payerId());
+                labor.setIsAddendum(addendum);
+                labor.setAddendumConfirmed(!addendum);
+                labor.setStatus("PENDING");
+                labor.setCreatedAt(LocalDateTime.now());
+                laborMapper.insert(labor);
+            }
+        }
+        if (parts != null) {
+            for (CreatePartLine line : parts) {
+                if (line.qty() <= 0) {
+                    throw BizException.badRequest("Part quantity must be positive");
+                }
+                Map<String, Object> sku = jdbcTemplate.queryForMap("""
+                        SELECT k.sku_code, k.sku_name, k.retail_price_cents, p.brand_id
+                        FROM mst_part_sku k JOIN mst_part_spu p ON p.id = k.spu_id
+                        WHERE k.tenant_id = ? AND k.id = ?
+                        """, current.tenantId(), line.partSkuId());
+                long brandId = ((Number) sku.get("brand_id")).longValue();
+                Long authorized = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*) FROM sys_store_brand
+                        WHERE tenant_id = ? AND store_id = ? AND brand_id = ? AND status = 'ACTIVE'
+                        """, Long.class, current.tenantId(), current.currentStoreId(), brandId);
+                if (authorized == null || authorized == 0) {
+                    throw BizException.forbidden("Store is not authorized for this part brand");
+                }
+                AftWorkOrderPart part = new AftWorkOrderPart();
+                part.setId(IdWorker.getId());
+                part.setTenantId(current.tenantId());
+                part.setStoreId(current.currentStoreId());
+                part.setWoId(wo.getId());
+                part.setPartSkuId(line.partSkuId());
+                part.setPartCode((String) sku.get("sku_code"));
+                part.setPartName((String) sku.get("sku_name"));
+                part.setReqQty(line.qty());
+                part.setIssuedQty(0);
+                part.setReturnedQty(0);
+                long salePrice = ((Number) sku.get("retail_price_cents")).longValue();
+                part.setSalePriceCents(salePrice);
+                part.setFifoCostTotalCents(0L);
+                part.setDiscountCents(0L);
+                part.setAmountCents(salePrice * line.qty());
+                String payerType = line.payerType() == null ? "CUSTOMER" : line.payerType();
+                if (!List.of("CUSTOMER", "INSURANCE", "OEM_WARRANTY", "STORE_INTERNAL").contains(payerType)) {
+                    throw BizException.badRequest("Unsupported payerType");
+                }
+                part.setPayerType(payerType);
+                part.setPayerId(line.payerId());
+                part.setIsAddendum(addendum);
+                part.setAddendumConfirmed(!addendum);
+                part.setCreatedAt(LocalDateTime.now());
+                partMapper.insert(part);
+            }
+        }
+    }
+
+    @Transactional
+    public AftWorkOrder quote(long woId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if (!"RECEPTION".equals(wo.getStatus()) && !"ESTIMATED".equals(wo.getStatus())) {
+            throw BizException.conflict("Work order cannot be quoted from " + wo.getStatus());
+        }
+        recalcTotals(wo);
+        wo.setStatus("ESTIMATED");
+        workOrderMapper.updateById(wo);
+        auditService.record("WRITE", "AFT_WORK_ORDER_QUOTED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Work order quoted", "SUCCESS");
+        return wo;
+    }
+
+    private void recalcTotals(AftWorkOrder wo) {
+        List<AftWorkOrderLabor> labors = listLabors(wo.getId());
+        List<AftWorkOrderPart> parts = listParts(wo.getId());
+        long laborTotal = labors.stream().mapToLong(l -> l.getAmountCents() - l.getDiscountCents()).sum();
+        long partTotal = parts.stream().mapToLong(p -> p.getAmountCents() - p.getDiscountCents()).sum();
+        long subtotal = laborTotal + partTotal;
+        long discount = wo.getDiscountCents() == null ? 0 : wo.getDiscountCents();
+        if (discount > subtotal) {
+            throw BizException.badRequest("Discount exceeds subtotal");
+        }
+        wo.setLaborTotalCents(laborTotal);
+        wo.setPartTotalCents(partTotal);
+        wo.setReceivableTotalCents(subtotal - discount);
+    }
+
+    public List<AftWorkOrder> listWorkOrders() {
+        TenantContext.CurrentUser current = TenantContext.require();
+        return workOrderMapper.selectList(new LambdaQueryWrapper<AftWorkOrder>()
+                .eq(AftWorkOrder::getStoreId, current.currentStoreId())
+                .orderByDesc(AftWorkOrder::getId));
+    }
+
+    public DetailView detail(long woId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        AftReception reception = wo.getReceptionId() == null ? null
+                : receptionMapper.selectById(wo.getReceptionId());
+        return new DetailView(wo, reception, listLabors(woId), listParts(woId),
+                receivableFacade.listByBiz(current.tenantId(), current.currentStoreId(), "WORK_ORDER", woId),
+                contractFacade.listForBiz(current.currentStoreId(), "AFTERSALES_AUTH", woId),
+                approvalFacade.findByBiz("AFTER_DISCOUNT", woId),
+                inventoryService.listTxn(woId), inventoryService.listStock());
+    }
+
+    private List<AftWorkOrderLabor> listLabors(long woId) {
+        return laborMapper.selectList(new LambdaQueryWrapper<AftWorkOrderLabor>()
+                .eq(AftWorkOrderLabor::getWoId, woId).orderByAsc(AftWorkOrderLabor::getId));
+    }
+
+    private List<AftWorkOrderPart> listParts(long woId) {
+        return partMapper.selectList(new LambdaQueryWrapper<AftWorkOrderPart>()
+                .eq(AftWorkOrderPart::getWoId, woId).orderByAsc(AftWorkOrderPart::getId));
+    }
+
+    public List<ContractFacade.ContractView> contracts(long woId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireWorkOrder(current, woId);
+        return contractFacade.listForBiz(current.currentStoreId(), "AFTERSALES_AUTH", woId);
+    }
+
+    @Transactional
+    public ContractFacade.ContractView createContract(long woId, String contractType) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if ("PDI_INSTALL".equals(wo.getRepairType())) {
+            throw BizException.conflict("PDI_INSTALL work orders are internal and do not require e-sign");
+        }
+        return contractFacade.createDemoContract(current.currentStoreId(), "AFTERSALES_AUTH",
+                woId, contractType, wo.getWoNo());
+    }
+
+    @Transactional
+    public ContractFacade.ContractView signContract(long woId, String contractType) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        ContractFacade.ContractView signed = contractFacade.signLatestDemoContract(
+                current.currentStoreId(), "AFTERSALES_AUTH", woId, contractType);
+        auditService.record("WRITE", "AFT_CONTRACT_SIGNED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Contract signed: " + signed.contractNo(), "SUCCESS");
+        return signed;
+    }
+
+    @Transactional
+    public AftWorkOrder dispatch(long woId, DispatchRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR", "AFTERSALES_MANAGER");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if (!"ESTIMATED".equals(wo.getStatus())) {
+            throw BizException.conflict("Work order must be ESTIMATED before dispatch");
+        }
+        if (!"PDI_INSTALL".equals(wo.getRepairType())
+                && !contractFacade.hasSignedContract(current.currentStoreId(), "AFTERSALES_AUTH",
+                woId, "MAIN")) {
+            throw BizException.conflict("Please complete the after-sales authorization e-sign first");
+        }
+        long technicianId = request.technicianId() > 0 ? request.technicianId() : current.userId();
+        List<AftWorkOrderLabor> labors = listLabors(woId);
+        for (AftWorkOrderLabor labor : labors) {
+            labor.setTechnicianId(technicianId);
+            laborMapper.updateById(labor);
+        }
+        wo.setStatus("DISPATCHED");
+        workOrderMapper.updateById(wo);
+        auditService.record("WRITE", "AFT_WORK_ORDER_DISPATCHED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Dispatched to technician " + technicianId, "SUCCESS");
+        return wo;
+    }
+
+    @Transactional
+    public AftWorkOrder start(long woId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "TECHNICIAN");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if (!"DISPATCHED".equals(wo.getStatus())) {
+            throw BizException.conflict("Work order must be DISPATCHED before start");
+        }
+        wo.setStatus("IN_REPAIR");
+        workOrderMapper.updateById(wo);
+        auditService.record("WRITE", "AFT_WORK_ORDER_STARTED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Work order started", "SUCCESS");
+        return wo;
+    }
+
+    @Transactional
+    public AftWorkOrder addAddendum(long woId, AddAddendumRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR", "TECHNICIAN");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if (!"IN_REPAIR".equals(wo.getStatus())) {
+            throw BizException.conflict("Addenda are only allowed while the work order is IN_REPAIR");
+        }
+        if ((request.labors() == null || request.labors().isEmpty())
+                && (request.parts() == null || request.parts().isEmpty())) {
+            throw BizException.badRequest("At least one addendum line is required");
+        }
+        addLines(wo, request.labors(), request.parts(), true);
+        wo.setHasPendingAddendum(true);
+        recalcTotals(wo);
+        workOrderMapper.updateById(wo);
+        auditService.record("WRITE", "AFT_ADDENDUM_ADDED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Addendum lines added", "SUCCESS");
+        return wo;
+    }
+
+    @Transactional
+    public AftWorkOrder confirmAddendum(long woId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        List<AftWorkOrderLabor> labors = listLabors(woId);
+        List<AftWorkOrderPart> parts = listParts(woId);
+        long addendumTotal = labors.stream()
+                .filter(l -> Boolean.TRUE.equals(l.getIsAddendum()) && !Boolean.TRUE.equals(l.getAddendumConfirmed()))
+                .mapToLong(l -> l.getAmountCents() - l.getDiscountCents()).sum()
+                + parts.stream()
+                .filter(p -> Boolean.TRUE.equals(p.getIsAddendum()) && !Boolean.TRUE.equals(p.getAddendumConfirmed()))
+                .mapToLong(p -> p.getAmountCents() - p.getDiscountCents()).sum();
+        if (addendumTotal == 0) {
+            throw BizException.conflict("No pending addendum to confirm");
+        }
+        if (addendumTotal >= addendumEsignThresholdCents
+                && !contractFacade.hasSignedContract(current.currentStoreId(), "AFTERSALES_AUTH",
+                woId, "SUPPLEMENT")) {
+            throw BizException.conflict(
+                    "High-value addendum requires a signed electronic supplementary authorization");
+        }
+        for (AftWorkOrderLabor labor : labors) {
+            if (Boolean.TRUE.equals(labor.getIsAddendum()) && !Boolean.TRUE.equals(labor.getAddendumConfirmed())) {
+                labor.setAddendumConfirmed(true);
+                laborMapper.updateById(labor);
+            }
+        }
+        for (AftWorkOrderPart part : parts) {
+            if (Boolean.TRUE.equals(part.getIsAddendum()) && !Boolean.TRUE.equals(part.getAddendumConfirmed())) {
+                part.setAddendumConfirmed(true);
+                partMapper.updateById(part);
+            }
+        }
+        wo.setHasPendingAddendum(false);
+        recalcTotals(wo);
+        workOrderMapper.updateById(wo);
+        auditService.record("WRITE", "AFT_ADDENDUM_CONFIRMED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Customer confirmed addendum", "SUCCESS");
+        return wo;
+    }
+
+    @Transactional
+    public AftWorkOrder completeLabor(long woId, long laborId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "TECHNICIAN");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if (!"IN_REPAIR".equals(wo.getStatus())) {
+            throw BizException.conflict("Labor can only be completed while IN_REPAIR");
+        }
+        AftWorkOrderLabor labor = laborMapper.selectById(laborId);
+        if (labor == null || !labor.getWoId().equals(woId)) {
+            throw BizException.notFound("Labor line not found");
+        }
+        if (Boolean.TRUE.equals(labor.getIsAddendum()) && !Boolean.TRUE.equals(labor.getAddendumConfirmed())) {
+            throw BizException.conflict("Addendum labor requires customer confirmation before completion");
+        }
+        labor.setStatus("COMPLETED");
+        laborMapper.updateById(labor);
+        auditService.record("WRITE", "AFT_LABOR_COMPLETED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Labor completed: " + labor.getLaborName(), "SUCCESS");
+        return wo;
+    }
+
+    @Transactional
+    public AftWorkOrder requestDiscount(long woId, DiscountRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if (!List.of("ESTIMATED", "DISPATCHED", "IN_REPAIR", "QC_PASSED").contains(wo.getStatus())) {
+            throw BizException.conflict("Discount cannot be requested from " + wo.getStatus());
+        }
+        Money.requirePositive(request.discountCents(), "discountCents");
+        recalcTotals(wo);
+        if (request.discountCents() > wo.getLaborTotalCents() + wo.getPartTotalCents()) {
+            throw BizException.badRequest("Discount exceeds subtotal");
+        }
+        ApprovalFacade.ApprovalResult result = approvalFacade.requestDiscount(
+                current.currentStoreId(), woId, wo.getWoNo(), request.discountCents(),
+                request.reason(), wo.getVin());
+        wo.setDiscountCents(request.discountCents());
+        wo.setDiscountApprovalId(result.instanceId());
+        recalcTotals(wo);
+        workOrderMapper.updateById(wo);
+        return wo;
+    }
+
+    @Transactional
+    public AftWorkOrder qc(long woId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "QC_INSPECTOR");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if (!"IN_REPAIR".equals(wo.getStatus())) {
+            throw BizException.conflict("Work order must be IN_REPAIR before QC");
+        }
+        List<AftWorkOrderLabor> labors = listLabors(woId);
+        if (labors.isEmpty()) {
+            throw BizException.conflict("Work order has no labor lines");
+        }
+        if (labors.stream().anyMatch(l -> !"COMPLETED".equals(l.getStatus()))) {
+            throw BizException.conflict("All labor lines must be completed before QC");
+        }
+        if (labors.stream().anyMatch(l -> Boolean.TRUE.equals(l.getIsAddendum())
+                && !Boolean.TRUE.equals(l.getAddendumConfirmed()))) {
+            throw BizException.conflict("Pending addenda must be confirmed before QC");
+        }
+        boolean technician = current.hasRole("TECHNICIAN")
+                && labors.stream().anyMatch(l -> current.userId() == (l.getTechnicianId() == null ? -1L : l.getTechnicianId()));
+        if (technician) {
+            throw BizException.forbidden("QC inspector cannot be the same person as the technician");
+        }
+        wo.setStatus("QC_PASSED");
+        wo.setQcBy(current.userId());
+        wo.setQcAt(LocalDateTime.now());
+        workOrderMapper.updateById(wo);
+        auditService.record("WRITE", "AFT_WORK_ORDER_QC_PASSED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "QC passed", "SUCCESS");
+        return wo;
+    }
+
+    @Transactional
+    public AftWorkOrder settle(long woId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR", "AFTERSALES_MANAGER");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        requireWritable(wo);
+        if (!"QC_PASSED".equals(wo.getStatus())) {
+            throw BizException.conflict("Work order must be QC_PASSED before settlement");
+        }
+        if (Boolean.TRUE.equals(wo.getHasPendingAddendum())) {
+            throw BizException.conflict("Pending addenda must be confirmed before settlement");
+        }
+        if (wo.getDiscountCents() != null && wo.getDiscountCents() > 0) {
+            ApprovalFacade.ApprovalResult approval = approvalFacade.findByBiz("AFTER_DISCOUNT", woId);
+            if (approval == null || !approval.approved()) {
+                throw BizException.conflict("Discount approval must be approved before settlement");
+            }
+        }
+        recalcTotals(wo);
+        List<AftWorkOrderLabor> labors = listLabors(woId);
+        List<AftWorkOrderPart> parts = listParts(woId);
+        Map<String, Long> byPayer = new LinkedHashMap<>();
+        Map<String, Long> payerIds = new LinkedHashMap<>();
+        for (AftWorkOrderLabor labor : labors) {
+            String key = labor.getPayerType() + ":" + (labor.getPayerId() == null ? 0 : labor.getPayerId());
+            byPayer.merge(key, labor.getAmountCents() - labor.getDiscountCents(), Long::sum);
+            payerIds.putIfAbsent(key, labor.getPayerId());
+        }
+        for (AftWorkOrderPart part : parts) {
+            String key = part.getPayerType() + ":" + (part.getPayerId() == null ? 0 : part.getPayerId());
+            byPayer.merge(key, part.getAmountCents() - part.getDiscountCents(), Long::sum);
+            payerIds.putIfAbsent(key, part.getPayerId());
+        }
+        long discountLeft = wo.getDiscountCents() == null ? 0 : wo.getDiscountCents();
+        long customerTotal = byPayer.entrySet().stream()
+                .filter(e -> e.getKey().startsWith("CUSTOMER:"))
+                .mapToLong(Map.Entry::getValue).sum();
+        if (discountLeft > 0) {
+            long applied = Math.min(discountLeft, customerTotal);
+            long remaining = applied;
+            for (Map.Entry<String, Long> entry : byPayer.entrySet()) {
+                if (remaining == 0) {
+                    break;
+                }
+                if (entry.getKey().startsWith("CUSTOMER:")) {
+                    long cut = Math.min(remaining, entry.getValue());
+                    entry.setValue(entry.getValue() - cut);
+                    remaining -= cut;
+                }
+            }
+        }
+        List<Receivable> existing = receivableFacade.listByBiz(
+                current.tenantId(), current.currentStoreId(), "WORK_ORDER", woId);
+        for (Map.Entry<String, Long> entry : byPayer.entrySet()) {
+            String payerType = entry.getKey().substring(0, entry.getKey().indexOf(':'));
+            if ("STORE_INTERNAL".equals(payerType) || entry.getValue() <= 0) {
+                continue;
+            }
+            boolean exists = existing.stream().anyMatch(r -> r.getArNo().contains("-" + payerType + "-"));
+            if (exists) {
+                continue;
+            }
+            String payerName = resolvePayerName(payerType, payerIds.get(entry.getKey()), wo.getCustomerId());
+            String arNo = "AR-" + wo.getWoNo() + "-" + payerType + "-"
+                    + (payerIds.get(entry.getKey()) == null ? "0" : payerIds.get(entry.getKey()));
+            receivableFacade.createForWorkOrder(current.tenantId(), current.currentStoreId(),
+                    woId, arNo, payerName, entry.getValue());
+        }
+        wo.setStatus("SETTLED");
+        wo.setSettledAt(LocalDateTime.now());
+        recalcTotals(wo);
+        workOrderMapper.updateById(wo);
+        auditService.record("WRITE", "AFT_WORK_ORDER_SETTLED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Work order settled", "SUCCESS");
+        return wo;
+    }
+
+    private String resolvePayerName(String payerType, Long payerId, long customerId) {
+        return switch (payerType) {
+            case "CUSTOMER" -> customerFacade.requireCustomer(customerId).getCustomerName();
+            case "INSURANCE" -> "保险公司-" + (payerId == null ? "0" : payerId);
+            case "OEM_WARRANTY" -> "主机厂-" + (payerId == null ? "0" : payerId);
+            default -> payerType;
+        };
+    }
+
+    @Transactional
+    public AftWorkOrder close(long woId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR", "AFTERSALES_MANAGER");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        if (!"SETTLED".equals(wo.getStatus())) {
+            throw BizException.conflict("Work order must be SETTLED before release");
+        }
+        List<Receivable> receivables = receivableFacade.listByBiz(
+                current.tenantId(), current.currentStoreId(), "WORK_ORDER", woId);
+        boolean customerUnpaid = receivables.stream()
+                .filter(r -> r.getArNo().contains("-CUSTOMER-"))
+                .anyMatch(r -> !"PAID".equals(r.getStatus()));
+        if (customerUnpaid) {
+            throw BizException.conflict("Customer self-pay receivable must be fully paid before release");
+        }
+        List<AftWorkOrderLabor> labors = listLabors(woId);
+        List<AftWorkOrderPart> parts = listParts(woId);
+        boolean needsClaimDoc = labors.stream().anyMatch(l -> List.of("INSURANCE", "OEM_WARRANTY")
+                .contains(l.getPayerType()) && l.getAmountCents() > 0)
+                || parts.stream().anyMatch(p -> List.of("INSURANCE", "OEM_WARRANTY")
+                .contains(p.getPayerType()) && p.getAmountCents() > 0);
+        if (needsClaimDoc && wo.getClaimDocFileId() == null) {
+            throw BizException.conflict("Insurance loss assessment / warranty claim document is required before release");
+        }
+        wo.setStatus("CLOSED");
+        wo.setClosedAt(LocalDateTime.now());
+        workOrderMapper.updateById(wo);
+        jdbcTemplate.update("""
+                UPDATE mst_customer_vehicle
+                SET last_service_store_id = ?, last_service_at = ?, last_service_mileage_km = ?
+                WHERE tenant_id = ? AND id = ?
+                """, current.currentStoreId(), LocalDateTime.now(), lastMileage(wo),
+                current.tenantId(), wo.getCustomerVehicleId());
+        auditService.record("WRITE", "AFT_WORK_ORDER_CLOSED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Work order released and closed", "SUCCESS");
+        return wo;
+    }
+
+    private Integer lastMileage(AftWorkOrder wo) {
+        if (wo.getReceptionId() == null) {
+            return null;
+        }
+        AftReception reception = receptionMapper.selectById(wo.getReceptionId());
+        return reception == null ? null : reception.getMileageKm();
+    }
+
+    @Transactional
+    public AftWorkOrder attachClaimDoc(long woId, long fileId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current, "GROUP_ADMIN", "SERVICE_ADVISOR");
+        AftWorkOrder wo = requireWorkOrder(current, woId);
+        if (!List.of("QC_PASSED", "SETTLED").contains(wo.getStatus())) {
+            throw BizException.conflict("Claim document can only be attached after QC");
+        }
+        wo.setClaimDocFileId(fileId);
+        workOrderMapper.updateById(wo);
+        auditService.record("WRITE", "AFT_CLAIM_DOC_ATTACHED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Claim document attached: " + fileId, "SUCCESS");
+        return wo;
+    }
+
+    @EventListener
+    public void onApprovalCompleted(ApprovalCompletedEvent event) {
+        if (!"WORK_ORDER".equals(event.bizType()) && !"AFTER_DISCOUNT".equals(event.bizType())) {
+            return;
+        }
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (event.tenantId() != current.tenantId()) {
+            return;
+        }
+        AftWorkOrder wo = workOrderMapper.selectById(event.bizId());
+        if (wo == null || !wo.getStoreId().equals(event.storeId())) {
+            return;
+        }
+        if (!event.approved()) {
+            wo.setDiscountCents(0L);
+            wo.setDiscountApprovalId(null);
+            recalcTotals(wo);
+            workOrderMapper.updateById(wo);
+        }
+    }
+
+    @EventListener
+    public void onReceivablePaid(com.ld.cardealer.finance.api.ReceivablePaidEvent event) {
+        if (!"WORK_ORDER".equals(event.bizType())) {
+            return;
+        }
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (event.tenantId() != current.tenantId()) {
+            return;
+        }
+        AftWorkOrder wo = workOrderMapper.selectById(event.bizId());
+        if (wo == null || !wo.getStoreId().equals(event.storeId())) {
+            return;
+        }
+        long paid = receivableFacade.listByBiz(event.tenantId(), event.storeId(), "WORK_ORDER", wo.getId())
+                .stream().mapToLong(Receivable::getReceivedCents).sum();
+        wo.setPaidTotalCents(paid);
+        workOrderMapper.updateById(wo);
+    }
+
+    private void requireWritable(AftWorkOrder wo) {
+        if (READ_ONLY_STATUSES.contains(wo.getStatus())) {
+            throw BizException.conflict(
+                    "Settled or closed work orders are read-only; use the reversal process (not implemented yet)");
+        }
+    }
+
+    private void requireRole(TenantContext.CurrentUser current, String... roles) {
+        if (!current.hasAnyRole(roles)) {
+            throw BizException.forbidden("Current role cannot perform this action");
+        }
+    }
+
+    private AftWorkOrder requireWorkOrder(TenantContext.CurrentUser current, long woId) {
+        AftWorkOrder wo = workOrderMapper.selectById(woId);
+        if (wo == null || !wo.getTenantId().equals(current.tenantId())
+                || !wo.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Work order not found in the current store");
+        }
+        return wo;
+    }
+}

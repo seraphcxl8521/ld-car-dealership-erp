@@ -71,7 +71,7 @@ public class DeliveryGuardFacade {
         boolean financeDeferred = false;
         if (full) {
             if (receivables.stream().anyMatch(ar -> !"PAID".equals(ar.getStatus()))) {
-                throw BizException.conflict("All receivables must be PAID before delivery");
+                throw BizException.conflict("Receivable is not fully paid");
             }
         } else {
             List<Receivable> loanBalances = receivables.stream()

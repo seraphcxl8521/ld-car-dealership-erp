@@ -49,6 +49,29 @@ public class VehicleMarginFacade implements VehicleCostRecorder {
 
     public MarginView margin(long vehicleUnitId, long revenueCents, String deliveryPeriod) {
         TenantContext.CurrentUser current = TenantContext.require();
+        if (revenueCents < 0) {
+            throw BizException.badRequest("revenueCents must not be negative");
+        }
+        if (deliveryPeriod == null || !deliveryPeriod.matches("\\d{4}-(0[1-9]|1[0-2])")) {
+            throw BizException.badRequest("deliveryPeriod must use YYYY-MM");
+        }
+        Long owned = vehicleCostItemMapper.selectCount(
+                new LambdaQueryWrapper<VehicleCostItem>()
+                        .eq(VehicleCostItem::getTenantId, current.tenantId())
+                        .eq(VehicleCostItem::getVehicleUnitId, vehicleUnitId));
+        if (owned == null || owned == 0) {
+            throw BizException.notFound("Vehicle cost ledger not found");
+        }
+        if (!current.hasAllTenantScope()) {
+            List<VehicleCostItem> scoped = vehicleCostItemMapper.selectList(
+                    new LambdaQueryWrapper<VehicleCostItem>()
+                            .eq(VehicleCostItem::getTenantId, current.tenantId())
+                            .eq(VehicleCostItem::getStoreId, current.currentStoreId())
+                            .eq(VehicleCostItem::getVehicleUnitId, vehicleUnitId));
+            if (scoped.isEmpty()) {
+                throw BizException.notFound("Vehicle cost ledger not found in the current store");
+            }
+        }
         List<VehicleCostItem> items = vehicleCostItemMapper.selectList(
                 new LambdaQueryWrapper<VehicleCostItem>()
                         .eq(VehicleCostItem::getTenantId, current.tenantId())

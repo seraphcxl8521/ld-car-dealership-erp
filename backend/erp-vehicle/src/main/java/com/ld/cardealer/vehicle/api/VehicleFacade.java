@@ -65,17 +65,21 @@ public class VehicleFacade {
         return requireForStore(tenantId, storeId, vehicleId);
     }
 
-    public VehicleUnit deliver(long tenantId, long storeId, long vehicleId) {
+    public VehicleUnit deliver(long tenantId, long storeId, long vehicleId, long orderId) {
         VehicleUnit unit = requireForStore(tenantId, storeId, vehicleId);
         if (!"SALES_LOCKED".equals(unit.getStatus())) {
             throw BizException.conflict("Vehicle is not locked by a sales order");
         }
-        int updated = vehicleMapper.deliverVehicle(tenantId, vehicleId, unit.getVersion());
+        if (!"SALES_ORDER".equals(unit.getLockedBizType())
+                || !Long.valueOf(orderId).equals(unit.getLockedBizId())) {
+            throw BizException.conflict("Vehicle lock does not belong to this sales order");
+        }
+        int updated = vehicleMapper.deliverVehicle(tenantId, vehicleId, unit.getVersion(), orderId);
         if (updated == 0) {
             throw BizException.conflict("Vehicle was changed by another session; refresh and retry");
         }
         writeTxn(tenantId, storeId, vehicleId, unit.getVin(), "DELIVER", "SALES_LOCKED",
-                "DELIVERED", "SALES_ORDER", unit.getLockedBizId(), "Vehicle delivered");
+                "DELIVERED", "SALES_ORDER", orderId, "Vehicle delivered");
         return requireForStore(tenantId, storeId, vehicleId);
     }
 
