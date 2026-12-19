@@ -4,12 +4,12 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-19 16:17:23 +08:00
+- 生成时间：2026-12-19 17:30:39 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`ba1fe08`（工作区 dirty）
-- 业务表数量：54
+- 来源提交：`b46d082`（工作区 dirty）
+- 业务表数量：56
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
@@ -20,6 +20,8 @@
 | `2` | aftersales | `V2__aftersales.sql` | -547261468 |
 | `4` | tenant branding | `V4__tenant_branding.sql` | 327196920 |
 | `6` | platform | `V6__platform.sql` | 1392074868 |
+| `8` | approval engine | `V8__approval_engine.sql` | -801447197 |
+| `10` | aftersales parts ops | `V10__aftersales_parts_ops.sql` | -930698957 |
 
 ## 表概览
 
@@ -49,9 +51,9 @@
 | `mst_vehicle_sku` | 整车SKU（可售车型配置）主表 | 15 | 4 |
 | `mst_vehicle_spu` | 整车SPU（车系）主表 | 9 | 3 |
 | `mst_warehouse` | 仓库主表 | 9 | 3 |
-| `apr_instance` | 审批实例表 | 15 | 3 |
+| `apr_instance` | 审批实例表 | 18 | 3 |
 | `apr_rule` | 审批规则表 | 10 | 2 |
-| `apr_task` | 审批任务表 | 11 | 3 |
+| `apr_task` | 审批任务表 | 12 | 3 |
 | `veh_purchase_order` | 整车采购订单表 | 8 | 3 |
 | `veh_purchase_order_item` | 整车采购订单明细表 | 8 | 3 |
 | `veh_vehicle_txn` | 整车库存流水表 | 12 | 2 |
@@ -75,10 +77,12 @@
 | `aft_part_stocktake_item` | 配件盘点明细表 | 10 | 2 |
 | `aft_part_stocktake_order` | 配件盘点单表 | 12 | 3 |
 | `aft_part_transfer_order` | 配件调拨单表 | 11 | 3 |
+| `aft_part_transfer_order_item` | 配件调拨单明细表 | 12 | 2 |
 | `aft_reception` | 售后接车环检表 | 17 | 4 |
 | `aft_work_order` | 售后维保工单表 | 27 | 5 |
 | `aft_work_order_labor` | 工单工时明细表 | 17 | 2 |
 | `aft_work_order_part` | 工单配件明细表 | 19 | 2 |
+| `aft_work_order_reversal` | 售后工单反结算记录表 | 14 | 2 |
 
 ## 表结构
 
@@ -670,6 +674,9 @@
 | `status` | `VARCHAR(32)` | 否 | - | 审批状态（PENDING-待审批/APPROVED-已通过/REJECTED-已驳回/CANCELLED-已取消） |
 | `finished_at` | `TIMESTAMP` | 是 | - | 完成时间 |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
+| `cancel_reason` | `VARCHAR(512)` | 是 | - | 撤回/取消/驳回原因 |
+| `cancelled_by` | `BIGINT` | 是 | - | 撤回/取消/驳回操作人ID |
 
 索引与约束：
 
@@ -720,6 +727,7 @@
 | `comment` | `VARCHAR(512)` | 是 | - | 审批意见 |
 | `acted_at` | `TIMESTAMP` | 是 | - | 审批操作时间 |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
 
 索引与约束：
 
@@ -1367,6 +1375,32 @@
 
 物理外键：无
 
+### `aft_part_transfer_order_item`
+
+中文表备注：配件调拨单明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 发起门店ID |
+| `transfer_order_id` | `BIGINT` | 否 | - | 调拨单ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID |
+| `qty` | `INT` | 否 | - | 申请调拨数量 |
+| `shipped_qty` | `INT` | 否 | `0` | 已发货数量 |
+| `received_qty` | `INT` | 否 | `0` | 已收货数量 |
+| `unit_cost_cents` | `BIGINT` | 否 | `0` | 调出批次单位成本（分） |
+| `total_cost_cents` | `BIGINT` | 否 | `0` | 调拨总成本（分） |
+| `from_batch_id` | `BIGINT` | 是 | - | 调出源批次ID |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_part_transfer_item_order` (`tenant_id`, `transfer_order_id`)
+
+物理外键：无
+
 ### `aft_reception`
 
 中文表备注：售后接车环检表
@@ -1505,5 +1539,33 @@
 
 - PRIMARY KEY (`id`)
 - INDEX `idx_aft_wo_part_wo` (`tenant_id`, `wo_id`, `payer_type`)
+
+物理外键：无
+
+### `aft_work_order_reversal`
+
+中文表备注：售后工单反结算记录表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `wo_id` | `BIGINT` | 否 | - | 工单ID |
+| `approval_instance_id` | `BIGINT` | 是 | - | 反结算审批实例ID |
+| `reason` | `VARCHAR(512)` | 是 | - | 反结算原因 |
+| `status` | `VARCHAR(32)` | 否 | - | 反结算状态（PENDING-待审批/APPROVED-已批准/REJECTED-已驳回/CANCELLED-已取消/COMPLETED-已完成） |
+| `original_receivable_cents` | `BIGINT` | 否 | `0` | 原应收总额（分） |
+| `new_receivable_cents` | `BIGINT` | 否 | `0` | 重结后应收总额（分） |
+| `refund_cents` | `BIGINT` | 否 | `0` | 应退客户金额（分） |
+| `supplement_cents` | `BIGINT` | 否 | `0` | 应补收金额（分） |
+| `invoice_red_flush_note` | `VARCHAR(512)` | 是 | - | 发票红冲/作废凭证说明 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `completed_at` | `TIMESTAMP` | 是 | - | 完成时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_wo_reversal_wo` (`tenant_id`, `wo_id`, `created_at`)
 
 物理外键：无

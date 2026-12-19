@@ -20,6 +20,7 @@
     <modules>
         <module>erp-common</module>
         <module>erp-infra</module>
+        <module>erp-approval</module>
         <module>erp-iam</module>
         <module>erp-master</module>
         <module>erp-vehicle</module>

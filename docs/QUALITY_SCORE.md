@@ -210,6 +210,27 @@ Unverified / failing:
 - Existing list/detail views log unhandled API errors during route transitions; unrelated to styling and not changed in this pass
 ```
 
+```text
+Date: 2026-12-19
+Commit: working tree (approval engine + aftersales parts ops)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- pnpm --dir frontend-admin run typecheck && pnpm --dir frontend-admin test && pnpm --dir frontend-admin run build
+- pnpm --dir e2e exec playwright test --reporter=line
+- bash scripts/generate-db-schema.sh
+Result: all passed (backend 38 tests incl. ApprovalConditionEvaluatorTest 4, ApprovalEngineIntegrationTest 3, AftersalesPartsOpsIntegrationTest 2, AftersalesReversalReworkIntegrationTest 2; frontend 11 unit tests; Playwright 8 passed incl. approval-parts-ops x2; schema 56 tables)
+Scope:
+- erp-approval module: declarative condition matching, store/default priority, role/user steps, withdraw/cancel, todo/mine/detail API, rule CRUD, audit actions, AFTER_COMMIT ApprovalCompletedEvent
+- Existing SPECIAL_DELIVERY, AFTER_DISCOUNT, PERIOD_REOPEN migrated; reopen now requires approval before REOPENED
+- Aftersales: cross-store transfer with cost conservation, stocktake freeze + loss/gain adjustment, reversal (AFTERSALES_MANAGER + STORE_FINANCE) with re-settlement, rework linked to closed original work order with STORE_INTERNAL default
+- Frontend: approval center, transfers page, stocktakes page, work-order rework/reversal entries
+Unverified / failing:
+- Real e-sign/payment/OCR/OSS/Redis/Outbox not implemented
+- Parts purchase order receiving and real invoice tax red-flush not implemented
+- Vite single-chunk >500 kB warning remains non-blocking
+- Full axe/WCAG AA audit and screen-reader walkthrough remain open
+```
+
 ## 质量维度
 
 1. **需求符合度：** 已批准规格中的正常流程、异常流程、权限和数据结果。

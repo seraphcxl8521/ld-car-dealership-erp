@@ -67,6 +67,10 @@ public final class TenantContext {
         return user;
     }
 
+    public static CurrentUser peek() {
+        return CURRENT.get();
+    }
+
     public static long tenantId() {
         return require().tenantId();
     }

@@ -42,6 +42,11 @@ const map: Record<string, { label: string; type: 'success' | 'warning' | 'danger
   SUSPENDED: { label: '已暂停', type: 'danger' },
   EXPIRED: { label: '已到期', type: 'info' },
   ACTIVE: { label: '正常', type: 'success' },
+  DRAFT: { label: '草稿', type: 'info' },
+  SHIPPED: { label: '已发货', type: 'warning' },
+  IN_PROGRESS: { label: '盘点中', type: 'warning' },
+  REVERSAL: { label: '反结算', type: 'warning' },
+  WITHDRAWN: { label: '已撤回', type: 'info' },
 }
 
 const current = computed(

@@ -32,7 +32,9 @@ class SchemaInitIntegrationTest {
                 String.class))
                 .containsExactly("V1__demo_init.sql", "V2__aftersales.sql", "V3__aftersales_demo_seed.sql",
                         "V4__tenant_branding.sql", "V5__tenant_branding_demo_seed.sql",
-                        "V6__platform.sql", "V7__platform_demo_seed.sql");
+                        "V6__platform.sql", "V7__platform_demo_seed.sql",
+                        "V8__approval_engine.sql", "V9__approval_engine_demo_seed.sql",
+                        "V10__aftersales_parts_ops.sql", "V11__aftersales_parts_ops_demo_seed.sql");
 
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
@@ -41,7 +43,7 @@ class SchemaInitIntegrationTest {
                 """, String.class);
 
         assertThat(tables)
-                .hasSize(54)
+                .hasSize(56)
                 .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
                         "mst_part_spu", "mst_part_sku", "sys_store_brand",
                         "ext_esign_contract", "mst_file_object", "apr_rule", "apr_instance", "apr_task",
@@ -50,7 +52,9 @@ class SchemaInitIntegrationTest {
                         "aft_reception", "aft_work_order", "aft_work_order_labor", "aft_work_order_part",
                         "aft_part_stock", "aft_part_stock_batch", "aft_part_stock_txn",
                         "aft_part_purchase_order", "aft_part_purchase_order_item",
-                        "aft_part_transfer_order", "aft_part_stocktake_order", "aft_part_stocktake_item",
+                        "aft_part_transfer_order", "aft_part_transfer_order_item",
+                        "aft_work_order_reversal",
+                        "aft_part_stocktake_order", "aft_part_stocktake_item",
                         "plt_tenant_plan", "plt_platform_user", "plt_platform_session",
                         "plt_support_grant", "plt_support_session", "plt_audit_log")
                 .doesNotContain("mst_vehicle_model");
@@ -59,7 +63,7 @@ class SchemaInitIntegrationTest {
                 SELECT table_name, remarks FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 """);
-        assertThat(tableRemarks).hasSize(54).allSatisfy(row ->
+        assertThat(tableRemarks).hasSize(56).allSatisfy(row ->
                 assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
 
         List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
@@ -118,6 +122,12 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='plt_tenant' AND column_name IN ('contact_name','contact_mobile','plan_id','max_stores','max_users','expired_at','updated_at')",
                 Integer.class)).isEqualTo(7);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='apr_instance' AND column_name IN ('updated_at','cancel_reason','cancelled_by')",
+                Integer.class)).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='apr_task' AND column_name = 'updated_at'",
+                Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM plt_tenant_plan", Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject(

@@ -65,7 +65,10 @@ function logout() {
         <el-menu-item index="/finance/cashier" tabindex="0">出纳复核</el-menu-item>
         <el-menu-item index="/aftersales/work-orders" tabindex="0">售后工单</el-menu-item>
         <el-menu-item index="/aftersales/parts" tabindex="0">配件库存</el-menu-item>
+        <el-menu-item index="/aftersales/transfers" tabindex="0">配件调拨</el-menu-item>
+        <el-menu-item index="/aftersales/stocktakes" tabindex="0">配件盘点</el-menu-item>
         <el-menu-item index="/support-grants" tabindex="0">技术支持授权</el-menu-item>
+        <el-menu-item index="/approvals" tabindex="0">审批中心</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>

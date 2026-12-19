@@ -283,6 +283,9 @@ export interface AftWorkOrderDetail {
   discountApproval?: AftApprovalResult | null
   stockTxns: AftStockTxn[]
   stock: AftStockView[]
+  origWorkOrder?: AftWorkOrder | null
+  reworkOrders?: AftWorkOrder[]
+  reversals?: Array<Record<string, unknown>>
 }
 
 export interface AftLaborCatalogItem {
@@ -299,4 +302,49 @@ export interface AftBatchView {
   unitCostCents: string
   sourceType: string
   receivedAt: string
+}
+
+export interface ApprovalInstance {
+  instanceId: string
+  status: string
+  bizType: string
+  bizId: string
+  bizNo?: string
+  title: string
+  summary?: Record<string, unknown> | string
+  currentStep: number
+  totalSteps: number
+  applicantId: string
+  createdAt?: string
+  finishedAt?: string
+  cancelReason?: string
+  tasks: ApprovalTask[]
+}
+
+export interface ApprovalPage {
+  items: ApprovalInstance[]
+  total: number
+  page: number
+  size: number
+}
+
+export interface AftTransferOrder {
+  id: string
+  transfer_no: string
+  from_store_id: string
+  to_store_id: string
+  status: string
+  total_cost_cents: string
+  created_at: string
+}
+
+export interface AftStocktakeOrder {
+  id: string
+  stocktake_no: string
+  warehouse_id: string
+  scope_type: string
+  is_blind: boolean
+  total_diff_cost_cents: string
+  status: string
+  created_at: string
 }

@@ -14,8 +14,8 @@ import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.domain.Receivable;
-import com.ld.cardealer.infra.approval.ApprovalCompletedEvent;
-import com.ld.cardealer.infra.approval.ApprovalFacade;
+import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
+import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -23,6 +23,8 @@ import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,7 +76,10 @@ public class AftersalesService {
                              List<Receivable> receivables, List<ContractFacade.ContractView> contracts,
                              ApprovalFacade.ApprovalResult discountApproval,
                              List<Map<String, Object>> stockTxns,
-                             List<AftersalesInventoryService.StockView> stock) {
+                             List<AftersalesInventoryService.StockView> stock,
+                             AftWorkOrder origWorkOrder,
+                             List<AftWorkOrder> reworkOrders,
+                             List<Map<String, Object>> reversals) {
     }
 
     private final AftReceptionMapper receptionMapper;
@@ -217,8 +222,19 @@ public class AftersalesService {
                 .contains(repairType)) {
             throw BizException.badRequest("Unsupported repairType");
         }
-        if ("REWORK".equals(repairType) && request.origWoId() == null) {
-            throw BizException.badRequest("origWoId is required for REWORK");
+        AftWorkOrder origWorkOrder = null;
+        if ("REWORK".equals(repairType)) {
+            if (request.origWoId() == null) {
+                throw BizException.badRequest("origWoId is required for REWORK");
+            }
+            origWorkOrder = workOrderMapper.selectById(request.origWoId());
+            if (origWorkOrder == null || !origWorkOrder.getTenantId().equals(current.tenantId())
+                    || !origWorkOrder.getStoreId().equals(current.currentStoreId())) {
+                throw BizException.badRequest("Original work order must belong to the current store");
+            }
+            if (!"CLOSED".equals(origWorkOrder.getStatus())) {
+                throw BizException.conflict("Original work order must be CLOSED before rework");
+            }
         }
         AftWorkOrder wo = new AftWorkOrder();
         wo.setId(IdWorker.getId());
@@ -243,9 +259,14 @@ public class AftersalesService {
         wo.setStatus("RECEPTION");
         wo.setCreatedAt(LocalDateTime.now());
         workOrderMapper.insert(wo);
-        addLines(wo, request.labors(), request.parts(), false);
+        addLines(wo, request.labors(), request.parts(), false, "REWORK".equals(repairType));
         reception.setStatus("CONVERTED");
         receptionMapper.updateById(reception);
+        if (origWorkOrder != null) {
+            auditService.record("WRITE", "AFT_WORK_ORDER_REWORK_CREATED", "WORK_ORDER", wo.getId(),
+                    wo.getWoNo(), wo.getVin(),
+                    "Rework for " + origWorkOrder.getWoNo(), "SUCCESS");
+        }
         auditService.record("WRITE", "AFT_WORK_ORDER_CREATED", "WORK_ORDER", wo.getId(),
                 wo.getWoNo(), wo.getVin(), "Work order created", "SUCCESS");
         return wo;
@@ -253,6 +274,11 @@ public class AftersalesService {
 
     private void addLines(AftWorkOrder wo, List<CreateLaborLine> labors, List<CreatePartLine> parts,
                           boolean addendum) {
+        addLines(wo, labors, parts, addendum, false);
+    }
+
+    private void addLines(AftWorkOrder wo, List<CreateLaborLine> labors, List<CreatePartLine> parts,
+                          boolean addendum, boolean reworkDefaultInternal) {
         TenantContext.CurrentUser current = TenantContext.require();
         if (labors != null) {
             for (CreateLaborLine line : labors) {
@@ -271,7 +297,8 @@ public class AftersalesService {
                         .setScale(0, RoundingMode.HALF_UP).longValueExact();
                 labor.setDiscountCents(0L);
                 labor.setAmountCents(amount);
-                String payerType = line.payerType() == null ? "CUSTOMER" : line.payerType();
+                String payerType = line.payerType() == null
+                        ? (reworkDefaultInternal ? "STORE_INTERNAL" : "CUSTOMER") : line.payerType();
                 if (!List.of("CUSTOMER", "INSURANCE", "OEM_WARRANTY", "STORE_INTERNAL").contains(payerType)) {
                     throw BizException.badRequest("Unsupported payerType");
                 }
@@ -318,7 +345,8 @@ public class AftersalesService {
                 part.setFifoCostTotalCents(0L);
                 part.setDiscountCents(0L);
                 part.setAmountCents(salePrice * line.qty());
-                String payerType = line.payerType() == null ? "CUSTOMER" : line.payerType();
+                String payerType = line.payerType() == null
+                        ? (reworkDefaultInternal ? "STORE_INTERNAL" : "CUSTOMER") : line.payerType();
                 if (!List.of("CUSTOMER", "INSURANCE", "OEM_WARRANTY", "STORE_INTERNAL").contains(payerType)) {
                     throw BizException.badRequest("Unsupported payerType");
                 }
@@ -380,7 +408,16 @@ public class AftersalesService {
                 receivableFacade.listByBiz(current.tenantId(), current.currentStoreId(), "WORK_ORDER", woId),
                 contractFacade.listForBiz(current.currentStoreId(), "AFTERSALES_AUTH", woId),
                 approvalFacade.findByBiz("AFTER_DISCOUNT", woId),
-                inventoryService.listTxn(woId), inventoryService.listStock());
+                inventoryService.listTxn(woId), inventoryService.listStock(),
+                wo.getOrigWoId() == null ? null : workOrderMapper.selectById(wo.getOrigWoId()),
+                workOrderMapper.selectList(new LambdaQueryWrapper<AftWorkOrder>()
+                        .eq(AftWorkOrder::getOrigWoId, woId)
+                        .orderByDesc(AftWorkOrder::getId)),
+                jdbcTemplate.queryForList("""
+                        SELECT * FROM aft_work_order_reversal
+                        WHERE tenant_id = ? AND store_id = ? AND wo_id = ?
+                        ORDER BY created_at DESC, id DESC
+                        """, current.tenantId(), current.currentStoreId(), woId));
     }
 
     private List<AftWorkOrderLabor> listLabors(long woId) {
@@ -628,7 +665,13 @@ public class AftersalesService {
         }
         if (wo.getDiscountCents() != null && wo.getDiscountCents() > 0) {
             ApprovalFacade.ApprovalResult approval = approvalFacade.findByBiz("AFTER_DISCOUNT", woId);
-            if (approval == null || !approval.approved()) {
+            boolean reversed = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM aft_work_order_reversal
+                    WHERE tenant_id = ? AND store_id = ? AND wo_id = ?
+                      AND status = 'COMPLETED' AND new_receivable_cents = ?
+                    """, Long.class, current.tenantId(), current.currentStoreId(), woId,
+                    wo.getLaborTotalCents() + wo.getPartTotalCents() - wo.getDiscountCents()) > 0;
+            if ((approval == null || !approval.approved()) && !reversed) {
                 throw BizException.conflict("Discount approval must be approved before settlement");
             }
         }
@@ -667,18 +710,23 @@ public class AftersalesService {
         }
         List<Receivable> existing = receivableFacade.listByBiz(
                 current.tenantId(), current.currentStoreId(), "WORK_ORDER", woId);
+        boolean hasClosed = existing.stream().anyMatch(r -> "CLOSED".equals(r.getStatus()));
+        long version = existing.stream().filter(r -> "CLOSED".equals(r.getStatus())).count() + 1;
         for (Map.Entry<String, Long> entry : byPayer.entrySet()) {
             String payerType = entry.getKey().substring(0, entry.getKey().indexOf(':'));
             if ("STORE_INTERNAL".equals(payerType) || entry.getValue() <= 0) {
                 continue;
             }
-            boolean exists = existing.stream().anyMatch(r -> r.getArNo().contains("-" + payerType + "-"));
+            boolean exists = existing.stream()
+                    .filter(r -> !"CLOSED".equals(r.getStatus()))
+                    .anyMatch(r -> r.getArNo().contains("-" + payerType + "-"));
             if (exists) {
                 continue;
             }
             String payerName = resolvePayerName(payerType, payerIds.get(entry.getKey()), wo.getCustomerId());
             String arNo = "AR-" + wo.getWoNo() + "-" + payerType + "-"
-                    + (payerIds.get(entry.getKey()) == null ? "0" : payerIds.get(entry.getKey()));
+                    + (payerIds.get(entry.getKey()) == null ? "0" : payerIds.get(entry.getKey()))
+                    + (hasClosed ? "-R" + version : "");
             receivableFacade.createForWorkOrder(current.tenantId(), current.currentStoreId(),
                     woId, arNo, payerName, entry.getValue());
         }
@@ -762,24 +810,32 @@ public class AftersalesService {
         return wo;
     }
 
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onApprovalCompleted(ApprovalCompletedEvent event) {
         if (!"WORK_ORDER".equals(event.bizType()) && !"AFTER_DISCOUNT".equals(event.bizType())) {
             return;
         }
-        TenantContext.CurrentUser current = TenantContext.require();
-        if (event.tenantId() != current.tenantId()) {
-            return;
-        }
-        AftWorkOrder wo = workOrderMapper.selectById(event.bizId());
-        if (wo == null || !wo.getStoreId().equals(event.storeId())) {
-            return;
-        }
-        if (!event.approved()) {
-            wo.setDiscountCents(0L);
-            wo.setDiscountApprovalId(null);
-            recalcTotals(wo);
-            workOrderMapper.updateById(wo);
+        TenantContext.CurrentUser previous = TenantContext.peek();
+        TenantContext.set(new TenantContext.CurrentUser(
+                event.tenantId(), 0L, "SYSTEM", event.storeId(),
+                List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
+        try {
+            AftWorkOrder wo = workOrderMapper.selectById(event.bizId());
+            if (wo == null || !wo.getStoreId().equals(event.storeId())) {
+                return;
+            }
+            if (!event.approved()) {
+                wo.setDiscountCents(0L);
+                wo.setDiscountApprovalId(null);
+                recalcTotals(wo);
+                workOrderMapper.updateById(wo);
+            }
+        } finally {
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.set(previous);
+            }
         }
     }
 

@@ -18,6 +18,9 @@ import PlatformTenantDetailView from '../views/platform/PlatformTenantDetailView
 import PlatformPlansView from '../views/platform/PlatformPlansView.vue'
 import PlatformSupportGrantsView from '../views/platform/PlatformSupportGrantsView.vue'
 import SupportGrantsView from '../views/platform/SupportGrantsView.vue'
+import ApprovalCenterView from '../views/approval/ApprovalCenterView.vue'
+import TransfersView from '../views/aftersales/TransfersView.vue'
+import StocktakesView from '../views/aftersales/StocktakesView.vue'
 import { useSessionStore } from '../stores/session'
 import { usePlatformSessionStore } from '../stores/platformSession'
 
@@ -41,7 +44,10 @@ const router = createRouter({
         { path: 'aftersales/work-orders', component: WorkOrderListView },
         { path: 'aftersales/work-orders/:id', component: WorkOrderDetailView },
         { path: 'aftersales/parts', component: PartsStockView },
+        { path: 'aftersales/transfers', component: TransfersView },
+        { path: 'aftersales/stocktakes', component: StocktakesView },
         { path: 'support-grants', component: SupportGrantsView },
+        { path: 'approvals', component: ApprovalCenterView },
       ],
     },
     {

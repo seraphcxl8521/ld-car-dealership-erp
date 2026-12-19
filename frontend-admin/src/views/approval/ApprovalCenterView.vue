@@ -1,0 +1,201 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { api } from '../../api/client'
+import type { ApprovalInstance, ApprovalPage } from '../../api/types'
+import StatusTag from '../../components/StatusTag.vue'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
+const isGroupAdmin = computed(() => (session.user?.roles ?? []).includes('GROUP_ADMIN'))
+const tab = ref<'todo' | 'mine'>('todo')
+const items = ref<ApprovalInstance[]>([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(20)
+const loading = ref(false)
+const acting = ref<string | null>(null)
+const selected = ref<ApprovalInstance | null>(null)
+const detailVisible = ref(false)
+const rules = ref<Array<Record<string, unknown>>>([])
+const rulesVisible = ref(false)
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await api<ApprovalPage>(`/api/approvals/${tab.value}?page=${page.value}&size=${size.value}`)
+    items.value = data.items
+    total.value = data.total
+  } catch (error) {
+    items.value = []
+    total.value = 0
+    ElMessage.error(error instanceof Error ? error.message : '加载审批列表失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function switchTab(next: 'todo' | 'mine') {
+  tab.value = next
+  page.value = 1
+  await load()
+}
+
+async function openDetail(row: ApprovalInstance) {
+  selected.value = await api<ApprovalInstance>(`/api/approvals/${row.instanceId}`)
+  detailVisible.value = true
+}
+
+async function act(row: ApprovalInstance, action: 'approve' | 'reject' | 'withdraw') {
+  acting.value = `${row.instanceId}:${action}`
+  try {
+    await api(`/api/approvals/${row.instanceId}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify({ comment: action === 'approve' ? '同意' : '操作', reason: '审批中心操作' }),
+    })
+    ElMessage.success(action === 'approve' ? '已通过' : action === 'reject' ? '已驳回' : '已撤回')
+    detailVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '审批操作失败')
+  } finally {
+    acting.value = null
+  }
+}
+
+async function openRules() {
+  try {
+    rules.value = await api<Array<Record<string, unknown>>>('/api/approvals/rules')
+    rulesVisible.value = true
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载审批规则失败')
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div>
+    <div class="page-head">
+      <div>
+        <h2>审批中心</h2>
+        <p>处理当前账号可审批的待办，或查看自己发起的审批。</p>
+      </div>
+      <div class="head-actions">
+        <el-button v-if="isGroupAdmin" @click="openRules">审批规则</el-button>
+        <el-button @click="load" :loading="loading">刷新</el-button>
+      </div>
+    </div>
+
+    <el-tabs :model-value="tab" @tab-change="switchTab">
+      <el-tab-pane label="我的待办" name="todo" />
+      <el-tab-pane label="我发起的" name="mine" />
+    </el-tabs>
+
+    <el-card>
+      <el-table v-loading="loading" :data="items" size="small" empty-text="暂无审批">
+        <el-table-column prop="title" label="标题" min-width="180" />
+        <el-table-column prop="bizType" label="业务类型" width="150" />
+        <el-table-column prop="bizNo" label="业务单号" min-width="150" />
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column label="进度" width="90">
+          <template #default="{ row }">{{ row.currentStep }} / {{ row.totalSteps }}</template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="创建时间" min-width="160" />
+        <el-table-column label="操作" width="250">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <template v-if="row.status === 'PENDING'">
+              <el-button
+                v-if="tab === 'todo'"
+                link
+                type="success"
+                :loading="acting === `${row.instanceId}:approve`"
+                @click="act(row, 'approve')"
+              >
+                通过
+              </el-button>
+              <el-button
+                v-if="tab === 'todo'"
+                link
+                type="danger"
+                :loading="acting === `${row.instanceId}:reject`"
+                @click="act(row, 'reject')"
+              >
+                驳回
+              </el-button>
+              <el-button
+                v-if="tab === 'mine'"
+                link
+                type="warning"
+                :loading="acting === `${row.instanceId}:withdraw`"
+                @click="act(row, 'withdraw')"
+              >
+                撤回
+              </el-button>
+            </template>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="pager">
+        <span>共 {{ total }} 条</span>
+        <el-button size="small" :disabled="page <= 1" @click="page -= 1; load()">上一页</el-button>
+        <el-button size="small" :disabled="page * size >= total" @click="page += 1; load()">下一页</el-button>
+      </div>
+    </el-card>
+
+    <el-dialog v-model="detailVisible" title="审批详情" width="680px">
+      <template v-if="selected">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="标题">{{ selected.title }}</el-descriptions-item>
+          <el-descriptions-item label="业务类型">{{ selected.bizType }}</el-descriptions-item>
+          <el-descriptions-item label="业务单号">{{ selected.bizNo ?? '-' }}</el-descriptions-item>
+          <el-descriptions-item label="状态"><StatusTag :status="selected.status" /></el-descriptions-item>
+          <el-descriptions-item label="进度">{{ selected.currentStep }} / {{ selected.totalSteps }}</el-descriptions-item>
+          <el-descriptions-item label="申请人 ID">{{ selected.applicantId }}</el-descriptions-item>
+        </el-descriptions>
+        <el-table class="tasks" :data="selected.tasks" size="small">
+          <el-table-column prop="stepNo" label="步骤" width="70" />
+          <el-table-column label="审批角色" min-width="130">
+            <template #default="{ row }">{{ row.roleName ?? row.roleCode ?? '-' }}</template>
+          </el-table-column>
+          <el-table-column prop="action" label="动作" width="110" />
+          <el-table-column prop="comment" label="意见" min-width="140" />
+        </el-table>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="rulesVisible" title="审批规则（只读）" width="760px">
+      <el-table :data="rules" size="small" empty-text="暂无规则">
+        <el-table-column prop="bizType" label="业务类型" width="150" />
+        <el-table-column prop="storeId" label="门店" width="90" />
+        <el-table-column prop="ruleName" label="规则名称" min-width="160" />
+        <el-table-column prop="priority" label="优先级" width="80" />
+        <el-table-column prop="status" label="状态" width="100" />
+        <el-table-column prop="stepsJson" label="审批步骤" min-width="200" />
+      </el-table>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.head-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+.tasks {
+  margin-top: var(--space-4);
+}
+</style>
