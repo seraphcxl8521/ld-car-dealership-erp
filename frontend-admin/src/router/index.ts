@@ -24,6 +24,10 @@ import StocktakesView from '../views/aftersales/StocktakesView.vue'
 import PurchaseOrdersView from '../views/aftersales/PurchaseOrdersView.vue'
 import PayablesView from '../views/finance/PayablesView.vue'
 import InvoicesView from '../views/finance/InvoicesView.vue'
+import CrmLeadsView from '../views/crm/CrmLeadsView.vue'
+import CrmCareTasksView from '../views/crm/CrmCareTasksView.vue'
+import CrmAppointmentsView from '../views/crm/CrmAppointmentsView.vue'
+import CrmRoiView from '../views/crm/CrmRoiView.vue'
 import { useSessionStore } from '../stores/session'
 import { usePlatformSessionStore } from '../stores/platformSession'
 
@@ -45,6 +49,10 @@ const router = createRouter({
         { path: 'finance/cashier', component: CashierReviewView },
         { path: 'finance/payables', component: PayablesView },
         { path: 'finance/invoices', component: InvoicesView },
+        { path: 'crm/leads', component: CrmLeadsView },
+        { path: 'crm/care-tasks', component: CrmCareTasksView },
+        { path: 'crm/appointments', component: CrmAppointmentsView },
+        { path: 'crm/roi', component: CrmRoiView },
         { path: 'delivery/:orderId', component: DeliveryView },
         { path: 'aftersales/work-orders', component: WorkOrderListView },
         { path: 'aftersales/work-orders/:id', component: WorkOrderDetailView },

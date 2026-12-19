@@ -65,6 +65,10 @@ function logout() {
         <el-menu-item index="/finance/cashier" tabindex="0">出纳复核</el-menu-item>
         <el-menu-item index="/finance/payables" tabindex="0">应付管理</el-menu-item>
         <el-menu-item index="/finance/invoices" tabindex="0">发票管理</el-menu-item>
+        <el-menu-item index="/crm/leads" tabindex="0">CRM 线索</el-menu-item>
+        <el-menu-item index="/crm/care-tasks" tabindex="0">CRM 关怀任务</el-menu-item>
+        <el-menu-item index="/crm/appointments" tabindex="0">CRM 预约</el-menu-item>
+        <el-menu-item index="/crm/roi" tabindex="0">CRM 渠道 ROI</el-menu-item>
         <el-menu-item index="/aftersales/work-orders" tabindex="0">售后工单</el-menu-item>
         <el-menu-item index="/aftersales/parts" tabindex="0">配件库存</el-menu-item>
         <el-menu-item index="/aftersales/transfers" tabindex="0">配件调拨</el-menu-item>

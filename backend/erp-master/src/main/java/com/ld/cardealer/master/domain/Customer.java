@@ -2,6 +2,9 @@ package com.ld.cardealer.master.domain;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
 @TableName("mst_customer")
 public class Customer {
 
@@ -10,6 +13,14 @@ public class Customer {
     private String customerNo;
     private String customerName;
     private String mobile;
+    private String customerType;
+    private LocalDate birthday;
+    private Long sourceStoreId;
+    private Long firstChannelId;
+    private Long firstCampaignId;
+    private Long referrerCustomerId;
+    private Boolean doNotDisturb;
+    private LocalDateTime createdAt;
 
     public Long getId() {
         return id;
@@ -50,4 +61,21 @@ public class Customer {
     public void setMobile(String mobile) {
         this.mobile = mobile;
     }
+
+    public String getCustomerType() { return customerType; }
+    public void setCustomerType(String customerType) { this.customerType = customerType; }
+    public LocalDate getBirthday() { return birthday; }
+    public void setBirthday(LocalDate birthday) { this.birthday = birthday; }
+    public Long getSourceStoreId() { return sourceStoreId; }
+    public void setSourceStoreId(Long sourceStoreId) { this.sourceStoreId = sourceStoreId; }
+    public Long getFirstChannelId() { return firstChannelId; }
+    public void setFirstChannelId(Long firstChannelId) { this.firstChannelId = firstChannelId; }
+    public Long getFirstCampaignId() { return firstCampaignId; }
+    public void setFirstCampaignId(Long firstCampaignId) { this.firstCampaignId = firstCampaignId; }
+    public Long getReferrerCustomerId() { return referrerCustomerId; }
+    public void setReferrerCustomerId(Long referrerCustomerId) { this.referrerCustomerId = referrerCustomerId; }
+    public Boolean getDoNotDisturb() { return doNotDisturb; }
+    public void setDoNotDisturb(Boolean doNotDisturb) { this.doNotDisturb = doNotDisturb; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

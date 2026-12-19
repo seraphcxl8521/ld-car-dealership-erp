@@ -27,7 +27,7 @@ import java.util.UUID;
 class SchemaDocGenerator {
 
     private static final List<String> PREFIX_ORDER = List.of(
-            "plt_", "sys_", "mst_", "apr_", "veh_", "sal_", "fin_", "ext_", "aft_");
+            "plt_", "sys_", "mst_", "apr_", "veh_", "sal_", "crm_", "fin_", "ext_", "aft_");
 
     @Test
     void generateSchemaDoc() throws Exception {

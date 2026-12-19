@@ -10,8 +10,11 @@ import com.ld.cardealer.finance.api.VehicleMarginFacade;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ld.cardealer.crm.api.CrmLeadFacade;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.integration.ContractFacade;
+import com.ld.cardealer.infra.outbox.OutboxWriter;
 import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.VehicleCatalogFacade;
@@ -32,13 +35,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class SalesOrderService {
 
     public record CreateOrderRequest(long customerId, long vehicleId, long salePriceCents,
-                                     String paymentMethod, Long financeApprovalFileId) {
+                                     String paymentMethod, Long financeApprovalFileId, Long leadId) {
     }
 
     public record OrderView(SalesOrder order, List<SalesOrderItem> items, List<Receivable> receivables) {
@@ -66,6 +71,9 @@ public class SalesOrderService {
     private final ApprovalFacade approvalFacade;
     private final VehicleMarginFacade vehicleMarginFacade;
     private final ContractFacade contractFacade;
+    private final CrmLeadFacade crmLeadFacade;
+    private final OutboxWriter outboxWriter;
+    private final ObjectMapper objectMapper;
     private final int lockMinutes;
 
     public SalesOrderService(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper,
@@ -75,6 +83,8 @@ public class SalesOrderService {
                              AuditService auditService, VehicleCatalogFacade vehicleCatalogFacade,
                              DeliveryGuardFacade deliveryGuardFacade, ApprovalFacade approvalFacade,
                              VehicleMarginFacade vehicleMarginFacade, ContractFacade contractFacade,
+                             CrmLeadFacade crmLeadFacade, OutboxWriter outboxWriter,
+                             ObjectMapper objectMapper,
                              @Value("${demo.lock-minutes:1440}") int lockMinutes) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
@@ -89,6 +99,9 @@ public class SalesOrderService {
         this.approvalFacade = approvalFacade;
         this.vehicleMarginFacade = vehicleMarginFacade;
         this.contractFacade = contractFacade;
+        this.crmLeadFacade = crmLeadFacade;
+        this.outboxWriter = outboxWriter;
+        this.objectMapper = objectMapper;
         this.lockMinutes = lockMinutes;
     }
 
@@ -100,6 +113,13 @@ public class SalesOrderService {
         }
         Money.requirePositive(request.salePriceCents(), "salePriceCents");
         Customer customer = customerFacade.requireCustomer(request.customerId());
+        CrmLeadFacade.LeadAttribution attribution = null;
+        if (request.leadId() != null) {
+            attribution = crmLeadFacade.resolveForOrder(request.leadId());
+            if (attribution.customerId() != customer.getId()) {
+                throw BizException.badRequest("Lead customer does not match order customer");
+            }
+        }
         VehicleUnit unit = vehicleFacade.requireForStore(
                 current.tenantId(), current.currentStoreId(), request.vehicleId());
         vehicleCatalogFacade.requireAuthorizedSku(
@@ -126,8 +146,17 @@ public class SalesOrderService {
         order.setOrderMode("SPOT");
         order.setPaymentMethod(paymentMethod);
         order.setFinanceApprovalFileId(request.financeApprovalFileId());
+        if (attribution != null) {
+            order.setLeadId(attribution.leadId());
+            order.setSourceChannelId(attribution.channelId());
+            order.setSourceCampaignId(attribution.campaignId());
+            order.setReferrerCustomerId(attribution.referrerCustomerId());
+        }
         order.setCreatedAt(LocalDateTime.now());
         salesOrderMapper.insert(order);
+        if (attribution != null) {
+            crmLeadFacade.markConverted(attribution.leadId(), order.getId());
+        }
 
         vehicleFacade.lock(current.tenantId(), current.currentStoreId(), unit.getId(),
                 order.getId(), LocalDateTime.now().plusMinutes(lockMinutes));
@@ -216,7 +245,8 @@ public class SalesOrderService {
                 current.currentStoreId(), order.getVin(), order.getCustomerId(),
                 unit.getVehicleSkuId(), sku.brandName(), sku.skuName(), order.getId(),
                 deliveredAt);
-        deliveryMapper.insertDelivery(IdWorker.getId(), current.tenantId(), current.currentStoreId(),
+        long deliveryRecordId = IdWorker.getId();
+        deliveryMapper.insertDelivery(deliveryRecordId, current.tenantId(), current.currentStoreId(),
                 order.getId(), unit.getId(), order.getVin(), customerVehicleId, current.userId(),
                 deliveredAt, guard.approvalInstanceId(),
                 certificateHandedOver, accountingPeriod);
@@ -232,6 +262,25 @@ public class SalesOrderService {
                 unit.getId(), order.getVehicleSalePriceCents(), accountingPeriod);
         auditService.record("WRITE", "VEHICLE_DELIVERED", "SALES_ORDER", order.getId(),
                 order.getOrderNo(), order.getVin(), "Vehicle delivered and customer archive created", "SUCCESS");
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tenantId", current.tenantId());
+        payload.put("storeId", current.currentStoreId());
+        payload.put("orderId", order.getId());
+        payload.put("deliveryRecordId", deliveryRecordId);
+        payload.put("customerId", order.getCustomerId());
+        payload.put("customerVehicleId", customerVehicleId);
+        payload.put("vin", order.getVin());
+        payload.put("vehicleSkuId", unit.getVehicleSkuId());
+        payload.put("brandName", sku.brandName());
+        payload.put("modelName", sku.skuName());
+        payload.put("deliveredAt", deliveredAt.toString());
+        try {
+            outboxWriter.append(current.tenantId(), current.currentStoreId(),
+                    "VehicleDeliveredEvent", "VEHICLE_DELIVERED:" + deliveryRecordId,
+                    objectMapper.writeValueAsString(payload));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to serialize VehicleDeliveredEvent", ex);
+        }
         return new DeliveryResult(order, delivered, receivablesAfterDelivery,
                 customerVehicleId, margin);
     }

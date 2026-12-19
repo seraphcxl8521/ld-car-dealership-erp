@@ -23,6 +23,10 @@ public class SalesOrder {
     private Long financeApprovalFileId;
     private LocalDateTime createdAt;
     private LocalDateTime deliveredAt;
+    private Long leadId;
+    private Long sourceChannelId;
+    private Long sourceCampaignId;
+    private Long referrerCustomerId;
 
     public Long getId() {
         return id;
@@ -151,4 +155,13 @@ public class SalesOrder {
     public void setDeliveredAt(LocalDateTime deliveredAt) {
         this.deliveredAt = deliveredAt;
     }
+
+    public Long getLeadId() { return leadId; }
+    public void setLeadId(Long leadId) { this.leadId = leadId; }
+    public Long getSourceChannelId() { return sourceChannelId; }
+    public void setSourceChannelId(Long sourceChannelId) { this.sourceChannelId = sourceChannelId; }
+    public Long getSourceCampaignId() { return sourceCampaignId; }
+    public void setSourceCampaignId(Long sourceCampaignId) { this.sourceCampaignId = sourceCampaignId; }
+    public Long getReferrerCustomerId() { return referrerCustomerId; }
+    public void setReferrerCustomerId(Long referrerCustomerId) { this.referrerCustomerId = referrerCustomerId; }
 }

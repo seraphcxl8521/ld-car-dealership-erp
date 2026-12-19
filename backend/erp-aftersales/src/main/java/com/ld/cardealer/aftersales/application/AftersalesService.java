@@ -16,12 +16,16 @@ import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.integration.ContractFacade;
+import com.ld.cardealer.infra.outbox.OutboxWriter;
+import com.ld.cardealer.infra.port.AppointmentLookup;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -48,7 +52,8 @@ public class AftersalesService {
 
     public record CreateReceptionRequest(String vin, String plateNo, Long customerId, Long customerVehicleId,
                                          Integer mileageKm, Integer fuelLevelPct, String customerComplaint,
-                                         String damageMarksJson, List<Long> photoFileIds, String ocrRawJson) {
+                                         String damageMarksJson, List<Long> photoFileIds, String ocrRawJson,
+                                         Long appointmentId) {
     }
 
     public record CreateLaborLine(String laborCode, String laborName, BigDecimal stdHours,
@@ -94,6 +99,9 @@ public class AftersalesService {
     private final CustomerFacade customerFacade;
     private final CustomerVehicleFacade customerVehicleFacade;
     private final JdbcTemplate jdbcTemplate;
+    private final OutboxWriter outboxWriter;
+    private final ObjectMapper objectMapper;
+    private final ObjectProvider<AppointmentLookup> appointmentLookupProvider;
     private final long addendumEsignThresholdCents;
 
     public AftersalesService(AftReceptionMapper receptionMapper, AftWorkOrderMapper workOrderMapper,
@@ -102,6 +110,8 @@ public class AftersalesService {
                              ApprovalFacade approvalFacade, ContractFacade contractFacade,
                              AuditService auditService, CustomerFacade customerFacade,
                              CustomerVehicleFacade customerVehicleFacade, JdbcTemplate jdbcTemplate,
+                             OutboxWriter outboxWriter, ObjectMapper objectMapper,
+                             ObjectProvider<AppointmentLookup> appointmentLookupProvider,
                              @Value("${demo.aftersales.addendum-esign-threshold-cents:50000}")
                              long addendumEsignThresholdCents) {
         this.receptionMapper = receptionMapper;
@@ -116,6 +126,9 @@ public class AftersalesService {
         this.customerFacade = customerFacade;
         this.customerVehicleFacade = customerVehicleFacade;
         this.jdbcTemplate = jdbcTemplate;
+        this.outboxWriter = outboxWriter;
+        this.objectMapper = objectMapper;
+        this.appointmentLookupProvider = appointmentLookupProvider;
         this.addendumEsignThresholdCents = addendumEsignThresholdCents;
     }
 
@@ -133,12 +146,33 @@ public class AftersalesService {
         if (!current.hasAnyRole("GROUP_ADMIN", "SERVICE_ADVISOR")) {
             throw BizException.forbidden("Current role cannot create a reception");
         }
-        if (request.vin() == null || request.vin().isBlank()) {
+        AppointmentLookup.AppointmentView appointment = null;
+        AppointmentLookup appointmentLookup = null;
+        if (request.appointmentId() != null) {
+            appointmentLookup = appointmentLookupProvider.getIfAvailable();
+            if (appointmentLookup == null) {
+                throw BizException.conflict("Appointment lookup is not available");
+            }
+            appointment = appointmentLookup.lookup(request.appointmentId())
+                    .orElseThrow(() -> BizException.notFound("Appointment not found"));
+            if (appointment.storeId() != current.currentStoreId()
+                    || appointment.tenantId() != current.tenantId()) {
+                throw BizException.forbidden("Appointment does not belong to the current store");
+            }
+            if (!"CONFIRMED".equals(appointment.status())) {
+                throw BizException.conflict("Appointment is not CONFIRMED");
+            }
+        }
+        String rawVin = appointment != null ? appointment.vin() : request.vin();
+        if (rawVin == null || rawVin.isBlank()) {
             throw BizException.badRequest("vin is required");
         }
-        String vin = request.vin().trim().toUpperCase();
-        String plateNo = request.plateNo() == null || request.plateNo().isBlank()
-                ? null : request.plateNo().trim();
+        String vin = rawVin.trim().toUpperCase();
+        String plateNo = appointment != null && appointment.plateNo() != null && !appointment.plateNo().isBlank()
+                ? appointment.plateNo().trim()
+                : (request.plateNo() == null || request.plateNo().isBlank()
+                ? null : request.plateNo().trim());
+        Long requestedCustomerId = appointment != null ? appointment.customerId() : request.customerId();
         Map<String, Object> existingVehicle = jdbcTemplate.queryForList("""
                 SELECT id, customer_id FROM mst_customer_vehicle
                 WHERE tenant_id = ? AND vin = ?
@@ -147,14 +181,14 @@ public class AftersalesService {
         long customerVehicleId;
         if (existingVehicle != null) {
             customerVehicleId = ((Number) existingVehicle.get("id")).longValue();
-            customerId = request.customerId() != null
-                    ? request.customerId() : ((Number) existingVehicle.get("customer_id")).longValue();
+            customerId = requestedCustomerId != null
+                    ? requestedCustomerId : ((Number) existingVehicle.get("customer_id")).longValue();
             customerFacade.requireCustomer(customerId);
         } else {
-            if (request.customerId() == null) {
+            if (requestedCustomerId == null) {
                 throw BizException.badRequest("customerId is required for an external vehicle");
             }
-            customerId = request.customerId();
+            customerId = requestedCustomerId;
             customerFacade.requireCustomer(customerId);
             customerVehicleId = customerVehicleFacade.createExternal(customerId, vin, plateNo);
         }
@@ -191,6 +225,9 @@ public class AftersalesService {
         reception.setStatus("DRAFT");
         reception.setCreatedAt(LocalDateTime.now());
         receptionMapper.insert(reception);
+        if (appointment != null) {
+            appointmentLookup.markArrived(appointment.id(), reception.getId());
+        }
         auditService.record("WRITE", "AFT_RECEPTION_CREATED", "AFT_RECEPTION", reception.getId(),
                 reception.getReceptionNo(), vin, "Reception created", "SUCCESS");
         return reception;
@@ -776,14 +813,25 @@ public class AftersalesService {
         wo.setStatus("CLOSED");
         wo.setClosedAt(LocalDateTime.now());
         workOrderMapper.updateById(wo);
-        jdbcTemplate.update("""
-                UPDATE mst_customer_vehicle
-                SET last_service_store_id = ?, last_service_at = ?, last_service_mileage_km = ?
-                WHERE tenant_id = ? AND id = ?
-                """, current.currentStoreId(), LocalDateTime.now(), lastMileage(wo),
-                current.tenantId(), wo.getCustomerVehicleId());
         auditService.record("WRITE", "AFT_WORK_ORDER_CLOSED", "WORK_ORDER", woId, wo.getWoNo(),
                 wo.getVin(), "Work order released and closed", "SUCCESS");
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tenantId", current.tenantId());
+        payload.put("storeId", current.currentStoreId());
+        payload.put("woId", wo.getId());
+        payload.put("customerId", wo.getCustomerId());
+        payload.put("customerVehicleId", wo.getCustomerVehicleId());
+        payload.put("vin", wo.getVin());
+        payload.put("repairType", wo.getRepairType());
+        payload.put("mileageKm", lastMileage(wo));
+        payload.put("closedAt", wo.getClosedAt().toString());
+        try {
+            outboxWriter.append(current.tenantId(), current.currentStoreId(),
+                    "WorkOrderClosedEvent", "WORK_ORDER_CLOSED:" + woId,
+                    objectMapper.writeValueAsString(payload));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to serialize WorkOrderClosedEvent", ex);
+        }
         return wo;
     }
 

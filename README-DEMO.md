@@ -67,11 +67,13 @@ make generate-db-init
 make generate-db-schema   # 更新 docs/generated/db-schema.md
 ```
 
-后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。V2 已加入售后工单与配件 FIFO 表结构（迁移到 48 张表），V3 为售后 demo seed。
+后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。V2 已加入售后工单与配件 FIFO 表结构，V3 为售后 demo seed。
 
 租户品牌：`V4__tenant_branding.sql` 为 `plt_tenant` 增加 `logo_url`、`theme_color`，`V5__tenant_branding_demo_seed.sql` 为两个 demo 租户配置各自的集团标志与主题色（1001 华东汽车集团 蓝色 `#1f6feb`，1002 北方汽车集团 青绿 `#0f766e`）；登录后侧栏、页头、`document.title` 与 Element Plus 主色按当前租户生效。
 
-平台运营：`V6__platform.sql` 为 `plt_tenant` 增加联系人/套餐/配额/到期字段并新增 `plt_tenant_plan`、`plt_platform_user`、`plt_platform_session`、`plt_support_grant`、`plt_support_session`、`plt_audit_log`（共 54 张表）；`V7__platform_demo_seed.sql` 预置 3 个套餐与平台账号 `platform-admin`（统一 demo 密码）。平台入口 `/platform/login`。
+平台运营：`V6__platform.sql` 为 `plt_tenant` 增加联系人/套餐/配额/到期字段并新增 `plt_tenant_plan`、`plt_platform_user`、`plt_platform_session`、`plt_support_grant`、`plt_support_session`、`plt_audit_log`；`V7__platform_demo_seed.sql` 预置 3 个套餐与平台账号 `platform-admin`（统一 demo 密码）。平台入口 `/platform/login`。
+
+CRM 用户运营：`V15__crm.sql` 新建 `crm_channel`、`crm_campaign`、`crm_lead`、`crm_lead_follow_up`、`crm_care_rule`、`crm_care_task`、`crm_touch_log`、`crm_service_appointment`、`crm_processed_event` 与 `sys_outbox_event`，并扩展 `mst_customer`、`mst_customer_vehicle`、`sal_order`（当前共 72 张表）；`V16__crm_demo_seed.sql` 预置渠道、活动、线索、5 类关怀规则、任务与预约。演示账号新增 `salesmgr-a1`（`SALES_MANAGER`，门店 1101），`sa-a1` 复用为服务顾问。
 
 ## 验证
 
@@ -95,7 +97,7 @@ make verify-e2e
 ## 目录
 
 ```text
-backend/             10 个 Maven 模块，只包含本切片实际使用的模块
+backend/             12 个 Maven 模块，只包含本切片实际使用的模块
 frontend-admin/      Vue 3 + TypeScript + Element Plus
 frontend-mobile/     仅保留移动端边界说明
 e2e/                 Playwright 主流程测试
@@ -107,5 +109,5 @@ docs/                既有产品、架构和流程图文档
 
 - H2 用于本地 demo（MySQL 兼容模式）；MySQL 8.0 目标环境仍需单独执行迁移验证（本轮已在 MySQL 8.0.46 空库验证单一基线）。
 - 未接真实电子签章、支付、OCR、企微/钉钉、OSS。
-- 售后已提供工单、电子委托书、增项确认、FIFO 发料/退料、折让审批、跨店调拨、配件盘点、反结算、质量返修、结算与配件库存演示；独立 `erp-approval` 审批引擎与审批中心已落地，CRM 与移动端页面仍未实现。本地 Docker 仿真与双 ECS 生产部署模板已提供，但业务代码尚未接入 Redis / Outbox。
+- 售后已提供工单、电子委托书、增项确认、FIFO 发料/退料、折让审批、跨店调拨、配件盘点、反结算、质量返修、结算与配件库存演示；独立 `erp-approval` 审批引擎与审批中心已落地。CRM 已提供线索/跟进/撞单/归因/ROI、5 类关怀任务、demo 触达与 DND/频控、维保预约与到店转接车；最小 Outbox 已落地但仅用于内部事件分发，尚未接入 Redis 或真实外部消息通道。移动端页面仍未实现。
 - 字段级 PII 加密、生产级审计归档、完整 RBAC 管理界面不在本轮范围。

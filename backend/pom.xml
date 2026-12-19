@@ -25,6 +25,7 @@
         <module>erp-master</module>
         <module>erp-vehicle</module>
         <module>erp-sales</module>
+        <module>erp-crm</module>
         <module>erp-aftersales</module>
         <module>erp-finance</module>
         <module>erp-platform</module>

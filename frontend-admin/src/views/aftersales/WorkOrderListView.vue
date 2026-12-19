@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
-import type { AftWorkOrder, Customer } from '../../api/types'
+import type { AftWorkOrder, CrmAppointment, Customer } from '../../api/types'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
 const router = useRouter()
+const route = useRoute()
 const workOrders = ref<AftWorkOrder[]>([])
 const customers = ref<Customer[]>([])
+const appointments = ref<CrmAppointment[]>([])
 const creating = ref(false)
 const form = reactive({
   vin: '',
   plateNo: '',
+  appointmentId: '',
   customerId: '6001',
   mileageKm: 18000,
   fuelLevelPct: 60,
@@ -29,12 +32,28 @@ const form = reactive({
 })
 
 async function load() {
-  workOrders.value = await api<AftWorkOrder[]>('/api/aftersales/work-orders')
-  customers.value = await api<Customer[]>('/api/master/customers')
+  ;[workOrders.value, customers.value, appointments.value] = await Promise.all([
+    api<AftWorkOrder[]>('/api/aftersales/work-orders'),
+    api<Customer[]>('/api/master/customers'),
+    api<CrmAppointment[]>('/api/crm/appointments?status=CONFIRMED').catch(() => []),
+  ])
+  if (route.query.appointmentId) {
+    form.appointmentId = String(route.query.appointmentId)
+    syncAppointment(form.appointmentId)
+  }
+}
+
+function syncAppointment(appointmentId: string) {
+  const matched = appointments.value.find((item) => item.id === appointmentId)
+  if (matched) {
+    form.vin = matched.vin
+    form.plateNo = matched.plateNo ?? ''
+    form.customerId = matched.customerId
+  }
 }
 
 async function createReceptionAndOrder() {
-  if (!form.vin.trim()) {
+  if (!form.appointmentId && !form.vin.trim()) {
     ElMessage.warning('请填写 VIN')
     return
   }
@@ -45,7 +64,8 @@ async function createReceptionAndOrder() {
       body: JSON.stringify({
         vin: form.vin,
         plateNo: form.plateNo,
-        customerId: Number(form.customerId),
+        customerId: form.customerId,
+        appointmentId: form.appointmentId || null,
         mileageKm: form.mileageKm,
         fuelLevelPct: form.fuelLevelPct,
         customerComplaint: form.customerComplaint,
@@ -74,6 +94,7 @@ async function createReceptionAndOrder() {
     ElMessage.success(`接车单已创建，工单 ${order.woNo} 已生成`)
     form.vin = ''
     form.plateNo = ''
+    form.appointmentId = ''
     await router.push(`/aftersales/work-orders/${order.id}`)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '开单失败')
@@ -98,6 +119,16 @@ onMounted(load)
     <el-card>
       <template #header>新建接车 / 开单</template>
       <el-form :inline="true" :model="form" @submit.prevent="createReceptionAndOrder">
+        <el-form-item label="预约接车">
+          <el-select v-model="form.appointmentId" clearable placeholder="可选：已确认预约" style="width: 220px" @change="syncAppointment">
+            <el-option
+              v-for="item in appointments"
+              :key="item.id"
+              :label="`${item.apptNo} / ${item.vin} / ${item.apptTime}`"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item label="VIN">
           <el-input v-model="form.vin" placeholder="例如 VIN-AFT-DEMO-001" style="width: 190px" />
         </el-form-item>

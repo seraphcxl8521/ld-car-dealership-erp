@@ -4,12 +4,12 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-19 18:46:56 +08:00
+- 生成时间：2026-12-19 20:46:18 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`c255d79`（工作区 dirty）
-- 业务表数量：62
+- 来源提交：`b535c76`（工作区 dirty）
+- 业务表数量：72
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
@@ -24,6 +24,7 @@
 | `10` | aftersales parts ops | `V10__aftersales_parts_ops.sql` | -930698957 |
 | `12` | parts procurement and payables | `V12__parts_procurement_and_payables.sql` | 712013986 |
 | `13` | invoice lifecycle | `V13__invoice_lifecycle.sql` | -677242836 |
+| `15` | crm | `V15__crm.sql` | -1067474014 |
 
 ## 表概览
 
@@ -37,6 +38,7 @@
 | `plt_tenant` | 租户主表 | 14 | 2 |
 | `plt_tenant_plan` | 租户套餐表 | 8 | 2 |
 | `sys_audit_log` | 全链路审计日志表 | 17 | 2 |
+| `sys_outbox_event` | 事务消息发件箱表 | 13 | 3 |
 | `sys_permission` | 权限项表 | 4 | 2 |
 | `sys_role` | 角色表 | 6 | 2 |
 | `sys_store` | 门店主表 | 6 | 2 |
@@ -45,8 +47,8 @@
 | `sys_user_role` | 用户角色关联表 | 5 | 2 |
 | `sys_user_session` | 用户会话表 | 6 | 2 |
 | `mst_brand` | 品牌主表 | 9 | 3 |
-| `mst_customer` | 客户档案表 | 6 | 3 |
-| `mst_customer_vehicle` | 客户车辆档案表 | 15 | 4 |
+| `mst_customer` | 客户档案表 | 13 | 4 |
+| `mst_customer_vehicle` | 客户车辆档案表 | 18 | 4 |
 | `mst_file_object` | 文件对象表 | 11 | 3 |
 | `mst_part_sku` | 配件SKU主表 | 14 | 5 |
 | `mst_part_spu` | 配件SPU（商品族）主表 | 11 | 4 |
@@ -62,8 +64,17 @@
 | `veh_vehicle_txn` | 整车库存流水表 | 12 | 2 |
 | `veh_vehicle_unit` | 整车在库单元表/VIN | 16 | 6 |
 | `sal_delivery_record` | 整车交车记录表 | 12 | 3 |
-| `sal_order` | 新车销售订单表 | 16 | 3 |
+| `sal_order` | 新车销售订单表 | 20 | 5 |
 | `sal_order_item` | 销售订单明细表 | 8 | 2 |
+| `crm_campaign` | 市场活动表 | 12 | 3 |
+| `crm_care_rule` | 关怀规则表 | 15 | 2 |
+| `crm_care_task` | 关怀任务表 | 18 | 4 |
+| `crm_channel` | 获客渠道表 | 9 | 3 |
+| `crm_lead` | 销售线索表 | 20 | 5 |
+| `crm_lead_follow_up` | 线索跟进记录表 | 9 | 2 |
+| `crm_processed_event` | CRM已处理事件表 | 6 | 2 |
+| `crm_service_appointment` | 维保预约表 | 17 | 3 |
+| `crm_touch_log` | 客户触达记录表 | 14 | 3 |
 | `fin_accounting_period` | 会计期间表 | 10 | 2 |
 | `fin_invoice_record` | 发票记录表 | 27 | 7 |
 | `fin_payable` | 应付单表 | 13 | 4 |
@@ -282,6 +293,34 @@
 
 物理外键：无
 
+### `sys_outbox_event`
+
+中文表备注：事务消息发件箱表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `event_type` | `VARCHAR(64)` | 否 | - | 领域事件类型 |
+| `biz_key` | `VARCHAR(128)` | 否 | - | 业务幂等键 |
+| `payload_json` | `JSON` | 否 | - | 事件载荷JSON |
+| `status` | `VARCHAR(16)` | 否 | - | 发送状态（PENDING-待发送/PROCESSING-发送中/SENT-已发送/DEAD_LETTER-死信） |
+| `retry_count` | `INT` | 否 | `0` | 已重试次数 |
+| `max_retries` | `INT` | 否 | `5` | 最大重试次数 |
+| `next_retry_at` | `TIMESTAMP` | 是 | - | 下次重试时间 |
+| `last_error` | `VARCHAR(512)` | 是 | - | 最近一次失败原因 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_sys_outbox_biz` (`tenant_id`, `biz_key`)
+- INDEX `idx_sys_outbox_status` (`status`, `next_retry_at`)
+
+物理外键：无
+
 ### `sys_permission`
 
 中文表备注：权限项表
@@ -458,11 +497,19 @@
 | `customer_name` | `VARCHAR(128)` | 否 | - | 客户姓名/名称 |
 | `mobile` | `VARCHAR(32)` | 否 | - | 手机号 |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `customer_type` | `VARCHAR(32)` | 否 | `'INDIVIDUAL'` | 客户类型（INDIVIDUAL-个人/ENTERPRISE-企业） |
+| `birthday` | `DATE` | 是 | - | 客户生日 |
+| `source_store_id` | `BIGINT` | 是 | - | 首次获客门店ID |
+| `first_channel_id` | `BIGINT` | 是 | - | 首次获客渠道ID |
+| `first_campaign_id` | `BIGINT` | 是 | - | 首次获客活动ID |
+| `referrer_customer_id` | `BIGINT` | 是 | - | 转介绍客户ID |
+| `do_not_disturb` | `BOOLEAN` | 否 | `FALSE` | 免打扰或退订标记 |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_mst_customer_no` (`tenant_id`, `customer_no`)
+- INDEX `idx_mst_customer_first_channel` (`tenant_id`, `first_channel_id`)
 - INDEX `idx_mst_customer_mobile` (`tenant_id`, `mobile`)
 
 物理外键：无
@@ -488,6 +535,9 @@
 | `last_service_store_id` | `BIGINT` | 是 | - | 最近一次维保门店ID |
 | `last_service_at` | `TIMESTAMP` | 是 | - | 最近一次维保时间 |
 | `last_service_mileage_km` | `BIGINT` | 是 | - | 最近一次维保进厂里程（公里） |
+| `insurance_expire_at` | `DATE` | 是 | - | 保险到期日期 |
+| `first_reg_date` | `DATE` | 是 | - | 首次登记日期 |
+| `avg_daily_km` | `DECIMAL(8, 2)` | 是 | - | 推算日均里程（公里） |
 
 索引与约束：
 
@@ -922,11 +972,17 @@
 | `finance_approval_file_id` | `BIGINT` | 是 | - | 按揭批复函文件ID（逻辑关联 mst_file_object.id） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
 | `delivered_at` | `TIMESTAMP` | 是 | - | 交车时间 |
+| `lead_id` | `BIGINT` | 是 | - | 关联线索ID |
+| `source_channel_id` | `BIGINT` | 是 | - | 成交归因渠道ID |
+| `source_campaign_id` | `BIGINT` | 是 | - | 成交归因活动ID |
+| `referrer_customer_id` | `BIGINT` | 是 | - | 转介绍客户ID |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_sal_order_no` (`tenant_id`, `order_no`)
+- INDEX `idx_sal_order_lead` (`tenant_id`, `lead_id`)
+- INDEX `idx_sal_order_source_channel` (`tenant_id`, `source_channel_id`, `created_at`)
 - INDEX `idx_sal_order_store_status` (`tenant_id`, `store_id`, `status`)
 
 物理外键：无
@@ -950,6 +1006,261 @@
 
 - PRIMARY KEY (`id`)
 - INDEX `idx_sal_order_item_order` (`tenant_id`, `order_id`)
+
+物理外键：无
+
+### `crm_campaign`
+
+中文表备注：市场活动表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID（0表示全集团活动） |
+| `campaign_code` | `VARCHAR(64)` | 否 | - | 活动编码（租户内唯一） |
+| `campaign_name` | `VARCHAR(128)` | 否 | - | 活动名称 |
+| `channel_id` | `BIGINT` | 否 | - | 关联渠道ID |
+| `start_at` | `TIMESTAMP` | 是 | - | 活动开始时间 |
+| `end_at` | `TIMESTAMP` | 是 | - | 活动结束时间 |
+| `budget_cents` | `BIGINT` | 否 | `0` | 活动预算（分） |
+| `actual_cost_cents` | `BIGINT` | 否 | `0` | 实际花费（分） |
+| `status` | `VARCHAR(16)` | 否 | - | 活动状态（ACTIVE-启用/INACTIVE-停用） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_crm_campaign_code` (`tenant_id`, `campaign_code`)
+- INDEX `idx_crm_campaign_channel` (`tenant_id`, `channel_id`, `start_at`)
+
+物理外键：无
+
+### `crm_care_rule`
+
+中文表备注：关怀规则表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | `0` | 适用门店ID（0表示租户级默认） |
+| `brand_id` | `BIGINT` | 是 | - | 适用品牌ID（NULL表示通用规则） |
+| `fuel_type` | `VARCHAR(16)` | 否 | `'ALL'` | 动力类型（ICE/EV/PHEV/ALL） |
+| `care_type` | `VARCHAR(32)` | 否 | - | 关怀类型 |
+| `trigger_months` | `INT` | 是 | - | 触发月数 |
+| `trigger_km` | `INT` | 是 | - | 触发里程（公里） |
+| `advance_days` | `INT` | 否 | `0` | 提前天数 |
+| `auto_touch_channels_json` | `JSON` | 是 | - | 自动触达渠道JSON（SMS/WECOM_EXTERNAL） |
+| `msg_template_code` | `VARCHAR(64)` | 是 | - | 消息模板编码 |
+| `freq_limit_days` | `INT` | 否 | `7` | 频控天数 |
+| `status` | `VARCHAR(16)` | 否 | - | 规则状态（ACTIVE-启用/INACTIVE-停用） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_crm_care_rule_lookup` (`tenant_id`, `store_id`, `care_type`, `status`)
+
+物理外键：无
+
+### `crm_care_task`
+
+中文表备注：关怀任务表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 归属门店ID |
+| `task_no` | `VARCHAR(64)` | 否 | - | 关怀任务编号 |
+| `rule_id` | `BIGINT` | 是 | - | 关怀规则ID |
+| `care_type` | `VARCHAR(32)` | 否 | - | 关怀类型 |
+| `cycle_key` | `VARCHAR(64)` | 否 | - | 周期防重键 |
+| `customer_id` | `BIGINT` | 否 | - | 客户ID |
+| `customer_vehicle_id` | `BIGINT` | 否 | - | 客户车辆档案ID |
+| `vin` | `VARCHAR(32)` | 否 | - | 车架号 |
+| `due_date` | `DATE` | 否 | - | 任务到期日期 |
+| `assignee_user_id` | `BIGINT` | 是 | - | 跟进负责人用户ID（可空） |
+| `status` | `VARCHAR(32)` | 否 | - | 任务状态（PENDING-待联系/CONTACTED-已联系/APPOINTED-已预约/COMPLETED-已完成/CLOSED-已关闭/SKIPPED-已跳过） |
+| `follow_result` | `VARCHAR(512)` | 是 | - | 跟进结果 |
+| `appointment_id` | `BIGINT` | 是 | - | 生成的维保预约单ID |
+| `completed_at` | `TIMESTAMP` | 是 | - | 任务完成时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_crm_care_task_cycle` (`tenant_id`, `customer_vehicle_id`, `care_type`, `cycle_key`)
+- INDEX `idx_crm_care_task_assignee` (`tenant_id`, `assignee_user_id`, `status`)
+- INDEX `idx_crm_care_task_store` (`tenant_id`, `store_id`, `status`, `due_date`)
+
+物理外键：无
+
+### `crm_channel`
+
+中文表备注：获客渠道表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `parent_id` | `BIGINT` | 否 | `0` | 上级渠道ID（0为一级渠道） |
+| `channel_level` | `INT` | 否 | - | 渠道层级（1-一级渠道/2-二级渠道） |
+| `channel_code` | `VARCHAR(64)` | 否 | - | 渠道编码（租户内唯一） |
+| `channel_name` | `VARCHAR(128)` | 否 | - | 渠道名称 |
+| `channel_type` | `VARCHAR(32)` | 否 | - | 渠道类型（ONLINE_MEDIA-线上垂媒/SHORT_VIDEO-短视频/WALK_IN-自然进店/REFERRAL-老客转介绍/OFFLINE_EVENT-线下活动/OEM_ASSIGN-厂家下发） |
+| `status` | `VARCHAR(16)` | 否 | - | 渠道状态（ACTIVE-启用/INACTIVE-停用） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_crm_channel_code` (`tenant_id`, `channel_code`)
+- INDEX `idx_crm_channel_parent` (`tenant_id`, `parent_id`, `status`)
+
+物理外键：无
+
+### `crm_lead`
+
+中文表备注：销售线索表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 归属门店ID |
+| `lead_no` | `VARCHAR(64)` | 否 | - | 线索编号（租户内唯一） |
+| `customer_id` | `BIGINT` | 是 | - | 关联客户ID（可空） |
+| `customer_name` | `VARCHAR(128)` | 否 | - | 客户姓名 |
+| `mobile` | `VARCHAR(32)` | 否 | - | 客户手机号 |
+| `channel_id` | `BIGINT` | 否 | - | 获客渠道ID |
+| `campaign_id` | `BIGINT` | 是 | - | 获客活动ID |
+| `referrer_customer_id` | `BIGINT` | 是 | - | 转介绍客户ID |
+| `intention_vehicle_sku_id` | `BIGINT` | 是 | - | 意向整车SKU ID |
+| `intention_level` | `VARCHAR(16)` | 是 | - | 意向级别（H/A/B/C/O/F） |
+| `owner_user_id` | `BIGINT` | 否 | - | 跟进顾问用户ID |
+| `status` | `VARCHAR(32)` | 否 | - | 线索状态（NEW-新建/FOLLOWING-跟进中/TEST_DRIVEN-已试驾/ORDERED-已成交/LOST-已战败） |
+| `is_group_duplicate` | `BOOLEAN` | 否 | `FALSE` | 是否集团撞单 |
+| `next_follow_at` | `TIMESTAMP` | 是 | - | 下次跟进时间 |
+| `converted_order_id` | `BIGINT` | 是 | - | 转成交的销售订单ID |
+| `lost_reason` | `VARCHAR(512)` | 是 | - | 战败原因 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_crm_lead_no` (`tenant_id`, `lead_no`)
+- INDEX `idx_crm_lead_channel` (`tenant_id`, `channel_id`, `created_at`)
+- INDEX `idx_crm_lead_mobile` (`tenant_id`, `mobile`)
+- INDEX `idx_crm_lead_store_status` (`tenant_id`, `store_id`, `status`, `next_follow_at`)
+
+物理外键：无
+
+### `crm_lead_follow_up`
+
+中文表备注：线索跟进记录表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `lead_id` | `BIGINT` | 否 | - | 线索ID |
+| `operator_id` | `BIGINT` | 否 | - | 跟进人用户ID |
+| `follow_type` | `VARCHAR(32)` | 否 | - | 跟进方式（PHONE-电话/WECOM-企业微信/VISIT-到店/TEST_DRIVE-试驾） |
+| `content` | `VARCHAR(1024)` | 否 | - | 跟进内容 |
+| `next_follow_at` | `TIMESTAMP` | 是 | - | 下次跟进时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_crm_lead_followup_lead` (`tenant_id`, `lead_id`, `created_at`)
+
+物理外键：无
+
+### `crm_processed_event`
+
+中文表备注：CRM已处理事件表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `event_type` | `VARCHAR(64)` | 否 | - | 领域事件类型 |
+| `biz_key` | `VARCHAR(128)` | 否 | - | 业务幂等键 |
+| `processed_at` | `TIMESTAMP` | 否 | - | 处理完成时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_crm_processed_event_biz` (`tenant_id`, `biz_key`)
+
+物理外键：无
+
+### `crm_service_appointment`
+
+中文表备注：维保预约表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `appt_no` | `VARCHAR(64)` | 否 | - | 预约单号 |
+| `care_task_id` | `BIGINT` | 是 | - | 来源关怀任务ID |
+| `customer_id` | `BIGINT` | 否 | - | 客户ID |
+| `customer_vehicle_id` | `BIGINT` | 否 | - | 客户车辆档案ID |
+| `vin` | `VARCHAR(32)` | 否 | - | 车架号 |
+| `plate_no` | `VARCHAR(32)` | 是 | - | 车牌号 |
+| `service_advisor_id` | `BIGINT` | 是 | - | 服务顾问用户ID |
+| `appt_time` | `TIMESTAMP` | 否 | - | 预约到店时间 |
+| `service_type` | `VARCHAR(32)` | 否 | - | 预约服务类型（MAINTENANCE-保养/REPAIR-维修/INSURANCE-保险） |
+| `remark` | `VARCHAR(512)` | 是 | - | 备注 |
+| `status` | `VARCHAR(32)` | 否 | - | 预约状态（CONFIRMED-已确认/ARRIVED-已到店/CANCELLED-已取消/NO_SHOW-未到店） |
+| `reception_id` | `BIGINT` | 是 | - | 到店后转接车环检单ID |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_crm_appt_no` (`tenant_id`, `appt_no`)
+- INDEX `idx_crm_appt_store_time` (`tenant_id`, `store_id`, `appt_time`, `status`)
+
+物理外键：无
+
+### `crm_touch_log`
+
+中文表备注：客户触达记录表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `care_task_id` | `BIGINT` | 是 | - | 关联关怀任务ID |
+| `customer_id` | `BIGINT` | 否 | - | 客户ID |
+| `customer_vehicle_id` | `BIGINT` | 是 | - | 客户车辆档案ID |
+| `channel` | `VARCHAR(32)` | 否 | - | 触达渠道（SMS/WECOM_EXTERNAL/WECHAT_TEMPLATE） |
+| `template_code` | `VARCHAR(64)` | 是 | - | 消息模板编码 |
+| `content_summary` | `VARCHAR(512)` | 是 | - | 发送内容摘要 |
+| `send_status` | `VARCHAR(32)` | 否 | - | 发送状态（QUEUED-排队中/SENT-已发送/DELIVERED-已送达/FAILED-发送失败/BLOCKED_DND-命中免打扰拦截/BLOCKED_FREQ-命中频控拦截） |
+| `ext_msg_id` | `VARCHAR(128)` | 是 | - | 第三方消息ID |
+| `fail_reason` | `VARCHAR(512)` | 是 | - | 失败或拦截原因 |
+| `sent_at` | `TIMESTAMP` | 是 | - | 发送时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_crm_touch_customer` (`tenant_id`, `customer_id`, `sent_at`)
+- INDEX `idx_crm_touch_task` (`tenant_id`, `care_task_id`)
 
 物理外键：无
 

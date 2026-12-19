@@ -7,3 +7,9 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql,classpath:db/migration/demo
+
+demo:
+  outbox:
+    auto-dispatch: false
+  crm:
+    care-scan-enabled: false

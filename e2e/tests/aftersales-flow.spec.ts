@@ -80,10 +80,14 @@ test('aftersales work order: reception, esign guard, FIFO issue, QC, settle, cas
   await login(sa, 'sa-a1')
   await sa.goto(orderUrl)
 
-  const completeButtons = tech.locator('button', { hasText: '完工' })
-  while ((await completeButtons.count()) > 0) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     await tech.goto(orderUrl)
-    await completeButtons.first().click()
+    await expect(tech.getByRole('heading', { name: '售后工单详情' })).toBeVisible()
+    const completeButton = tech.locator('button', { hasText: '完工' }).first()
+    if ((await completeButton.count()) === 0) {
+      break
+    }
+    await completeButton.click()
     await expect(tech.getByText('工时已完工')).toBeVisible()
   }
 

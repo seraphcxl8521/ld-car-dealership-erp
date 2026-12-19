@@ -116,9 +116,9 @@ flowchart TD
     Sales --> Master["erp-master"]
     Sales --> Approval["erp-approval"]
     Sales --> Integration["erp-integration"]
+    Sales --> CRM
 
     CRM --> Master
-    CRM --> Integration
 
     Aftersales --> Finance
     Aftersales --> Master
@@ -150,6 +150,8 @@ flowchart TD
 2. **禁止循环依赖**：例如 `erp-sales` 可调用 `erp-vehicle` 锁车/放车，`erp-vehicle` 不得反向依赖 `erp-sales`；状态回传通过领域事件解耦。
 3. **审批与回调反向解耦**：`erp-approval` 和 `erp-integration`（支付/签章异步回调）不依赖具体业务模块，统一发布领域事件（或经 Outbox 投递）由各业务模块订阅消费。
 4. **电子签章合同与文件归档边界**：`erp-integration` 可单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`ext_esign_contract.signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；`erp-master` 不得反向依赖 `erp-integration`。销售与售后各自保留业务状态机，电签状态是子状态，不替代销售订单或维保工单状态。
+5. **CRM 当前实现边界**：`erp-sales` 通过 `CrmLeadFacade` 单向调用 `erp-crm` 固化成交归因；`erp-crm` 暂通过内部 `CrmMessageProvider` SPI 发送消息，不新增 `erp-integration` 模块。交车与离厂事实先写 `sys_outbox_event`，由 `erp-crm` 幂等消费。
+6. **CRM 跨模块端口**：`erp-aftersales` 不依赖 `erp-crm`，预约校验与到店回填通过 `erp-infra` 的 `AppointmentLookup` 端口，由 `erp-crm` 实现；CRM 派发顾问时通过 `erp-infra` 的 `StoreStaffQuery` 端口读取 IAM 提供的门店活跃员工；CRM 的撞单已成交判断与 ROI 成交汇总通过 `erp-infra` 的 `SalesDealQuery` 端口读取销售事实。`erp-crm` 不直接查 IAM/销售表，也不在 Maven 中新增对 `erp-iam`/`erp-sales` 的依赖。
 
 ## 4. 数据归属、多租户隔离与一致性
 

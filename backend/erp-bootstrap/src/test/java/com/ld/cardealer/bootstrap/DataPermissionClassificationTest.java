@@ -35,7 +35,7 @@ class DataPermissionClassificationTest {
             }
         }
         assertThat(unclassified).isEmpty();
-        assertThat(tables).hasSize(62);
+        assertThat(tables).hasSize(72);
         assertThat(DataTableRegistry.categoryOf("veh_vehicle_unit"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("mst_customer"))
@@ -76,5 +76,25 @@ class DataPermissionClassificationTest {
                 .isEqualTo(DataTableCategory.PLATFORM);
         assertThat(DataTableRegistry.categoryOf("plt_audit_log"))
                 .isEqualTo(DataTableCategory.PLATFORM);
+        assertThat(DataTableRegistry.categoryOf("sys_outbox_event"))
+                .isEqualTo(DataTableCategory.TENANT_SHARED);
+        assertThat(DataTableRegistry.categoryOf("crm_channel"))
+                .isEqualTo(DataTableCategory.TENANT_SHARED);
+        assertThat(DataTableRegistry.categoryOf("crm_processed_event"))
+                .isEqualTo(DataTableCategory.TENANT_SHARED);
+        assertThat(DataTableRegistry.categoryOf("crm_campaign"))
+                .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
+        assertThat(DataTableRegistry.categoryOf("crm_care_rule"))
+                .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
+        assertThat(DataTableRegistry.categoryOf("crm_lead"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("crm_lead_follow_up"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("crm_care_task"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("crm_touch_log"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("crm_service_appointment"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
     }
 }

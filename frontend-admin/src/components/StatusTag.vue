@@ -52,6 +52,22 @@ const map: Record<string, { label: string; type: 'success' | 'warning' | 'danger
   RED_DASHED: { label: '已红冲', type: 'danger' },
   VOIDED: { label: '已作废', type: 'info' },
   REGISTERED: { label: '已登记', type: 'success' },
+  NEW: { label: '新建', type: 'info' },
+  FOLLOWING: { label: '跟进中', type: 'warning' },
+  TEST_DRIVEN: { label: '已试驾', type: 'warning' },
+  ORDERED: { label: '已成交', type: 'success' },
+  LOST: { label: '已战败', type: 'danger' },
+  CONTACTED: { label: '已联系', type: 'warning' },
+  APPOINTED: { label: '已预约', type: 'warning' },
+  SKIPPED: { label: '已跳过', type: 'info' },
+  CONFIRMED: { label: '已确认', type: 'success' },
+  ARRIVED: { label: '已到店', type: 'success' },
+  NO_SHOW: { label: '未到店', type: 'danger' },
+  SENT: { label: '已发送', type: 'success' },
+  BLOCKED_DND: { label: '免打扰拦截', type: 'danger' },
+  BLOCKED_FREQ: { label: '频控拦截', type: 'warning' },
+  INACTIVE: { label: '已停用', type: 'info' },
+  DEAD_LETTER: { label: '死信', type: 'danger' },
 }
 
 const current = computed(
