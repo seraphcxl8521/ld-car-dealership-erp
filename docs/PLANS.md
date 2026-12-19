@@ -10,7 +10,7 @@
 | `docs/exec-plans/completed/` | 已完成并验证过的计划，保留结果与证据 |
 | `docs/exec-plans/tech-debt-tracker.md` | 已知但暂缓处理的技术债 |
 
-当前没有进行中或已归档的执行计划；`active/` 和 `completed/` 目前仅通过 `.gitkeep` 保留目录。
+当前没有进行中的执行计划；`completed/` 已归档 `2026-12-18-demo-v1-vertical-slice.md`。
 
 ## 命名与流转
 

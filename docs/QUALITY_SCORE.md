@@ -8,9 +8,9 @@
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing | 后端 13 个测试通过（含交车守卫、特批、账期、毛利、品牌授权、权限分类与 Agent 审计）；跨租户 403、锁超时等异常场景 E2E 待补 |
+| 自动化测试 | Passing | 后端 23 个测试通过（交车/特批/账期/毛利/品牌授权/权限分类/Agent 审计 + 售后 6 个 + Demo 对齐 4 个）；跨租户 403、锁超时等异常场景 E2E 待补 |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；Vite 单块 >500 kB 告警非阻塞 |
-| 数据与 schema 一致性 | Passing | H2 与 MySQL 8.0.46 空库 Flyway 均通过；35 张表中文注释齐全、0 物理外键；未上线阶段已将 ADR-007 字段并入单一 V1 基线 |
+| 数据与 schema 一致性 | Passing | H2 Flyway 当前在 48 表（V1 + V2 售后）上通过；MySQL 8.0.46 的 35 表 V1 验证是 2026-12-19 早先记录，加入 V2 后尚未重跑 MySQL |
 | 安全与隐私 | Not measured | 已有安全基线与跨租户隔离测试；未完成专项安全验收 |
 | 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
 | 体验与无障碍 | Not measured | Demo 管理端与操作手册已提供；未完成无障碍专项验证 |
@@ -92,7 +92,47 @@ Follow-up:
 - Add E2E cases for cross-tenant 403 and lock expiry release
 ```
 
+```text
+Date: 2026-12-19
+Commit: working tree (demo-v2 implementation alignment)
+Checks:
+- JAVA_HOME=/opt/homebrew/opt/openjdk /opt/homebrew/bin/mvn -q -pl erp-bootstrap -am test
+- pnpm --dir frontend-admin run typecheck && pnpm --dir frontend-admin run build
+- pnpm --dir e2e exec playwright test --reporter=line
+Result: all passed (23 backend tests: AftersalesIntegrationTest 6, DemoDesignAlignmentIntegrationTest 4, Adr007GuardIntegrationTest 4, DemoFlowIntegrationTest 2, SchemaInitIntegrationTest 3, ProductionConfigTest 3, DataPermissionClassificationTest 1, SchemaDocGenerator 1; E2E 2 passed in 12.7s)
+Scope:
+- ApprovalFacade now parses apr_rule.steps_json, persists assignee_role_id, validates store-scoped roles, rejects duplicate pending/approved SPECIAL_DELIVERY requests, and emits ApprovalCompletedEvent after full approval
+- SalesOrderService advances order to DELIVERY_APPROVED via ApprovalCompletedEvent, verifies vehicle lock belongs to the order, keeps paid_amount_cents as actual received total (loan balance not counted), and creates customer/vehicle archives through erp-master Facades
+- PaymentService confirms PENDING_CASHIER_CONFIRM atomically and applies receivable payment with a conditional update; duplicate confirmations return 409
+- VehicleLockScheduler skips locks with pending cashier payments through PendingPaymentPolicy, releases only SALES_ORDER locks, writes UNLOCK txn
+- VehicleMarginFacade validates revenueCents and YYYY-MM month bounds; @PeriodGuard default targets resolve current store and period
+- Frontend order detail shows all receivables, special-delivery tasks and approve/reject buttons; delivery page adapts receivables[], shows cert redeem/handover and dual margin
+Unverified / failing:
+- MySQL 8 migration/startup has not been re-run after V2/V3 additions
+- Vite single-chunk >500 kB warning remains non-blocking
+Follow-up:
+- Re-run MySQL 8 empty-schema verification against V1 + V2
+```
+
 状态使用：`Not measured`、`At risk`、`Failing`、`Passing`、`N/A`。没有执行证据时不得填写通过，也不计算综合分数。
+
+```text
+Date: 2026-12-19
+Commit: working tree (aftersales vertical slice)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- pnpm run typecheck && pnpm run build
+- make verify-e2e
+- make generate-db-schema
+Result: all passed (V2__aftersales.sql + V3__aftersales_demo_seed.sql; 48 tables; backend tests green including AftersalesIntegrationTest 6; Playwright 2 passed: main-flow + aftersales-flow)
+Unverified / failing:
+- MySQL 8 empty-schema verification not re-run for V1 + V2 in this pass
+- Vite single-chunk >500 kB warning remains non-blocking
+- AC-4 cross-store transfer, stocktake/purchase, reversal approval and rework linkage are not implemented
+Follow-up:
+- Re-run MySQL 8 empty-database validation against V1 + V2
+- Add AC-4 / AC-6 reversal / rework tests when the next slice lands
+```
 
 ## 质量维度
 

@@ -9,13 +9,15 @@ import com.ld.cardealer.finance.api.ReceivablePaidEvent;
 import com.ld.cardealer.finance.api.VehicleMarginFacade;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.infra.approval.ApprovalFacade;
+import com.ld.cardealer.infra.approval.ApprovalCompletedEvent;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.VehicleCatalogFacade;
+import com.ld.cardealer.master.api.CustomerFacade;
+import com.ld.cardealer.master.api.CustomerVehicleFacade;
 import com.ld.cardealer.master.domain.Customer;
-import com.ld.cardealer.master.infrastructure.CustomerMapper;
 import com.ld.cardealer.sales.domain.SalesOrder;
 import com.ld.cardealer.sales.domain.SalesOrderItem;
 import com.ld.cardealer.sales.api.DeliveryGuardFacade;
@@ -47,13 +49,14 @@ public class SalesOrderService {
                                        ApprovalFacade.ApprovalResult specialDelivery) {
     }
 
-    public record DeliveryResult(SalesOrder order, VehicleUnit vehicle, Receivable receivable,
+    public record DeliveryResult(SalesOrder order, VehicleUnit vehicle, List<Receivable> receivables,
                                  long customerVehicleId, VehicleMarginFacade.MarginView margin) {
     }
 
     private final SalesOrderMapper salesOrderMapper;
     private final SalesOrderItemMapper salesOrderItemMapper;
-    private final CustomerMapper customerMapper;
+    private final CustomerFacade customerFacade;
+    private final CustomerVehicleFacade customerVehicleFacade;
     private final VehicleFacade vehicleFacade;
     private final ReceivableFacade receivableFacade;
     private final DeliveryMapper deliveryMapper;
@@ -66,7 +69,8 @@ public class SalesOrderService {
     private final int lockMinutes;
 
     public SalesOrderService(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper,
-                             CustomerMapper customerMapper, VehicleFacade vehicleFacade,
+                             CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
+                             VehicleFacade vehicleFacade,
                              ReceivableFacade receivableFacade, DeliveryMapper deliveryMapper,
                              AuditService auditService, VehicleCatalogFacade vehicleCatalogFacade,
                              DeliveryGuardFacade deliveryGuardFacade, ApprovalFacade approvalFacade,
@@ -74,7 +78,8 @@ public class SalesOrderService {
                              @Value("${demo.lock-minutes:1440}") int lockMinutes) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
-        this.customerMapper = customerMapper;
+        this.customerFacade = customerFacade;
+        this.customerVehicleFacade = customerVehicleFacade;
         this.vehicleFacade = vehicleFacade;
         this.receivableFacade = receivableFacade;
         this.deliveryMapper = deliveryMapper;
@@ -94,10 +99,7 @@ public class SalesOrderService {
             throw BizException.forbidden("Current role cannot create a sales order");
         }
         Money.requirePositive(request.salePriceCents(), "salePriceCents");
-        Customer customer = customerMapper.selectById(request.customerId());
-        if (customer == null) {
-            throw BizException.notFound("Customer not found");
-        }
+        Customer customer = customerFacade.requireCustomer(request.customerId());
         VehicleUnit unit = vehicleFacade.requireForStore(
                 current.tenantId(), current.currentStoreId(), request.vehicleId());
         vehicleCatalogFacade.requireAuthorizedSku(
@@ -169,7 +171,7 @@ public class SalesOrderService {
                 new LambdaQueryWrapper<SalesOrderItem>().eq(SalesOrderItem::getOrderId, orderId));
         List<Receivable> receivables = receivableFacade.listForOrder(
                 current.tenantId(), current.currentStoreId(), orderId);
-        VehicleUnit vehicle = vehicleFacade.findForStore(
+        VehicleUnit vehicle = order.getVehicleUnitId() == null ? null : vehicleFacade.findForStore(
                 current.tenantId(), current.currentStoreId(), order.getVehicleUnitId()).orElse(null);
         return new OrderViewWithVehicle(order, items, receivables, vehicle,
                 approvalFacade.findSpecialDelivery(current.currentStoreId(), orderId));
@@ -183,6 +185,9 @@ public class SalesOrderService {
             throw BizException.forbidden("Current role cannot deliver a vehicle");
         }
         SalesOrder order = requireOrder(current, orderId);
+        if (order.getVehicleUnitId() == null) {
+            throw BizException.conflict("Order has no vehicle assigned");
+        }
         if (!"SIGNED".equals(order.getStatus()) && !"DEPOSIT_PAID".equals(order.getStatus())
                 && !"FULL_PAID".equals(order.getStatus())
                 && !"DELIVERY_APPROVED".equals(order.getStatus())) {
@@ -199,29 +204,36 @@ public class SalesOrderService {
         DeliveryGuardFacade.GuardResult guard = deliveryGuardFacade.guardDelivery(order, unit);
         boolean certificateHandedOver = !guard.certificateDeferred();
         String accountingPeriod = YearMonth.now().toString();
+        if (!"SALES_ORDER".equals(unit.getLockedBizType())
+                || !order.getId().equals(unit.getLockedBizId())) {
+            throw BizException.conflict("Vehicle lock does not belong to this sales order");
+        }
         VehicleUnit delivered = vehicleFacade.deliver(
-                current.tenantId(), current.currentStoreId(), unit.getId());
+                current.tenantId(), current.currentStoreId(), unit.getId(), order.getId());
         long customerVehicleId = IdWorker.getId();
         LocalDateTime deliveredAt = LocalDateTime.now();
-        deliveryMapper.insertCustomerVehicle(customerVehicleId, current.tenantId(), order.getVin(),
-                order.getCustomerId(), unit.getVehicleSkuId(), sku.brandName(), sku.skuName(),
-                "SELF_SOLD", current.currentStoreId(), order.getId(), deliveredAt);
+        customerVehicleFacade.createSelfSold(customerVehicleId, current.tenantId(),
+                current.currentStoreId(), order.getVin(), order.getCustomerId(),
+                unit.getVehicleSkuId(), sku.brandName(), sku.skuName(), order.getId(),
+                deliveredAt);
         deliveryMapper.insertDelivery(IdWorker.getId(), current.tenantId(), current.currentStoreId(),
                 order.getId(), unit.getId(), order.getVin(), customerVehicleId, current.userId(),
                 deliveredAt, guard.approvalInstanceId(),
                 certificateHandedOver, accountingPeriod);
 
+        List<Receivable> receivablesAfterDelivery = receivableFacade.listForOrder(
+                current.tenantId(), current.currentStoreId(), order.getId());
         order.setStatus("DELIVERED");
-        order.setPaidAmountCents(order.getVehicleSalePriceCents());
+        order.setPaidAmountCents(receivablesAfterDelivery.stream()
+                .mapToLong(Receivable::getReceivedCents).sum());
         order.setDeliveredAt(deliveredAt);
         salesOrderMapper.updateById(order);
-        Receivable payable = receivableFacade.listForOrder(
-                current.tenantId(), current.currentStoreId(), order.getId()).getFirst();
         VehicleMarginFacade.MarginView margin = vehicleMarginFacade.margin(
                 unit.getId(), order.getVehicleSalePriceCents(), accountingPeriod);
         auditService.record("WRITE", "VEHICLE_DELIVERED", "SALES_ORDER", order.getId(),
                 order.getOrderNo(), order.getVin(), "Vehicle delivered and customer archive created", "SUCCESS");
-        return new DeliveryResult(order, delivered, payable, customerVehicleId, margin);
+        return new DeliveryResult(order, delivered, receivablesAfterDelivery,
+                customerVehicleId, margin);
     }
 
     public ApprovalFacade.ApprovalResult requestSpecialDelivery(long orderId, List<String> exceptionTypes) {
@@ -249,25 +261,58 @@ public class SalesOrderService {
         return approvalFacade.pendingTasks(instanceId);
     }
 
+    public void onSpecialDeliveryApproved(ApprovalCompletedEvent event) {
+        if (!"SPECIAL_DELIVERY".equals(event.bizType()) || !event.approved()) {
+            return;
+        }
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (event.tenantId() != current.tenantId()) {
+            return;
+        }
+        SalesOrder order = salesOrderMapper.selectById(event.bizId());
+        if (order == null || !order.getTenantId().equals(event.tenantId())
+                || !order.getStoreId().equals(event.storeId())) {
+            return;
+        }
+        if ("SIGNED".equals(order.getStatus()) || "DEPOSIT_PAID".equals(order.getStatus())
+                || "FULL_PAID".equals(order.getStatus())) {
+            order.setStatus("DELIVERY_APPROVED");
+            salesOrderMapper.updateById(order);
+        }
+    }
+
     private SalesOrder requireOrder(TenantContext.CurrentUser current, long orderId) {
         SalesOrder order = salesOrderMapper.selectById(orderId);
-        if (order == null || !order.getStoreId().equals(current.currentStoreId())) {
+        if (order == null || !order.getTenantId().equals(current.tenantId())
+                || !order.getStoreId().equals(current.currentStoreId())) {
             throw BizException.notFound("Sales order is not in the current store");
         }
         return order;
     }
 
     public void onReceivablePaid(ReceivablePaidEvent event) {
+        if (!"VEHICLE_SALES".equals(event.bizType())) {
+            return;
+        }
         SalesOrder order = salesOrderMapper.selectById(event.bizId());
         if (order == null || !order.getTenantId().equals(event.tenantId())
                 || !order.getStoreId().equals(event.storeId())) {
             return;
         }
-        vehicleFacade.clearLockExpiry(event.tenantId(), event.storeId(), order.getVehicleUnitId());
+        if (order.getVehicleUnitId() != null) {
+            vehicleFacade.clearLockExpiry(event.tenantId(), event.storeId(), order.getVehicleUnitId());
+        }
         long paid = receivableFacade.listForOrder(event.tenantId(), event.storeId(), order.getId())
                 .stream().mapToLong(Receivable::getReceivedCents).sum();
         order.setPaidAmountCents(paid);
-        order.setStatus(paid >= order.getVehicleSalePriceCents() ? "FULL_PAID" : "DEPOSIT_PAID");
+        if ("SIGNED".equals(order.getStatus()) || "DEPOSIT_PAID".equals(order.getStatus())
+                || "FULL_PAID".equals(order.getStatus())) {
+            if (paid >= order.getVehicleSalePriceCents()) {
+                order.setStatus("FULL_PAID");
+            } else if (paid > 0 && "SIGNED".equals(order.getStatus())) {
+                order.setStatus("DEPOSIT_PAID");
+            }
+        }
         salesOrderMapper.updateById(order);
     }
 }

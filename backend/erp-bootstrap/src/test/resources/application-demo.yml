@@ -6,4 +6,4 @@ spring:
     driver-class-name: org.h2.Driver
   flyway:
     enabled: true
-    locations: classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql
+    locations: classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql,classpath:db/migration/demo

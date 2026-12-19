@@ -43,10 +43,15 @@ make demo-up
 |---|---|---|---|---|
 | `sales-a1` | 1001 | A1 旗舰店 | 销售顾问 | 采购入库、建单、PDI、发起收款、交车 |
 | `cashier-a1` | 1001 | A1 旗舰店 | 门店财务/出纳 | 复核线下转账、确认到账 |
-| `gm-a1` | 1001 | A1 旗舰店 | 门店总经理 | 交车特批第一级审批 |
+| `gm-a1` | 1001 | A1 旗舰店 / 可切 A2 | 门店总经理 | 交车特批第一级审批（A2 门店可切至 A2 审批） |
 | `gfinance-a` | 1001 | 可切换 A1/A2/A3 | 集团财务主管 | 交车特批第二级审批、关账/反关账 |
 | `admin-a` | 1001 | 可切换 A1/A2/A3 | 集团管理员 | 演示跨门店切换 |
 | `sales-b1` | 1002 | B1 北方店 | 销售顾问 | 演示租户 B 数据隔离 |
+| `sa-a1` | 1001 | A1 旗舰店 | 服务顾问 | 售后接车、派工、增项、结算 |
+| `tech-a1` | 1001 | A1 旗舰店 | 维修技师 | 售后开工、完工 |
+| `qc-a1` | 1001 | A1 旗舰店 | 质检员 | 售后质检通过 |
+| `parts-a1` | 1001 | A1 旗舰店 | 配件库管 | 售后退料、FIFO 发料、配件库存 |
+| `aftmgr-a1` | 1001 | A1 旗舰店 | 售后经理 | 售后折让审批 |
 
 页面“演示账号”区域的四个按钮会自动填入租户 ID 和账号，不会填入密码。
 
@@ -215,24 +220,24 @@ make demo-up
 
 1. 销售或管理员为 A2 门店的 `VIN-BMW-325-002`（合格证 `PLEDGED`）新建订单，完成 PDI 与全款收款。
 2. 直接点击“确认交车”会被后端 409 拦截：`SPECIAL_DELIVERY approval is required before delivery`。
-3. 在订单详情点击“申请合格证延期特批”，生成 `apr_instance` 与两道 `apr_task`：
-   - 第一道由 `gm-a1`（`STORE_GM`）审批；
-   - 第二道由 `gfinance-a`（`GROUP_FINANCE`）审批；
-   - 普通销售确认会返回 403，说明审批按角色和门店范围约束。
-4. 双审批通过后再次交车可成功；交车时 `veh_vehicle_unit.cert_status` 仍保持 `PLEDGED`，`sal_delivery_record.certificate_handed_over = false`，并写入特批实例 ID。
-5. 在交车页点击“登记合格证已赎回”将状态改为 `REDEEMED`；实际向客户移交后再置为 `HANDED_OVER` 并回填 `certificate_handed_over = true`，全程写入 `sys_audit_log`。
+3. 在订单详情点击“申请交车特批”，生成 `apr_instance` 与两道 `apr_task`（步骤角色来自 `apr_rule.steps_json`，任务记录 `assignee_role_id`）：
+   - 第一道由 `gm-a1`（`STORE_GM`）审批：先在右上角门店选择器切到 A2 城东店，再点击“通过当前步骤”；
+   - 第二道由 `gfinance-a`（`GROUP_FINANCE`）审批：同样切到 A2 后点击“通过当前步骤”；
+   - 普通销售或集团管理员代批会返回 403，说明审批按规则角色和门店范围约束。
+4. 两级审批都通过后订单变为 `DELIVERY_APPROVED`，再次交车可成功；交车时 `veh_vehicle_unit.cert_status` 仍保持 `PLEDGED`，`sal_delivery_record.certificate_handed_over = false`，并写入特批实例 ID。
+5. 在交车页点击“登记合格证已赎回”将状态改为 `REDEEMED`；实际向客户移交后点击“登记合格证已移交车主”，状态置为 `HANDED_OVER` 并回填 `certificate_handed_over = true`，全程写入 `sys_audit_log`。
 
 ### 4.6 按揭尾款特批与挂账
 
 1. 新建订单时付款方式选择“按揭”并填写 `financeApprovalFileId`。
-2. 系统生成 `DOWN_PAYMENT` 与 `LOAN_BALANCE` 两条应收；销售提交首付转账、出纳复核后订单进入 `DEPOSIT_PAID`，贷款尾款保持 `UNPAID`。
-3. 未通过 `SPECIAL_DELIVERY`（`FINANCE_BALANCE`）双审批前交车会被 409 拦截；双审批后可交车，但 `LOAN_BALANCE` 仍保留 `UNPAID` 挂账。
+2. 系统生成 `DOWN_PAYMENT` 与 `LOAN_BALANCE` 两条应收；订单详情右侧显示两条应收及各自状态。销售提交首付转账、出纳复核后订单进入 `DEPOSIT_PAID`，贷款尾款保持 `UNPAID`。
+3. 未通过 `SPECIAL_DELIVERY`（`FINANCE_BALANCE`）双审批前交车会被 409 拦截；双审批后可交车，但 `LOAN_BALANCE` 仍保留 `UNPAID` 挂账，`sal_order.paid_amount_cents` 只累计已收金额，不把未收贷款尾款算作已收。
 
 ### 4.7 账期守卫与单车毛利
 
 1. Demo 种子将 A1 门店 `2026-11`、`2026-10` 设为 `CLOSED`，`2026-12` 为 `OPEN`。
 2. 入库、出纳复核与交车等写动作经过 `@PeriodGuard`；关闭当前账期后相关写入返回 409，需由 `gfinance-a` 反关账后才能继续。
-3. 单车毛利接口 `GET /api/finance/vehicle-margin/{vehicleUnitId}?revenueCents=...&deliveryPeriod=YYYY-MM` 同时返回交车账期快照毛利与动态累计毛利；种子车 `5001` 含返利，可演示跨期返利只影响动态毛利。
+3. 单车毛利接口 `GET /api/finance/vehicle-margin/{vehicleUnitId}?revenueCents=...&deliveryPeriod=YYYY-MM` 同时返回交车账期快照毛利与动态累计毛利；`deliveryPeriod` 必须为合法 `YYYY-MM`，负收入或非法月份返回 400；种子车 `5001` 含返利，可演示跨期返利只影响动态毛利。
 
 ### 4.8 门店品牌授权与 Agent 审计
 
@@ -251,6 +256,8 @@ make demo-up
 | 订单详情 | 标记 PDI、提交线下转账、进入交车 | 应收、订单、车辆状态同步推进 |
 | 出纳复核 | 确认待复核收款单 | 写入实收、应收已收款、订单已结清 |
 | 交车确认 | 确认交车 | 车辆已交车、客户车辆档案创建 |
+| 售后工单 | 接车开单、报价、签委托书、派工、发料、增项、折让、质检、结算、关单 | 工单全流程与配件 FIFO 成本 |
+| 配件库存 | 查看批次、库存流水 | 配件现有量与 FIFO 批次 |
 
 常见状态映射：
 
@@ -370,7 +377,7 @@ lsof -nP -iTCP:8080 -iTCP:5173 -sTCP:LISTEN
 
 ### 交车返回 409 `SPECIAL_DELIVERY approval is required`
 
-合格证处于 `PLEDGED` / `NOT_ARRIVED` 或按揭尾款未结清时必须走特批。先在订单详情发起特批，再分别用 `gm-a1` 与 `gfinance-a` 两级审批，审批通过后重试交车。
+合格证处于 `PLEDGED` / `NOT_ARRIVED` 或按揭尾款未结清时必须走特批。先在订单详情发起特批；A2 门店订单要先把 `gm-a1`、`gfinance-a` 右上角门店切到 A2，再依次点击“通过当前步骤”；审批通过后重试交车。
 
 ### 交车返回 409 `Main contract and latest supplement must be signed`
 
@@ -392,7 +399,7 @@ make demo-up
 以下内容不在本轮 demo 中：
 
 - 真实电子签章、支付、OCR、企微/钉钉、OSS
-- 售后工单、配件 FIFO、CRM、完整审批引擎
+- CRM、完整审批引擎（当前只提供 `SPECIAL_DELIVERY` 交车特批与售后折让的最小闭环）
 - 移动端页面；`frontend-mobile/` 只有边界说明
 - Docker Compose、MySQL、Redis、Outbox
 - 完整 RBAC 管理界面、字段级 PII 加密、生产级审计归档

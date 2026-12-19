@@ -17,11 +17,36 @@ const pdiLoading = ref(false)
 const approvalLoading = ref(false)
 
 const orderId = route.params.id as string
-const receivable = computed(() => detail.value?.receivables[0])
+const receivable = computed(() =>
+  detail.value?.receivables.find((ar) => ar.status !== 'PAID')
+  ?? detail.value?.receivables[0])
 const outstandingCents = computed(() => {
   const ar = receivable.value
   return ar ? Number(ar.receivableCents) - Number(ar.receivedCents) : 0
 })
+const allReceivablesPaid = computed(() =>
+  (detail.value?.receivables ?? []).every((ar) => ar.status === 'PAID'))
+const pendingReceivables = computed(() =>
+  (detail.value?.receivables ?? []).filter((ar) => ar.status !== 'PAID'))
+const certDeferred = computed(() =>
+  vehicle.value?.certStatus === 'PLEDGED' || vehicle.value?.certStatus === 'NOT_ARRIVED')
+const financeDeferred = computed(() =>
+  (detail.value?.receivables ?? []).some(
+    (ar) => ar.feeCategory === 'LOAN_BALANCE' && ar.status !== 'PAID'))
+const specialDeliveryApproved = computed(() =>
+  detail.value?.specialDelivery?.approved === true)
+const canRequestSpecialDelivery = computed(() =>
+  !detail.value?.specialDelivery
+  && (certDeferred.value
+    || (detail.value?.order.paymentMethod === 'FINANCE' && financeDeferred.value)))
+const currentTask = computed(() =>
+  (detail.value?.specialDelivery?.tasks ?? []).find((task) => task.action === 'PENDING'))
+const canDeliver = computed(() =>
+  vehicle.value?.pdiStatus === 'PASSED'
+  && (detail.value?.order.paymentMethod === 'FINANCE'
+    ? allReceivablesPaid.value || (financeDeferred.value && specialDeliveryApproved.value)
+    : allReceivablesPaid.value)
+  && (!certDeferred.value || specialDeliveryApproved.value))
 
 async function load() {
   detail.value = await api<SalesOrderDetail>(`/api/sales-orders/${orderId}`)
@@ -76,6 +101,33 @@ async function requestSpecialDelivery(exceptionTypes: string[]) {
     await load()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '提交特批失败')
+  } finally {
+    approvalLoading.value = false
+  }
+}
+
+async function requestCurrentExceptions() {
+  const exceptions: string[] = []
+  if (certDeferred.value) exceptions.push('CERT_DEFERRED')
+  if (financeDeferred.value) exceptions.push('FINANCE_BALANCE')
+  if (exceptions.length) {
+    await requestSpecialDelivery(exceptions)
+  }
+}
+
+async function actSpecialDelivery(approve: boolean) {
+  const instanceId = detail.value?.specialDelivery?.instanceId
+  if (!instanceId) return
+  approvalLoading.value = true
+  try {
+    await api(`/api/sales-orders/special-delivery/${instanceId}/${approve ? 'approve' : 'reject'}`, {
+      method: 'POST',
+      body: JSON.stringify({ comment: approve ? 'approved in demo' : 'rejected in demo' }),
+    })
+    ElMessage.success(approve ? '特批已通过当前步骤' : '特批已驳回')
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '审批操作失败')
   } finally {
     approvalLoading.value = false
   }
@@ -155,6 +207,13 @@ onMounted(load)
             <div class="row"><span>状态</span><StatusTag :status="receivable.status" /></div>
           <div class="row"><span>未收</span><MoneyText :cents="outstandingCents" /></div>
           </div>
+          <div v-if="detail.receivables.length > 1" class="receivable-list">
+            <div v-for="ar in detail.receivables" :key="ar.id" class="receivable-item">
+              <span>{{ ar.feeCategory }}</span>
+              <span><MoneyText :cents="ar.receivedCents" /> / <MoneyText :cents="ar.receivableCents" /></span>
+              <StatusTag :status="ar.status" />
+            </div>
+          </div>
           <el-divider />
           <div v-if="outstandingCents > 0">
             <el-form label-position="top">
@@ -171,32 +230,49 @@ onMounted(load)
             <p class="note">提交后仅进入待复核队列，未复核前不计实收、不放车。</p>
           </div>
           <el-alert
-            v-else
+            v-else-if="allReceivablesPaid"
             title="应收已结清"
             type="success"
             description="可以继续 PDI 校验和交车。"
             :closable="false"
           />
+          <div v-else-if="pendingReceivables.length" class="pending-ar">
+            <span v-for="ar in pendingReceivables" :key="ar.id">
+              {{ ar.feeCategory }}：<StatusTag :status="ar.status" />
+            </span>
+          </div>
           <div v-if="detail.specialDelivery" class="approval-box">
             <div class="row">
               <span>交车特批</span>
-              <StatusTag :status="detail.specialDelivery.approved ? 'APPROVED' : 'PENDING_APPROVAL'" />
+              <StatusTag :status="detail.specialDelivery.status ?? (detail.specialDelivery.approved ? 'APPROVED' : 'PENDING_APPROVAL')" />
             </div>
             <p class="note">例外类型：{{ detail.specialDelivery.exceptionTypes.join(' / ') }}</p>
+            <div v-for="task in detail.specialDelivery.tasks ?? []" :key="task.id" class="approval-task">
+              <span>步骤 {{ task.stepNo }} · {{ task.roleName ?? task.roleCode }}</span>
+              <StatusTag :status="task.action === 'PENDING' ? 'PENDING' : task.action === 'APPROVE' ? 'APPROVED' : 'REJECTED'" />
+            </div>
+            <div v-if="currentTask" class="approval-actions">
+              <span class="approval-hint">当前步骤：{{ currentTask.roleName ?? currentTask.roleCode }}</span>
+              <el-button size="small" type="primary" :loading="approvalLoading" @click="actSpecialDelivery(true)">
+                通过当前步骤
+              </el-button>
+              <el-button size="small" :loading="approvalLoading" @click="actSpecialDelivery(false)">
+                驳回
+              </el-button>
+            </div>
           </div>
           <el-button
-            v-if="vehicle && (vehicle.certStatus === 'PLEDGED' || vehicle.certStatus === 'NOT_ARRIVED')
-              && !detail.specialDelivery"
+            v-if="canRequestSpecialDelivery"
             class="full"
             :loading="approvalLoading"
-            @click="requestSpecialDelivery(['CERT_DEFERRED'])"
+            @click="requestCurrentExceptions"
           >
-            申请合格证延期特批
+            申请交车特批
           </el-button>
           <el-button
             class="full deliver"
             type="success"
-            :disabled="!receivable || receivable.status !== 'PAID' || (vehicle?.certStatus === 'PLEDGED' && !detail.specialDelivery?.approved)"
+            :disabled="!canDeliver"
             @click="router.push(`/delivery/${orderId}`)"
           >
             进入交车确认
@@ -254,5 +330,39 @@ h2 {
   padding: 10px;
   background: #f7f9fc;
   border-radius: 8px;
+}
+.pending-ar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #566273;
+  font-size: 13px;
+}
+.receivable-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #d9e1ec;
+}
+.receivable-item,
+.approval-task {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #566273;
+  font-size: 12px;
+}
+.approval-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.approval-hint {
+  color: #566273;
+  font-size: 12px;
 }
 </style>

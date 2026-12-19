@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 const props = defineProps<{ status: string }>()
 
 const map: Record<string, { label: string; type: 'success' | 'warning' | 'danger' | 'info' }> = {
@@ -31,9 +33,17 @@ const map: Record<string, { label: string; type: 'success' | 'warning' | 'danger
   SUCCESS: { label: '已入账', type: 'success' },
   UNPAID: { label: '未收款', type: 'danger' },
   PAID: { label: '已收款', type: 'success' },
+  RECEPTION: { label: '已接车', type: 'info' },
+  ESTIMATED: { label: '已估价', type: 'warning' },
+  DISPATCHED: { label: '已派工', type: 'warning' },
+  IN_REPAIR: { label: '维修中', type: 'warning' },
+  QC_PASSED: { label: '质检通过', type: 'success' },
+  SETTLED: { label: '已结算', type: 'success' },
 }
 
-const current = map[props.status] ?? { label: props.status, type: 'info' as const }
+const current = computed(
+  () => map[props.status] ?? { label: props.status, type: 'info' as const },
+)
 </script>
 
 <template>

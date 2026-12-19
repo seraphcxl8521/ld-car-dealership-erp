@@ -20,16 +20,4 @@ public interface DeliveryMapper {
                        java.time.LocalDateTime deliveredAt, Long deliveryApprovalId,
                        boolean certificateHandedOver, String accountingPeriod);
 
-    @Insert("""
-            INSERT INTO mst_customer_vehicle
-            (id, tenant_id, vin, customer_id, vehicle_sku_id, brand_name, model_name,
-             source_type, sold_store_id, sold_order_id, delivered_at, created_at)
-            VALUES (#{id}, #{tenantId}, #{vin}, #{customerId}, #{vehicleSkuId}, #{brandName},
-                    #{modelName}, #{sourceType}, #{storeId}, #{orderId}, #{deliveredAt},
-                    #{deliveredAt})
-            """)
-    int insertCustomerVehicle(long id, long tenantId, String vin, long customerId,
-                              long vehicleSkuId, String brandName, String modelName,
-                              String sourceType, long storeId, long orderId,
-                              java.time.LocalDateTime deliveredAt);
 }

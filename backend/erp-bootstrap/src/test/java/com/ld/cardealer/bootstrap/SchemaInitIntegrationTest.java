@@ -30,7 +30,7 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForList(
                 "SELECT script FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
                 String.class))
-                .containsExactly("V1__demo_init.sql");
+                .containsExactly("V1__demo_init.sql", "V2__aftersales.sql", "V3__aftersales_demo_seed.sql");
 
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
@@ -39,19 +39,23 @@ class SchemaInitIntegrationTest {
                 """, String.class);
 
         assertThat(tables)
-                .hasSize(35)
+                .hasSize(48)
                 .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
                         "mst_part_spu", "mst_part_sku", "sys_store_brand",
                         "ext_esign_contract", "mst_file_object", "apr_rule", "apr_instance", "apr_task",
                         "fin_refund_order", "fin_invoice_record", "fin_vehicle_cost_item",
-                        "fin_accounting_period")
+                        "fin_accounting_period", "mst_warehouse",
+                        "aft_reception", "aft_work_order", "aft_work_order_labor", "aft_work_order_part",
+                        "aft_part_stock", "aft_part_stock_batch", "aft_part_stock_txn",
+                        "aft_part_purchase_order", "aft_part_purchase_order_item",
+                        "aft_part_transfer_order", "aft_part_stocktake_order", "aft_part_stocktake_item")
                 .doesNotContain("mst_vehicle_model");
 
         List<Map<String, Object>> tableRemarks = jdbcTemplate.queryForList("""
                 SELECT table_name, remarks FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 """);
-        assertThat(tableRemarks).hasSize(35).allSatisfy(row ->
+        assertThat(tableRemarks).hasSize(48).allSatisfy(row ->
                 assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
 
         List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
@@ -93,6 +97,9 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_audit_log' AND column_name IN ('actor_type','delegated_by_user_id')",
                 Integer.class)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer_vehicle' AND column_name IN ('last_service_store_id','last_service_at','last_service_mileage_km')",
+                Integer.class)).isEqualTo(3);
     }
 
     @Test
@@ -102,8 +109,10 @@ class SchemaInitIntegrationTest {
         String demoUrl = "jdbc:h2:mem:demo_" + UUID.randomUUID().toString().replace("-", "")
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
-        List<String> commonSchema = schemaSnapshot(commonUrl, "classpath:db/init/common");
-        List<String> demoSchema = schemaSnapshot(demoUrl, "classpath:db/init/demo");
+        List<String> commonSchema = schemaSnapshot(commonUrl,
+                "classpath:db/init/common", "classpath:db/migration/common");
+        List<String> demoSchema = schemaSnapshot(demoUrl,
+                "classpath:db/init/demo", "classpath:db/migration/common", "classpath:db/migration/demo");
 
         assertThat(demoSchema).isEqualTo(commonSchema);
         assertThat(new JdbcTemplate(new DriverManagerDataSource(commonUrl, "sa", ""))
@@ -123,11 +132,11 @@ class SchemaInitIntegrationTest {
                         + schema + "\n" + seed);
     }
 
-    private List<String> schemaSnapshot(String url, String location) {
+    private List<String> schemaSnapshot(String url, String... locations) {
         DriverManagerDataSource dataSource = new DriverManagerDataSource(url, "sa", "");
         Flyway.configure()
                 .dataSource(dataSource)
-                .locations(location)
+                .locations(locations)
                 .load()
                 .migrate();
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);

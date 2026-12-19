@@ -114,6 +114,9 @@ public class AccountingPeriodService implements PeriodPolicy {
         if (!current.hasAnyRole("GROUP_FINANCE", "GROUP_ADMIN")) {
             throw BizException.forbidden("Current role cannot reopen accounting period");
         }
+        if (current.currentStoreId() != storeId) {
+            throw BizException.forbidden("Store is outside the current user's data scope");
+        }
         if (reason == null || reason.isBlank()) {
             throw BizException.badRequest("Reopen reason is required");
         }

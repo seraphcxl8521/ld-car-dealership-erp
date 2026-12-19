@@ -1,8 +1,10 @@
 # 售后维保工单与配件 FIFO 产品规格（Aftersales & Parts FIFO）
 
 - 状态：Approved
-- 最近更新：2026-12-18
+- 最近更新：2026-12-19
 - 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)、[ADR-005 用户运营](../design-docs/005-crm-acquisition-and-lifecycle-care.md)
+
+> 实现进展（2026-12-19）：已实现单店垂直切片（接车、工单报价、模拟电子签章、派工、开工、FIFO 领料/退料、增项确认、折让审批、质检、多付费方拆单结算、离厂放行、已结算只读；对应 AC-1/2/3/5 与 AC-6 的拒绝部分）。尚未实现 AC-4 跨店配件调拨、配件采购/盘点、反结算红冲二级审批与质量返修关联（`orig_wo_id` 字段已保留，入口未开放）；电签/OCR/OSS/支付为 demo 桩，FIFO 并发使用数据库行锁而非 Redis 分布式锁。
 
 ---
 

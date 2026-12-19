@@ -655,6 +655,7 @@ INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALU
     (3103, 1001, 3003, 2003, 1101),
     (3104, 1002, 3004, 2004, 1201),
     (3105, 1001, 3005, 2005, 1101),
+    (3107, 1001, 3005, 2005, 1102),
     (3106, 1001, 3006, 2006, 0);
 
 INSERT INTO mst_brand (id, tenant_id, brand_code, brand_name, brand_scope, logo_url, sort_order, status, created_at) VALUES

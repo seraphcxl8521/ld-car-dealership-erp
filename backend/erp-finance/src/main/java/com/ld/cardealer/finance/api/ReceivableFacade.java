@@ -79,4 +79,30 @@ public class ReceivableFacade {
                 .eq(Receivable::getStoreId, storeId)
                 .orderByAsc(Receivable::getId));
     }
+
+    public List<Receivable> listByBiz(long tenantId, long storeId, String bizType, long bizId) {
+        return receivableMapper.selectList(new LambdaQueryWrapper<Receivable>()
+                .eq(Receivable::getBizType, bizType)
+                .eq(Receivable::getBizId, bizId)
+                .eq(Receivable::getStoreId, storeId)
+                .orderByAsc(Receivable::getId));
+    }
+
+    public Receivable createForWorkOrder(long tenantId, long storeId, long woId, String arNo,
+                                         String payerName, long amountCents) {
+        Receivable ar = new Receivable();
+        ar.setId(IdWorker.getId());
+        ar.setStoreId(storeId);
+        ar.setArNo(arNo);
+        ar.setBizType("WORK_ORDER");
+        ar.setBizId(woId);
+        ar.setPayerName(payerName);
+        ar.setFeeCategory("AFTERSALES_SETTLE");
+        ar.setReceivableCents(amountCents);
+        ar.setReceivedCents(0L);
+        ar.setStatus("UNPAID");
+        ar.setCreatedAt(LocalDateTime.now());
+        receivableMapper.insert(ar);
+        return ar;
+    }
 }

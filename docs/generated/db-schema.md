@@ -4,12 +4,12 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-19 12:23:40 +08:00
+- 生成时间：2026-12-19 14:33:30 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
-- 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/`（生产基线，不加载 `db/init/demo` 演示数据）
+- 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`unknown`（工作区 unknown）
-- 业务表数量：35
+- 来源提交：`cea2edc`（工作区 dirty）
+- 业务表数量：48
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
@@ -17,6 +17,7 @@
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
 | `1` | init schema | `V1__init_schema.sql` | -1473844171 |
+| `2` | aftersales | `V2__aftersales.sql` | -547261468 |
 
 ## 表概览
 
@@ -33,12 +34,13 @@
 | `sys_user_session` | 用户会话表 | 6 | 2 |
 | `mst_brand` | 品牌主表 | 9 | 3 |
 | `mst_customer` | 客户档案表 | 6 | 3 |
-| `mst_customer_vehicle` | 客户车辆档案表 | 12 | 4 |
+| `mst_customer_vehicle` | 客户车辆档案表 | 15 | 4 |
 | `mst_file_object` | 文件对象表 | 11 | 3 |
 | `mst_part_sku` | 配件SKU主表 | 14 | 5 |
 | `mst_part_spu` | 配件SPU（商品族）主表 | 11 | 4 |
 | `mst_vehicle_sku` | 整车SKU（可售车型配置）主表 | 15 | 4 |
 | `mst_vehicle_spu` | 整车SPU（车系）主表 | 9 | 3 |
+| `mst_warehouse` | 仓库主表 | 9 | 3 |
 | `apr_instance` | 审批实例表 | 15 | 3 |
 | `apr_rule` | 审批规则表 | 10 | 2 |
 | `apr_task` | 审批任务表 | 11 | 3 |
@@ -57,6 +59,18 @@
 | `fin_refund_order` | 退款单表 | 15 | 4 |
 | `fin_vehicle_cost_item` | 单车成本明细表 | 14 | 4 |
 | `ext_esign_contract` | 电子签章合同表 | 13 | 4 |
+| `aft_part_purchase_order` | 配件采购订单表 | 13 | 3 |
+| `aft_part_purchase_order_item` | 配件采购单明细表 | 10 | 2 |
+| `aft_part_stock` | 配件库存汇总表 | 15 | 4 |
+| `aft_part_stock_batch` | 配件FIFO批次表 | 13 | 3 |
+| `aft_part_stock_txn` | 配件库存流水表 | 18 | 3 |
+| `aft_part_stocktake_item` | 配件盘点明细表 | 10 | 2 |
+| `aft_part_stocktake_order` | 配件盘点单表 | 12 | 3 |
+| `aft_part_transfer_order` | 配件调拨单表 | 11 | 3 |
+| `aft_reception` | 售后接车环检表 | 17 | 4 |
+| `aft_work_order` | 售后维保工单表 | 27 | 5 |
+| `aft_work_order_labor` | 工单工时明细表 | 17 | 2 |
+| `aft_work_order_part` | 工单配件明细表 | 19 | 2 |
 
 ## 表结构
 
@@ -313,6 +327,9 @@
 | `sold_order_id` | `BIGINT` | 是 | - | 销售订单ID |
 | `delivered_at` | `TIMESTAMP` | 是 | - | 交车时间 |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `last_service_store_id` | `BIGINT` | 是 | - | 最近一次维保门店ID |
+| `last_service_at` | `TIMESTAMP` | 是 | - | 最近一次维保时间 |
+| `last_service_mileage_km` | `BIGINT` | 是 | - | 最近一次维保进厂里程（公里） |
 
 索引与约束：
 
@@ -459,6 +476,30 @@
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_mst_vehicle_spu_code` (`tenant_id`, `spu_code`)
 - INDEX `idx_mst_vehicle_spu_brand` (`tenant_id`, `brand_id`, `status`)
+
+物理外键：无
+
+### `mst_warehouse`
+
+中文表备注：仓库主表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 所属门店ID |
+| `warehouse_code` | `VARCHAR(64)` | 否 | - | 仓库编码 |
+| `warehouse_name` | `VARCHAR(128)` | 否 | - | 仓库名称 |
+| `warehouse_type` | `VARCHAR(32)` | 否 | - | 仓库类型（VEHICLE-整车/PART-配件） |
+| `address` | `VARCHAR(256)` | 是 | - | 仓库地址 |
+| `status` | `VARCHAR(32)` | 否 | - | 状态（ACTIVE-启用/INACTIVE-停用） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_mst_warehouse_code` (`tenant_id`, `store_id`, `warehouse_code`)
+- INDEX `idx_mst_warehouse_store` (`tenant_id`, `store_id`, `warehouse_type`, `status`)
 
 物理外键：无
 
@@ -956,5 +997,367 @@
 - UNIQUE INDEX `uk_ext_esign_contract_no` (`tenant_id`, `contract_no`)
 - INDEX `idx_ext_esign_contract_biz` (`tenant_id`, `biz_type`, `biz_id`)
 - INDEX `idx_ext_esign_contract_flow` (`tenant_id`, `ext_flow_id`)
+
+物理外键：无
+
+### `aft_part_purchase_order`
+
+中文表备注：配件采购订单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 发起门店ID/集团总部门店ID |
+| `purchase_scope` | `VARCHAR(32)` | 否 | - | 采购模式（STORE-门店自采/GROUP_CENTRAL-集团集采） |
+| `target_store_id` | `BIGINT` | 是 | - | 集团集采直发目标门店ID |
+| `source_wo_id` | `BIGINT` | 是 | - | 售后缺件急采关联工单ID |
+| `po_no` | `VARCHAR(64)` | 否 | - | 采购单号 |
+| `supplier_id` | `BIGINT` | 是 | - | 供应商ID（逻辑关联 mst_supplier.id） |
+| `warehouse_id` | `BIGINT` | 否 | - | 入库仓库ID |
+| `tax_included_total_cents` | `BIGINT` | 否 | `0` | 含税总金额（分） |
+| `freight_cents` | `BIGINT` | 否 | `0` | 运费（分） |
+| `status` | `VARCHAR(32)` | 否 | - | 采购单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/PARTIAL_RECEIVED-部分收货/COMPLETED-已完成/CANCELLED-已取消） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_part_po_no` (`tenant_id`, `po_no`)
+- INDEX `idx_aft_part_po_store` (`tenant_id`, `store_id`, `status`, `created_at`)
+
+物理外键：无
+
+### `aft_part_purchase_order_item`
+
+中文表备注：配件采购单明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `po_id` | `BIGINT` | 否 | - | 采购单ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID |
+| `qty` | `INT` | 否 | - | 采购数量 |
+| `received_qty` | `INT` | 否 | `0` | 已收数量 |
+| `tax_rate` | `DECIMAL(6, 4)` | 否 | - | 税率 |
+| `tax_included_price_cents` | `BIGINT` | 否 | - | 含税单价（分） |
+| `tax_excluded_price_cents` | `BIGINT` | 否 | - | 不含税单价（分） |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_part_po_item_po` (`tenant_id`, `po_id`)
+
+物理外键：无
+
+### `aft_part_stock`
+
+中文表备注：配件库存汇总表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `warehouse_id` | `BIGINT` | 否 | - | 仓库ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID |
+| `on_hand_qty` | `INT` | 否 | `0` | 在库总量 |
+| `reserved_qty` | `INT` | 否 | `0` | 已预占数量 |
+| `available_qty` | `INT` | 否 | `0` | 可用数量 |
+| `total_cost_cents` | `BIGINT` | 否 | `0` | 当前 FIFO 批次总成本缓存（分） |
+| `min_safety_qty` | `INT` | 否 | `0` | 安全库存下限 |
+| `max_safety_qty` | `INT` | 否 | `0` | 安全库存上限 |
+| `last_outbound_at` | `TIMESTAMP` | 是 | - | 最近出库时间（呆滞件判定键） |
+| `is_frozen` | `BOOLEAN` | 否 | `FALSE` | 是否盘点冻结 |
+| `version` | `INT` | 否 | `0` | 乐观锁版本号 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_part_stock` (`tenant_id`, `store_id`, `warehouse_id`, `part_sku_id`)
+- INDEX `idx_aft_part_stock_lookup` (`tenant_id`, `part_sku_id`, `available_qty`)
+- INDEX `idx_aft_part_stock_outbound` (`tenant_id`, `store_id`, `last_outbound_at`)
+
+物理外键：无
+
+### `aft_part_stock_batch`
+
+中文表备注：配件FIFO批次表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `warehouse_id` | `BIGINT` | 否 | - | 仓库ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID |
+| `batch_no` | `VARCHAR(64)` | 否 | - | 批次号 |
+| `source_type` | `VARCHAR(32)` | 否 | - | 来源类型（PURCHASE_IN/TRANSFER_IN/RETURN_IN/ADJUST_IN） |
+| `source_biz_id` | `BIGINT` | 是 | - | 来源业务ID |
+| `initial_qty` | `INT` | 否 | - | 初始数量 |
+| `remaining_qty` | `INT` | 否 | - | 剩余数量 |
+| `unit_cost_cents` | `BIGINT` | 否 | - | 不含税入库单价含运费分摊（分） |
+| `received_at` | `TIMESTAMP` | 否 | - | 入库时间（FIFO 排序键） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_part_batch_no` (`tenant_id`, `store_id`, `batch_no`)
+- INDEX `idx_aft_part_batch_fifo` (`tenant_id`, `store_id`, `warehouse_id`, `part_sku_id`, `remaining_qty`, `received_at`)
+
+物理外键：无
+
+### `aft_part_stock_txn`
+
+中文表备注：配件库存流水表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `warehouse_id` | `BIGINT` | 否 | - | 仓库ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID |
+| `batch_id` | `BIGINT` | 否 | - | FIFO批次ID |
+| `txn_type` | `VARCHAR(32)` | 否 | - | 流水类型（PURCHASE_IN/PURCHASE_RETURN/WO_ISSUE/WO_RETURN/TRANSFER_OUT/TRANSFER_IN/STOCK_ADJUST） |
+| `direction` | `VARCHAR(8)` | 否 | - | 出入方向（IN/OUT） |
+| `qty` | `INT` | 否 | - | 数量 |
+| `unit_cost_cents` | `BIGINT` | 否 | - | 单位成本（分） |
+| `total_cost_cents` | `BIGINT` | 否 | - | 总成本（分） |
+| `balance_after_qty` | `INT` | 否 | - | 变动后批次余额数量 |
+| `biz_type` | `VARCHAR(32)` | 否 | - | 业务类型 |
+| `biz_id` | `BIGINT` | 否 | - | 业务ID |
+| `biz_line_id` | `BIGINT` | 是 | - | 业务明细行ID（领退料时关联工单配件明细） |
+| `ref_txn_id` | `BIGINT` | 是 | - | 关联原流水ID（退料回冲原领料流水） |
+| `biz_no` | `VARCHAR(64)` | 是 | - | 业务单号 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_part_txn_biz` (`tenant_id`, `biz_type`, `biz_id`)
+- INDEX `idx_aft_part_txn_sku` (`tenant_id`, `store_id`, `part_sku_id`, `created_at`)
+
+物理外键：无
+
+### `aft_part_stocktake_item`
+
+中文表备注：配件盘点明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `stocktake_id` | `BIGINT` | 否 | - | 盘点单ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID |
+| `book_qty` | `INT` | 否 | - | 账面数量 |
+| `counted_qty` | `INT` | 是 | - | 实盘数量 |
+| `diff_qty` | `INT` | 是 | - | 差异数量 |
+| `diff_cost_cents` | `BIGINT` | 是 | - | FIFO 核销差异成本（分） |
+| `remark` | `VARCHAR(512)` | 是 | - | 备注 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_part_stocktake_item` (`tenant_id`, `stocktake_id`, `part_sku_id`)
+
+物理外键：无
+
+### `aft_part_stocktake_order`
+
+中文表备注：配件盘点单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `stocktake_no` | `VARCHAR(64)` | 否 | - | 盘点单号 |
+| `warehouse_id` | `BIGINT` | 否 | - | 仓库ID |
+| `scope_type` | `VARCHAR(32)` | 否 | - | 盘点范围（FULL-全盘/CATEGORY-按品类/SPOT-抽盘） |
+| `is_blind` | `BOOLEAN` | 否 | `TRUE` | 是否盲盘 |
+| `total_diff_cost_cents` | `BIGINT` | 否 | `0` | 盘盈盘亏差异总成本（分） |
+| `approval_instance_id` | `BIGINT` | 是 | - | 盘点差异审批实例ID |
+| `status` | `VARCHAR(32)` | 否 | - | 盘点单状态（IN_PROGRESS-盘点中/PENDING_APPROVAL-待审批/COMPLETED-已完成/CANCELLED-已取消） |
+| `finished_at` | `TIMESTAMP` | 是 | - | 盘点完成时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_part_stocktake_no` (`tenant_id`, `stocktake_no`)
+- INDEX `idx_aft_part_stocktake_store` (`tenant_id`, `store_id`, `status`, `created_at`)
+
+物理外键：无
+
+### `aft_part_transfer_order`
+
+中文表备注：配件调拨单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 发起/调出门店ID |
+| `transfer_no` | `VARCHAR(64)` | 否 | - | 调拨单号 |
+| `from_store_id` | `BIGINT` | 否 | - | 调出门店ID |
+| `from_warehouse_id` | `BIGINT` | 否 | - | 调出仓库ID |
+| `to_store_id` | `BIGINT` | 否 | - | 调入门店ID |
+| `to_warehouse_id` | `BIGINT` | 否 | - | 调入仓库ID |
+| `status` | `VARCHAR(32)` | 否 | - | 调拨单状态（DRAFT-草稿/APPROVED-已批准/SHIPPED-已发出/RECEIVED-已收货/CANCELLED-已取消） |
+| `total_cost_cents` | `BIGINT` | 否 | `0` | 调拨总成本（分） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_part_transfer_no` (`tenant_id`, `transfer_no`)
+- INDEX `idx_aft_part_transfer_store` (`tenant_id`, `to_store_id`, `status`)
+
+物理外键：无
+
+### `aft_reception`
+
+中文表备注：售后接车环检表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `reception_no` | `VARCHAR(64)` | 否 | - | 接车环检单号 |
+| `customer_id` | `BIGINT` | 否 | - | 客户ID |
+| `customer_vehicle_id` | `BIGINT` | 否 | - | 客户车辆档案ID |
+| `vin` | `VARCHAR(32)` | 否 | - | 车架号 |
+| `plate_no` | `VARCHAR(32)` | 是 | - | 车牌号 |
+| `service_advisor_id` | `BIGINT` | 否 | - | 服务顾问用户ID |
+| `mileage_km` | `INT` | 是 | - | 进厂里程（公里） |
+| `fuel_level_pct` | `INT` | 是 | - | 进厂油量百分比 |
+| `ocr_raw_json` | `JSON` | 是 | - | 行驶证/VIN OCR 原始识别结果JSON |
+| `inspection_photo_ids_json` | `JSON` | 是 | - | 环检照片文件ID列表JSON |
+| `damage_marks_json` | `JSON` | 是 | - | 车身损伤标记JSON |
+| `customer_complaint` | `VARCHAR(512)` | 是 | - | 客户故障/需求描述 |
+| `status` | `VARCHAR(32)` | 否 | - | 接车单状态（DRAFT-草稿/CONVERTED-已转工单/CANCELLED-已取消） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_reception_no` (`tenant_id`, `reception_no`)
+- INDEX `idx_aft_reception_store` (`tenant_id`, `store_id`, `created_at`)
+- INDEX `idx_aft_reception_vin` (`tenant_id`, `vin`)
+
+物理外键：无
+
+### `aft_work_order`
+
+中文表备注：售后维保工单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `wo_no` | `VARCHAR(64)` | 否 | - | 工单号 |
+| `reception_id` | `BIGINT` | 是 | - | 来源接车环检单ID |
+| `orig_wo_id` | `BIGINT` | 是 | - | 返修工单关联的原工单ID |
+| `customer_id` | `BIGINT` | 否 | - | 客户ID |
+| `customer_vehicle_id` | `BIGINT` | 否 | - | 客户车辆档案ID |
+| `vin` | `VARCHAR(32)` | 否 | - | 车架号 |
+| `plate_no` | `VARCHAR(32)` | 是 | - | 车牌号 |
+| `service_advisor_id` | `BIGINT` | 否 | - | 服务顾问用户ID |
+| `repair_type` | `VARCHAR(32)` | 否 | - | 维修类型（MAINTENANCE-保养/REPAIR-维修/ACCIDENT-事故/WARRANTY-索赔/PDI_INSTALL-PDI装潢/REWORK-返修） |
+| `is_waiting_parts` | `BOOLEAN` | 否 | `FALSE` | 是否缺件等件 |
+| `has_pending_addendum` | `BOOLEAN` | 否 | `FALSE` | 是否有待客户确认的增项 |
+| `claim_doc_file_id` | `BIGINT` | 是 | - | 保险定损单/厂家索赔单文件ID |
+| `labor_total_cents` | `BIGINT` | 否 | `0` | 工时费合计（分） |
+| `part_total_cents` | `BIGINT` | 否 | `0` | 配件费合计（分） |
+| `discount_cents` | `BIGINT` | 否 | `0` | 优惠金额（分） |
+| `discount_approval_id` | `BIGINT` | 是 | - | 折让审批实例ID（逻辑关联 apr_instance.id） |
+| `receivable_total_cents` | `BIGINT` | 否 | `0` | 应收总额（分） |
+| `paid_total_cents` | `BIGINT` | 否 | `0` | 已收总额（分） |
+| `status` | `VARCHAR(32)` | 否 | - | 工单状态（RECEPTION-接车/ESTIMATED-已估价/DISPATCHED-已派工/IN_REPAIR-维修中/QC_PASSED-质检通过/SETTLED-已结算/CLOSED-已关闭/CANCELLED-已取消） |
+| `qc_by` | `BIGINT` | 是 | - | 质检人用户ID |
+| `qc_at` | `TIMESTAMP` | 是 | - | 质检时间 |
+| `settled_at` | `TIMESTAMP` | 是 | - | 结算完成时间 |
+| `closed_at` | `TIMESTAMP` | 是 | - | 工单关闭时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_aft_work_order_no` (`tenant_id`, `wo_no`)
+- INDEX `idx_aft_work_order_orig` (`tenant_id`, `orig_wo_id`)
+- INDEX `idx_aft_work_order_store_status` (`tenant_id`, `store_id`, `status`, `created_at`)
+- INDEX `idx_aft_work_order_vehicle` (`tenant_id`, `customer_vehicle_id`, `created_at`)
+
+物理外键：无
+
+### `aft_work_order_labor`
+
+中文表备注：工单工时明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `wo_id` | `BIGINT` | 否 | - | 工单ID |
+| `labor_code` | `VARCHAR(64)` | 否 | - | 工时项目编码 |
+| `labor_name` | `VARCHAR(128)` | 否 | - | 工时项目名称 |
+| `std_hours` | `DECIMAL(6, 2)` | 否 | - | 标准工时数 |
+| `hour_price_cents` | `BIGINT` | 否 | - | 工时单价（分） |
+| `discount_cents` | `BIGINT` | 否 | `0` | 折扣金额（分） |
+| `amount_cents` | `BIGINT` | 否 | - | 金额（分） |
+| `payer_type` | `VARCHAR(32)` | 否 | - | 付费方类型（CUSTOMER-客户/INSURANCE-保险/OEM_WARRANTY-主机厂索赔/STORE_INTERNAL-店内承担） |
+| `payer_id` | `BIGINT` | 是 | - | 付费方ID（保险公司或客户ID） |
+| `is_addendum` | `BOOLEAN` | 否 | `FALSE` | 是否增项 |
+| `addendum_confirmed` | `BOOLEAN` | 否 | `TRUE` | 增项是否已确认 |
+| `technician_id` | `BIGINT` | 是 | - | 施工技师用户ID |
+| `status` | `VARCHAR(32)` | 否 | `'PENDING'` | 工时明细状态（PENDING-待施工/COMPLETED-已完工） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_wo_labor_wo` (`tenant_id`, `wo_id`, `payer_type`)
+
+物理外键：无
+
+### `aft_work_order_part`
+
+中文表备注：工单配件明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `wo_id` | `BIGINT` | 否 | - | 工单ID |
+| `part_sku_id` | `BIGINT` | 否 | - | 配件SKU ID（逻辑关联 mst_part_sku.id） |
+| `part_code` | `VARCHAR(64)` | 否 | - | 配件件号快照 |
+| `part_name` | `VARCHAR(160)` | 否 | - | 配件名称快照 |
+| `req_qty` | `INT` | 否 | - | 申请数 |
+| `issued_qty` | `INT` | 否 | `0` | 已领数 |
+| `returned_qty` | `INT` | 否 | `0` | 已退数 |
+| `sale_price_cents` | `BIGINT` | 否 | - | 销售单价（分） |
+| `fifo_cost_total_cents` | `BIGINT` | 否 | `0` | 领料时按 FIFO 批次累计成本（分） |
+| `discount_cents` | `BIGINT` | 否 | `0` | 折扣（分） |
+| `amount_cents` | `BIGINT` | 否 | - | 金额（分） |
+| `payer_type` | `VARCHAR(32)` | 否 | - | 付费方（CUSTOMER/INSURANCE/OEM_WARRANTY/STORE_INTERNAL） |
+| `payer_id` | `BIGINT` | 是 | - | 付费方ID |
+| `is_addendum` | `BOOLEAN` | 否 | `FALSE` | 是否增项 |
+| `addendum_confirmed` | `BOOLEAN` | 否 | `TRUE` | 增项是否已确认 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_aft_wo_part_wo` (`tenant_id`, `wo_id`, `payer_type`)
 
 物理外键：无
