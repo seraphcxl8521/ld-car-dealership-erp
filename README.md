@@ -24,7 +24,7 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 - **后端 Demo**：10 个 Maven 模块（`erp-common`、`erp-infra`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-bootstrap`）；完整 13 模块目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 - **平台运营**：`/platform/login`（Demo 账号 `platform-admin`）支持租户开通（初始化首店、9 个内置角色、集团管理员）、套餐与配额、暂停/恢复、限时技术支持授权与只读代登（`IMPERSONATED` 审计）；租户端 `/support-grants` 由 `GROUP_ADMIN` 签发/撤销授权。
 - **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车确认，以及售后工单与配件库存页面。
-- **数据库**：H2（MySQL 兼容模式）+ Flyway；48 张业务表，全部带中文表备注与字段注释（V1 基线 35 张 + V2 售后迁移 13 张）；当前未上线，ADR-007 相关字段已并入单一 `V1` 基线。
+- **数据库**：H2（MySQL 兼容模式）+ Flyway；54 张业务表，全部带中文表备注与字段注释（V1 基线 35 张 + V2 售后迁移 13 张 + V6 平台运营 6 张）；当前未上线，ADR-007 相关字段已并入单一 `V1` 基线。
 - **初始化与迁移**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)，并按 `V2__aftersales.sql`、`V3__aftersales_demo_seed.sql` 继续迁移。生产 Profile 不加载 demo 数据。
 - **测试与文档生成**：后端测试覆盖初始化基线、中文注释、租户隔离、收款复核与交车链路；Playwright 覆盖主流程；[SchemaDocGenerator.java](backend/erp-bootstrap/src/test/java/com/ld/cardealer/bootstrap/SchemaDocGenerator.java) 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
 - **部署模板**：`deploy/local`（MySQL 8.0 + Redis 7 + MinIO 本地 Docker 仿真）与 `deploy/prod`（双 ECS 生产拓扑模板）。
@@ -55,7 +55,7 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 - **生产基线**：`backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（schema-only）。
 - **demo/local-docker 基线**：`backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql`，由公共基线 + `db/seed/demo/demo_seed.sql` 生成，一次 Flyway 初始化完成建表与演示数据；该文件禁止放入生产 classpath 初始化路径。
 - **后续迁移**：从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`。
-- **Schema 快照**：[docs/generated/db-schema.md](docs/generated/db-schema.md) 由 `make generate-db-schema` 生成，记录 48 张业务表、中文注释、字段与索引（V1 基线 35 张 + V2 售后 13 张）。
+- **Schema 快照**：[docs/generated/db-schema.md](docs/generated/db-schema.md) 由 `make generate-db-schema` 生成，记录 54 张业务表、中文注释、字段与索引（V1 基线 35 张 + V2 售后 13 张 + V6 平台运营 6 张）。
 
 ## 仓库结构
 
