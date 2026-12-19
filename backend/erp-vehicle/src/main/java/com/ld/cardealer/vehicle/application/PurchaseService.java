@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.cost.VehicleCostRecorder;
+import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.VehicleCatalogFacade;
 import com.ld.cardealer.vehicle.domain.PurchaseOrder;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 
 @Service
@@ -29,15 +32,18 @@ public class PurchaseService {
     private final VehicleMapper vehicleMapper;
     private final AuditService auditService;
     private final VehicleCatalogFacade vehicleCatalogFacade;
+    private final VehicleCostRecorder vehicleCostRecorder;
 
     public PurchaseService(PurchaseMapper purchaseMapper, PurchaseItemMapper purchaseItemMapper,
                            VehicleMapper vehicleMapper, AuditService auditService,
-                           VehicleCatalogFacade vehicleCatalogFacade) {
+                           VehicleCatalogFacade vehicleCatalogFacade,
+                           VehicleCostRecorder vehicleCostRecorder) {
         this.purchaseMapper = purchaseMapper;
         this.purchaseItemMapper = purchaseItemMapper;
         this.vehicleMapper = vehicleMapper;
         this.auditService = auditService;
         this.vehicleCatalogFacade = vehicleCatalogFacade;
+        this.vehicleCostRecorder = vehicleCostRecorder;
     }
 
     public List<PurchaseOrder> listCurrentStore() {
@@ -47,6 +53,7 @@ public class PurchaseService {
     }
 
     @Transactional
+    @PeriodGuard
     public VehicleUnit inbound(InboundRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
         if (!current.hasAnyRole("GROUP_ADMIN", "SALES_CONSULTANT")) {
@@ -58,7 +65,8 @@ public class PurchaseService {
         if (request.vehicleSkuId() <= 0) {
             throw BizException.badRequest("vehicleSkuId is required");
         }
-        vehicleCatalogFacade.requireSku(current.tenantId(), request.vehicleSkuId());
+        vehicleCatalogFacade.requireAuthorizedSku(
+                current.tenantId(), current.currentStoreId(), request.vehicleSkuId());
         long existing = vehicleMapper.selectCount(new LambdaQueryWrapper<VehicleUnit>()
                 .eq(VehicleUnit::getVin, request.vin()));
         if (existing > 0) {
@@ -99,7 +107,13 @@ public class PurchaseService {
         unit.setInboundAt(LocalDateTime.now());
         unit.setVersion(0);
         vehicleMapper.insert(unit);
+        vehicleMapper.insertTxn(IdWorker.getId(), current.tenantId(), current.currentStoreId(),
+                unit.getId(), unit.getVin(), "INBOUND", null, "IN_STOCK",
+                "VEHICLE_INBOUND", order.getId(), "Vehicle inbound", LocalDateTime.now());
 
+        vehicleCostRecorder.recordCost(current.currentStoreId(), unit.getId(), unit.getVin(),
+                "PURCHASE", "ADD", request.purchasePriceCents(), YearMonth.now().toString(),
+                "VEHICLE_INBOUND", unit.getId(), "Vehicle purchase cost");
         auditService.record("WRITE", "VEHICLE_INBOUND", "VEHICLE_UNIT", unit.getId(),
                 poNo, unit.getVin(), "Vehicle received into stock", "SUCCESS");
         return unit;

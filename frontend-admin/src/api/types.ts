@@ -61,6 +61,9 @@ export interface SalesOrder {
   vehicleSalePriceCents: string
   paidAmountCents: string
   status: string
+  orderMode?: string
+  paymentMethod?: string
+  financeApprovalFileId?: string
   createdAt: string
   deliveredAt?: string
 }
@@ -90,6 +93,11 @@ export interface SalesOrderDetail {
   items: SalesOrderItem[]
   receivables: Receivable[]
   vehicle?: VehicleUnit | null
+  specialDelivery?: {
+    instanceId: string
+    approved: boolean
+    exceptionTypes: string[]
+  } | null
 }
 
 export interface PaymentOrder {

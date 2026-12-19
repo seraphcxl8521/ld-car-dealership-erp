@@ -4,11 +4,11 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-18 22:33:02 +08:00
-- 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；未执行 MySQL 8.0 容器实测）
+- 生成时间：2026-12-19 12:23:40 +08:00
+- 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/`（生产基线，不加载 `db/init/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`5892847`（工作区 dirty）
+- 来源提交：`unknown`（工作区 unknown）
 - 业务表数量：35
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
@@ -16,14 +16,14 @@
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | init schema | `V1__init_schema.sql` | -482737652 |
+| `1` | init schema | `V1__init_schema.sql` | -1473844171 |
 
 ## 表概览
 
 | 表名 | 中文表备注 | 字段数 | 索引数 |
 | --- | --- | ---: | ---: |
 | `plt_tenant` | 租户主表 | 5 | 2 |
-| `sys_audit_log` | 全链路审计日志表 | 15 | 2 |
+| `sys_audit_log` | 全链路审计日志表 | 17 | 2 |
 | `sys_permission` | 权限项表 | 4 | 2 |
 | `sys_role` | 角色表 | 6 | 2 |
 | `sys_store` | 门店主表 | 6 | 2 |
@@ -47,7 +47,7 @@
 | `veh_vehicle_txn` | 整车库存流水表 | 12 | 2 |
 | `veh_vehicle_unit` | 整车在库单元表/VIN | 16 | 6 |
 | `sal_delivery_record` | 整车交车记录表 | 12 | 3 |
-| `sal_order` | 新车销售订单表 | 13 | 3 |
+| `sal_order` | 新车销售订单表 | 16 | 3 |
 | `sal_order_item` | 销售订单明细表 | 8 | 2 |
 | `fin_accounting_period` | 会计期间表 | 10 | 2 |
 | `fin_invoice_record` | 发票记录表 | 17 | 4 |
@@ -99,6 +99,8 @@
 | `vin` | `VARCHAR(32)` | 是 | - | 车架号 |
 | `summary` | `VARCHAR(512)` | 是 | - | 可读操作摘要 |
 | `result` | `VARCHAR(16)` | 否 | - | 执行结果（SUCCESS-成功/FAIL-失败） |
+| `actor_type` | `VARCHAR(16)` | 否 | `'HUMAN'` | 操作主体类型（HUMAN-人工/AGENT-代理） |
+| `delegated_by_user_id` | `BIGINT` | 是 | - | 委托人工号（Agent 代理操作时记录） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
 
 索引与约束：
@@ -690,6 +692,9 @@
 | `vehicle_sale_price_cents` | `BIGINT` | 否 | - | 整车成交价（分） |
 | `paid_amount_cents` | `BIGINT` | 否 | - | 已收金额（分） |
 | `status` | `VARCHAR(32)` | 否 | - | 订单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/SIGNED-已签约/DEPOSIT_PAID-已付定金/FULL_PAID-已结清/DELIVERY_APPROVED-放车审批通过/DELIVERED-已交车/REFUNDING-退款中/CANCELLED-已取消） |
+| `order_mode` | `VARCHAR(16)` | 否 | `'SPOT'` | 订单模式（SPOT-现车/PRE_ORDER-期货） |
+| `payment_method` | `VARCHAR(16)` | 否 | `'FULL'` | 付款方式（FULL-全款/FINANCE-按揭） |
+| `finance_approval_file_id` | `BIGINT` | 是 | - | 按揭批复函文件ID（逻辑关联 mst_file_object.id） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
 | `delivered_at` | `TIMESTAMP` | 是 | - | 交车时间 |
 

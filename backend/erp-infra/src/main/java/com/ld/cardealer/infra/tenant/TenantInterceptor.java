@@ -1,6 +1,7 @@
 package com.ld.cardealer.infra.tenant;
 
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import org.springframework.context.annotation.Bean;
@@ -14,6 +15,7 @@ public class TenantInterceptor {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
         interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
         interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(new ErpTenantLineHandler()));
+        interceptor.addInnerInterceptor(new DataPermissionInterceptor(new ErpDataPermissionHandler()));
         return interceptor;
     }
 }

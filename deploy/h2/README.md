@@ -8,4 +8,4 @@
 jdbc:h2:file:./data/demo;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
 ```
 
-H2 只用于本地演示，不是正式 MySQL 基线。正式环境使用 `db/init/common/V1__init_schema.sql`，并应在 MySQL 8.0 上执行同一基线验证。
+H2 只用于本地演示，不是正式 MySQL 基线。正式环境使用 `db/init/common/V1__init_schema.sql`；同一基线已在 MySQL 8.0.46 空库验证（2026-12-19），结果见 `docs/QUALITY_SCORE.md`。

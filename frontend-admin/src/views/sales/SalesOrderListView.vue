@@ -19,6 +19,8 @@ const form = reactive({
   customerId: '6001',
   vehicleId: '',
   salePriceCents: 20000000,
+  paymentMethod: 'FULL',
+  financeApprovalFileId: '',
 })
 
 async function load() {
@@ -89,6 +91,15 @@ watch(
         </el-form-item>
         <el-form-item label="成交价（分）">
           <el-input-number v-model="form.salePriceCents" :min="1" :step="10000" />
+        </el-form-item>
+        <el-form-item label="付款方式">
+          <el-select v-model="form.paymentMethod" style="width: 160px">
+            <el-option label="全款" value="FULL" />
+            <el-option label="按揭" value="FINANCE" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="form.paymentMethod === 'FINANCE'" label="批复函文件 ID">
+          <el-input v-model="form.financeApprovalFileId" placeholder="可选：文件 ID" style="width: 160px" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" @click="submit">

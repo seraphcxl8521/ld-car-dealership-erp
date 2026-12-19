@@ -9,11 +9,11 @@
 | [core-beliefs.md](core-beliefs.md) | Baseline | 长期设计信念与工作原则 | 2026-12-17 |
 | [001-modular-monolith-and-multi-tenancy.md](001-modular-monolith-and-multi-tenancy.md) | Accepted | 模块化单体架构与 MySQL 多租户共享表隔离模型 | 2026-12-17 |
 | [002-external-integrations-and-outbox.md](002-external-integrations-and-outbox.md) | Accepted | 外部集成适配层、OSS 直传与本地事件表（Outbox） | 2026-12-17 |
-| [003-core-database-model.md](003-core-database-model.md) | Accepted | 数据库核心模型设计（全局规范、Brand→SPU→SKU 目录、中文表/字段注释、ER 图与核心表结构） | 2026-12-18 |
+| [003-core-database-model.md](003-core-database-model.md) | Accepted | 数据库核心模型设计（全局规范、Brand→SPU→SKU 目录、中文表/字段注释、ER 图与核心表结构） | 2026-12-19 |
 | [004-audit-trail-and-traceability.md](004-audit-trail-and-traceability.md) | Accepted | 全链路操作审计、字段级 Diff 追溯与热冷分层归档 | 2026-12-17 |
 | [005-crm-acquisition-and-lifecycle-care.md](005-crm-acquisition-and-lifecycle-care.md) | Accepted | 用户运营体系（获客渠道归因、全周期维保提醒与关怀闭环） | 2026-12-17 |
 | [006-ecs-oss-docker-production-topology.md](006-ecs-oss-docker-production-topology.md) | Accepted | 双 ECS + OSS 全容器化生产部署拓扑与平滑演进路径 | 2026-12-18 |
-| [007-domain-ontology-and-agent-readiness.md](007-domain-ontology-and-agent-readiness.md) | Accepted | 领域本体模型（含商品目录与品牌六类对象）、模型体检约束与 AI Agent 语义层基线 | 2026-12-18 |
+| [007-domain-ontology-and-agent-readiness.md](007-domain-ontology-and-agent-readiness.md) | Accepted | 领域本体模型（含商品目录与品牌六类对象）、模型体检约束与 Agent 语义层基线 | 2026-12-19 |
 
 ## 状态约定
 

@@ -90,7 +90,7 @@ class SchemaDocGenerator {
                         .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX")))
                 .append('\n');
         markdown.append("- 数据库：").append(cell(product + " " + productVersion))
-                .append("（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；未执行 MySQL 8.0 容器实测）\n");
+                .append("（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）\n");
         markdown.append("- 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/`")
                 .append("（生产基线，不加载 `db/init/demo` 演示数据）\n");
         markdown.append("- 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）\n");

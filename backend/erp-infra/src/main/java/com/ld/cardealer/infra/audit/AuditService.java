@@ -22,8 +22,9 @@ public class AuditService {
         jdbcTemplate.update("""
                         INSERT INTO sys_audit_log
                         (id, tenant_id, store_id, category, risk_level, operator_id, operator_name,
-                         action, target_type, target_id, biz_no, vin, summary, result, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         action, target_type, target_id, biz_no, vin, summary, result,
+                         actor_type, delegated_by_user_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                 IdWorker.getId(),
                 user.tenantId(),
@@ -39,6 +40,8 @@ public class AuditService {
                 vin,
                 summary,
                 result,
+                user.actorType() == null ? "HUMAN" : user.actorType(),
+                user.delegatedByUserId(),
                 LocalDateTime.now()
         );
     }

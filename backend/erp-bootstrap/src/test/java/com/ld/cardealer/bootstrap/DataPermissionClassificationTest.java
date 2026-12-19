@@ -1,0 +1,48 @@
+package com.ld.cardealer.bootstrap;
+
+import com.ld.cardealer.infra.tenant.DataTableCategory;
+import com.ld.cardealer.infra.tenant.DataTableRegistry;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@ActiveProfiles("demo")
+class DataPermissionClassificationTest {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void everyBusinessTableIsClassified() {
+        List<String> tables = jdbcTemplate.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                ORDER BY table_name
+                """, String.class);
+        List<String> unclassified = new ArrayList<>();
+        for (String table : tables) {
+            DataTableCategory category = DataTableRegistry.categoryOf(table);
+            if (category == null) {
+                unclassified.add(table);
+            }
+        }
+        assertThat(unclassified).isEmpty();
+        assertThat(tables).hasSize(35);
+        assertThat(DataTableRegistry.categoryOf("veh_vehicle_unit"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("mst_customer"))
+                .isEqualTo(DataTableCategory.TENANT_SHARED);
+        assertThat(DataTableRegistry.categoryOf("veh_purchase_order_item"))
+                .isEqualTo(DataTableCategory.STORE_ITEM_INHERITED);
+        assertThat(DataTableRegistry.categoryOf("veh_transfer_order"))
+                .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
+    }
+}

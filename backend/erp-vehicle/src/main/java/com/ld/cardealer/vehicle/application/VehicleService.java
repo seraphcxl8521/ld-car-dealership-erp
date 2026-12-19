@@ -6,6 +6,7 @@ import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import com.ld.cardealer.vehicle.infrastructure.VehicleMapper;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -16,10 +17,13 @@ public class VehicleService {
 
     private final VehicleMapper vehicleMapper;
     private final AuditService auditService;
+    private final JdbcTemplate jdbcTemplate;
 
-    public VehicleService(VehicleMapper vehicleMapper, AuditService auditService) {
+    public VehicleService(VehicleMapper vehicleMapper, AuditService auditService,
+                          JdbcTemplate jdbcTemplate) {
         this.vehicleMapper = vehicleMapper;
         this.auditService = auditService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public List<VehicleUnit> listCurrentStore() {
@@ -61,6 +65,48 @@ public class VehicleService {
         vehicleMapper.updateById(unit);
         auditService.record("WRITE", "VEHICLE_PDI_" + pdiStatus, "VEHICLE_UNIT", vehicleId,
                 null, unit.getVin(), "PDI marked " + pdiStatus, "SUCCESS");
+        return unit;
+    }
+
+    public VehicleUnit redeemCertificate(long vehicleId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "STORE_FINANCE", "SALES_CONSULTANT")) {
+            throw BizException.forbidden("Current role cannot update certificate");
+        }
+        VehicleUnit unit = vehicleMapper.selectById(vehicleId);
+        if (unit == null || !unit.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Vehicle is not in the current store");
+        }
+        if (!"PLEDGED".equals(unit.getCertStatus()) && !"NOT_ARRIVED".equals(unit.getCertStatus())) {
+            throw BizException.conflict("Certificate is not in a deferred state");
+        }
+        unit.setCertStatus("REDEEMED");
+        vehicleMapper.updateById(unit);
+        auditService.record("WRITE", "VEHICLE_CERT_REDEEMED", "VEHICLE_UNIT", vehicleId,
+                null, unit.getVin(), "Certificate redeemed or received", "SUCCESS");
+        return unit;
+    }
+
+    public VehicleUnit handoverCertificate(long vehicleId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "STORE_FINANCE", "SALES_CONSULTANT")) {
+            throw BizException.forbidden("Current role cannot update certificate");
+        }
+        VehicleUnit unit = vehicleMapper.selectById(vehicleId);
+        if (unit == null || !unit.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Vehicle is not in the current store");
+        }
+        if (!"REDEEMED".equals(unit.getCertStatus())) {
+            throw BizException.conflict("Certificate must be redeemed before handover");
+        }
+        unit.setCertStatus("HANDED_OVER");
+        vehicleMapper.updateById(unit);
+        jdbcTemplate.update("""
+                UPDATE sal_delivery_record SET certificate_handed_over = TRUE
+                WHERE tenant_id = ? AND vehicle_unit_id = ?
+                """, current.tenantId(), vehicleId);
+        auditService.record("WRITE", "VEHICLE_CERT_HANDED_OVER", "VEHICLE_UNIT", vehicleId,
+                null, unit.getVin(), "Certificate handed over to customer", "SUCCESS");
         return unit;
     }
 }

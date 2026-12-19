@@ -2,6 +2,7 @@ package com.ld.cardealer.vehicle.infrastructure;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Update;
 
@@ -42,4 +43,14 @@ public interface VehicleMapper extends BaseMapper<VehicleUnit> {
             """)
     int deliverVehicle(long tenantId, long vehicleId, int version);
 
+    @Insert("""
+            INSERT INTO veh_vehicle_txn
+            (id, tenant_id, store_id, vehicle_unit_id, vin, txn_type, from_status, to_status,
+             biz_type, biz_id, remark, created_at)
+            VALUES (#{id}, #{tenantId}, #{storeId}, #{vehicleUnitId}, #{vin}, #{txnType},
+                    #{fromStatus}, #{toStatus}, #{bizType}, #{bizId}, #{remark}, #{createdAt})
+            """)
+    int insertTxn(long id, long tenantId, long storeId, long vehicleUnitId, String vin,
+                  String txnType, String fromStatus, String toStatus, String bizType,
+                  Long bizId, String remark, LocalDateTime createdAt);
 }

@@ -2,7 +2,7 @@
 
 面向多门店 4S 店车行集团的**多租户 SaaS ERP**。仓库同时包含已定稿的架构、产品与领域设计文档，以及可本机运行的 Demo 垂直切片。
 
-> **当前状态（2026-12-18）**：架构与产品基线已定稿（ADR-001 ~ ADR-007、6 份 `Approved` 产品规格、离线架构总览与 6 大业务域交互泳道图）；可运行 Demo 已落地，覆盖 `采购入库 → VIN 在库 → 建单锁车 → 线下转账出纳复核 → PDI → 交车转客户档案`。目录模型按 ADR-007 落地为 `Brand → SPU → SKU`，数据库使用单一初始化基线，全部业务表与字段带中文注释。
+> **当前状态（2026-12-19）**：架构与产品基线已定稿（ADR-001 ~ ADR-007、6 份 `Approved` 产品规格、离线架构总览与 6 大业务域交互泳道图）；可运行 Demo 已落地，覆盖 `采购入库 → VIN 在库 → 建单锁车 → 线下转账出纳复核 → PDI → 交车转客户档案`，并补齐交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限与 Agent 委托审计预留字段。目录模型按 ADR-007 落地为 `Brand → SPU → SKU`，数据库使用单一初始化基线，全部业务表与字段带中文注释；Demo 种子品牌为领克、极氪、吉利、宝马、奔驰。
 
 ## 快速开始（Demo）
 
@@ -23,12 +23,12 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 - **后端 Demo**：8 个 Maven 模块（`erp-common`、`erp-infra`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-finance`、`erp-bootstrap`）；完整 13 模块目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 - **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核与交车确认。
-- **数据库**：H2（MySQL 兼容模式）+ Flyway；35 张业务表，全部带中文表备注与字段注释。
+- **数据库**：H2（MySQL 兼容模式）+ Flyway；35 张业务表，全部带中文表备注与字段注释；当前未上线，ADR-007 相关字段已并入单一 `V1` 基线。
 - **单一初始化基线**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)。生产 Profile 不加载 demo 数据；后续结构变更从 `V2` 起进入 `db/migration/`。
 - **测试与文档生成**：后端测试覆盖初始化基线、中文注释、租户隔离、收款复核与交车链路；Playwright 覆盖主流程；[SchemaDocGenerator.java](backend/erp-bootstrap/src/test/java/com/ld/cardealer/bootstrap/SchemaDocGenerator.java) 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
 - **部署模板**：`deploy/local`（MySQL 8.0 + Redis 7 + MinIO 本地 Docker 仿真）与 `deploy/prod`（双 ECS 生产拓扑模板）。
 
-尚未在 Demo 中实现的能力（完整售后、CRM、审批引擎、移动端页面、真实签章/支付/OCR/OSS、Redis/Outbox 业务接入等）见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
+尚未在 Demo 中实现的能力（完整售后、CRM、完整审批引擎、移动端页面、真实签章/支付/OCR/OSS、Redis/Outbox 业务接入等）见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
 
 ## 技术栈与架构目标
 

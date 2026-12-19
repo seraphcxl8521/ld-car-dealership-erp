@@ -69,10 +69,10 @@ class SchemaInitIntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT sku_code FROM mst_vehicle_sku WHERE id = 4001", String.class))
-                .isEqualTo("MODEL-A");
+                .isEqualTo("LYNKCO-03-2026");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT sku_name FROM mst_vehicle_sku WHERE id = 4001", String.class))
-                .isEqualTo("A 型轿车 2026 标准版");
+                .isEqualTo("领克 03 2026 2.0TD 劲Pro");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT spu_id FROM mst_vehicle_sku WHERE id = 4001", Long.class))
                 .isEqualTo(3601L);
@@ -80,7 +80,19 @@ class SchemaInitIntegrationTest {
                 "SELECT COUNT(*) FROM plt_tenant", Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT vin FROM veh_vehicle_unit WHERE id = 5001", String.class))
-                .isEqualTo("VIN-A1-001");
+                .isEqualTo("VIN-LYNKCO-03-001");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM mst_brand WHERE tenant_id = 1001", Integer.class))
+                .isEqualTo(5);
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT brand_name FROM mst_brand WHERE tenant_id = 1001 ORDER BY sort_order", String.class))
+                .containsExactly("领克", "极氪", "吉利", "宝马", "奔驰");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sal_order' AND column_name IN ('order_mode','payment_method','finance_approval_file_id')",
+                Integer.class)).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_audit_log' AND column_name IN ('actor_type','delegated_by_user_id')",
+                Integer.class)).isEqualTo(2);
     }
 
     @Test

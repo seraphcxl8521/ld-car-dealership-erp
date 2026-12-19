@@ -386,6 +386,8 @@ CREATE TABLE sys_audit_log (
     vin VARCHAR(32) COMMENT '车架号',
     summary VARCHAR(512) COMMENT '可读操作摘要',
     result VARCHAR(16) NOT NULL COMMENT '执行结果（SUCCESS-成功/FAIL-失败）',
+    actor_type VARCHAR(16) NOT NULL DEFAULT 'HUMAN' COMMENT '操作主体类型（HUMAN-人工/AGENT-代理）',
+    delegated_by_user_id BIGINT COMMENT '委托人工号（Agent 代理操作时记录）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间'
 ) COMMENT='全链路审计日志表';
 
@@ -513,6 +515,9 @@ CREATE TABLE sal_order (
     vehicle_sale_price_cents BIGINT NOT NULL COMMENT '整车成交价（分）',
     paid_amount_cents BIGINT NOT NULL COMMENT '已收金额（分）',
     status VARCHAR(32) NOT NULL COMMENT '订单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/SIGNED-已签约/DEPOSIT_PAID-已付定金/FULL_PAID-已结清/DELIVERY_APPROVED-放车审批通过/DELIVERED-已交车/REFUNDING-退款中/CANCELLED-已取消）',
+    order_mode VARCHAR(16) NOT NULL DEFAULT 'SPOT' COMMENT '订单模式（SPOT-现车/PRE_ORDER-期货）',
+    payment_method VARCHAR(16) NOT NULL DEFAULT 'FULL' COMMENT '付款方式（FULL-全款/FINANCE-按揭）',
+    finance_approval_file_id BIGINT COMMENT '按揭批复函文件ID（逻辑关联 mst_file_object.id）',
     created_at TIMESTAMP NOT NULL COMMENT '创建时间',
     delivered_at TIMESTAMP COMMENT '交车时间'
 ) COMMENT='新车销售订单表';

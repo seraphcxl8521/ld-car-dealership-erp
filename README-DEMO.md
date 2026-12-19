@@ -4,6 +4,8 @@
 
 `采购入库 → VIN 在库 → 锁车建单 → 线下转账出纳复核 → PDI 合格 → 交车转档`
 
+最新版加入 ADR-007 守卫：交车必须校验已签合同、PDI、应收与合格证；支持店长 + 财务双审批的 `SPECIAL_DELIVERY`（按揭尾款 `FINANCE_BALANCE` / 合格证延期 `CERT_DEFERRED`）、会计期间守卫、单车成本账本与双口径毛利、门店品牌授权校验、声明式数据权限，以及 Agent 委托审计字段。
+
 ## 本机环境
 
 已使用以下版本验证：
@@ -35,6 +37,8 @@ make demo-up
 |---|---|---|
 | `sales-a1` | 1001 | 销售顾问，采购入库、建单、PDI、交车 |
 | `cashier-a1` | 1001 | 门店出纳，复核线下转账 |
+| `gm-a1` | 1001 | 门店总经理，交车特批第一级审批 |
+| `gfinance-a` | 1001 | 集团财务主管，交车特批第二级审批 / 关账 / 反关账 |
 | `admin-a` | 1001 | 集团管理员，可切换 3 个门店 |
 | `sales-b1` | 1002 | 租户 B 销售，用于验证跨租户隔离 |
 
@@ -56,14 +60,14 @@ db/init/demo/V1__demo_init.sql      # 公共 schema + demo seed，一次 Flyway 
 db/init/common/V1__init_schema.sql  # 生产 schema-only 基线
 ```
 
-`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成：
+`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，ADR-007 所需字段已并入单一 `V1` 基线（包括 `sys_audit_log.actor_type/delegated_by_user_id` 与 `sal_order.order_mode/payment_method/finance_approval_file_id`），暂不再需要 `V2` 升级脚本：
 
 ```bash
 make generate-db-init
 make generate-db-schema   # 更新 docs/generated/db-schema.md
 ```
 
-后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。
+后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。
 
 ## 验证
 
@@ -82,6 +86,7 @@ make verify-e2e
 - 出纳复核确认到账
 - 销售 PDI 合格并交车
 - 交车后客户车辆档案写入
+- 交车合同、PDI、应收与合格证守卫（含特批路径）
 
 ## 目录
 
@@ -96,7 +101,7 @@ docs/                既有产品、架构和流程图文档
 
 ## 已知边界
 
-- H2 用于本地 demo（MySQL 兼容模式）；MySQL 8.0 目标环境仍需单独执行迁移验证。
+- H2 用于本地 demo（MySQL 兼容模式）；MySQL 8.0 目标环境仍需单独执行迁移验证（本轮已在 MySQL 8.0.46 空库验证单一基线）。
 - 未接真实电子签章、支付、OCR、企微/钉钉、OSS。
-- 未实现售后、CRM、审批引擎、移动端页面；本地 Docker 仿真与双 ECS 生产部署模板已提供，但业务代码尚未接入 Redis / Outbox。
+- 未实现售后、CRM、完整审批引擎、移动端页面；已实现 `SPECIAL_DELIVERY` 交车特批最小闭环。本地 Docker 仿真与双 ECS 生产部署模板已提供，但业务代码尚未接入 Redis / Outbox。
 - 字段级 PII 加密、生产级审计归档、完整 RBAC 管理界面不在本轮范围。

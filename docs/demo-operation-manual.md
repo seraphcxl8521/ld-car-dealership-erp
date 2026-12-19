@@ -1,6 +1,6 @@
 # Demo 操作手册
 
-> 适用版本：`demo-v1` 垂直切片（2026-12-18）
+> 适用版本：`demo-v1` 垂直切片（2026-12-19）
 > 演示链路：采购入库 → VIN 在库 → 锁车建单 → 线下转账出纳复核 → PDI 合格 → 交车转档
 
 ## 1. 演示前检查
@@ -43,6 +43,8 @@ make demo-up
 |---|---|---|---|---|
 | `sales-a1` | 1001 | A1 旗舰店 | 销售顾问 | 采购入库、建单、PDI、发起收款、交车 |
 | `cashier-a1` | 1001 | A1 旗舰店 | 门店财务/出纳 | 复核线下转账、确认到账 |
+| `gm-a1` | 1001 | A1 旗舰店 | 门店总经理 | 交车特批第一级审批 |
+| `gfinance-a` | 1001 | 可切换 A1/A2/A3 | 集团财务主管 | 交车特批第二级审批、关账/反关账 |
 | `admin-a` | 1001 | 可切换 A1/A2/A3 | 集团管理员 | 演示跨门店切换 |
 | `sales-b1` | 1002 | B1 北方店 | 销售顾问 | 演示租户 B 数据隔离 |
 
@@ -69,8 +71,8 @@ make demo-up
 1. 左侧点击“采购入库”。
 2. 在“验收入库”区域填写：
    - VIN：使用唯一值，例如 `VIN-DEMO-001`。重复 VIN 会被后端拒绝。
-   - 车型 SKU：选择“A 型轿车 2026 标准版 / MODEL-A”。
-   - 采购价（分）：保持 `18000000`，即 180,000.00 元。
+   - 车型 SKU：例如“领克 03 2026 2.0TD 劲Pro / LYNKCO-03-2026”；Demo 还预置极氪 001、吉利 星越L、宝马 325Li、奔驰 C 260 L。
+   - 采购价（分）：保持 `14500000`，即 145,000.00 元（按所选 SKU 可改）。
 3. 点击“扫码验收入库”。
 4. 看到提示：`VIN VIN-DEMO-001 已入库，销售可锁车`。
 5. 下方“本店采购单”出现一条状态为“已完成”的采购单。
@@ -85,7 +87,8 @@ make demo-up
 2. 在“新建现车订单”区域：
    - 客户：选择“周先生 / 13800001001”。
    - 现车：选择刚入库的 `VIN-DEMO-001`。
-   - 成交价（分）：保持 `20000000`，即 200,000.00 元。
+   - 成交价（分）：保持 `16000000`，即 160,000.00 元（按实际 SKU 可改）。
+   - 付款方式：先用“全款”；按揭演示可切“按揭”并填写批复函文件 ID，随后需店长 + 财务双审批。
 3. 点击“建单并锁车”。
 4. 页面自动跳到“订单详情”，提示订单已创建并锁车。
 5. 在“订单与车辆”区域确认：
@@ -93,10 +96,10 @@ make demo-up
    - 车辆状态：`已锁车`
    - PDI：`待处理`
 6. 在右侧“应收与收款”区域确认：
-   - 应收：`¥200,000.00`
+   - 应收：`¥160,000.00`
    - 已收：`¥0.00`
    - 状态：`未收款`
-   - 未收：`¥200,000.00`
+   - 未收：`¥160,000.00`
 
 演示话术：
 
@@ -105,11 +108,11 @@ make demo-up
 ### 步骤 4：销售发起线下转账
 
 1. 仍在“订单详情”页。
-2. 在“应收与收款”区域确认“本次转账金额（分）”已自动填入全部未收金额 `20000000`。
+2. 在“应收与收款”区域确认“本次转账金额（分）”已自动填入全部未收金额 `16000000`。
 3. 保持“回单说明”为默认值，或改成现场可解释的说明，例如 `客户公户转账，回单已上传`。
 4. 点击“提交线下转账收款单”。
 5. 看到提示：`收款单 ... 已提交，等待出纳复核`。
-6. 确认右侧“已收”仍是 `¥0.00`，“未收”仍是 `¥200,000.00`，“进入交车确认”按钮仍不可用。
+6. 确认右侧“已收”仍是 `¥0.00`，“未收”仍是 `¥160,000.00`，“进入交车确认”按钮仍不可用。
 
 演示话术：
 
@@ -127,7 +130,7 @@ make demo-up
 3. 登录后左侧点击“出纳复核”。
 4. 队列中应出现刚才销售提交的收款单：
    - 渠道：`BANK_TRANSFER`
-   - 金额：`¥200,000.00`
+   - 金额：`¥160,000.00`
    - 状态：`待出纳复核`
 5. 点击“确认到账”。
 6. 看到提示：`已确认到账，销售订单将推进为已结清`。
@@ -193,8 +196,8 @@ make demo-up
 ### 4.3 跨租户隔离
 
 1. 退出当前账号，登录 `sales-b1`（租户 `1002`）。
-2. 打开“整车库存”，只能看到 B1 门店的 `VIN-B1-001`、`VIN-B1-002`。
-3. 看不到租户 A 的 `VIN-A1-*`、`VIN-A2-*`、`VIN-A3-*`。
+2. 打开“整车库存”，只能看到 B1 门店的 `VIN-LYNKCO-08-001`、`VIN-LYNKCO-08-002`。
+3. 看不到租户 A 的 `VIN-LYNKCO-*`、`VIN-ZEEKR-*`、`VIN-BMW-*`、`VIN-BENZ-*`。
 
 说明：租户身份来自服务端会话，不信任前端传入的 `tenant_id`。
 
@@ -202,11 +205,40 @@ make demo-up
 
 1. 退出当前账号，登录 `admin-a`（租户 `1001`）。
 2. 右上角门店选择器应显示 A1/A2/A3 三个门店。
-3. 切换到 A2 城东店，打开“整车库存”，只能看到 `VIN-A2-001`。
-4. 切换到 A3 城西店，打开“整车库存”，只能看到 `VIN-A3-001`。
+3. 切换到 A2 城东店，打开“整车库存”，只能看到 `VIN-LYNKCO-03-002`、`VIN-BMW-325-002`（其中 BMW 为 `PLEDGED` 合格证质押车，可直接用于交车守卫演示）。
+4. 切换到 A3 城西店，打开“整车库存”，只能看到 `VIN-BENZ-C260-002`。
 5. 切回 A1 旗舰店，确认回到 A1 的车辆。
 
 说明：`admin-a` 是 `ALL_TENANT` 数据范围；`sales-a1` 和 `cashier-a1` 只能在本门店操作。
+
+### 4.5 交车守卫、特批与合格证延期
+
+1. 销售或管理员为 A2 门店的 `VIN-BMW-325-002`（合格证 `PLEDGED`）新建订单，完成 PDI 与全款收款。
+2. 直接点击“确认交车”会被后端 409 拦截：`SPECIAL_DELIVERY approval is required before delivery`。
+3. 在订单详情点击“申请合格证延期特批”，生成 `apr_instance` 与两道 `apr_task`：
+   - 第一道由 `gm-a1`（`STORE_GM`）审批；
+   - 第二道由 `gfinance-a`（`GROUP_FINANCE`）审批；
+   - 普通销售确认会返回 403，说明审批按角色和门店范围约束。
+4. 双审批通过后再次交车可成功；交车时 `veh_vehicle_unit.cert_status` 仍保持 `PLEDGED`，`sal_delivery_record.certificate_handed_over = false`，并写入特批实例 ID。
+5. 在交车页点击“登记合格证已赎回”将状态改为 `REDEEMED`；实际向客户移交后再置为 `HANDED_OVER` 并回填 `certificate_handed_over = true`，全程写入 `sys_audit_log`。
+
+### 4.6 按揭尾款特批与挂账
+
+1. 新建订单时付款方式选择“按揭”并填写 `financeApprovalFileId`。
+2. 系统生成 `DOWN_PAYMENT` 与 `LOAN_BALANCE` 两条应收；销售提交首付转账、出纳复核后订单进入 `DEPOSIT_PAID`，贷款尾款保持 `UNPAID`。
+3. 未通过 `SPECIAL_DELIVERY`（`FINANCE_BALANCE`）双审批前交车会被 409 拦截；双审批后可交车，但 `LOAN_BALANCE` 仍保留 `UNPAID` 挂账。
+
+### 4.7 账期守卫与单车毛利
+
+1. Demo 种子将 A1 门店 `2026-11`、`2026-10` 设为 `CLOSED`，`2026-12` 为 `OPEN`。
+2. 入库、出纳复核与交车等写动作经过 `@PeriodGuard`；关闭当前账期后相关写入返回 409，需由 `gfinance-a` 反关账后才能继续。
+3. 单车毛利接口 `GET /api/finance/vehicle-margin/{vehicleUnitId}?revenueCents=...&deliveryPeriod=YYYY-MM` 同时返回交车账期快照毛利与动态累计毛利；种子车 `5001` 含返利，可演示跨期返利只影响动态毛利。
+
+### 4.8 门店品牌授权与 Agent 审计
+
+1. A1 门店已授权领克、极氪、吉利、宝马、奔驰；A2 仅授权领克与宝马。
+2. 用 `admin-a` 切换到 A2 后尝试采购奔驰 SKU（`vehicleSkuId=4005`）会返回 403，验证 `sys_store_brand` 授权门禁。
+3. `sys_audit_log` 已增加 `actor_type` 与 `delegated_by_user_id`，当前人工操作写 `HUMAN`；Agent 接入时可写 `AGENT` 并记录委托人。
 
 ## 5. 页面与状态速查
 
@@ -227,10 +259,16 @@ make demo-up
 | `IN_STOCK` | 在库 |
 | `SALES_LOCKED` | 已锁车 |
 | `DELIVERED` | 已交车 |
+| `DEPOSIT_PAID` | 已付定金 |
+| `DELIVERY_APPROVED` | 放车审批通过 |
 | `PENDING` | 待处理 |
 | `PASSED` | 已合格 |
 | `SIGNED` | 已签约 |
 | `FULL_PAID` | 已结清 |
+| `PLEDGED` | 合格证质押 |
+| `REDEEMED` | 已赎证 |
+| `HANDED_OVER` | 已交证 |
+| `OPEN` / `CLOSED` / `REOPENED` | 账期开放 / 已关账 / 已反关账 |
 | `PENDING_CASHIER_CONFIRM` | 待出纳复核 |
 | `SUCCESS` | 已入账 |
 | `UNPAID` | 未收款 |
@@ -250,7 +288,7 @@ make demo-up
 
 ## 7. 最近一次完整演示记录
 
-2026-12-18 14:31，按本手册从 `make demo-reset` 开始完整执行一次，产出 20 张截图，存放于 `e2e/demo-screenshots/`。
+2026-12-18 14:31，按旧版手册从 `make demo-reset` 开始完整执行一次，产出 20 张截图，存放于 `e2e/demo-screenshots/`。2026-12-19 已把 Demo 品牌更新为领克、极氪、吉利、宝马、奔驰，并完成以下验证：`mvn clean test` 13 个测试全部通过；`pnpm run typecheck && pnpm run build` 通过；H2 从空库重建后 `/actuator/health` 为 `UP`；Playwright 主流程 `1 passed (8.5s)`；MySQL 8.0.46 的 `prod` 与 `local-docker` 空库均只执行一条 V1 基线并启动健康。
 
 | 步骤 | 操作 | 实际结果 | 截图 |
 |---|---|---|---|
@@ -262,9 +300,9 @@ make demo-up
 | 5 | 出纳 `cashier-a1` 复核 | 队列出现待复核单，确认后提示已确认到账，队列清空 | `09-cashier-queue.png`、`10-cashier-confirmed.png` |
 | 6 | 回销售订单详情 | 订单“已结清”，应收“已收款”，可进入交车；标记 PDI 合格 | `11-order-after-confirm.png`、`12-pdi-passed.png` |
 | 7 | 交车确认 | 显示“车辆已交付”，订单/车辆“已交车”，应收“已收款”，生成客户车辆档案 ID | `13-delivery-check.png`、`14-delivery-done.png` |
-| 8 | 租户 B 登录 `sales-b1` | 整车库存只显示 `VIN-B1-*`，无租户 A 车辆 | `15-tenant-b-isolation.png`、`02-dashboard-sales-b1.png` |
-| 9 | 集团管理员 `admin-a` 切换到 A2 | 顶部显示 A2 城东店，库存只显示 `VIN-A2-001` | `16-store-a2.png`、`02-dashboard-admin-a.png` |
-| 10 | 再切换到 A3 | 顶部显示 A3 城西店，库存只显示 `VIN-A3-001` | `17-store-a3.png` |
+| 8 | 租户 B 登录 `sales-b1` | 整车库存只显示 `VIN-LYNKCO-08-*`，无租户 A 车辆 | `15-tenant-b-isolation.png`、`02-dashboard-sales-b1.png` |
+| 9 | 集团管理员 `admin-a` 切换到 A2 | 顶部显示 A2 城东店，库存只显示 A2 车辆及质押车 | `16-store-a2.png`、`02-dashboard-admin-a.png` |
+| 10 | 再切换到 A3 | 顶部显示 A3 城西店，库存只显示 `VIN-BENZ-C260-002` | `17-store-a3.png` |
 
 演示结论：
 
@@ -330,6 +368,14 @@ lsof -nP -iTCP:8080 -iTCP:5173 -sTCP:LISTEN
 
 车辆交车后会从当前门店的在库列表消失，订单详情里的“车辆状态”可能显示 `UNKNOWN`；这属于演示数据范围限制，不影响交车结果和客户档案创建。
 
+### 交车返回 409 `SPECIAL_DELIVERY approval is required`
+
+合格证处于 `PLEDGED` / `NOT_ARRIVED` 或按揭尾款未结清时必须走特批。先在订单详情发起特批，再分别用 `gm-a1` 与 `gfinance-a` 两级审批，审批通过后重试交车。
+
+### 交车返回 409 `Main contract and latest supplement must be signed`
+
+订单缺少已签主合同或最新补充协议。检查 `ext_esign_contract` 对应订单记录。
+
 ### H2 迁移校验失败
 
 本地 H2 文件保存了旧迁移校验和。执行：
@@ -346,9 +392,9 @@ make demo-up
 以下内容不在本轮 demo 中：
 
 - 真实电子签章、支付、OCR、企微/钉钉、OSS
-- 售后工单、配件 FIFO、CRM、审批引擎
+- 售后工单、配件 FIFO、CRM、完整审批引擎
 - 移动端页面；`frontend-mobile/` 只有边界说明
 - Docker Compose、MySQL、Redis、Outbox
 - 完整 RBAC 管理界面、字段级 PII 加密、生产级审计归档
 
-H2 仅用于本地演示，不是 MySQL 8 验证结果。
+本轮已补齐交车守卫、交车特批最小闭环、账期守卫、双口径单车毛利、整车采购品牌授权、声明式数据权限分类，以及 Agent 审计字段；H2 用于本地演示，MySQL 8.0.46 空库迁移验证见 `docs/QUALITY_SCORE.md`。
