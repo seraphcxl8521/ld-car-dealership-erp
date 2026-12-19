@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { usePlatformSessionStore } from '../../stores/platformSession'
+import ThemeToggle from '../../components/ThemeToggle.vue'
 
 const router = useRouter()
 const session = usePlatformSessionStore()
@@ -28,6 +29,7 @@ async function submit() {
 
 <template>
   <div class="login-page">
+    <div class="login-theme"><ThemeToggle /></div>
     <div class="login-card">
       <div class="eyebrow">SAAS PLATFORM · OPERATIONS</div>
       <h1>平台运营登录</h1>
@@ -53,11 +55,17 @@ async function submit() {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(circle at 15% 10%, rgba(0, 113, 227, 0.1), transparent 42%),
+    radial-gradient(circle at 15% 10%, var(--color-accent-soft), transparent 42%),
     var(--color-bg-page);
 }
+.login-theme {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+}
 .login-card {
-  width: min(420px, calc(100vw - 40px));
+  width: min(420px, calc(100vw - 32px));
+  box-sizing: border-box;
   background: var(--color-bg-surface);
   padding: 32px;
   border-radius: var(--radius-xl);
@@ -96,5 +104,16 @@ h1 {
   font-size: var(--font-size-xs);
   color: var(--el-color-primary);
   text-decoration: none;
+}
+.back:hover,
+.back:focus-visible {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .login-card {
+    padding: 24px 20px;
+  }
 }
 </style>

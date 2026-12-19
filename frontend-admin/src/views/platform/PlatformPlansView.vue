@@ -121,6 +121,8 @@ onMounted(load)
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: var(--space-6);
 }
 h2 {

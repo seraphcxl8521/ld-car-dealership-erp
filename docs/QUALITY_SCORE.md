@@ -13,7 +13,7 @@
 | 数据与 schema 一致性 | Passing | H2 Flyway 当前在 54 表（V1 + V2 售后 + V4 租户品牌 + V6 平台运营）上通过；MySQL 8.0.46 的 35 表 V1 验证是 2026-12-19 早先记录，加入 V2/V4/V6 后尚未重跑 MySQL |
 | 安全与隐私 | Not measured | 已有安全基线与跨租户隔离测试；未完成专项安全验收 |
 | 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
-| 体验与无障碍 | Not measured | Demo 管理端与操作手册已提供；未完成无障碍专项验证 |
+| 体验与无障碍 | Passing | 2026-12-19 完成明暗主题、1024/720px 响应式、39 组页面/主题自动化文本对比度检查（0 失败）、键盘焦点走查与 axe-core WCAG 2.2 AA 自动化审计（过渡结束后 0 violations）；屏幕阅读器人工走查未做 |
 | 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次补记 MySQL 8 实测证据 |
 
 ## 验证记录
@@ -184,6 +184,30 @@ Unverified / failing:
 Follow-up:
 - Re-run MySQL 8 empty-database validation against V1 + V2
 - Add AC-4 / AC-6 reversal / rework tests when the next slice lands
+```
+
+```text
+Date: 2026-12-19
+Commit: working tree (frontend theme, responsive and token cleanup)
+Checks:
+- pnpm --dir frontend-admin run typecheck && pnpm --dir frontend-admin test && pnpm --dir frontend-admin run build
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- pnpm --dir e2e exec playwright test --reporter=line
+Result: all passed (frontend 11 unit tests; backend tests green; Playwright 6 passed: main-flow, aftersales-flow, platform-flow, tenant-branding, theme-responsive x2)
+Visual checks (real Chrome):
+- Light/dark tokens applied; theme toggle persists via localStorage and tenant accent re-applies on switch
+- Automated text contrast audit: 39 page/theme/viewport combinations, 0 failures below WCAG AA thresholds
+- Responsive overflow audit: desktop 1440, tablet 900, mobile 390; login, dashboard, all tenant list/detail pages and platform pages have no page-level horizontal overflow
+- Keyboard focus rings verified on buttons, inputs, and menu items; hover/disabled states checked
+- Hardcoded color scan: no hex/rgb/hsl literals in frontend-admin/src/views, layouts, or components
+Accessibility audit:
+- axe-core WCAG 2.2 AA (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa) run in real Chrome over login, all tenant list pages, sales order/work order details, mobile pages and platform pages
+- 0 violations after Element Plus tag transition completes; fixed missing store selector aria-label and focusable descriptions scroll regions
+- axe incomplete items remain manual-review candidates: color-contrast on complex/background-gradient surfaces and th-has-data-cells
+Unverified / failing:
+- Vite single-chunk >500 kB warning remains non-blocking
+- Screen-reader manual walkthrough not executed; axe color-contrast incomplete items still require manual review
+- Existing list/detail views log unhandled API errors during route transitions; unrelated to styling and not changed in this pass
 ```
 
 ## 质量维度

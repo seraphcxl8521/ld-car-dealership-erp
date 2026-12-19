@@ -100,7 +100,7 @@ onMounted(load)
     </div>
     <el-card v-if="!result">
       <template #header>交车前检查</template>
-      <el-descriptions :column="2" border>
+      <el-descriptions v-focusable-scroll :column="2" border>
         <el-descriptions-item label="订单状态"><StatusTag :status="detail.order.status" /></el-descriptions-item>
         <el-descriptions-item label="车辆状态"><StatusTag :status="vehicle?.status ?? 'UNKNOWN'" /></el-descriptions-item>
         <el-descriptions-item label="PDI"><StatusTag :status="vehicle?.pdiStatus ?? 'UNKNOWN'" /></el-descriptions-item>
@@ -159,7 +159,7 @@ onMounted(load)
       <template #header>交车完成</template>
       <el-result icon="success" title="车辆已交付" :sub-title="`VIN ${result.order.vin}`">
         <template #extra>
-          <el-descriptions :column="1" border class="result">
+          <el-descriptions v-focusable-scroll :column="1" border class="result">
             <el-descriptions-item label="订单状态"><StatusTag :status="result.order.status" /></el-descriptions-item>
             <el-descriptions-item label="车辆状态"><StatusTag :status="result.vehicle.status" /></el-descriptions-item>
             <el-descriptions-item label="应收">
@@ -203,14 +203,20 @@ onMounted(load)
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
-h2 {
+h2,
+.page-head h2 {
   margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
 }
 .page-head p {
   margin: 0;
-  color: #8a94a3;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 .alert {
   margin-top: 16px;
@@ -222,6 +228,6 @@ h2 {
   margin-top: 12px;
 }
 .result {
-  width: min(520px, 80vw);
+  width: min(520px, 100%);
 }
 </style>

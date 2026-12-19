@@ -91,7 +91,7 @@ onMounted(load)
     </div>
 
     <el-row :gutter="16">
-      <el-col :span="14">
+      <el-col :xs="24" :md="14">
         <el-card>
           <template #header>基本信息与配额</template>
           <el-form label-width="110px" :model="form">
@@ -112,7 +112,7 @@ onMounted(load)
               <el-button v-else type="success" @click="resume">恢复租户</el-button>
             </el-form-item>
           </el-form>
-          <el-descriptions :column="2" border>
+          <el-descriptions v-focusable-scroll :column="2" border>
             <el-descriptions-item label="当前门店数">{{ detail.tenant.storeCount }}</el-descriptions-item>
             <el-descriptions-item label="当前用户数">{{ detail.tenant.userCount }}</el-descriptions-item>
             <el-descriptions-item label="创建时间">{{ detail.tenant.createdAt }}</el-descriptions-item>
@@ -120,7 +120,7 @@ onMounted(load)
           </el-descriptions>
         </el-card>
       </el-col>
-      <el-col :span="10">
+      <el-col :xs="24" :md="10">
         <el-card>
           <template #header>有效 / 历史支持授权</template>
           <el-table :data="detail.grants" size="small" empty-text="暂无授权">
@@ -149,6 +149,8 @@ onMounted(load)
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: var(--space-6);
 }
 h2 {

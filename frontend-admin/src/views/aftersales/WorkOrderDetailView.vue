@@ -215,10 +215,10 @@ onMounted(async () => {
     </div>
 
     <el-row :gutter="16">
-      <el-col :span="15">
+      <el-col :xs="24" :md="15">
         <el-card>
           <template #header>工单信息</template>
-          <el-descriptions :column="2" border>
+          <el-descriptions v-focusable-scroll :column="2" border>
             <el-descriptions-item label="状态">
               <StatusTag :status="wo.status" />
             </el-descriptions-item>
@@ -394,7 +394,7 @@ onMounted(async () => {
         </el-card>
       </el-col>
 
-      <el-col :span="9">
+      <el-col :xs="24" :md="9">
         <el-card>
           <template #header>流程动作</template>
           <div class="actions vertical">
@@ -526,6 +526,8 @@ onMounted(async () => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   margin-bottom: var(--space-6);
 }
 h2 {
@@ -575,7 +577,7 @@ h2 {
   display: grid;
   gap: 6px;
   padding: 8px 0;
-  border-bottom: 1px dashed var(--color-separator);
+  border-bottom: 1px dashed var(--color-separator-strong);
 }
 .row {
   display: flex;
@@ -592,5 +594,11 @@ h2 {
   gap: var(--space-2);
   margin-top: var(--space-3);
   flex-wrap: wrap;
+}
+
+@media (max-width: 1024px) {
+  .section:first-of-type {
+    margin-bottom: var(--space-4);
+  }
 }
 </style>

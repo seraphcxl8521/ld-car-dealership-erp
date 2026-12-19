@@ -1,18 +1,62 @@
 /* Element Plus token mapping to the Apple-aligned design tokens. */
 :root {
   --el-color-primary: var(--color-accent-default);
+  --el-color-primary-light-3: #4d9ceb;
+  --el-color-primary-light-5: #80b8f1;
+  --el-color-primary-light-7: #b3d4f7;
+  --el-color-primary-light-8: #cce3f9;
+  --el-color-primary-light-9: #e6f1fc;
+  --el-color-primary-dark-2: #005ab6;
   --el-color-success: var(--color-success);
   --el-color-warning: var(--color-warning);
   --el-color-danger: var(--color-danger);
   --el-color-error: var(--color-danger);
   --el-color-info: var(--color-info);
+  --el-color-success-light-3: var(--color-success-hover);
+  --el-color-success-light-5: var(--color-success-hover);
+  --el-color-success-light-7: var(--color-success-soft-bg);
+  --el-color-success-light-8: var(--color-success-soft-bg);
+  --el-color-success-light-9: var(--color-success-soft-bg);
+  --el-color-success-dark-2: var(--color-success-hover);
+  --el-color-warning-light-3: var(--color-warning-hover);
+  --el-color-warning-light-5: var(--color-warning-hover);
+  --el-color-warning-light-7: var(--color-warning-soft-bg);
+  --el-color-warning-light-8: var(--color-warning-soft-bg);
+  --el-color-warning-light-9: var(--color-warning-soft-bg);
+  --el-color-warning-dark-2: var(--color-warning-hover);
+  --el-color-danger-light-3: var(--color-danger-hover);
+  --el-color-danger-light-5: var(--color-danger-hover);
+  --el-color-danger-light-7: var(--color-danger-soft-bg);
+  --el-color-danger-light-8: var(--color-danger-soft-bg);
+  --el-color-danger-light-9: var(--color-danger-soft-bg);
+  --el-color-danger-dark-2: var(--color-danger-hover);
+  --el-color-error-light-3: var(--color-danger-hover);
+  --el-color-error-light-5: var(--color-danger-hover);
+  --el-color-error-light-7: var(--color-danger-soft-bg);
+  --el-color-error-light-8: var(--color-danger-soft-bg);
+  --el-color-error-light-9: var(--color-danger-soft-bg);
+  --el-color-error-dark-2: var(--color-danger-hover);
+  --el-color-info-light-3: var(--color-info-hover);
+  --el-color-info-light-5: var(--color-info-hover);
+  --el-color-info-light-7: var(--color-info-soft-bg);
+  --el-color-info-light-8: var(--color-info-soft-bg);
+  --el-color-info-light-9: var(--color-info-soft-bg);
+  --el-color-info-dark-2: var(--color-info-hover);
   --el-bg-color: var(--color-bg-surface);
   --el-bg-color-page: var(--color-bg-page);
   --el-bg-color-overlay: var(--color-bg-surface);
   --el-text-color-primary: var(--color-text-primary);
-  --el-text-color-regular: #3a3a3c;
+  --el-text-color-regular: var(--color-text-secondary);
   --el-text-color-secondary: var(--color-text-secondary);
-  --el-text-color-placeholder: #a1a1a6;
+  --el-text-color-placeholder: var(--color-text-placeholder);
+  --el-text-color-disabled: var(--color-text-tertiary);
+  --el-fill-color-blank: var(--color-bg-surface);
+  --el-fill-color-light: var(--color-bg-secondary);
+  --el-fill-color-lighter: var(--color-bg-subtle);
+  --el-fill-color-extra-light: var(--color-bg-subtle);
+  --el-fill-color-dark: var(--color-bg-hover);
+  --el-fill-color-darker: var(--color-separator-strong);
+  --el-popper-bg-color-light: var(--color-bg-surface);
   --el-border-color: var(--color-separator);
   --el-border-color-light: var(--color-separator);
   --el-border-color-lighter: var(--color-separator);
@@ -32,6 +76,15 @@
   --el-transition-duration-fast: var(--motion-fast);
 }
 
+:root[data-theme='dark'] {
+  --el-color-primary-light-3: #146ac0;
+  --el-color-primary-light-5: #1b5897;
+  --el-color-primary-light-7: #22466d;
+  --el-color-primary-light-8: #253e58;
+  --el-color-primary-light-9: #293543;
+  --el-color-primary-dark-2: #3198ff;
+}
+
 html,
 body {
   margin: 0;
@@ -48,8 +101,18 @@ body {
   min-height: 100vh;
 }
 
+.el-container {
+  min-width: 0;
+}
+
+.el-main {
+  padding: var(--content-padding);
+  min-width: 0;
+}
+
 /* Cards */
 .el-card {
+  max-width: 100%;
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
@@ -93,10 +156,17 @@ body {
   padding: 0;
 }
 
-.el-button:focus-visible,
+.el-form-item .el-input__wrapper:focus-within,
+.el-form-item .el-select__wrapper:focus-within,
 .el-input__wrapper:focus-within,
-.el-select__wrapper:focus-within,
+.el-select__wrapper:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset, var(--focus-ring);
+}
+
+.el-button:focus-visible,
 .el-menu-item:focus-visible,
+.el-menu-item:focus,
 button:focus-visible,
 a:focus-visible {
   outline: none;
@@ -114,7 +184,7 @@ a:focus-visible {
 
 .el-input__wrapper:hover,
 .el-select__wrapper:hover {
-  box-shadow: 0 0 0 1px rgba(60, 60, 67, 0.32) inset;
+  box-shadow: 0 0 0 1px var(--color-border-hover) inset;
 }
 
 .el-input__wrapper.is-focus,
@@ -126,6 +196,127 @@ a:focus-visible {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-secondary);
+}
+
+/* Forms: allow inline fields to wrap and cap fixed inline widths on narrow screens. */
+.el-form--inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+
+.el-form-item {
+  max-width: 100%;
+}
+
+.el-form-item__content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.el-form-item .el-input,
+.el-form-item .el-select,
+.el-form-item .el-input-number {
+  max-width: 100%;
+}
+
+/* Buttons use per-theme text colors because dark accents are light surfaces. */
+.el-button--primary {
+  --el-button-text-color: var(--color-text-on-primary);
+  --el-button-hover-text-color: var(--color-text-on-primary);
+  --el-button-active-color: var(--color-text-on-primary);
+  --el-button-bg-color: var(--el-color-primary);
+  --el-button-border-color: var(--el-color-primary);
+  --el-button-hover-bg-color: var(--color-primary-hover);
+  --el-button-hover-border-color: var(--color-primary-hover);
+  --el-button-active-bg-color: var(--color-primary-active);
+  --el-button-active-border-color: var(--color-primary-active);
+  --el-button-outline-color: var(--color-primary-active);
+  --el-button-hover-link-text-color: var(--color-primary-hover);
+  --el-button-disabled-text-color: var(--color-text-on-primary);
+  --el-button-disabled-bg-color: var(--color-primary-hover);
+  --el-button-disabled-border-color: var(--color-primary-hover);
+}
+
+.el-button--success,
+.el-button--warning,
+.el-button--danger {
+  --el-button-text-color: var(--color-bg-surface);
+  --el-button-hover-text-color: var(--color-bg-surface);
+  --el-button-active-color: var(--color-bg-surface);
+  --el-button-disabled-text-color: var(--color-bg-surface);
+}
+
+.el-button--success {
+  --el-button-bg-color: var(--color-success);
+  --el-button-border-color: var(--color-success);
+  --el-button-hover-bg-color: var(--color-success-hover);
+  --el-button-hover-border-color: var(--color-success-hover);
+  --el-button-active-bg-color: var(--color-success-hover);
+  --el-button-active-border-color: var(--color-success-hover);
+}
+
+.el-button--warning {
+  --el-button-bg-color: var(--color-warning);
+  --el-button-border-color: var(--color-warning);
+  --el-button-hover-bg-color: var(--color-warning-hover);
+  --el-button-hover-border-color: var(--color-warning-hover);
+  --el-button-active-bg-color: var(--color-warning-hover);
+  --el-button-active-border-color: var(--color-warning-hover);
+}
+
+.el-button--danger {
+  --el-button-bg-color: var(--color-danger);
+  --el-button-border-color: var(--color-danger);
+  --el-button-hover-bg-color: var(--color-danger-hover);
+  --el-button-hover-border-color: var(--color-danger-hover);
+  --el-button-active-bg-color: var(--color-danger-hover);
+  --el-button-active-border-color: var(--color-danger-hover);
+}
+
+.el-button.is-link:not(.is-disabled):hover {
+  color: var(--el-button-hover-link-text-color);
+}
+
+/* Alerts: tinted surface with readable status text. */
+.el-alert--primary.is-light,
+.el-alert--success.is-light,
+.el-alert--warning.is-light,
+.el-alert--error.is-light,
+.el-alert--info.is-light {
+  --el-alert-bg-color: var(--color-bg-secondary);
+}
+
+.el-alert--primary.is-light,
+.el-alert--primary.is-light .el-alert__description {
+  color: var(--color-text-primary);
+}
+
+.el-alert--success.is-light,
+.el-alert--success.is-light .el-alert__description {
+  color: var(--color-success);
+}
+
+.el-alert--warning.is-light,
+.el-alert--warning.is-light .el-alert__description {
+  color: var(--color-warning);
+}
+
+.el-alert--error.is-light,
+.el-alert--error.is-light .el-alert__description {
+  color: var(--color-danger);
+}
+
+.el-alert--info.is-light,
+.el-alert--info.is-light .el-alert__description {
+  color: var(--color-info);
+}
+
+/* Keep keyboard focus visible on menu items and links. */
+.el-menu-item:focus-visible,
+.el-dropdown-menu__item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 /* Tables */
@@ -152,10 +343,27 @@ a:focus-visible {
   line-height: 1.45;
 }
 
+.el-table__body-wrapper {
+  overflow-x: auto;
+}
+
 /* Descriptions */
 .el-descriptions {
   --el-descriptions-item-bordered-label-background: var(--color-bg-secondary);
   font-size: var(--font-size-sm);
+}
+
+.el-descriptions__body {
+  overflow-x: auto;
+}
+
+.el-descriptions__body:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.el-descriptions__table {
+  min-width: 520px;
 }
 
 .el-descriptions__label.el-descriptions__cell.is-bordered-label {
@@ -167,6 +375,32 @@ a:focus-visible {
 .el-tag {
   border-radius: 6px;
   font-weight: var(--font-weight-medium);
+  --el-tag-text-color: var(--color-text-primary);
+  --el-tag-bg-color: var(--color-bg-secondary);
+  --el-tag-border-color: var(--color-separator);
+}
+
+.el-tag.el-tag--info {
+  --el-tag-text-color: var(--color-info-hover);
+}
+
+.el-tag.el-tag--success {
+  --el-tag-text-color: var(--color-success);
+}
+
+.el-tag.el-tag--warning {
+  --el-tag-text-color: var(--color-warning);
+}
+
+.el-tag.el-tag--danger,
+.el-tag.el-tag--error {
+  --el-tag-text-color: var(--color-danger);
+}
+
+.el-tag.el-tag--primary {
+  --el-tag-text-color: var(--color-text-primary);
+  --el-tag-bg-color: var(--color-bg-secondary);
+  --el-tag-border-color: var(--color-separator);
 }
 
 /* Block-level feedback components */
@@ -187,5 +421,32 @@ a:focus-visible {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --content-padding: var(--space-4);
+  }
+  .el-card__header {
+    padding: 14px 16px;
+  }
+  .el-card__body {
+    padding: 16px;
+  }
+  .el-form--inline .el-form-item {
+    width: 100%;
+    margin-right: 0;
+  }
+  .el-form--inline .el-form-item__content {
+    flex: 1;
+  }
+  .el-form--inline .el-form-item .el-input,
+  .el-form--inline .el-form-item .el-select,
+  .el-form--inline .el-form-item .el-input-number {
+    width: 100% !important;
+  }
+  .el-message-box {
+    max-width: calc(100vw - 32px);
   }
 }

@@ -1,7 +1,7 @@
 # Frontend
 
 > 职责：记录前端技术选型、目录边界、实现约定和验证方式。
-> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17）；`frontend-admin` Demo 已初始化并包含登录、工作台、车辆、销售、出纳与交车页面，`frontend-mobile` 仍为边界说明。
+> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17，最近更新：2026-12-19）；`frontend-admin` Demo 已包含租户端与平台运营端页面、明暗主题与响应式断点，`frontend-mobile` 仍为边界说明。
 
 ## 技术栈与终端划分
 
@@ -14,8 +14,8 @@
 
 - **包管理器与锁文件**：推荐 `pnpm`（锁定 `pnpm-lock.yaml`），Node.js 使用 LTS 版本（20+）。
 - **构建与类型检查命令（当前 Demo）**：`pnpm run typecheck`、`pnpm run build`、`pnpm dev`；E2E 使用 `e2e/` 下的 `pnpm exec playwright test`。完整 lint/unit test 尚未配置。
-- **前端单元测试（2026-12-19 起）**：`frontend-admin` 已配置 `vitest`（`vite.config.ts` 的 `test.environment = 'jsdom'`），`pnpm test` 运行 `src/**/*.spec.ts`；当前覆盖 `src/utils/theme.ts` 的主题色校验、衍生色生成与 DOM 应用。
-- **样式入口与设计 token**：`src/main.ts` 按 `element-plus/dist/index.css` → `src/styles/tokens.css` → `src/styles/overrides.css` 顺序引入；组件样式只通过全局覆盖与 scoped 样式使用 token，禁止新增硬编码色值（现有未改造页面除外）。
+- **前端单元测试（2026-12-19 起）**：`frontend-admin` 已配置 `vitest`（`vite.config.ts` 的 `test.environment = 'jsdom'`），`pnpm test` 运行 `src/**/*.spec.ts`；当前 11 个用例覆盖 `src/utils/theme.ts` 的主题色校验、明暗对比度保护、衍生色生成、主题切换持久化与 DOM 应用。
+- **样式入口与设计 token**：`src/main.ts` 按 `element-plus/dist/index.css` → `src/styles/tokens.css` → `src/styles/overrides.css` 顺序引入；组件样式只通过全局覆盖与 scoped 样式使用 token，禁止新增硬编码色值；业务视图、布局与组件中已无硬编码色值。
 
 ## 目录与模块边界
 
@@ -41,7 +41,9 @@ frontend-admin/src/
   - Token 刷新通过 Refresh Token 队列机制处理，避免并发请求重复触发刷新或误踢下线。
 - **权限边界**：前端基于后端下发的权限码控制路由和按钮显隐；这仅用于界面展示，最终权限与数据范围拦截一律在服务端执行，见 [SECURITY.md](SECURITY.md)。
 - **租户品牌与主题**：`SessionUser` 携带 `tenantName`、`tenantLogoUrl`、`tenantThemeColor`；`stores/session.ts` 在 `loadMe` / `switchStore` 后调用 `utils/theme.ts` 应用主题与标题，`logout` 时清理。`AdminLayout.vue` 的侧栏品牌区显示 logo 与集团名称，页头显示集团名称。
-- **主题色对比度保护**：`utils/theme.ts` 的 `ensureAccessibleOnWhite` 会计算与白色的 WCAG 对比度，不足 4.5:1 时向黑色混合调深后再生成 Element Plus 衍生变量；默认色 `#0071e3`。
+- **主题色对比度保护**：`utils/theme.ts` 的 `ensureAccessibleOnWhite` / `ensureAccessibleOnDark` 会计算 WCAG 对比度，浅色不足 4.5:1 时向黑色混合调深，暗色不足时向白色混合提亮后再生成 Element Plus 衍生变量；默认浅色 `#0071e3`、默认暗色 `#0a84ff`。
+- **明暗主题**：`initThemeMode()` 在 `main.ts` 启动时读取 `localStorage['ld-erp-theme']` 并设置 `data-theme`；`ThemeToggle.vue` 调用 `toggleThemeMode()` 切换并持久化，切换时重新应用当前租户主题色。`overrides.css` 提供无租户主题时的明暗默认主色衍生变量。
+- **响应式**：`1024px` 以下侧栏变为顶部横向导航、主内容单列；`720px` 以下表单项占满行、描述表支持横向滚动、指标卡 2 列；移动端页面级无横向溢出。
 - **平台运营端**：独立路由前缀 `/platform/*` 与 `PlatformLayout.vue`（侧栏：租户管理、套餐管理、技术支持授权），独立会话 `stores/platformSession.ts`（`platform-token`）与 `api/platformClient.ts`；页面含平台登录、租户列表/开通、租户详情、套餐、平台授权列表与“只读进入”；租户端 `/support-grants` 由 `GROUP_ADMIN` 管理本租户授权与 `IMPERSONATED` 审计。租户 ID 在前端按字符串传递（19 位雪花 ID 不可经 JS Number）。
 - **表单与并发提交**：单据创建、锁车、领料、退款、审批按钮必须带防重提交（loading 禁用 + 幂等请求键），金额字段使用精确字符串/分位格式化展示，严禁前端浮点数直接累加做最终结算依据。
 

@@ -2,21 +2,30 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   DEFAULT_THEME_COLOR,
   DEFAULT_TITLE,
+  THEME_STORAGE_KEY,
+  applyThemeMode,
   applyTenantTheme,
   applyTenantTitle,
   buildThemeVariables,
   clearTenantTheme,
   contrastRatio,
+  ensureAccessibleOnDark,
   ensureAccessibleOnWhite,
+  getThemeMode,
+  getStoredThemeMode,
+  initThemeMode,
   isValidHexColor,
   MIN_TEXT_CONTRAST,
   mixHex,
   resolveThemeColor,
+  toggleThemeMode,
 } from './theme'
 
 afterEach(() => {
   clearTenantTheme()
   applyTenantTitle(null)
+  delete document.documentElement.dataset.theme
+  localStorage.clear()
 })
 
 describe('theme color', () => {
@@ -67,6 +76,44 @@ describe('theme color', () => {
     expect(adjusted).not.toBe('#f2d675')
     expect(contrastRatio(adjusted, '#ffffff')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
     expect(ensureAccessibleOnWhite('#1f6feb')).toBe('#1f6feb')
+  })
+
+  it('lightens tenant colors for dark mode so they stay readable on dark surfaces', () => {
+    const darkA = ensureAccessibleOnDark('#1f6feb')
+    const darkB = ensureAccessibleOnDark('#0f766e')
+    expect(contrastRatio(darkA, '#111113')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    expect(contrastRatio(darkB, '#111113')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    expect(contrastRatio(darkA, '#0b0b0d')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    expect(contrastRatio(darkB, '#0b0b0d')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    expect(darkA).not.toBe('#1f6feb')
+    expect(darkB).not.toBe('#0f766e')
+  })
+
+  it('builds dark-mode primary variables and re-applies the active tenant color', () => {
+    applyTenantTheme('#1f6feb', 'light')
+    const lightPrimary = document.documentElement.style.getPropertyValue('--el-color-primary')
+    applyThemeMode('dark')
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.documentElement.style.getPropertyValue('--el-color-primary')).not.toBe(lightPrimary)
+    expect(getThemeMode()).toBe('dark')
+    expect(getStoredThemeMode()).toBe('dark')
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
+    toggleThemeMode()
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(document.documentElement.style.getPropertyValue('--el-color-primary')).toBe(lightPrimary)
+  })
+
+  it('restores the stored theme mode on init and defaults to light', () => {
+    expect(initThemeMode()).toBe('light')
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark')
+    expect(initThemeMode()).toBe('dark')
+    expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+
+  it('keeps dark primary button text readable against the dark accent surface', () => {
+    const vars = buildThemeVariables('#1f6feb', 'dark')
+    expect(contrastRatio(vars['--el-color-primary'], '#0b0b0d')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    expect(contrastRatio(vars['--color-primary-hover'], '#0b0b0d')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
   })
 })
 
