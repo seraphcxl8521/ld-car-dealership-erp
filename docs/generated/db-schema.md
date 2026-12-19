@@ -4,12 +4,12 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-19 15:23:21 +08:00
+- 生成时间：2026-12-19 16:17:23 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`2bb9801`（工作区 dirty）
-- 业务表数量：48
+- 来源提交：`ba1fe08`（工作区 dirty）
+- 业务表数量：54
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
@@ -19,12 +19,19 @@
 | `1` | init schema | `V1__init_schema.sql` | -1473844171 |
 | `2` | aftersales | `V2__aftersales.sql` | -547261468 |
 | `4` | tenant branding | `V4__tenant_branding.sql` | 327196920 |
+| `6` | platform | `V6__platform.sql` | 1392074868 |
 
 ## 表概览
 
 | 表名 | 中文表备注 | 字段数 | 索引数 |
 | --- | --- | ---: | ---: |
-| `plt_tenant` | 租户主表 | 7 | 2 |
+| `plt_audit_log` | 平台运营审计日志表 | 10 | 3 |
+| `plt_platform_session` | 平台运营会话表 | 4 | 2 |
+| `plt_platform_user` | 平台运营账号表 | 6 | 2 |
+| `plt_support_grant` | 平台限时技术支持授权表 | 10 | 2 |
+| `plt_support_session` | 平台技术支持临时会话表 | 6 | 2 |
+| `plt_tenant` | 租户主表 | 14 | 2 |
+| `plt_tenant_plan` | 租户套餐表 | 8 | 2 |
 | `sys_audit_log` | 全链路审计日志表 | 17 | 2 |
 | `sys_permission` | 权限项表 | 4 | 2 |
 | `sys_role` | 角色表 | 6 | 2 |
@@ -75,6 +82,113 @@
 
 ## 表结构
 
+### `plt_audit_log`
+
+中文表备注：平台运营审计日志表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `platform_user_id` | `BIGINT` | 是 | - | 平台账号ID（租户端发起撤销时可为空） |
+| `platform_user_name` | `VARCHAR(128)` | 否 | - | 平台账号名称或租户端操作人标识 |
+| `action` | `VARCHAR(128)` | 否 | - | 操作动作编码 |
+| `target_tenant_id` | `BIGINT` | 是 | - | 目标租户ID |
+| `target_type` | `VARCHAR(64)` | 是 | - | 操作对象类型 |
+| `target_id` | `BIGINT` | 是 | - | 操作对象ID |
+| `summary` | `VARCHAR(512)` | 是 | - | 可读操作摘要 |
+| `result` | `VARCHAR(16)` | 否 | - | 执行结果（SUCCESS-成功/FAIL-失败） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_plt_audit_tenant` (`target_tenant_id`, `created_at`)
+- INDEX `idx_plt_audit_user` (`platform_user_id`, `created_at`)
+
+物理外键：无
+
+### `plt_platform_session`
+
+中文表备注：平台运营会话表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `token` | `VARCHAR(96)` | 否 | - | 平台会话令牌 |
+| `platform_user_id` | `BIGINT` | 否 | - | 平台账号ID |
+| `expires_at` | `TIMESTAMP` | 否 | - | 过期时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`token`)
+- INDEX `idx_plt_platform_session_user` (`platform_user_id`)
+
+物理外键：无
+
+### `plt_platform_user`
+
+中文表备注：平台运营账号表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `username` | `VARCHAR(64)` | 否 | - | 平台账号登录名 |
+| `password_hash` | `VARCHAR(128)` | 否 | - | 平台账号密码哈希 |
+| `real_name` | `VARCHAR(128)` | 否 | - | 平台账号姓名 |
+| `status` | `VARCHAR(16)` | 否 | - | 平台账号状态（ACTIVE-正常/DISABLED-禁用） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_plt_platform_user_username` (`username`)
+
+物理外键：无
+
+### `plt_support_grant`
+
+中文表备注：平台限时技术支持授权表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `target_tenant_id` | `BIGINT` | 否 | - | 被授权排查的目标租户ID |
+| `granted_by_user_id` | `BIGINT` | 否 | - | 发起授权的租户管理员用户ID |
+| `platform_user_id` | `BIGINT` | 是 | - | 获授权的平台运维用户ID（授权使用时回填） |
+| `grant_scope` | `VARCHAR(32)` | 否 | - | 授权范围（READ_ONLY-只读/LIMITED_WRITE-受限写入） |
+| `reason` | `VARCHAR(512)` | 否 | - | 授权原因 |
+| `status` | `VARCHAR(16)` | 否 | - | 授权状态（ACTIVE-生效/REVOKED-已撤销/EXPIRED-已过期） |
+| `expires_at` | `TIMESTAMP` | 否 | - | 授权到期时间 |
+| `revoked_at` | `TIMESTAMP` | 是 | - | 撤销时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_plt_support_grant_tenant` (`target_tenant_id`, `status`, `expires_at`)
+
+物理外键：无
+
+### `plt_support_session`
+
+中文表备注：平台技术支持临时会话表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `token` | `VARCHAR(96)` | 否 | - | 支持会话令牌 |
+| `platform_user_id` | `BIGINT` | 否 | - | 平台运维用户ID |
+| `grant_id` | `BIGINT` | 否 | - | 授权单ID |
+| `target_tenant_id` | `BIGINT` | 否 | - | 目标租户ID |
+| `expires_at` | `TIMESTAMP` | 否 | - | 过期时间 |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`token`)
+- INDEX `idx_plt_support_session_grant` (`grant_id`)
+
+物理外键：无
+
 ### `plt_tenant`
 
 中文表备注：租户主表
@@ -88,11 +202,40 @@
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
 | `logo_url` | `VARCHAR(512)` | 是 | - | 集团标志URL（站内路径或外链，可空） |
 | `theme_color` | `VARCHAR(16)` | 是 | - | 集团主题主色（#RRGGBB，可空） |
+| `contact_name` | `VARCHAR(64)` | 是 | - | 联系人姓名 |
+| `contact_mobile` | `VARCHAR(32)` | 是 | - | 联系人手机号 |
+| `plan_id` | `BIGINT` | 是 | - | 套餐ID（逻辑关联 plt_tenant_plan.id） |
+| `max_stores` | `INT` | 是 | - | 允许开通门店数上限 |
+| `max_users` | `INT` | 是 | - | 允许开通用户数上限 |
+| `expired_at` | `TIMESTAMP` | 是 | - | 租户服务到期时间 |
+| `updated_at` | `TIMESTAMP` | 是 | - | 更新时间 |
 
 索引与约束：
 
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_plt_tenant_code` (`tenant_code`)
+
+物理外键：无
+
+### `plt_tenant_plan`
+
+中文表备注：租户套餐表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `plan_code` | `VARCHAR(64)` | 否 | - | 套餐编码 |
+| `plan_name` | `VARCHAR(128)` | 否 | - | 套餐名称 |
+| `default_max_stores` | `INT` | 否 | - | 默认门店数上限 |
+| `default_max_users` | `INT` | 否 | - | 默认用户数上限 |
+| `feature_flags_json` | `JSON` | 是 | - | 功能开关配置JSON |
+| `status` | `VARCHAR(16)` | 否 | - | 套餐状态（ACTIVE-启用/INACTIVE-停用） |
+| `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_plt_tenant_plan_code` (`plan_code`)
 
 物理外键：无
 

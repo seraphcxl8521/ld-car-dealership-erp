@@ -118,6 +118,22 @@ Follow-up:
 
 ```text
 Date: 2026-12-19
+Commit: working tree (platform ops module)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build
+- make verify-e2e
+- make generate-db-schema
+Result: all passed (10 backend classes/32 tests incl. PlatformIntegrationTest 5; frontend 7 unit tests; Playwright 4 passed incl. platform-flow; 54 tables, V6 platform migration)
+Unverified / failing:
+- LIMITED_WRITE support write access not implemented (read-only only)
+- Tenant store/user management APIs and quota-enforcement on new store/user creation not implemented (quota validated on onboarding/update only)
+- Platform account role tiers and platform admin management UI not implemented
+- MySQL 8 empty-schema verification not re-run for V1/V2/V4/V6 in this pass
+```
+
+```text
+Date: 2026-12-19
 Commit: working tree (Apple-style design tokens + 4 sample pages)
 Checks:
 - cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build

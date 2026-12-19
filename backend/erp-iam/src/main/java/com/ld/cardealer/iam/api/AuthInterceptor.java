@@ -4,6 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.common.ApiResponse;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.iam.application.AuthService;
+import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.platform.PlatformContext;
+import com.ld.cardealer.infra.platform.PlatformSessionResolver;
+import com.ld.cardealer.infra.platform.SupportSessionResolver;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -18,10 +22,18 @@ import java.io.IOException;
 public class AuthInterceptor implements HandlerInterceptor {
 
     private final AuthService authService;
+    private final PlatformSessionResolver platformSessionResolver;
+    private final SupportSessionResolver supportSessionResolver;
+    private final AuditService auditService;
     private final ObjectMapper objectMapper;
 
-    public AuthInterceptor(AuthService authService, ObjectMapper objectMapper) {
+    public AuthInterceptor(AuthService authService, PlatformSessionResolver platformSessionResolver,
+                           SupportSessionResolver supportSessionResolver, AuditService auditService,
+                           ObjectMapper objectMapper) {
         this.authService = authService;
+        this.platformSessionResolver = platformSessionResolver;
+        this.supportSessionResolver = supportSessionResolver;
+        this.auditService = auditService;
         this.objectMapper = objectMapper;
     }
 
@@ -36,16 +48,41 @@ public class AuthInterceptor implements HandlerInterceptor {
             return false;
         }
         try {
-            TenantContext.CurrentUser current = authService.authenticate(header.substring(7));
+            String token = header.substring(7);
+            if (request.getRequestURI().startsWith("/api/platform/")) {
+                PlatformContext.PlatformUser platformUser = platformSessionResolver.resolve(token);
+                if (platformUser == null) {
+                    writeError(response, 403, "Platform session expired or invalid");
+                    return false;
+                }
+                PlatformContext.set(platformUser);
+                return true;
+            }
+            if (platformSessionResolver.resolve(token) != null) {
+                writeError(response, 403, "Platform token cannot access tenant business APIs");
+                return false;
+            }
+            TenantContext.CurrentUser current = authService.authenticate(token);
+            SupportSessionResolver.SupportSession support = supportSessionResolver.resolve(token);
+            if (support != null && !"GET".equalsIgnoreCase(request.getMethod())
+                    && !"HEAD".equalsIgnoreCase(request.getMethod())) {
+                writeError(response, 403, "Support session is read-only");
+                return false;
+            }
             String storeHeader = request.getHeader("X-Store-Id");
             if (storeHeader != null && !storeHeader.isBlank()) {
                 long requested = Long.parseLong(storeHeader);
                 if (requested != current.currentStoreId()) {
                     current = authService.switchStore(current, requested);
-                    authService.updateSessionStore(header.substring(7), requested);
+                    authService.updateSessionStore(token, requested);
                 }
             }
             TenantContext.set(current);
+            if (support != null) {
+                auditService.record("SENSITIVE_READ", "SUPPORT_ACCESS", "HTTP", null, null, null,
+                        current.userName() + " " + request.getMethod() + " " + request.getRequestURI(),
+                        "SUCCESS");
+            }
             return true;
         } catch (BizException ex) {
             writeError(response, ex.getCode(), ex.getMessage());
@@ -60,6 +97,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
                                 Object handler, Exception ex) {
         TenantContext.clear();
+        PlatformContext.clear();
     }
 
     private void writeError(HttpServletResponse response, int code, String message) throws IOException {

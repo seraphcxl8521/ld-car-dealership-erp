@@ -21,7 +21,8 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 ## 当前实现范围
 
-- **后端 Demo**：9 个 Maven 模块（`erp-common`、`erp-infra`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-aftersales`、`erp-finance`、`erp-bootstrap`）；完整 13 模块目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- **后端 Demo**：10 个 Maven 模块（`erp-common`、`erp-infra`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-bootstrap`）；完整 13 模块目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- **平台运营**：`/platform/login`（Demo 账号 `platform-admin`）支持租户开通（初始化首店、9 个内置角色、集团管理员）、套餐与配额、暂停/恢复、限时技术支持授权与只读代登（`IMPERSONATED` 审计）；租户端 `/support-grants` 由 `GROUP_ADMIN` 签发/撤销授权。
 - **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车确认，以及售后工单与配件库存页面。
 - **数据库**：H2（MySQL 兼容模式）+ Flyway；48 张业务表，全部带中文表备注与字段注释（V1 基线 35 张 + V2 售后迁移 13 张）；当前未上线，ADR-007 相关字段已并入单一 `V1` 基线。
 - **初始化与迁移**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)，并按 `V2__aftersales.sql`、`V3__aftersales_demo_seed.sql` 继续迁移。生产 Profile 不加载 demo 数据。
@@ -34,7 +35,7 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 | 层级 | 当前 Demo | 目标架构 |
 | --- | --- | --- |
-| 后端 | Java 21 + Spring Boot 3.5 + MyBatis-Plus 3.5 + Flyway 11（8 模块） | 13 模块模块化单体，见 [ARCHITECTURE.md](ARCHITECTURE.md) |
+| 后端 | Java 21 + Spring Boot 3.5 + MyBatis-Plus 3.5 + Flyway 11（10 模块） | 13 模块模块化单体，见 [ARCHITECTURE.md](ARCHITECTURE.md) |
 | 前端 | Vue 3.5 + TypeScript + Vite + Pinia + Element Plus（PC 管理端） | PC 管理后台 + 移动端 H5/小程序 |
 | 数据与中间件 | H2（MySQL 模式）+ Flyway | MySQL 8.0 + Redis + S3 兼容对象存储 |
 | 部署 | 本机 H2 + Docker Compose 本地仿真模板 | 阿里云 ECS / ALB / ACR / RDS / Tair / OSS |
@@ -60,7 +61,7 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 ```text
 ld-car-dealership-erp/
-├── backend/              # 9 个 Demo Maven 模块
+├── backend/              # 10 个 Demo Maven 模块
 ├── frontend-admin/       # Vue 3 + Element Plus 管理端
 ├── frontend-mobile/      # 移动端边界说明（尚未实现页面）
 ├── e2e/                  # Playwright 主流程测试

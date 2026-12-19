@@ -8,22 +8,22 @@ const router = useRouter()
 const session = useSessionStore()
 const loading = ref(false)
 const demoMode = import.meta.env.VITE_DEMO_MODE === 'true'
-const form = reactive<{ tenantId: number | undefined; username: string; password: string }>({
-  tenantId: demoMode ? 1001 : undefined,
+const form = reactive<{ tenantId: string; username: string; password: string }>({
+  tenantId: demoMode ? '1001' : '',
   username: demoMode ? 'sales-a1' : '',
   password: demoMode ? 'demo1234' : '',
 })
 
 const accounts = [
-  { label: '销售顾问 · A1 店', tenantId: 1001, username: 'sales-a1' },
-  { label: '门店出纳 · A1 店', tenantId: 1001, username: 'cashier-a1' },
-  { label: '集团管理员 · 跨门店', tenantId: 1001, username: 'admin-a' },
-  { label: '租户 B 销售 · B1 店', tenantId: 1002, username: 'sales-b1' },
-  { label: '服务顾问 · A1 店', tenantId: 1001, username: 'sa-a1' },
-  { label: '维修技师 · A1 店', tenantId: 1001, username: 'tech-a1' },
-  { label: '质检员 · A1 店', tenantId: 1001, username: 'qc-a1' },
-  { label: '配件库管 · A1 店', tenantId: 1001, username: 'parts-a1' },
-  { label: '售后经理 · A1 店', tenantId: 1001, username: 'aftmgr-a1' },
+  { label: '销售顾问 · A1 店', tenantId: '1001', username: 'sales-a1' },
+  { label: '门店出纳 · A1 店', tenantId: '1001', username: 'cashier-a1' },
+  { label: '集团管理员 · 跨门店', tenantId: '1001', username: 'admin-a' },
+  { label: '租户 B 销售 · B1 店', tenantId: '1002', username: 'sales-b1' },
+  { label: '服务顾问 · A1 店', tenantId: '1001', username: 'sa-a1' },
+  { label: '维修技师 · A1 店', tenantId: '1001', username: 'tech-a1' },
+  { label: '质检员 · A1 店', tenantId: '1001', username: 'qc-a1' },
+  { label: '配件库管 · A1 店', tenantId: '1001', username: 'parts-a1' },
+  { label: '售后经理 · A1 店', tenantId: '1001', username: 'aftmgr-a1' },
 ]
 
 function pickAccount(account: (typeof accounts)[number]) {
@@ -32,8 +32,8 @@ function pickAccount(account: (typeof accounts)[number]) {
 }
 
 async function submit() {
-  const tenantId = Number(form.tenantId)
-  if (!Number.isInteger(tenantId) || tenantId <= 0 || !form.username.trim() || !form.password) {
+  const tenantId = form.tenantId.trim()
+  if (!/^\d+$/.test(tenantId) || Number(tenantId) <= 0 || !form.username.trim() || !form.password) {
     ElMessage.warning('请填写完整的租户 ID、账号和密码')
     return
   }
@@ -59,7 +59,7 @@ async function submit() {
       </p>
       <el-form label-position="top" @submit.prevent="submit">
         <el-form-item label="租户 ID">
-          <el-input v-model.number="form.tenantId" />
+          <el-input v-model="form.tenantId" />
         </el-form-item>
         <el-form-item label="账号">
           <el-input v-model="form.username" autocomplete="username" />
@@ -85,6 +85,7 @@ async function submit() {
           </el-button>
         </div>
         <p class="hint">密码仅用于本地 demo 种子账号：{{ form.password }}</p>
+        <router-link class="platform-link" to="/platform/login">平台运营登录入口</router-link>
       </template>
     </div>
   </div>
@@ -142,5 +143,12 @@ h1 {
   color: var(--color-text-tertiary);
   font-size: var(--font-size-xs);
   margin-top: 16px;
+}
+.platform-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: var(--font-size-xs);
+  color: var(--el-color-primary);
+  text-decoration: none;
 }
 </style>

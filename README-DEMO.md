@@ -71,6 +71,8 @@ make generate-db-schema   # 更新 docs/generated/db-schema.md
 
 租户品牌：`V4__tenant_branding.sql` 为 `plt_tenant` 增加 `logo_url`、`theme_color`，`V5__tenant_branding_demo_seed.sql` 为两个 demo 租户配置各自的集团标志与主题色（1001 华东汽车集团 蓝色 `#1f6feb`，1002 北方汽车集团 青绿 `#0f766e`）；登录后侧栏、页头、`document.title` 与 Element Plus 主色按当前租户生效。
 
+平台运营：`V6__platform.sql` 为 `plt_tenant` 增加联系人/套餐/配额/到期字段并新增 `plt_tenant_plan`、`plt_platform_user`、`plt_platform_session`、`plt_support_grant`、`plt_support_session`、`plt_audit_log`（共 54 张表）；`V7__platform_demo_seed.sql` 预置 3 个套餐与平台账号 `platform-admin`（统一 demo 密码）。平台入口 `/platform/login`。
+
 ## 验证
 
 ```bash
@@ -93,7 +95,7 @@ make verify-e2e
 ## 目录
 
 ```text
-backend/             9 个 Maven 模块，只包含本切片实际使用的模块
+backend/             10 个 Maven 模块，只包含本切片实际使用的模块
 frontend-admin/      Vue 3 + TypeScript + Element Plus
 frontend-mobile/     仅保留移动端边界说明
 e2e/                 Playwright 主流程测试

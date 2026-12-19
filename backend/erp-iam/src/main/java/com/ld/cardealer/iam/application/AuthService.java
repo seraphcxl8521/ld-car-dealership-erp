@@ -1,6 +1,8 @@
 package com.ld.cardealer.iam.application;
 
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.infra.platform.SupportSessionResolver;
+import com.ld.cardealer.infra.platform.TenantStatusPolicy;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -16,7 +18,7 @@ import java.util.List;
 @Service
 public class AuthService {
 
-    public record LoginRequest(Long tenantId, String username, String password, Long storeId) {
+    public record LoginRequest(String tenantId, String username, String password, String storeId) {
     }
 
     public record SessionUser(long tenantId, long userId, String userName, long storeId,
@@ -28,21 +30,36 @@ public class AuthService {
 
     private final JdbcTemplate jdbcTemplate;
     private final StoreAccessService storeAccessService;
+    private final TenantStatusPolicy tenantStatusPolicy;
+    private final SupportSessionResolver supportSessionResolver;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final SecureRandom random = new SecureRandom();
 
-    public AuthService(JdbcTemplate jdbcTemplate, StoreAccessService storeAccessService) {
+    public AuthService(JdbcTemplate jdbcTemplate, StoreAccessService storeAccessService,
+                       TenantStatusPolicy tenantStatusPolicy,
+                       SupportSessionResolver supportSessionResolver) {
         this.jdbcTemplate = jdbcTemplate;
         this.storeAccessService = storeAccessService;
+        this.tenantStatusPolicy = tenantStatusPolicy;
+        this.supportSessionResolver = supportSessionResolver;
     }
 
     public String login(LoginRequest request) {
+        long tenantId;
+        try {
+            tenantId = Long.parseLong(request.tenantId() == null ? "" : request.tenantId().trim());
+        } catch (NumberFormatException ex) {
+            throw BizException.badRequest("Tenant id is required");
+        }
+        if (!tenantStatusPolicy.isUsable(tenantId)) {
+            throw BizException.forbidden("Tenant is suspended or expired");
+        }
         List<UserRow> users = jdbcTemplate.query("""
                         SELECT id, tenant_id, password_hash, real_name, primary_store_id, status
                         FROM sys_user
                         WHERE tenant_id = ? AND username = ?
                         """,
-                (rs, rowNum) -> mapUser(rs), request.tenantId(), request.username());
+                (rs, rowNum) -> mapUser(rs), tenantId, request.username());
         if (users.isEmpty()) {
             throw BizException.badRequest("Invalid tenant, username or password");
         }
@@ -52,9 +69,17 @@ public class AuthService {
             throw BizException.badRequest("Invalid tenant, username or password");
         }
 
-        String dataScope = dataScope(request.tenantId(), user.id());
+        String dataScope = dataScope(tenantId, user.id());
+        Long requestedStoreId = null;
+        if (request.storeId() != null && !request.storeId().isBlank()) {
+            try {
+                requestedStoreId = Long.parseLong(request.storeId().trim());
+            } catch (NumberFormatException ex) {
+                throw BizException.badRequest("storeId must be numeric");
+            }
+        }
         long storeId = storeAccessService.requireStore(
-                request.tenantId(), user.id(), dataScope, request.storeId());
+                tenantId, user.id(), dataScope, requestedStoreId);
 
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
@@ -66,7 +91,7 @@ public class AuthService {
                         (token, tenant_id, user_id, current_store_id, expires_at, created_at)
                         VALUES (?, ?, ?, ?, ?, ?)
                         """,
-                token, request.tenantId(), user.id(), storeId, now.plusHours(12), now);
+                token, tenantId, user.id(), storeId, now.plusHours(12), now);
         return token;
     }
 
@@ -83,7 +108,7 @@ public class AuthService {
                         rs.getTimestamp("expires_at").toLocalDateTime()),
                 token);
         if (sessions.isEmpty()) {
-            throw BizException.forbidden("Session expired or invalid");
+            return authenticateSupportSession(token);
         }
         SessionRow session = sessions.getFirst();
         if (session.expiresAt().isBefore(LocalDateTime.now())) {
@@ -98,6 +123,9 @@ public class AuthService {
         if (users.isEmpty() || !"ACTIVE".equals(users.getFirst().status())) {
             throw BizException.forbidden("User is not active");
         }
+        if (!tenantStatusPolicy.isUsable(session.tenantId())) {
+            throw BizException.forbidden("Tenant is suspended or expired");
+        }
 
         UserRow user = users.getFirst();
         String dataScope = dataScope(user.tenantId(), user.id());
@@ -106,12 +134,44 @@ public class AuthService {
                 roles(user.tenantId(), user.id()), dataScope, "HUMAN", null);
     }
 
+    private TenantContext.CurrentUser authenticateSupportSession(String token) {
+        SupportSessionResolver.SupportSession support = supportSessionResolver.resolve(token);
+        if (support == null) {
+            throw BizException.forbidden("Session expired or invalid");
+        }
+        if (!support.grantActive()) {
+            throw BizException.forbidden("Support grant is revoked or expired");
+        }
+        if (!tenantStatusPolicy.isUsable(support.targetTenantId())) {
+            throw BizException.forbidden("Tenant is suspended or expired");
+        }
+        long storeId = firstOpenStore(support.targetTenantId());
+        return new TenantContext.CurrentUser(
+                support.targetTenantId(), support.platformUserId(), support.platformUserName(),
+                storeId, List.of("GROUP_ADMIN"), "ALL_TENANT", "IMPERSONATED", support.platformUserId());
+    }
+
+    private long firstOpenStore(long tenantId) {
+        List<Long> storeIds = jdbcTemplate.queryForList(
+                "SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id LIMIT 1",
+                Long.class, tenantId);
+        return storeIds.isEmpty() ? 0L : storeIds.getFirst();
+    }
+
     public SessionUser sessionUser(TenantContext.CurrentUser current) {
-        String dataScope = dataScope(current.tenantId(), current.userId());
+        boolean impersonated = "IMPERSONATED".equals(current.actorType());
+        String dataScope = impersonated ? current.dataScope()
+                : dataScope(current.tenantId(), current.userId());
         List<Long> allowed = storeAccessService.permittedStores(
                 current.tenantId(), current.userId(), dataScope);
-        String storeName = allowed.isEmpty() ? "" : jdbcTemplate.queryForObject(
-                "SELECT store_name FROM sys_store WHERE id = ?", String.class, current.currentStoreId());
+        if (impersonated) {
+            allowed = jdbcTemplate.queryForList(
+                    "SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id",
+                    Long.class, current.tenantId());
+        }
+        String storeName = allowed.isEmpty() ? "" : jdbcTemplate.queryForList(
+                "SELECT store_name FROM sys_store WHERE id = ?", String.class, current.currentStoreId())
+                .stream().findFirst().orElse("");
         TenantBrandingView branding = tenantBranding(current.tenantId());
         return new SessionUser(current.tenantId(), current.userId(), current.userName(),
                 current.currentStoreId(), storeName, allowed, current.roleCodes(),
@@ -145,6 +205,18 @@ public class AuthService {
     }
 
     public TenantContext.CurrentUser switchStore(TenantContext.CurrentUser current, long storeId) {
+        if ("IMPERSONATED".equals(current.actorType())) {
+            Long count = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM sys_store
+                    WHERE tenant_id = ? AND id = ? AND status = 'OPEN'
+                    """, Long.class, current.tenantId(), storeId);
+            if (count == null || count == 0) {
+                throw BizException.forbidden("Store is outside the current tenant");
+            }
+            return new TenantContext.CurrentUser(current.tenantId(), current.userId(),
+                    current.userName(), storeId, current.roleCodes(), current.dataScope(),
+                    current.actorType(), current.delegatedByUserId());
+        }
         long validStore = storeAccessService.requireStore(
                 current.tenantId(), current.userId(),
                 dataScope(current.tenantId(), current.userId()), storeId);

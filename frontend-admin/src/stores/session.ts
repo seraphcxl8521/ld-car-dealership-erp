@@ -24,10 +24,10 @@ export const useSessionStore = defineStore('session', {
     user: null,
   }),
   actions: {
-    async login(tenantId: number, username: string, password: string) {
+    async login(tenantId: string | number, username: string, password: string) {
       const data = await api<{ token: string }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ tenantId, username, password }),
+        body: JSON.stringify({ tenantId: String(tenantId), username, password }),
       })
       this.token = data.token
       localStorage.setItem('demo-token', data.token)
@@ -36,6 +36,11 @@ export const useSessionStore = defineStore('session', {
     async loadMe() {
       this.user = await api<SessionUser>('/api/auth/me')
       applyBranding(this.user)
+    },
+    async adoptToken(token: string) {
+      this.token = token
+      localStorage.setItem('demo-token', token)
+      await this.loadMe()
     },
     async switchStore(storeId: string) {
       this.user = await api<SessionUser>(`/api/auth/store?storeId=${storeId}`, {

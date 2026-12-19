@@ -11,6 +11,7 @@ public final class DataTableRegistry {
     private static final Map<String, DataTableCategory> TABLES = new LinkedHashMap<>();
     private static final Set<String> TENANT_SHARED_TABLES = Set.of(
             "plt_tenant", "plt_tenant_plan", "plt_support_grant",
+            "plt_platform_user", "plt_platform_session", "plt_support_session", "plt_audit_log",
             "sys_store", "sys_role", "sys_permission", "sys_user", "sys_user_role", "sys_user_session",
             "sys_audit_log", "mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
             "mst_part_spu", "mst_part_sku", "mst_customer", "mst_customer_vehicle",
