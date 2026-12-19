@@ -526,23 +526,28 @@ onMounted(async () => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: var(--space-6);
 }
 h2 {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
 }
 .page-head p {
   margin: 0;
-  color: #8a94a3;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 .section {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
 }
 .actions.vertical {
   flex-direction: column;
@@ -554,38 +559,38 @@ h2 {
 .contract-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 .sub-table {
-  margin-top: 10px;
+  margin-top: var(--space-3);
 }
 .note {
-  color: #9aa4b2;
-  font-size: 12px;
-  line-height: 1.5;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-relaxed);
   margin: 6px 0 0;
 }
 .receivable {
   display: grid;
   gap: 6px;
   padding: 8px 0;
-  border-bottom: 1px dashed #e4e7ed;
+  border-bottom: 1px dashed var(--color-separator);
 }
 .row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #566273;
-  font-size: 13px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 .full {
   width: 100%;
 }
 .claim-box {
   display: flex;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
   flex-wrap: wrap;
 }
 </style>

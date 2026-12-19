@@ -70,26 +70,33 @@ onMounted(async () => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: var(--space-6);
 }
 h2 {
-  margin: 0 0 4px;
-  color: #14243b;
+  margin: 0 0 6px;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
 }
 .page-head p {
   margin: 0;
-  color: #8a94a3;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
 }
 .metric {
-  color: #8a94a3;
-  font-size: 13px;
-  margin-bottom: 10px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  margin-bottom: var(--space-2);
 }
 strong {
-  font-size: 28px;
-  color: #14243b;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
 }
 .flow-card {
-  margin: 16px 0;
+  margin: var(--space-4) 0;
 }
 </style>

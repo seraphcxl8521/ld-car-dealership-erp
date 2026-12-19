@@ -14,6 +14,8 @@
 | TD-006 | 运维 | 本地 Docker Compose 与双 ECS 生产拓扑仅有模板，尚无生产环境备份恢复演练 | 生产上线前置缺失 | Open | 在测试 ECS 执行 `make local-up` 与备份恢复演练 |
 | TD-007 | 售后 | 售后本期仅实现单店核心；跨店调拨 AC-4、配件采购/盘点、反结算二级审批与质量返修关联未实现（`orig_wo_id` 字段保留） | 售后规格 AC-4/AC-6 未覆盖 | Open | 下一期实现跨店调拨与反结算/返修，并补对应集成与 E2E |
 | TD-008 | 售后 | 售后外部能力为 demo 桩；FIFO 并发控制使用数据库 `FOR UPDATE` 与条件更新，尚未接入 Redis 分布式锁与 `erp-integration` 真实厂商 | 不能用于生产，热点配件并发能力待压测 | Open | 接入 Redis 锁、真实签章/支付/OCR/OSS 与回调验签 |
+| TD-009 | 前端设计 | Apple 风格样本页已落地，但车辆、采购、销售、出纳、售后列表/配件库存等 7 页仍有 scoped 硬编码色值；暗色模式与响应式断点未实现 | 视觉不完全统一，非样本页在共享 token 下仍有旧色残留 | Open | 按 `docs/DESIGN.md` token 逐页替换硬编码色；后续再做 Dark 与响应式 |
+| TD-010 | 无障碍 | 已做对比度保护、focus-visible、reduced-motion；未做完整 WCAG AA 审计、屏幕阅读器与键盘全流程走查 | 无障碍等级未确认 | Open | 用 axe/Playwright 做审计并记录到 `docs/QUALITY_SCORE.md` |
 
 ## 记录格式
 

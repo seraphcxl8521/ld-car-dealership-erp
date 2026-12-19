@@ -4,11 +4,11 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-19 14:33:30 +08:00
+- 生成时间：2026-12-19 15:23:21 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`cea2edc`（工作区 dirty）
+- 来源提交：`2bb9801`（工作区 dirty）
 - 业务表数量：48
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
@@ -18,12 +18,13 @@
 | --- | --- | --- | --- |
 | `1` | init schema | `V1__init_schema.sql` | -1473844171 |
 | `2` | aftersales | `V2__aftersales.sql` | -547261468 |
+| `4` | tenant branding | `V4__tenant_branding.sql` | 327196920 |
 
 ## 表概览
 
 | 表名 | 中文表备注 | 字段数 | 索引数 |
 | --- | --- | ---: | ---: |
-| `plt_tenant` | 租户主表 | 5 | 2 |
+| `plt_tenant` | 租户主表 | 7 | 2 |
 | `sys_audit_log` | 全链路审计日志表 | 17 | 2 |
 | `sys_permission` | 权限项表 | 4 | 2 |
 | `sys_role` | 角色表 | 6 | 2 |
@@ -85,6 +86,8 @@
 | `tenant_name` | `VARCHAR(128)` | 否 | - | 租户名称/车行集团名称 |
 | `status` | `VARCHAR(16)` | 否 | - | 租户状态（ACTIVE-正常/SUSPENDED-暂停/EXPIRED-到期） |
 | `created_at` | `TIMESTAMP` | 否 | - | 创建时间 |
+| `logo_url` | `VARCHAR(512)` | 是 | - | 集团标志URL（站内路径或外链，可空） |
+| `theme_color` | `VARCHAR(16)` | 是 | - | 集团主题主色（#RRGGBB，可空） |
 
 索引与约束：
 

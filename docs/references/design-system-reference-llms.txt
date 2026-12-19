@@ -1,32 +1,32 @@
-design-system-reference-llms.txt
-================================
+Apple Human Interface Guidelines — reference summary
+===================================================
 
 STATUS
-Placeholder. No design-system source has been selected or collected for this repository.
+Adopted as a design-language reference for `frontend-admin` visual tokens and component skin (2026-12-19). Only public HIG principles and general design guidance are referenced; no Apple fonts, icons or proprietary assets are bundled.
+
+SOURCE METADATA
+- Title: Apple Human Interface Guidelines
+- URL: https://developer.apple.com/design/human-interface-guidelines/
+- Retrieved at: 2026-12-19
+- Scope: Light mode, desktop web admin (macOS style first); does not replace project-specific decisions in docs/DESIGN.md
+
+KEY PRINCIPLES (public HIG)
+- Clarity: clear typography and hierarchy, legible text, generous spacing, restrained color.
+- Deference: interface chrome stays quiet; content and user tasks lead.
+- Depth: subtle layering with translucent materials (vibrancy/blur) and restrained shadows.
+- Consistency and adaptivity: system fonts, familiar control shapes and predictable states.
+- Accessibility: sufficient contrast, visible focus, keyboard operation, reduced-motion support.
+
+TOKEN DIRECTION USED IN THIS REPO
+- Typography: system font stack (`-apple-system`, `SF Pro Text`, `PingFang SC` fallback); 12/13/15/17/22/28/34px scale; weights 400/500/600.
+- Color: neutral surfaces (#f5f5f7 page, #ffffff card, #f2f2f7 secondary), text (#1d1d1f / #6e6e73 / #86868b), hairlines rgba(60,60,67,.12), system accent blue #0071e3 (tenant theme overrides with contrast guard).
+- Shape and depth: macOS-style rounded rectangles (controls 8–10px, cards 14px), two-level restrained shadows.
+- Motion: short 180–240ms eased transitions; disabled under `prefers-reduced-motion: reduce`.
 
 PROJECT USAGE
-Unconfirmed. The repository has no visual design, component library, or frontend implementation yet.
-
-PURPOSE
-When this project adopts a design system, store a concise, LLM-friendly reference here for agents and developers.
-
-SOURCE METADATA TO FILL
-- Title:
-- URL:
-- Version or commit:
-- Retrieved at:
-- Scope:
-
-CONTENT TO ADD
-- Design tokens: color, typography, spacing, radius, elevation, motion.
-- Components, variants, sizes, and states.
-- Layout and responsive rules.
-- Accessibility requirements.
-- Content and interaction rules.
-- Clear do / do-not examples.
+- Project-specific rules live in docs/DESIGN.md; implementation lives in `frontend-admin/src/styles/tokens.css` and `overrides.css`.
 
 UPDATE RULES
-- Replace this placeholder only after a real source is chosen.
-- Keep source metadata and retrieval date.
+- Keep source URL and retrieval date current when the reference is revisited.
 - Put generic external guidance here; put project-specific decisions in docs/DESIGN.md.
 - Never include secrets or private credentials.

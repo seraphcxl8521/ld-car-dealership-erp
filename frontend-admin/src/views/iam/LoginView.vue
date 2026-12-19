@@ -96,34 +96,42 @@ async function submit() {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(circle at 20% 20%, rgba(64, 158, 255, 0.22), transparent 35%),
-    linear-gradient(135deg, #0f1d30 0%, #1c3554 55%, #eef3f9 55.1%, #f7f9fc 100%);
+    radial-gradient(circle at 15% 10%, rgba(0, 113, 227, 0.10), transparent 42%),
+    radial-gradient(circle at 85% 90%, rgba(52, 199, 89, 0.08), transparent 40%),
+    var(--color-bg-page);
 }
 .login-card {
   width: min(440px, calc(100vw - 40px));
-  background: white;
-  padding: 34px;
-  border-radius: 18px;
-  box-shadow: 0 18px 50px rgba(16, 42, 76, 0.24);
+  background: var(--color-bg-surface);
+  padding: 32px;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-pop);
+  border: 1px solid var(--color-separator);
 }
 .eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: #409eff;
-  font-weight: 700;
+  font-size: var(--font-size-xs);
+  letter-spacing: 0.08em;
+  color: var(--color-text-tertiary);
+  font-weight: var(--font-weight-semibold);
 }
 h1 {
   margin: 8px 0 10px;
-  font-size: 28px;
-  color: #14243b;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
 }
 .subtitle {
-  color: #7a8798;
-  line-height: 1.6;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
   margin-bottom: 24px;
 }
 .submit {
   width: 100%;
+  height: 40px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-base);
 }
 .accounts {
   display: flex;
@@ -131,8 +139,8 @@ h1 {
   gap: 8px;
 }
 .hint {
-  color: #a0a8b4;
-  font-size: 12px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
   margin-top: 16px;
 }
 </style>

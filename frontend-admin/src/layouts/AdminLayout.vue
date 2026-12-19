@@ -40,9 +40,23 @@ function logout() {
 
 <template>
   <el-container class="layout">
-    <el-aside width="210px" class="aside">
-      <div class="brand">LD Car Dealer</div>
-      <el-menu :default-active="$route.path" router background-color="#14243b" text-color="#d7e3f4">
+    <el-aside width="var(--sidebar-width)" class="aside">
+      <div class="brand">
+        <img
+          v-if="session.user?.tenantLogoUrl"
+          :src="session.user.tenantLogoUrl"
+          class="brand-logo"
+          alt="tenant logo"
+        />
+        <span class="brand-name">{{ session.user?.tenantName || 'LD Car Dealer' }}</span>
+      </div>
+      <el-menu
+        :default-active="$route.path"
+        router
+        background-color="transparent"
+        text-color="var(--color-text-primary)"
+        active-text-color="var(--el-color-primary)"
+      >
         <el-menu-item index="/dashboard">工作台</el-menu-item>
         <el-menu-item index="/vehicles">整车库存</el-menu-item>
         <el-menu-item index="/purchases">采购入库</el-menu-item>
@@ -64,7 +78,7 @@ function logout() {
           >
             <el-option v-for="item in storeOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
-          <span class="tenant">租户 {{ session.user?.tenantId }}</span>
+          <span class="tenant">{{ session.user?.tenantName || `租户 ${session.user?.tenantId}` }}</span>
         </div>
         <el-button link @click="logout">退出</el-button>
       </el-header>
@@ -78,22 +92,63 @@ function logout() {
 <style scoped>
 .layout {
   min-height: 100vh;
+  background: var(--color-bg-page);
 }
 .aside {
-  background: #14243b;
+  background: var(--color-bg-sidebar);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-right: 1px solid var(--color-separator);
 }
 .brand {
-  color: white;
-  font-weight: 600;
-  padding: 22px 18px;
-  letter-spacing: 0.02em;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-md);
+  padding: 20px 18px;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aside :deep(.el-menu) {
+  border-right: none;
+  padding: 0 8px;
+  background: transparent;
+}
+.aside :deep(.el-menu-item) {
+  height: 38px;
+  line-height: 38px;
+  margin: 2px 0;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+}
+.aside :deep(.el-menu-item:hover) {
+  background: rgba(60, 60, 67, 0.06);
+}
+.aside :deep(.el-menu-item.is-active) {
+  background: var(--el-color-primary-light-9);
+  font-weight: var(--font-weight-medium);
 }
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #e4e7ed;
-  background: white;
+  height: var(--header-height);
+  border-bottom: 1px solid var(--color-separator);
+  background: var(--color-bg-header);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
 .context {
   display: flex;
@@ -104,7 +159,7 @@ function logout() {
   width: 210px;
 }
 .tenant {
-  color: #909399;
-  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 </style>

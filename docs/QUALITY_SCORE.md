@@ -118,6 +118,42 @@ Follow-up:
 
 ```text
 Date: 2026-12-19
+Commit: working tree (Apple-style design tokens + 4 sample pages)
+Checks:
+- cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build
+- make verify
+- make verify-e2e
+- Playwright real Chrome screenshot/walkthrough on 1440x900 (login, dashboard, work-orders list, work-order detail)
+Result: all passed (7 frontend unit tests; backend 9 classes/27 tests; Playwright 3 passed; screenshots in e2e/demo-screenshots/apple-style)
+Visual checks:
+- body background #f5f5f7, text #1d1d1f, card radius 14px, token shadow, system font stack active
+- button focus-visible ring rgba(0,113,227,.35) 0 0 0 3px; input focus ring visible; reduced-motion transition disabled
+- contrast guard: #0071e3, #1f6feb, #0f766e on white >= 4.5:1; pale color #f2d675 auto-darkened
+Unverified / failing:
+- Dark mode, responsive/mobile breakpoints not implemented
+- 7 non-sample pages still contain legacy hardcoded scoped colors (shared token overrides apply)
+- Full WCAG AA audit, screen-reader and full keyboard walkthrough not executed
+```
+
+```text
+Date: 2026-12-19
+Commit: working tree (tenant branding)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build
+- make verify-e2e
+- make generate-db-schema
+Result: all passed (V4__tenant_branding.sql + V5__tenant_branding_demo_seed.sql; TenantBrandingIntegrationTest 3, theme.spec.ts 6, Playwright 3 passed: main-flow + aftersales-flow + tenant-branding)
+Unverified / failing:
+- Tenant branding edit UI, logo upload and pre-login tenant branding are not implemented
+- Vite single-chunk >500 kB warning remains non-blocking
+- MySQL 8 empty-schema verification not re-run for V1..V4 in this pass
+Follow-up:
+- Re-run MySQL 8 empty-database validation against V1 + V2 + V4
+```
+
+```text
+Date: 2026-12-19
 Commit: working tree (aftersales vertical slice)
 Checks:
 - cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
