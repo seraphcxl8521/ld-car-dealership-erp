@@ -16,7 +16,7 @@
 - 新增 `erp-aftersales` Maven 模块、`V2__aftersales.sql` 迁移（48 张表）与 `V3__aftersales_demo_seed.sql` 演示种子。
 - 外部能力（电签、OCR、OSS、支付）为 demo 桩；单店核心，跨店调拨/采购/盘点/反结算/返修本期不实现。
 - 审批重构为按 `biz_type` 分派；新增 `AFTER_DISCOUNT` 售后折让审批。
-- 新增售后演示角色与账号：`SERVICE_ADVISOR`（`sa-a1`）、`TECHNICIAN`（`tech-a1`）、`QC_INSPECTOR`（`qc-a1`）、`PARTS_CLERK`（`parts-a1`）、`AFTERSALES_MANAGER`（`aftmgr-a1`）。
+- 新增售后演示角色与账号：`SERVICE_ADVISOR`（`sa-a1`）、`TECHNICIAN`（`tech-a1`）、`QC_INSPECTOR`（`qc-a1`）、`WAREHOUSE_KEEPER`（`parts-a1`）、`AFTERSALES_MANAGER`（`aftmgr-a1`）。
 
 ## 结果
 

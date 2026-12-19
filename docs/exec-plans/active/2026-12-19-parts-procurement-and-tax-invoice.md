@@ -95,17 +95,17 @@
   - 创建：校验 `STORE` 时 `target_store_id = store_id`；`GROUP_CENTRAL` 必须指定 `target_store_id` 且 `settlement_owner` 默认 `TARGET_STORE`；供应商、SKU、目标门店品牌授权均为 `ACTIVE`；仓库属于收货门店且 `warehouse_type = PART`；数量/单价为正；服务端重算含税总额。
   - 提交：创建 `PART_PURCHASE` 审批，`facts` 传 `amount_cents = tax_included_total_cents + freight_cents`；保存 `approval_instance_id`，写审计 `AFT_PURCHASE_SUBMITTED`。
   - 审批事件：监听 `ApprovalCompletedEvent`，`approved=true` 置 `APPROVED`；驳回/撤回置 `DRAFT`；取消审批置 `CANCELLED`；审批前重新校验供应商/SKU/品牌/仓库，失效则拒绝提交或取消。
-  - 写边界：创建/编辑/提交/取消仅 `GROUP_ADMIN/AFTERSALES_MANAGER/PARTS_CLERK` 且当前门店为发起门店；`GROUP_ADMIN` 可取消任意门店采购单；目标门店不能审批、编辑或取消。
+  - 写边界：创建/编辑/提交/取消仅 `GROUP_ADMIN/AFTERSALES_MANAGER/WAREHOUSE_KEEPER` 且当前门店为发起门店；`GROUP_ADMIN` 可取消任意门店采购单；目标门店不能审批、编辑或取消。
   - 接口：`GET/POST /api/aftersales/purchase-orders`、`GET/PUT /api/aftersales/purchase-orders/{id}`、`POST /api/aftersales/purchase-orders/{id}/submit|cancel`、`GET /api/aftersales/purchase-orders/{id}/receipts`、`GET /api/aftersales/purchase-orders/{id}/returns`。
 - [x] B3 分批收货（`AftersalesPurchaseService.receive`）：
-  - 仅 `APPROVED/PARTIAL_RECEIVED` 且当前门店为目标门店可收货；角色 `GROUP_ADMIN/PARTS_CLERK/AFTERSALES_MANAGER`。
+  - 仅 `APPROVED/PARTIAL_RECEIVED` 且当前门店为目标门店可收货；角色 `GROUP_ADMIN/WAREHOUSE_KEEPER/AFTERSALES_MANAGER`。
   - 锁采购单、库存行、批次；逐行校验 `received_qty + qty <= qty` 且 `qty > 0`。
   - 运费分摊：读取剩余未分摊运费与剩余未收数量；默认 `round(remainingFreight * qty / remainingQty)`，最后一批结清尾差；允许手工传 `freightAllocatedCents`，总和必须等于本次应分摊额且每行 `freightAllocatedCents % qty == 0`（保证整数分单位成本），否则 400。
   - 每行创建独立 `aft_part_stock_batch`（`source_type=PURCHASE_IN`、`source_biz_id=receiptId`、`unit_cost_cents=tax_excluded_price_cents+freight/qty`），写 `aft_part_stock_txn(PURCHASE_IN)`，更新 `aft_part_stock`（不存在则创建，校验未冻结/可用量一致），`version` 递增。
   - 生成一条 `fin_payable`：`biz_type=PART_PURCHASE_RECEIPT`、`biz_id=receiptId`、`store_id=应付归属店`、`original_amount_cents=adjusted_amount_cents=goodsTaxIncluded+freight`；回填采购单 `freight_allocated_cents`、明细 `received_qty`、状态 `PARTIAL_RECEIVED/COMPLETED`。
   - 收货接口：`POST /api/aftersales/purchase-orders/{id}/receipts`，返回收货单、批次、应付摘要；写审计 `AFT_PURCHASE_RECEIVED`。
 - [x] B4 按原批次采购退货（`AftersalesPurchaseService.returnParts`）：
-  - 仅 `PARTIAL_RECEIVED/COMPLETED` 可退；当前门店为目标门店或应付归属店且角色 `GROUP_ADMIN/PARTS_CLERK/AFTERSALES_MANAGER`；退货原因必填。
+  - 仅 `PARTIAL_RECEIVED/COMPLETED` 可退；当前门店为目标门店或应付归属店且角色 `GROUP_ADMIN/WAREHOUSE_KEEPER/AFTERSALES_MANAGER`；退货原因必填。
   - 锁批次与库存，校验 `qty <= remaining_qty`；按原批次 `unit_cost_cents` 计算成本并扣减 `remaining_qty`、`aft_part_stock`，写不可变 `aft_part_stock_txn(PURCHASE_RETURN)`。
   - 冲减应付：按批次对应的收货单运费单价计算 `payable_reduction_cents`（`tax_included_price_cents + freight_per_unit`）× qty，锁应付行并校验不超过未付余额；更新 `adjusted_amount_cents` 与状态（未付为 0 时 `CLOSED`）；应付已部分付款时仅允许冲减未付部分，否则 409。
   - 接口：`POST /api/aftersales/purchase-orders/{id}/returns`；写审计 `AFT_PURCHASE_RETURNED`。

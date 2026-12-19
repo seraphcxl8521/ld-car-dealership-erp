@@ -150,7 +150,7 @@ public class AftersalesPurchaseService {
     @Transactional
     public PurchaseView create(CreatePurchaseRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "AFTERSALES_MANAGER", "PARTS_CLERK");
+        requireRole(current, "GROUP_ADMIN", "AFTERSALES_MANAGER", "WAREHOUSE_KEEPER");
         String scope = request.purchaseScope() == null ? "STORE" : request.purchaseScope();
         if (!List.of("STORE", "GROUP_CENTRAL").contains(scope)) {
             throw BizException.badRequest("purchaseScope must be STORE or GROUP_CENTRAL");
@@ -298,7 +298,7 @@ public class AftersalesPurchaseService {
     @Transactional
     public Map<String, Object> receive(long poId, ReceiveRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "PARTS_CLERK", "AFTERSALES_MANAGER");
+        requireRole(current, "GROUP_ADMIN", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         Map<String, Object> order = requireVisibleOrder(current, poId);
         long targetStoreId = ((Number) order.get("target_store_id")).longValue();
         if (current.currentStoreId() != targetStoreId) {
@@ -441,7 +441,7 @@ public class AftersalesPurchaseService {
     @Transactional
     public Map<String, Object> returnParts(long poId, ReturnRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "PARTS_CLERK", "AFTERSALES_MANAGER");
+        requireRole(current, "GROUP_ADMIN", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         Map<String, Object> order = requireVisibleOrder(current, poId);
         long targetStore = ((Number) order.get("target_store_id")).longValue();
         if (current.currentStoreId() != targetStore && current.currentStoreId()
@@ -700,19 +700,35 @@ public class AftersalesPurchaseService {
     private Map<Long, Long> allocateFreight(List<ReceiveLine> lines, long totalFreight, boolean finalReceipt) {
         Map<Long, Long> result = new LinkedHashMap<>();
         long remaining = totalFreight;
+        int totalQty = Math.max(1, lines.stream().mapToInt(ReceiveLine::qty).sum());
+        List<Integer> autoIndexes = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             ReceiveLine line = lines.get(i);
+            if (line.freightAllocatedCents() == null) {
+                autoIndexes.add(i);
+                continue;
+            }
+            long allocated = line.freightAllocatedCents();
+            if (allocated < 0 || allocated > remaining) {
+                throw BizException.badRequest("Freight allocation must be non-negative and within receipt freight");
+            }
+            result.put(line.poItemId(), allocated);
+            remaining -= allocated;
+        }
+        for (int idx = 0; idx < autoIndexes.size(); idx++) {
+            int i = autoIndexes.get(idx);
+            ReceiveLine line = lines.get(i);
             long allocated;
-            if (line.freightAllocatedCents() != null) {
-                allocated = line.freightAllocatedCents();
-            } else if (i == lines.size() - 1) {
+            if (idx == autoIndexes.size() - 1) {
                 allocated = remaining;
             } else {
-                allocated = totalFreight * line.qty() / Math.max(1, lines.stream()
-                        .mapToInt(ReceiveLine::qty).sum());
+                allocated = totalFreight * line.qty() / totalQty;
+                if (allocated > remaining) {
+                    allocated = remaining;
+                }
             }
-            if (allocated < 0 || allocated > remaining || allocated % line.qty() != 0) {
-                throw BizException.badRequest("Freight allocation must be non-negative and divisible by quantity");
+            if (allocated < 0) {
+                throw BizException.badRequest("Freight allocation must be non-negative");
             }
             result.put(line.poItemId(), allocated);
             remaining -= allocated;

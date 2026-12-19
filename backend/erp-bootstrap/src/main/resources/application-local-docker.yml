@@ -7,8 +7,22 @@ spring:
     username: ${LOCAL_DB_USERNAME:root}
     password: ${LOCAL_DB_PASSWORD:local1234}
     driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:local_dev_redis_password}
   flyway:
     locations: ${FLYWAY_LOCATIONS:classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql,classpath:db/migration/demo}
+
+erp:
+  redis:
+    enabled: true
+  # Local Docker Compose defaults only; production must inject APP_JWT_SECRET and APP_CRYPTO_MASTER_KEY.
+  jwt:
+    secret: ${APP_JWT_SECRET:local-dev-only-jwt-secret-32bytes-change-me}
+  crypto:
+    master-key: ${APP_CRYPTO_MASTER_KEY:local-dev-only-master-key-change-me-32b}
 
 demo:
   lock-minutes: 2
@@ -31,3 +45,7 @@ management:
       enabled: true
     readinessstate:
       enabled: true
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [traceId=%X{traceId:-} tenantId=%X{tenantId:-} storeId=%X{storeId:-} userId=%X{userId:-}] %logger{36} - %msg%n"

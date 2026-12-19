@@ -2,6 +2,7 @@ package com.ld.cardealer.sales.infrastructure;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface DeliveryMapper {
@@ -19,5 +20,12 @@ public interface DeliveryMapper {
                        String vin, long customerVehicleId, long deliveredBy,
                        java.time.LocalDateTime deliveredAt, Long deliveryApprovalId,
                        boolean certificateHandedOver, String accountingPeriod);
+
+    @Update("""
+            UPDATE sal_delivery_record
+            SET certificate_handed_over = TRUE
+            WHERE tenant_id = #{tenantId} AND vehicle_unit_id = #{vehicleUnitId}
+            """)
+    int markCertificateHandedOver(long tenantId, long vehicleUnitId);
 
 }

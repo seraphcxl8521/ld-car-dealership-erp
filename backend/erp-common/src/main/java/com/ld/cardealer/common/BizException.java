@@ -17,6 +17,10 @@ public class BizException extends RuntimeException {
         return new BizException(400, message);
     }
 
+    public static BizException unauthorized(String message) {
+        return new BizException(401, message);
+    }
+
     public static BizException forbidden(String message) {
         return new BizException(403, message);
     }
@@ -27,5 +31,9 @@ public class BizException extends RuntimeException {
 
     public static BizException conflict(String message) {
         return new BizException(409, message);
+    }
+
+    public static BizException tooManyRequests(String message) {
+        return new BizException(429, message);
     }
 }

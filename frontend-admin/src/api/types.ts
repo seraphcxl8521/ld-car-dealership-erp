@@ -28,6 +28,7 @@ export interface Customer {
   customerNo: string
   customerName: string
   mobile: string
+  idCardNo?: string
   customerType?: string
   firstChannelId?: string
   firstCampaignId?: string
@@ -189,7 +190,7 @@ export interface VehicleUnit {
   storeId: string
   vin: string
   vehicleSkuId: string
-  purchasePriceCents: string
+  purchasePriceCents?: string | null
   certStatus: string
   status: string
   damageStatus: string
@@ -219,6 +220,7 @@ export interface SalesOrder {
   paidAmountCents: string
   status: string
   orderMode?: string
+  vehicleSkuId?: string
   paymentMethod?: string
   financeApprovalFileId?: string
   createdAt: string
@@ -378,7 +380,7 @@ export interface AftWorkOrderPart {
   issuedQty: number
   returnedQty: number
   salePriceCents: string
-  fifoCostTotalCents: string
+  fifoCostTotalCents?: string | null
   amountCents: string
   payerType: string
   payerId?: string
@@ -408,7 +410,7 @@ export interface AftStockView {
   partSkuId: string
   onHandQty: number
   availableQty: number
-  totalCostCents: string
+  totalCostCents?: string | null
   partCode: string
   partName: string
 }
@@ -453,7 +455,7 @@ export interface AftBatchView {
   batchId: string
   batchNo: string
   remainingQty: number
-  unitCostCents: string
+  unitCostCents?: string | null
   sourceType: string
   receivedAt: string
 }
@@ -501,4 +503,84 @@ export interface AftStocktakeOrder {
   total_diff_cost_cents: string
   status: string
   created_at: string
+}
+
+export interface VehicleTransferOrder {
+  id: string
+  transferNo: string
+  fromStoreId: string
+  toStoreId: string
+  status: string
+  totalCostCents: string
+  shippedAt?: string
+  receivedAt?: string
+  createdAt: string
+}
+
+export interface AccountingPeriod {
+  id: string
+  storeId: string
+  periodMonth: string
+  status: string
+  closedBy?: string
+  closedAt?: string
+  reopenReason?: string
+  createdAt: string
+}
+
+export interface RefundOrder {
+  id: string
+  refundNo: string
+  storeId: string
+  bizType: string
+  bizId: string
+  arId: string
+  refundCents: string
+  penaltyCents: string
+  reason?: string
+  status: string
+  payChannel: string
+  approvalInstanceId?: string
+  createdAt: string
+  refundedAt?: string
+}
+
+export interface ReconciliationDiff {
+  id: string
+  batchId: string
+  diffType: string
+  payOrderNo: string
+  extTradeNo?: string
+  channelAmountCents: string
+  localAmountCents: string
+  handleStatus: string
+  handleRemark?: string
+}
+
+export interface ReconciliationBatch {
+  batch: {
+    id: string
+    batchNo: string
+    storeId: string
+    payChannel: string
+    billDate: string
+    channelCount: number
+    channelAmountCents: string
+    localCount: number
+    localAmountCents: string
+    diffCount: number
+    status: string
+  }
+  diffs: ReconciliationDiff[]
+}
+
+export interface IamUser {
+  id: string
+  username: string
+  real_name: string
+  primary_store_id: string
+  status: string
+  token_version: number
+  store_name?: string
+  roles: Array<{ role_id: string; role_code: string; role_name: string; scope_store_id: string }>
 }

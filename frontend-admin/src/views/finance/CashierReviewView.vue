@@ -9,6 +9,7 @@ import StatusTag from '../../components/StatusTag.vue'
 const queue = ref<PaymentOrder[]>([])
 const loading = ref(false)
 const confirming = ref<string | null>(null)
+const rejecting = ref<string | null>(null)
 
 async function load() {
   loading.value = true
@@ -35,6 +36,24 @@ async function confirm(row: PaymentOrder) {
   }
 }
 
+async function reject(row: PaymentOrder) {
+  const reason = window.prompt('请输入驳回原因', '回单信息不完整')
+  if (!reason || !reason.trim()) return
+  rejecting.value = row.id
+  try {
+    await api<PaymentOrder>(`/api/finance/payments/${row.id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason.trim() }),
+    })
+    ElMessage.success('已驳回该线下收款单')
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '驳回失败')
+  } finally {
+    rejecting.value = null
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -58,7 +77,7 @@ onMounted(load)
         <template #default="{ row }"><StatusTag :status="row.status" /></template>
       </el-table-column>
       <el-table-column prop="voucherNote" label="回单说明" min-width="200" />
-      <el-table-column label="操作" width="130">
+      <el-table-column label="操作" width="190">
         <template #default="{ row }">
           <el-button
             type="primary"
@@ -67,6 +86,15 @@ onMounted(load)
             @click="confirm(row)"
           >
             确认到账
+          </el-button>
+          <el-button
+            type="danger"
+            plain
+            size="small"
+            :loading="rejecting === row.id"
+            @click="reject(row)"
+          >
+            驳回
           </el-button>
         </template>
       </el-table-column>

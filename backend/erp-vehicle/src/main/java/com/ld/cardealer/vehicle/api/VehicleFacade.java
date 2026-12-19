@@ -35,10 +35,7 @@ public class VehicleFacade {
         if (!"IN_STOCK".equals(unit.getStatus())) {
             throw BizException.conflict("Vehicle is not available for sale");
         }
-        if (!"NONE".equals(unit.getDamageStatus())) {
-            throw BizException.conflict("Vehicle is locked because of transport damage");
-        }
-        if (!"PASSED".equals(unit.getPdiStatus()) && "DAMAGED_LOCKED".equals(unit.getDamageStatus())) {
+        if ("DAMAGED_LOCKED".equals(unit.getDamageStatus())) {
             throw BizException.conflict("Vehicle is locked because of transport damage");
         }
         int updated = vehicleMapper.lockVehicle(tenantId, vehicleId, unit.getVersion(),
@@ -81,6 +78,42 @@ public class VehicleFacade {
         writeTxn(tenantId, storeId, vehicleId, unit.getVin(), "DELIVER", "SALES_LOCKED",
                 "DELIVERED", "SALES_ORDER", orderId, "Vehicle delivered");
         return requireForStore(tenantId, storeId, vehicleId);
+    }
+
+    public VehicleUnit lockForTransfer(long tenantId, long storeId, long vehicleId, long transferId) {
+        VehicleUnit unit = requireForStore(tenantId, storeId, vehicleId);
+        if (!"IN_STOCK".equals(unit.getStatus())) {
+            throw BizException.conflict("Vehicle is not available for transfer");
+        }
+        if ("DAMAGED_LOCKED".equals(unit.getDamageStatus())) {
+            throw BizException.conflict("Vehicle is locked because of transport damage");
+        }
+        int updated = vehicleMapper.lockVehicle(tenantId, vehicleId, unit.getVersion(),
+                "TRANSFER_LOCKED", "TRANSFER", transferId, null);
+        if (updated == 0) {
+            throw BizException.conflict("Vehicle was changed by another session; refresh and retry");
+        }
+        writeTxn(tenantId, storeId, vehicleId, unit.getVin(), "TRANSFER_OUT", "IN_STOCK",
+                "TRANSFER_LOCKED", "VEHICLE_TRANSFER", transferId, "Vehicle shipped for transfer");
+        return requireForStore(tenantId, storeId, vehicleId);
+    }
+
+    public VehicleUnit receiveTransfer(long tenantId, long toStoreId, long vehicleId,
+                                       long transferId, String vin) {
+        VehicleUnit unit = vehicleMapper.selectById(vehicleId);
+        if (unit == null || !unit.getTenantId().equals(tenantId)
+                || !"TRANSFER_LOCKED".equals(unit.getStatus())
+                || !"TRANSFER".equals(unit.getLockedBizType())
+                || !Long.valueOf(transferId).equals(unit.getLockedBizId())) {
+            throw BizException.conflict("Vehicle is not transfer-locked by this order");
+        }
+        int updated = vehicleMapper.receiveTransfer(tenantId, toStoreId, vehicleId, transferId);
+        if (updated == 0) {
+            throw BizException.conflict("Vehicle was changed by another session; refresh and retry");
+        }
+        writeTxn(tenantId, toStoreId, vehicleId, vin, "TRANSFER_IN", "TRANSFER_LOCKED",
+                "IN_STOCK", "VEHICLE_TRANSFER", transferId, "Vehicle received from transfer");
+        return vehicleMapper.selectById(vehicleId);
     }
 
     public VehicleUnit clearLockExpiry(long tenantId, long storeId, long vehicleId) {

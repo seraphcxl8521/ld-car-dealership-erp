@@ -39,6 +39,54 @@ public class PayableFacade {
         return payable;
     }
 
+    public Payable createForTransfer(long tenantId, long storeId, long fromStoreId,
+                                     long transferId, long amountCents) {
+        Payable payable = new Payable();
+        payable.setId(IdWorker.getId());
+        payable.setTenantId(tenantId);
+        payable.setStoreId(storeId);
+        payable.setPayableNo("AP-TRANSFER-" + transferId);
+        payable.setSupplierId(fromStoreId);
+        payable.setBizType("TRANSFER");
+        payable.setBizId(transferId);
+        payable.setOriginalAmountCents(amountCents);
+        payable.setAdjustedAmountCents(amountCents);
+        payable.setPaidAmountCents(0L);
+        payable.setStatus("UNPAID");
+        payable.setCreatedAt(LocalDateTime.now());
+        payable.setUpdatedAt(LocalDateTime.now());
+        payableMapper.insert(payable);
+        return payable;
+    }
+
+    public Payable createForVehiclePurchase(long tenantId, long storeId, long poId,
+                                            String supplierName, long amountCents) {
+        Payable existing = payableMapper.selectOne(new LambdaQueryWrapper<Payable>()
+                .eq(Payable::getTenantId, tenantId)
+                .eq(Payable::getBizType, "VEHICLE_PURCHASE")
+                .eq(Payable::getBizId, poId)
+                .last("LIMIT 1"));
+        if (existing != null) {
+            return existing;
+        }
+        Payable payable = new Payable();
+        payable.setId(IdWorker.getId());
+        payable.setTenantId(tenantId);
+        payable.setStoreId(storeId);
+        payable.setPayableNo("AP-VEH-" + poId);
+        payable.setSupplierId(0L);
+        payable.setBizType("VEHICLE_PURCHASE");
+        payable.setBizId(poId);
+        payable.setOriginalAmountCents(amountCents);
+        payable.setAdjustedAmountCents(amountCents);
+        payable.setPaidAmountCents(0L);
+        payable.setStatus("UNPAID");
+        payable.setCreatedAt(LocalDateTime.now());
+        payable.setUpdatedAt(LocalDateTime.now());
+        payableMapper.insert(payable);
+        return payable;
+    }
+
     public Payable requireById(long tenantId, long storeId, long payableId, boolean allowGroup) {
         Payable payable = payableMapper.selectById(payableId);
         if (payable == null || !payable.getTenantId().equals(tenantId)

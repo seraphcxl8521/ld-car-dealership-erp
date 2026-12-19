@@ -23,7 +23,7 @@ const accounts = [
   { label: '服务顾问 · A1 店', tenantId: '1001', username: 'sa-a1' },
   { label: '维修技师 · A1 店', tenantId: '1001', username: 'tech-a1' },
   { label: '质检员 · A1 店', tenantId: '1001', username: 'qc-a1' },
-  { label: '配件库管 · A1 店', tenantId: '1001', username: 'parts-a1' },
+  { label: '库管 · A1 店', tenantId: '1001', username: 'parts-a1' },
   { label: '售后经理 · A1 店', tenantId: '1001', username: 'aftmgr-a1' },
 ]
 

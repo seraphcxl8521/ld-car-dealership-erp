@@ -31,6 +31,15 @@ public interface VehicleMapper extends BaseMapper<VehicleUnit> {
 
     @Update("""
             UPDATE veh_vehicle_unit
+            SET store_id = #{toStoreId}, status = 'IN_STOCK', locked_biz_type = NULL,
+                locked_biz_id = NULL, lock_expire_at = NULL, version = version + 1
+            WHERE tenant_id = #{tenantId} AND id = #{vehicleId} AND status = 'TRANSFER_LOCKED'
+              AND locked_biz_type = 'TRANSFER' AND locked_biz_id = #{transferId}
+            """)
+    int receiveTransfer(long tenantId, long toStoreId, long vehicleId, long transferId);
+
+    @Update("""
+            UPDATE veh_vehicle_unit
             SET status = 'DELIVERED',
                 cert_status = CASE
                     WHEN cert_status IN ('IN_STORE', 'REDEEMED') THEN 'HANDED_OVER'

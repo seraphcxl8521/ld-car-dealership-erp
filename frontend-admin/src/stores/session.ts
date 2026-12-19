@@ -15,22 +15,33 @@ function applyBranding(user: SessionUser | null) {
 
 interface SessionState {
   token: string
+  refreshToken: string
   user: SessionUser | null
 }
 
 export const useSessionStore = defineStore('session', {
   state: (): SessionState => ({
     token: localStorage.getItem('demo-token') ?? '',
+    refreshToken: localStorage.getItem('demo-refresh-token') ?? '',
     user: null,
   }),
   actions: {
     async login(tenantId: string | number, username: string, password: string) {
-      const data = await api<{ token: string }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ tenantId: String(tenantId), username, password }),
-      })
+      const data = await api<{ token: string; refreshToken?: string; expiresInSeconds?: number }>(
+        '/api/auth/login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ tenantId: String(tenantId), username, password }),
+        },
+      )
       this.token = data.token
       localStorage.setItem('demo-token', data.token)
+      this.refreshToken = data.refreshToken ?? ''
+      if (this.refreshToken) {
+        localStorage.setItem('demo-refresh-token', this.refreshToken)
+      } else {
+        localStorage.removeItem('demo-refresh-token')
+      }
       await this.loadMe()
     },
     async loadMe() {
@@ -39,8 +50,16 @@ export const useSessionStore = defineStore('session', {
     },
     async adoptToken(token: string) {
       this.token = token
+      this.refreshToken = ''
       localStorage.setItem('demo-token', token)
+      localStorage.removeItem('demo-refresh-token')
       await this.loadMe()
+    },
+    setTokens(token: string, refreshToken: string) {
+      this.token = token
+      this.refreshToken = refreshToken
+      localStorage.setItem('demo-token', token)
+      localStorage.setItem('demo-refresh-token', refreshToken)
     },
     async switchStore(storeId: string) {
       this.user = await api<SessionUser>(`/api/auth/store?storeId=${storeId}`, {
@@ -50,9 +69,24 @@ export const useSessionStore = defineStore('session', {
     },
     logout() {
       this.token = ''
+      this.refreshToken = ''
       this.user = null
       localStorage.removeItem('demo-token')
+      localStorage.removeItem('demo-refresh-token')
       applyBranding(null)
+    },
+    async signOut() {
+      const accessToken = this.token
+      this.logout()
+      if (!accessToken) return
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        })
+      } catch {
+        // Local session is already cleared even if the revoke call fails.
+      }
     },
   },
 })

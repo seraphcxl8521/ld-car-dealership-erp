@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { SalesOrder, VehicleUnit } from '../api/types'
 import { useSessionStore } from '../stores/session'
 import StatusTag from '../components/StatusTag.vue'
+import { isSalesConsultantOnly } from '../utils/access'
 
 const session = useSessionStore()
 const vehicles = ref<VehicleUnit[]>([])
@@ -13,6 +14,7 @@ const available = computed(() => vehicles.value.filter((item) => item.status ===
 const locked = computed(() => vehicles.value.filter((item) => item.status === 'SALES_LOCKED').length)
 const delivered = computed(() => vehicles.value.filter((item) => item.status === 'DELIVERED').length)
 const paidOrders = computed(() => orders.value.filter((item) => item.status === 'FULL_PAID').length)
+const isSalesConsultant = computed(() => isSalesConsultantOnly(session.user?.roles ?? []))
 
 onMounted(async () => {
   try {
@@ -37,9 +39,11 @@ onMounted(async () => {
       <el-tag>{{ session.user?.roles.join(' / ') }}</el-tag>
     </div>
     <el-row :gutter="16" class="metrics">
-      <el-col :xs="12" :sm="6"><el-card><div class="metric">可售现车</div><strong>{{ available }}</strong></el-card></el-col>
-      <el-col :xs="12" :sm="6"><el-card><div class="metric">已锁车</div><strong>{{ locked }}</strong></el-card></el-col>
-      <el-col :xs="12" :sm="6"><el-card><div class="metric">已交车</div><strong>{{ delivered }}</strong></el-card></el-col>
+      <template v-if="!isSalesConsultant">
+        <el-col :xs="12" :sm="6"><el-card><div class="metric">可售现车</div><strong>{{ available }}</strong></el-card></el-col>
+        <el-col :xs="12" :sm="6"><el-card><div class="metric">已锁车</div><strong>{{ locked }}</strong></el-card></el-col>
+        <el-col :xs="12" :sm="6"><el-card><div class="metric">已交车</div><strong>{{ delivered }}</strong></el-card></el-col>
+      </template>
       <el-col :xs="12" :sm="6"><el-card><div class="metric">已结清订单</div><strong>{{ paidOrders }}</strong></el-card></el-col>
     </el-row>
     <el-card class="flow-card">

@@ -14,11 +14,15 @@ import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.security.DistributedLock;
+import com.ld.cardealer.infra.security.LockKeys;
+import com.ld.cardealer.infra.security.LockSupport;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,10 +33,10 @@ import java.util.Map;
 public class AftersalesInventoryService {
 
     public record StockView(long stockId, long warehouseId, long partSkuId, int onHandQty,
-                           int availableQty, long totalCostCents, String partCode, String partName) {
+                           int availableQty, Long totalCostCents, String partCode, String partName) {
     }
 
-    public record BatchView(long batchId, String batchNo, int remainingQty, long unitCostCents,
+    public record BatchView(long batchId, String batchNo, int remainingQty, Long unitCostCents,
                             String sourceType, LocalDateTime receivedAt) {
     }
 
@@ -49,11 +53,12 @@ public class AftersalesInventoryService {
     private final AftWorkOrderPartMapper partMapper;
     private final JdbcTemplate jdbcTemplate;
     private final AuditService auditService;
+    private final DistributedLock distributedLock;
 
     public AftersalesInventoryService(AftPartStockMapper stockMapper, AftPartStockBatchMapper batchMapper,
                                       AftPartStockTxnMapper txnMapper, AftWorkOrderMapper workOrderMapper,
                                       AftWorkOrderPartMapper partMapper, JdbcTemplate jdbcTemplate,
-                                      AuditService auditService) {
+                                      AuditService auditService, DistributedLock distributedLock) {
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
         this.txnMapper = txnMapper;
@@ -61,10 +66,12 @@ public class AftersalesInventoryService {
         this.partMapper = partMapper;
         this.jdbcTemplate = jdbcTemplate;
         this.auditService = auditService;
+        this.distributedLock = distributedLock;
     }
 
     public List<StockView> listStock() {
         TenantContext.CurrentUser current = TenantContext.require();
+        boolean canViewCost = current.canViewPartCost();
         return jdbcTemplate.query("""
                         SELECT s.id, s.warehouse_id, s.part_sku_id, s.on_hand_qty, s.available_qty,
                                s.total_cost_cents, k.sku_code, k.sku_name
@@ -76,12 +83,14 @@ public class AftersalesInventoryService {
                 (rs, rowNum) -> new StockView(
                         rs.getLong("id"), rs.getLong("warehouse_id"), rs.getLong("part_sku_id"),
                         rs.getInt("on_hand_qty"), rs.getInt("available_qty"),
-                        rs.getLong("total_cost_cents"), rs.getString("sku_code"), rs.getString("sku_name")),
+                        canViewCost ? rs.getLong("total_cost_cents") : null,
+                        rs.getString("sku_code"), rs.getString("sku_name")),
                 current.tenantId(), current.currentStoreId());
     }
 
     public List<BatchView> listBatches(long partSkuId) {
         TenantContext.CurrentUser current = TenantContext.require();
+        boolean canViewCost = current.canViewPartCost();
         return jdbcTemplate.query("""
                         SELECT id, batch_no, remaining_qty, unit_cost_cents, source_type, received_at
                         FROM aft_part_stock_batch
@@ -90,26 +99,34 @@ public class AftersalesInventoryService {
                         """,
                 (rs, rowNum) -> new BatchView(
                         rs.getLong("id"), rs.getString("batch_no"), rs.getInt("remaining_qty"),
-                        rs.getLong("unit_cost_cents"), rs.getString("source_type"),
+                        canViewCost ? rs.getLong("unit_cost_cents") : null,
+                        rs.getString("source_type"),
                         rs.getTimestamp("received_at").toLocalDateTime()),
                 current.tenantId(), current.currentStoreId(), partSkuId);
     }
 
     public List<Map<String, Object>> listTxn(long woId) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return jdbcTemplate.queryForList("""
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT id, batch_id, txn_type, direction, qty, unit_cost_cents, total_cost_cents,
                        balance_after_qty, biz_line_id, ref_txn_id, biz_no, created_at
                 FROM aft_part_stock_txn
                 WHERE tenant_id = ? AND store_id = ? AND biz_type = 'WORK_ORDER' AND biz_id = ?
                 ORDER BY created_at ASC, id ASC
                 """, current.tenantId(), current.currentStoreId(), woId);
+        if (!current.canViewPartCost()) {
+            for (Map<String, Object> row : rows) {
+                row.put("unit_cost_cents", null);
+                row.put("total_cost_cents", null);
+            }
+        }
+        return rows;
     }
 
     @Transactional
     public void issue(long woId, List<IssueLine> lines) {
         TenantContext.CurrentUser current = TenantContext.require();
-        if (!current.hasAnyRole("GROUP_ADMIN", "PARTS_CLERK")) {
+        if (!current.hasAnyRole("GROUP_ADMIN", "WAREHOUSE_KEEPER")) {
             throw BizException.forbidden("Current role cannot issue parts");
         }
         if (lines == null || lines.isEmpty()) {
@@ -119,6 +136,17 @@ public class AftersalesInventoryService {
         if (!List.of("DISPATCHED", "IN_REPAIR").contains(wo.getStatus())) {
             throw BizException.conflict("Parts can only be issued for DISPATCHED or IN_REPAIR work orders");
         }
+        List<DistributedLock.LockHandle> locks = LockSupport.acquireAll(distributedLock,
+                lines.stream().map(line -> {
+                    AftWorkOrderPart part = partMapper.selectById(line.partLineId());
+                    if (part == null || !part.getWoId().equals(woId)
+                            || !part.getTenantId().equals(current.tenantId())) {
+                        throw BizException.notFound("Work order part line not found");
+                    }
+                    return LockKeys.partStockBySku(current.tenantId(), current.currentStoreId(),
+                            part.getPartSkuId());
+                }).toList(), Duration.ofSeconds(15));
+        LockSupport.releaseAllAfterTransaction(locks);
         for (IssueLine line : lines) {
             if (line.qty() <= 0) {
                 throw BizException.badRequest("Issue quantity must be positive");
@@ -155,6 +183,9 @@ public class AftersalesInventoryService {
         AftPartStock stock = stocks.stream().filter(s -> s.getAvailableQty() >= qty)
                 .findFirst().orElseThrow(() -> BizException.conflict(
                         "Insufficient part stock for SKU " + part.getPartSkuId() + ": no negative stock allowed"));
+        if (Boolean.TRUE.equals(stock.getIsFrozen())) {
+            throw BizException.conflict("Stock is frozen for stocktake");
+        }
         List<AftPartStockBatch> batches = jdbcTemplate.query("""
                         SELECT * FROM aft_part_stock_batch
                         WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ? AND part_sku_id = ?
@@ -218,7 +249,7 @@ public class AftersalesInventoryService {
     @Transactional
     public void returnParts(long woId, List<ReturnLine> lines) {
         TenantContext.CurrentUser current = TenantContext.require();
-        if (!current.hasAnyRole("GROUP_ADMIN", "PARTS_CLERK")) {
+        if (!current.hasAnyRole("GROUP_ADMIN", "WAREHOUSE_KEEPER")) {
             throw BizException.forbidden("Current role cannot return parts");
         }
         if (lines == null || lines.isEmpty()) {
@@ -228,6 +259,17 @@ public class AftersalesInventoryService {
         if (!List.of("DISPATCHED", "IN_REPAIR", "QC_PASSED").contains(wo.getStatus())) {
             throw BizException.conflict("Parts can only be returned before settlement");
         }
+        List<DistributedLock.LockHandle> locks = LockSupport.acquireAll(distributedLock,
+                lines.stream().map(line -> {
+                    AftWorkOrderPart part = partMapper.selectById(line.partLineId());
+                    if (part == null || !part.getWoId().equals(woId)
+                            || !part.getTenantId().equals(current.tenantId())) {
+                        throw BizException.notFound("Work order part line not found");
+                    }
+                    return LockKeys.partStockBySku(current.tenantId(), current.currentStoreId(),
+                            part.getPartSkuId());
+                }).toList(), Duration.ofSeconds(15));
+        LockSupport.releaseAllAfterTransaction(locks);
         for (ReturnLine line : lines) {
             if (line.qty() <= 0) {
                 throw BizException.badRequest("Return quantity must be positive");

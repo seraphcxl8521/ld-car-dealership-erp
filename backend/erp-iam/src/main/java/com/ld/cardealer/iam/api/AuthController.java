@@ -13,8 +13,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
-
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -26,9 +24,19 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ApiResponse<Map<String, String>> login(@RequestBody AuthService.LoginRequest request) {
-        String token = authService.login(request);
-        return ApiResponse.ok(Map.of("token", token));
+    public ApiResponse<AuthService.LoginResponse> login(@RequestBody AuthService.LoginRequest request) {
+        return ApiResponse.ok(authService.login(request));
+    }
+
+    @PostMapping("/refresh")
+    public ApiResponse<AuthService.LoginResponse> refresh(@RequestBody AuthService.RefreshRequest request) {
+        return ApiResponse.ok(authService.refresh(request.refreshToken()));
+    }
+
+    @PostMapping("/logout")
+    public ApiResponse<Void> logout(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        authService.logout(authorization.substring(7));
+        return ApiResponse.ok(null);
     }
 
     @GetMapping("/me")

@@ -20,10 +20,11 @@ public final class DataTableRegistry {
     );
     private static final Set<String> STORE_SINGLE_TABLES = Set.of(
             "veh_vehicle_unit", "veh_vehicle_txn", "veh_purchase_order",
+            "veh_stocktake_order",
             "sal_order", "sal_order_item", "sal_delivery_record",
             "fin_receivable", "fin_payment_order", "fin_payment_txn",
             "fin_refund_order", "fin_invoice_record", "fin_vehicle_cost_item", "fin_accounting_period",
-            "fin_payable",
+            "fin_payable", "fin_reconciliation_batch", "mst_store_sku_price",
             "apr_instance", "apr_task",
             "mst_warehouse",
             "aft_reception", "aft_work_order", "aft_work_order_labor", "aft_work_order_part",
@@ -35,6 +36,7 @@ public final class DataTableRegistry {
     );
     private static final Set<String> STORE_ITEM_INHERITED_TABLES = Set.of(
             "veh_purchase_order_item", "aft_part_purchase_order_item", "veh_transfer_order_item",
+            "veh_stocktake_order_item", "fin_reconciliation_diff",
             "aft_part_transfer_order_item", "aft_part_purchase_receipt_item",
             "aft_part_purchase_return_item"
     );

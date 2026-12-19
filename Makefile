@@ -79,6 +79,7 @@ verify-frontend: check-env
 	cd frontend-admin && $(PNPM) run typecheck && $(PNPM) run build
 
 verify-e2e: check-env
+	@rm -f backend/erp-bootstrap/data/demo.mv.db backend/erp-bootstrap/data/demo.trace.db backend/data/demo.mv.db backend/data/demo.trace.db
 	cd e2e && $(PNPM) install --silent && $(PNPM) exec playwright test
 
 verify: verify-backend verify-frontend

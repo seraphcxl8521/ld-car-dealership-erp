@@ -42,6 +42,28 @@ public class SalesOrderController {
         return ApiResponse.ok(salesOrderService.deliver(orderId));
     }
 
+    @PostMapping("/{orderId}/sign")
+    public ApiResponse<SalesOrder> sign(@PathVariable long orderId) {
+        return ApiResponse.ok(salesOrderService.sign(orderId));
+    }
+
+    @PostMapping("/{orderId}/allocate-vehicle")
+    public ApiResponse<SalesOrder> allocateVehicle(@PathVariable long orderId,
+                                                   @RequestBody java.util.Map<String, Long> body) {
+        Long vehicleId = body == null ? null : body.get("vehicleId");
+        if (vehicleId == null) {
+            throw com.ld.cardealer.common.BizException.badRequest("vehicleId is required");
+        }
+        return ApiResponse.ok(salesOrderService.allocateVehicle(orderId, vehicleId));
+    }
+
+    @PostMapping("/{orderId}/cancel-request")
+    public ApiResponse<com.ld.cardealer.approval.api.ApprovalFacade.ApprovalResult> cancelRequest(
+            @PathVariable long orderId,
+            @RequestBody(required = false) SalesOrderService.CancelRequest request) {
+        return ApiResponse.ok(salesOrderService.requestCancel(orderId, request));
+    }
+
     @PostMapping("/{orderId}/special-delivery")
     public ApiResponse<com.ld.cardealer.approval.api.ApprovalFacade.ApprovalResult> requestSpecialDelivery(
             @PathVariable long orderId,

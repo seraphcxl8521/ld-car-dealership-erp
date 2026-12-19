@@ -16,6 +16,36 @@ const storeOptions = computed(() =>
   })),
 )
 
+const roleSet = computed(() => new Set(session.user?.roles ?? []))
+const hasAnyRole = (...roles: string[]) => roles.some((role) => roleSet.value.has(role))
+const menuItems = computed(() => [
+  { path: '/dashboard', label: '工作台', visible: true },
+  { path: '/vehicles', label: '整车库存', visible: true },
+  { path: '/vehicle/transfers', label: '整车调拨', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'WAREHOUSE_KEEPER', 'SALES_MANAGER') },
+  { path: '/purchases', label: '采购入库', visible: hasAnyRole('GROUP_ADMIN', 'WAREHOUSE_KEEPER', 'STORE_GM') },
+  { path: '/sales-orders', label: '销售订单', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER', 'SALES_CONSULTANT') },
+  { path: '/finance/cashier', label: '出纳复核', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE', 'STORE_GM') },
+  { path: '/finance/payables', label: '应付管理', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE', 'STORE_GM') },
+  { path: '/finance/invoices', label: '发票管理', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE', 'STORE_GM') },
+  { path: '/finance/periods', label: '账期管理', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE') },
+  { path: '/finance/refunds', label: '退款复核', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE', 'STORE_GM') },
+  { path: '/finance/reconciliation', label: '日终对账', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE') },
+  { path: '/iam/users', label: '员工与权限', visible: hasAnyRole('GROUP_ADMIN') },
+  { path: '/master/catalog', label: '目录与限价', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM') },
+  { path: '/master/customers', label: '客户主档', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER', 'SALES_CONSULTANT') },
+  { path: '/crm/leads', label: 'CRM 线索', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SALES_MANAGER', 'SALES_CONSULTANT') },
+  { path: '/crm/care-tasks', label: 'CRM 关怀任务', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SALES_MANAGER', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER') },
+  { path: '/crm/appointments', label: 'CRM 预约', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SALES_MANAGER', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER') },
+  { path: '/crm/roi', label: 'CRM 渠道 ROI', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SALES_MANAGER') },
+  { path: '/aftersales/work-orders', label: '售后工单', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER', 'TECHNICIAN', 'QC_INSPECTOR', 'WAREHOUSE_KEEPER') },
+  { path: '/aftersales/parts', label: '配件库存', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
+  { path: '/aftersales/transfers', label: '配件调拨', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
+  { path: '/aftersales/stocktakes', label: '配件盘点', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
+  { path: '/aftersales/purchase-orders', label: '配件采购', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
+  { path: '/support-grants', label: '技术支持授权', visible: hasAnyRole('GROUP_ADMIN') },
+  { path: '/approvals', label: '审批中心', visible: true },
+])
+
 let lastStoreId = session.user?.storeId ?? ''
 watch(
   () => session.user?.storeId,
@@ -33,8 +63,8 @@ async function changeStore(storeId: string) {
   await session.switchStore(storeId)
 }
 
-function logout() {
-  session.logout()
+async function logout() {
+  await session.signOut()
   router.push('/login')
 }
 </script>
@@ -58,24 +88,14 @@ function logout() {
         text-color="var(--color-text-primary)"
         active-text-color="var(--color-text-primary)"
       >
-        <el-menu-item index="/dashboard" tabindex="0">工作台</el-menu-item>
-        <el-menu-item index="/vehicles" tabindex="0">整车库存</el-menu-item>
-        <el-menu-item index="/purchases" tabindex="0">采购入库</el-menu-item>
-        <el-menu-item index="/sales-orders" tabindex="0">销售订单</el-menu-item>
-        <el-menu-item index="/finance/cashier" tabindex="0">出纳复核</el-menu-item>
-        <el-menu-item index="/finance/payables" tabindex="0">应付管理</el-menu-item>
-        <el-menu-item index="/finance/invoices" tabindex="0">发票管理</el-menu-item>
-        <el-menu-item index="/crm/leads" tabindex="0">CRM 线索</el-menu-item>
-        <el-menu-item index="/crm/care-tasks" tabindex="0">CRM 关怀任务</el-menu-item>
-        <el-menu-item index="/crm/appointments" tabindex="0">CRM 预约</el-menu-item>
-        <el-menu-item index="/crm/roi" tabindex="0">CRM 渠道 ROI</el-menu-item>
-        <el-menu-item index="/aftersales/work-orders" tabindex="0">售后工单</el-menu-item>
-        <el-menu-item index="/aftersales/parts" tabindex="0">配件库存</el-menu-item>
-        <el-menu-item index="/aftersales/transfers" tabindex="0">配件调拨</el-menu-item>
-        <el-menu-item index="/aftersales/stocktakes" tabindex="0">配件盘点</el-menu-item>
-        <el-menu-item index="/aftersales/purchase-orders" tabindex="0">配件采购</el-menu-item>
-        <el-menu-item index="/support-grants" tabindex="0">技术支持授权</el-menu-item>
-        <el-menu-item index="/approvals" tabindex="0">审批中心</el-menu-item>
+        <el-menu-item
+          v-for="item in menuItems.filter((entry) => entry.visible)"
+          :key="item.path"
+          :index="item.path"
+          tabindex="0"
+        >
+          {{ item.label }}
+        </el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>

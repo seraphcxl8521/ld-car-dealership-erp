@@ -28,6 +28,13 @@ import CrmLeadsView from '../views/crm/CrmLeadsView.vue'
 import CrmCareTasksView from '../views/crm/CrmCareTasksView.vue'
 import CrmAppointmentsView from '../views/crm/CrmAppointmentsView.vue'
 import CrmRoiView from '../views/crm/CrmRoiView.vue'
+import VehicleTransfersView from '../views/vehicle/VehicleTransfersView.vue'
+import AccountingPeriodsView from '../views/finance/AccountingPeriodsView.vue'
+import RefundsView from '../views/finance/RefundsView.vue'
+import ReconciliationView from '../views/finance/ReconciliationView.vue'
+import UsersView from '../views/iam/UsersView.vue'
+import CatalogView from '../views/master/CatalogView.vue'
+import CustomersView from '../views/master/CustomersView.vue'
 import { useSessionStore } from '../stores/session'
 import { usePlatformSessionStore } from '../stores/platformSession'
 
@@ -43,12 +50,19 @@ const router = createRouter({
         { path: '', redirect: '/dashboard' },
     { path: 'dashboard', component: DashboardView },
         { path: 'vehicles', component: VehicleListView },
+        { path: 'vehicle/transfers', component: VehicleTransfersView },
         { path: 'purchases', component: PurchaseInboundView },
         { path: 'sales-orders', component: SalesOrderListView },
         { path: 'sales-orders/:id', component: SalesOrderDetailView },
         { path: 'finance/cashier', component: CashierReviewView },
         { path: 'finance/payables', component: PayablesView },
         { path: 'finance/invoices', component: InvoicesView },
+        { path: 'finance/periods', component: AccountingPeriodsView },
+        { path: 'finance/refunds', component: RefundsView },
+        { path: 'finance/reconciliation', component: ReconciliationView },
+        { path: 'iam/users', component: UsersView },
+        { path: 'master/catalog', component: CatalogView },
+        { path: 'master/customers', component: CustomersView },
         { path: 'crm/leads', component: CrmLeadsView },
         { path: 'crm/care-tasks', component: CrmCareTasksView },
         { path: 'crm/appointments', component: CrmAppointmentsView },

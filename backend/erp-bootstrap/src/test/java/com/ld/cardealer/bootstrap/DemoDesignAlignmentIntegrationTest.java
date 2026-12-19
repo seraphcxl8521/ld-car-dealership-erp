@@ -138,13 +138,15 @@ class DemoDesignAlignmentIntegrationTest {
     @Test
     void financeDeliveryKeepsLoanUnpaidAndPaidAmountDoesNotCountLoan() throws Exception {
         String sales = login(1001, "sales-a1");
+        String keeper = login(1001, "parts-a1");
+        String advisor = login(1001, "sa-a1");
         String cashier = login(1001, "cashier-a1");
         String gm = login(1001, "gm-a1");
         String gfinance = login(1001, "gfinance-a");
 
         String vin = "VIN-ALIGN-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
-                .header("Authorization", "Bearer " + sales)
+                .header("Authorization", "Bearer " + keeper)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"vin":"%s","vehicleSkuId":4001,"purchasePriceCents":14500000}
@@ -159,7 +161,7 @@ class DemoDesignAlignmentIntegrationTest {
                         """.formatted(vehicleId)));
         long orderId = order.get("id").asLong();
         body(post("/api/vehicles/" + vehicleId + "/pdi?status=PASSED")
-                .header("Authorization", "Bearer " + sales));
+                .header("Authorization", "Bearer " + advisor));
         JsonNode detail = body(get("/api/sales-orders/" + orderId)
                 .header("Authorization", "Bearer " + sales));
         assertThat(detail.get("receivables")).hasSize(2);
@@ -203,9 +205,10 @@ class DemoDesignAlignmentIntegrationTest {
     @Test
     void expiredLockIsReleasedOnlyWhenNoPendingCashierPayment() throws Exception {
         String sales = login(1001, "sales-a1");
+        String keeper = login(1001, "parts-a1");
         String vin = "VIN-LOCK-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
-                .header("Authorization", "Bearer " + sales)
+                .header("Authorization", "Bearer " + keeper)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"vin":"%s","vehicleSkuId":4001,"purchasePriceCents":14500000}

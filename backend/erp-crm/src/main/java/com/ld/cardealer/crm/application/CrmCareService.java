@@ -12,6 +12,7 @@ import com.ld.cardealer.crm.infrastructure.CrmCareTaskMapper;
 import com.ld.cardealer.crm.infrastructure.CrmServiceAppointmentMapper;
 import com.ld.cardealer.crm.infrastructure.CrmTouchLogMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.port.CrmReferenceQuery;
 import com.ld.cardealer.infra.port.StoreStaffQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.CustomerFacade;
@@ -77,6 +78,7 @@ public class CrmCareService {
     private final CustomerFacade customerFacade;
     private final CustomerVehicleFacade customerVehicleFacade;
     private final StoreStaffQuery storeStaffQuery;
+    private final CrmReferenceQuery crmReferenceQuery;
     private final CrmMessageProvider messageProvider;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
@@ -84,7 +86,8 @@ public class CrmCareService {
     public CrmCareService(CrmCareRuleMapper ruleMapper, CrmCareTaskMapper taskMapper,
                           CrmTouchLogMapper touchLogMapper, CrmServiceAppointmentMapper appointmentMapper,
                           CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
-                          StoreStaffQuery storeStaffQuery, CrmMessageProvider messageProvider,
+                          StoreStaffQuery storeStaffQuery, CrmReferenceQuery crmReferenceQuery,
+                          CrmMessageProvider messageProvider,
                           AuditService auditService, JdbcTemplate jdbcTemplate) {
         this.ruleMapper = ruleMapper;
         this.taskMapper = taskMapper;
@@ -93,6 +96,7 @@ public class CrmCareService {
         this.customerFacade = customerFacade;
         this.customerVehicleFacade = customerVehicleFacade;
         this.storeStaffQuery = storeStaffQuery;
+        this.crmReferenceQuery = crmReferenceQuery;
         this.messageProvider = messageProvider;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
@@ -380,22 +384,15 @@ public class CrmCareService {
         if (vehicle.getVehicleSkuId() == null) {
             return false;
         }
-        List<String> fuel = jdbcTemplate.queryForList("""
-                SELECT fuel_type FROM mst_vehicle_sku WHERE tenant_id = ? AND id = ?
-                """, String.class, rule.getTenantId(), vehicle.getVehicleSkuId());
-        return !fuel.isEmpty() && rule.getFuelType().equals(fuel.getFirst());
+        return rule.getFuelType().equals(crmReferenceQuery.fuelType(
+                rule.getTenantId(), vehicle.getVehicleSkuId()));
     }
 
     private Long resolveBrandId(long tenantId, Long vehicleSkuId) {
         if (vehicleSkuId == null) {
             return null;
         }
-        List<Long> ids = jdbcTemplate.queryForList("""
-                SELECT spu.brand_id FROM mst_vehicle_sku sku
-                JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = sku.tenant_id
-                WHERE sku.tenant_id = ? AND sku.id = ?
-                """, Long.class, tenantId, vehicleSkuId);
-        return ids.isEmpty() ? null : ids.getFirst();
+        return crmReferenceQuery.brandId(tenantId, vehicleSkuId);
     }
 
     private LocalDate computeDueDate(CrmCareRule rule, CustomerVehicle vehicle,
@@ -816,13 +813,7 @@ public class CrmCareService {
     }
 
     private void requireActiveStaff(long tenantId, long storeId, long userId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM sys_user u
-                JOIN sys_user_role ur ON ur.user_id = u.id AND ur.tenant_id = u.tenant_id
-                WHERE u.tenant_id = ? AND u.id = ? AND u.status = 'ACTIVE'
-                  AND (ur.scope_store_id = ? OR ur.scope_store_id = 0)
-                """, Long.class, tenantId, userId, storeId);
-        if (count == null || count == 0) {
+        if (!storeStaffQuery.isActiveStaff(tenantId, storeId, userId)) {
             throw BizException.badRequest("Assignee is not active staff of the store");
         }
     }

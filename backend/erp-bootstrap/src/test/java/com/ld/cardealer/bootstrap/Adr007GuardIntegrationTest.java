@@ -44,11 +44,13 @@ class Adr007GuardIntegrationTest {
     @Test
     void deliveryRequiresSignedContractAndCertificateHandling() throws Exception {
         String sales = login(1001, "sales-a1");
+        String keeper = login(1001, "parts-a1");
+        String advisor = login(1001, "sa-a1");
         String cashier = login(1001, "cashier-a1");
 
         String vin = "VIN-GUARD-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
-                .header("Authorization", "Bearer " + sales)
+                .header("Authorization", "Bearer " + keeper)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"vin\":\"%s\",\"vehicleSkuId\":4001,\"purchasePriceCents\":14500000}"
                         .formatted(vin)));
@@ -61,7 +63,7 @@ class Adr007GuardIntegrationTest {
                         .formatted(vehicleId)));
         long orderId = order.get("id").asLong();
         body(post("/api/vehicles/" + vehicleId + "/pdi?status=PASSED")
-                .header("Authorization", "Bearer " + sales));
+                .header("Authorization", "Bearer " + advisor));
 
         jdbcTemplate.update("DELETE FROM ext_esign_contract WHERE tenant_id = 1001 AND biz_type = 'VEHICLE_SALES' AND biz_id = ?", orderId);
         mockMvc.perform(post("/api/sales-orders/" + orderId + "/deliver")
@@ -139,13 +141,15 @@ class Adr007GuardIntegrationTest {
     @Test
     void specialDeliveryCannotBeBypassedAndFinanceBalanceStaysUnpaid() throws Exception {
         String sales = login(1001, "sales-a1");
+        String keeper = login(1001, "parts-a1");
+        String advisor = login(1001, "sa-a1");
         String cashier = login(1001, "cashier-a1");
         String gm = login(1001, "gm-a1");
         String gfinance = login(1001, "gfinance-a");
 
         String vin = "VIN-FIN-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
-                .header("Authorization", "Bearer " + sales)
+                .header("Authorization", "Bearer " + keeper)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"vin\":\"%s\",\"vehicleSkuId\":4001,\"purchasePriceCents\":14500000}"
                         .formatted(vin)));
@@ -158,7 +162,7 @@ class Adr007GuardIntegrationTest {
                          "paymentMethod":"FINANCE","financeApprovalFileId":99991}
                         """.formatted(vehicleId)));
         long orderId = order.get("id").asLong();
-        body(post("/api/vehicles/" + vehicleId + "/pdi?status=PASSED").header("Authorization", "Bearer " + sales));
+        body(post("/api/vehicles/" + vehicleId + "/pdi?status=PASSED").header("Authorization", "Bearer " + advisor));
 
         mockMvc.perform(post("/api/sales-orders/" + orderId + "/deliver")
                         .header("Authorization", "Bearer " + sales))
@@ -202,6 +206,7 @@ class Adr007GuardIntegrationTest {
     @Test
     void accountingPeriodGuardAndMarginAreEnforced() throws Exception {
         String sales = login(1001, "sales-a1");
+        String keeper = login(1001, "parts-a1");
         String gfinance = login(1001, "gfinance-a");
 
         TenantContext.CurrentUser storeUser = new TenantContext.CurrentUser(
@@ -222,7 +227,7 @@ class Adr007GuardIntegrationTest {
 
         String vin = "VIN-PERIOD-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
-                .header("Authorization", "Bearer " + sales)
+                .header("Authorization", "Bearer " + keeper)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"vin\":\"%s\",\"vehicleSkuId\":4001,\"purchasePriceCents\":14500000}"
                         .formatted(vin)));
@@ -231,7 +236,7 @@ class Adr007GuardIntegrationTest {
         body(post("/api/finance/accounting-periods/2026-12/close")
                 .header("Authorization", "Bearer " + gfinance));
         mockMvc.perform(post("/api/purchases/inbound")
-                        .header("Authorization", "Bearer " + sales)
+                        .header("Authorization", "Bearer " + keeper)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"vin\":\"%s\",\"vehicleSkuId\":4001,\"purchasePriceCents\":14500000}"
                                 .formatted("VIN-CLOSED-" + System.nanoTime())))
@@ -260,7 +265,7 @@ class Adr007GuardIntegrationTest {
                 WHERE tenant_id = 1001 AND store_id = 1101 AND period_month = '2026-12'
                 """, String.class)).isEqualTo("REOPENED");
         body(post("/api/purchases/inbound")
-                .header("Authorization", "Bearer " + sales)
+                .header("Authorization", "Bearer " + keeper)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"vin\":\"%s\",\"vehicleSkuId\":4001,\"purchasePriceCents\":14500000}"
                         .formatted("VIN-REOPEN-" + System.nanoTime())));

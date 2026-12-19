@@ -26,13 +26,16 @@ public class AccountingPeriodService implements PeriodPolicy {
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
     private final ApprovalFacade approvalFacade;
+    private final ReconciliationService reconciliationService;
 
     public AccountingPeriodService(AccountingPeriodMapper accountingPeriodMapper, AuditService auditService,
-                                   JdbcTemplate jdbcTemplate, ApprovalFacade approvalFacade) {
+                                   JdbcTemplate jdbcTemplate, ApprovalFacade approvalFacade,
+                                   ReconciliationService reconciliationService) {
         this.accountingPeriodMapper = accountingPeriodMapper;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
         this.approvalFacade = approvalFacade;
+        this.reconciliationService = reconciliationService;
     }
 
     @Override
@@ -76,6 +79,21 @@ public class AccountingPeriodService implements PeriodPolicy {
                 .eq(AccountingPeriod::getPeriodMonth, periodMonth));
     }
 
+    public List<AccountingPeriod> listPeriods(String status) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        LambdaQueryWrapper<AccountingPeriod> query = new LambdaQueryWrapper<AccountingPeriod>()
+                .eq(AccountingPeriod::getTenantId, current.tenantId())
+                .orderByDesc(AccountingPeriod::getPeriodMonth)
+                .orderByAsc(AccountingPeriod::getStoreId);
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
+            query.eq(AccountingPeriod::getStoreId, current.currentStoreId());
+        }
+        if (status != null && !status.isBlank()) {
+            query.eq(AccountingPeriod::getStatus, status.trim().toUpperCase());
+        }
+        return accountingPeriodMapper.selectList(query);
+    }
+
     private AccountingPeriod createOpen(long storeId, String periodMonth) {
         TenantContext.CurrentUser current = TenantContext.require();
         synchronized (AccountingPeriodService.class) {
@@ -106,6 +124,20 @@ public class AccountingPeriodService implements PeriodPolicy {
         }
         if (!"OPEN".equals(period.getStatus()) && !"REOPENED".equals(period.getStatus())) {
             throw BizException.conflict("Accounting period cannot be closed from " + period.getStatus());
+        }
+        Long pendingCashier = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM fin_payment_order
+                WHERE tenant_id = ? AND store_id = ? AND status = 'PENDING_CASHIER_CONFIRM'
+                  AND created_at >= ? AND created_at < ?
+                """, Long.class, current.tenantId(), storeId,
+                YearMonth.parse(periodMonth).atDay(1).atStartOfDay(),
+                YearMonth.parse(periodMonth).plusMonths(1).atDay(1).atStartOfDay());
+        if (pendingCashier != null && pendingCashier > 0) {
+            throw BizException.conflict("Cannot close period with pending cashier confirmations");
+        }
+        long openDiffs = reconciliationService.openDiffCount(storeId, YearMonth.parse(periodMonth));
+        if (openDiffs > 0) {
+            throw BizException.conflict("Cannot close period with OPEN reconciliation differences");
         }
         period.setStatus("CLOSED");
         period.setClosedBy(current.userId());

@@ -13,7 +13,8 @@
 | `frontend-mobile/` | 移动端 H5 / 小程序（库管扫码、售后接车环检拍照、销售移动跟进） | Vue 3 + TypeScript + Vite + Pinia + Vant（H5）或 uni-app（同时覆盖 H5 与微信小程序，初始化脚手架时二选一并锁定） |
 
 - **包管理器与锁文件**：推荐 `pnpm`（锁定 `pnpm-lock.yaml`），Node.js 使用 LTS 版本（20+）。
-- **构建与类型检查命令（当前 Demo）**：`pnpm run typecheck`、`pnpm run build`、`pnpm dev`；E2E 使用 `e2e/` 下的 `pnpm exec playwright test`。完整 lint/unit test 尚未配置。
+- **构建与类型检查命令（当前 Demo）**：`pnpm run typecheck`、`pnpm test`、`pnpm run build`、`pnpm dev`；E2E 使用 `e2e/` 下的 `pnpm exec playwright test`。
+- **Phase 2 新增页面（2026-12-19）**：`/vehicle/transfers`、`/finance/periods`、`/finance/refunds`、`/finance/reconciliation`、`/iam/users`、`/master/catalog`、`/master/customers`，均由 `AdminLayout.vue` 按角色控制菜单可见性，样式只使用 `tokens.css` 变量。
 - **前端单元测试（2026-12-19 起）**：`frontend-admin` 已配置 `vitest`（`vite.config.ts` 的 `test.environment = 'jsdom'`），`pnpm test` 运行 `src/**/*.spec.ts`；当前 11 个用例覆盖 `src/utils/theme.ts` 的主题色校验、明暗对比度保护、衍生色生成、主题切换持久化与 DOM 应用。
 - **样式入口与设计 token**：`src/main.ts` 按 `element-plus/dist/index.css` → `src/styles/tokens.css` → `src/styles/overrides.css` 顺序引入；组件样式只通过全局覆盖与 scoped 样式使用 token，禁止新增硬编码色值；业务视图、布局与组件中已无硬编码色值。
 

@@ -11,6 +11,9 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.security.DistributedLock;
+import com.ld.cardealer.infra.security.LockKeys;
+import com.ld.cardealer.infra.security.LockSupport;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -43,17 +47,20 @@ public class AftersalesStocktakeService {
     private final AftPartStockTxnMapper txnMapper;
     private final ApprovalFacade approvalFacade;
     private final AuditService auditService;
+    private final DistributedLock distributedLock;
 
     public AftersalesStocktakeService(JdbcTemplate jdbcTemplate, AftPartStockMapper stockMapper,
                                       AftPartStockBatchMapper batchMapper,
                                       AftPartStockTxnMapper txnMapper,
-                                      ApprovalFacade approvalFacade, AuditService auditService) {
+                                      ApprovalFacade approvalFacade, AuditService auditService,
+                                      DistributedLock distributedLock) {
         this.jdbcTemplate = jdbcTemplate;
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
         this.txnMapper = txnMapper;
         this.approvalFacade = approvalFacade;
         this.auditService = auditService;
+        this.distributedLock = distributedLock;
     }
 
     public List<Map<String, Object>> list() {
@@ -72,13 +79,20 @@ public class AftersalesStocktakeService {
                 SELECT * FROM aft_part_stocktake_item
                 WHERE tenant_id = ? AND stocktake_id = ? ORDER BY id
                 """, current.tenantId(), id);
+        boolean blindInProgress = Boolean.TRUE.equals(order.get("is_blind"))
+                && "IN_PROGRESS".equals(order.get("status"));
+        if (blindInProgress) {
+            for (Map<String, Object> item : items) {
+                item.put("book_qty", null);
+            }
+        }
         return new StocktakeView(order, items);
     }
 
     @Transactional
     public StocktakeView create(CreateStocktakeRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "PARTS_CLERK", "AFTERSALES_MANAGER");
+        requireRole(current, "GROUP_ADMIN", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         String scopeType = request.scopeType() == null ? "FULL" : request.scopeType();
         if (!List.of("FULL", "CATEGORY", "SPOT").contains(scopeType)) {
             throw BizException.badRequest("Unsupported scopeType");
@@ -90,6 +104,13 @@ public class AftersalesStocktakeService {
         if (warehouseCount == null || warehouseCount == 0) {
             throw BizException.notFound("Warehouse not found in the current store");
         }
+        DistributedLock.LockHandle lockHandle = distributedLock.tryAcquire(
+                LockKeys.stocktakeWarehouse(current.tenantId(), current.currentStoreId(),
+                        request.warehouseId()), Duration.ofSeconds(15));
+        if (lockHandle == null) {
+            throw BizException.conflict("Stocktake is being created by another request; retry later");
+        }
+        LockSupport.releaseAfterTransaction(lockHandle);
         List<Map<String, Object>> stocks = jdbcTemplate.queryForList("""
                 SELECT * FROM aft_part_stock
                 WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ?
@@ -134,7 +155,7 @@ public class AftersalesStocktakeService {
     @Transactional
     public StocktakeView count(long id, CountRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "PARTS_CLERK", "AFTERSALES_MANAGER");
+        requireRole(current, "GROUP_ADMIN", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         Map<String, Object> order = requireOrder(current, id);
         if (!"IN_PROGRESS".equals(order.get("status"))) {
             throw BizException.conflict("Stocktake is not IN_PROGRESS");
@@ -167,7 +188,7 @@ public class AftersalesStocktakeService {
     @Transactional
     public StocktakeView submit(long id) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "PARTS_CLERK", "AFTERSALES_MANAGER");
+        requireRole(current, "GROUP_ADMIN", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         Map<String, Object> order = requireOrder(current, id);
         if (!"IN_PROGRESS".equals(order.get("status"))) {
             throw BizException.conflict("Stocktake is not IN_PROGRESS");
@@ -263,13 +284,25 @@ public class AftersalesStocktakeService {
                 SELECT * FROM aft_part_stocktake_item
                 WHERE tenant_id = ? AND stocktake_id = ? ORDER BY id
                 """, tenantId, stocktakeId);
+        List<DistributedLock.LockHandle> locks = LockSupport.acquireAll(distributedLock,
+                items.stream().map(item -> LockKeys.partStockBySku(tenantId, storeId,
+                        ((Number) item.get("part_sku_id")).longValue())).toList(), Duration.ofSeconds(15));
+        try {
+            applyAdjustmentInternal(tenantId, order, items);
+        } finally {
+            LockSupport.releaseAll(locks);
+        }
+    }
+
+    private void applyAdjustmentInternal(long tenantId, Map<String, Object> order,
+                                         List<Map<String, Object>> items) {
+        long stocktakeId = ((Number) order.get("id")).longValue();
+        long storeId = ((Number) order.get("store_id")).longValue();
+        long warehouseId = ((Number) order.get("warehouse_id")).longValue();
         long totalDiff = 0;
         LocalDateTime now = LocalDateTime.now();
         for (Map<String, Object> item : items) {
             int diffQty = item.get("diff_qty") == null ? 0 : ((Number) item.get("diff_qty")).intValue();
-            if (diffQty == 0) {
-                continue;
-            }
             long skuId = ((Number) item.get("part_sku_id")).longValue();
             AftPartStock stock = requireStock(tenantId, storeId, warehouseId, skuId);
             if (diffQty < 0) {
@@ -284,7 +317,7 @@ public class AftersalesStocktakeService {
                                 UPDATE aft_part_stocktake_item SET diff_cost_cents = ?
                                 WHERE tenant_id = ? AND id = ?
                                 """, lossCost, tenantId, item.get("id"));
-            } else {
+            } else if (diffQty > 0) {
                 long gainCost = fifoGain(tenantId, storeId, warehouseId, skuId, diffQty, stocktakeId,
                         order, now);
                 stock.setOnHandQty(stock.getOnHandQty() + diffQty);
@@ -366,10 +399,18 @@ public class AftersalesStocktakeService {
                 WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ? AND part_sku_id = ?
                 ORDER BY received_at DESC, id DESC LIMIT 1
                 """, tenantId, storeId, warehouseId, skuId);
+        long unitCost;
         if (latest.isEmpty()) {
-            throw BizException.conflict("No historical batch cost for stocktake gain of SKU " + skuId);
+            List<Long> refCosts = jdbcTemplate.queryForList("""
+                    SELECT ref_cost_cents FROM mst_part_sku WHERE tenant_id = ? AND id = ?
+                    """, Long.class, tenantId, skuId);
+            if (refCosts.isEmpty() || refCosts.getFirst() == null) {
+                throw BizException.conflict("No historical batch or reference cost for stocktake gain of SKU " + skuId);
+            }
+            unitCost = refCosts.getFirst();
+        } else {
+            unitCost = ((Number) latest.getFirst().get("unit_cost_cents")).longValue();
         }
-        long unitCost = ((Number) latest.getFirst().get("unit_cost_cents")).longValue();
         long totalCost = unitCost * qty;
         AftPartStockBatch batch = new AftPartStockBatch();
         batch.setId(IdWorker.getId());
@@ -426,8 +467,15 @@ public class AftersalesStocktakeService {
                 WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ? AND part_sku_id = ?
                 ORDER BY received_at DESC, id DESC LIMIT 1
                 """, current.tenantId(), current.currentStoreId(), warehouseId, skuId);
-        long unitCost = latest.isEmpty() ? 0
-                : ((Number) latest.getFirst().get("unit_cost_cents")).longValue();
+        long unitCost;
+        if (latest.isEmpty()) {
+            List<Long> refCosts = jdbcTemplate.queryForList("""
+                    SELECT ref_cost_cents FROM mst_part_sku WHERE tenant_id = ? AND id = ?
+                    """, Long.class, current.tenantId(), skuId);
+            unitCost = refCosts.isEmpty() || refCosts.getFirst() == null ? 0 : refCosts.getFirst();
+        } else {
+            unitCost = ((Number) latest.getFirst().get("unit_cost_cents")).longValue();
+        }
         return Math.abs((long) diffQty * unitCost);
     }
 

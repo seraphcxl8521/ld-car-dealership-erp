@@ -1,5 +1,6 @@
 package com.ld.cardealer.master.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDate;
@@ -13,6 +14,11 @@ public class Customer {
     private String customerNo;
     private String customerName;
     private String mobile;
+    private String idCardNo;
+    @JsonIgnore
+    private String mobileHash;
+    @JsonIgnore
+    private String idCardHash;
     private String customerType;
     private LocalDate birthday;
     private Long sourceStoreId;
@@ -61,6 +67,19 @@ public class Customer {
     public void setMobile(String mobile) {
         this.mobile = mobile;
     }
+
+    public String getIdCardNo() {
+        return idCardNo;
+    }
+
+    public void setIdCardNo(String idCardNo) {
+        this.idCardNo = idCardNo;
+    }
+
+    public String getMobileHash() { return mobileHash; }
+    public void setMobileHash(String mobileHash) { this.mobileHash = mobileHash; }
+    public String getIdCardHash() { return idCardHash; }
+    public void setIdCardHash(String idCardHash) { this.idCardHash = idCardHash; }
 
     public String getCustomerType() { return customerType; }
     public void setCustomerType(String customerType) { this.customerType = customerType; }

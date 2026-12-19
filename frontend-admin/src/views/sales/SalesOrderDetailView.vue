@@ -6,9 +6,15 @@ import { api } from '../../api/client'
 import type { PaymentOrder, SalesOrderDetail, VehicleUnit } from '../../api/types'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useSessionStore } from '../../stores/session'
 
 const route = useRoute()
 const router = useRouter()
+const session = useSessionStore()
+const canMarkPdi = computed(() => {
+  const roles = session.user?.roles ?? []
+  return ['GROUP_ADMIN', 'AFTERSALES_MANAGER', 'QC_INSPECTOR', 'STORE_GM', 'SERVICE_ADVISOR'].some((role) => roles.includes(role))
+})
 const detail = ref<SalesOrderDetail | null>(null)
 const vehicle = ref<VehicleUnit | null>(null)
 const transfer = reactive({ amountCents: 0, voucherNote: '银行回单已上传（演示）' })
@@ -175,7 +181,7 @@ onMounted(load)
             </el-descriptions-item>
           </el-descriptions>
           <el-button
-            v-if="vehicle && vehicle.pdiStatus !== 'PASSED'"
+            v-if="vehicle && vehicle.pdiStatus !== 'PASSED' && canMarkPdi"
             class="pdi-btn"
             :loading="pdiLoading"
             @click="markPdi"

@@ -10,7 +10,10 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockBatchMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.finance.api.PayableFacade;
+import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -42,17 +45,22 @@ public class AftersalesTransferService {
     private final AftPartStockTxnMapper txnMapper;
     private final ApprovalFacade approvalFacade;
     private final AuditService auditService;
+    private final ReceivableFacade receivableFacade;
+    private final PayableFacade payableFacade;
 
     public AftersalesTransferService(JdbcTemplate jdbcTemplate, AftPartStockMapper stockMapper,
                                      AftPartStockBatchMapper batchMapper,
                                      AftPartStockTxnMapper txnMapper,
-                                     ApprovalFacade approvalFacade, AuditService auditService) {
+                                     ApprovalFacade approvalFacade, AuditService auditService,
+                                     ReceivableFacade receivableFacade, PayableFacade payableFacade) {
         this.jdbcTemplate = jdbcTemplate;
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
         this.txnMapper = txnMapper;
         this.approvalFacade = approvalFacade;
         this.auditService = auditService;
+        this.receivableFacade = receivableFacade;
+        this.payableFacade = payableFacade;
     }
 
     public List<Map<String, Object>> list() {
@@ -77,7 +85,7 @@ public class AftersalesTransferService {
     @Transactional
     public TransferView create(CreateTransferRequest request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "PARTS_CLERK", "AFTERSALES_MANAGER");
+        requireRole(current, "GROUP_ADMIN", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         if (request.items() == null || request.items().isEmpty()) {
             throw BizException.badRequest("At least one transfer item is required");
         }
@@ -194,9 +202,10 @@ public class AftersalesTransferService {
     }
 
     @Transactional
+    @PeriodGuard
     public TransferView ship(long id) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "PARTS_CLERK", "AFTERSALES_MANAGER");
+        requireRole(current, "GROUP_ADMIN", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         Map<String, Object> order = requireOrder(current, id);
         if (current.currentStoreId() != ((Number) order.get("from_store_id")).longValue()) {
             throw BizException.forbidden("Only the from-store can ship this transfer");
@@ -319,9 +328,10 @@ public class AftersalesTransferService {
     }
 
     @Transactional
+    @PeriodGuard
     public TransferView receive(long id) {
         TenantContext.CurrentUser current = TenantContext.require();
-        requireRole(current, "GROUP_ADMIN", "PARTS_CLERK", "AFTERSALES_MANAGER");
+        requireRole(current, "GROUP_ADMIN", "WAREHOUSE_KEEPER", "AFTERSALES_MANAGER");
         Map<String, Object> order = requireOrder(current, id);
         if (current.currentStoreId() != ((Number) order.get("to_store_id")).longValue()) {
             throw BizException.forbidden("Only the to-store can receive this transfer");
@@ -424,6 +434,12 @@ public class AftersalesTransferService {
                     UPDATE aft_part_transfer_order_item
                     SET received_qty = qty WHERE tenant_id = ? AND id = ?
                     """, current.tenantId(), item.get("id"));
+        }
+        long fromStore = ((Number) order.get("from_store_id")).longValue();
+        long totalCost = ((Number) order.get("total_cost_cents")).longValue();
+        if (totalCost > 0) {
+            receivableFacade.createForTransfer(current.tenantId(), fromStore, toStore, id, totalCost);
+            payableFacade.createForTransfer(current.tenantId(), toStore, fromStore, id, totalCost);
         }
         jdbcTemplate.update("""
                 UPDATE aft_part_transfer_order SET status = 'RECEIVED' WHERE tenant_id = ? AND id = ?

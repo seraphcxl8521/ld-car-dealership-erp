@@ -1,7 +1,7 @@
 # Security
 
 > 职责：记录安全、隐私、权限和数据保护约束。
-> 当前状态：架构级安全基线已定稿（基线日期：2026-12-17）。Demo 已落地 TenantLineInnerInterceptor、数据权限分类拦截器、门店品牌授权、基础角色权限与操作审计；完整 RBAC 管理界面、字段级 PII 加密、限流防机器人、平台支持授权和专项安全测试仍在目标范围。本文不是对外漏洞披露政策。
+> 当前状态：架构级安全基线已定稿（基线日期：2026-12-17）。截至 2026-12-19，Phase 1B 已落地 HS256 JWT + Refresh Token 轮换、`token_version` 秒级踢下线、登出与 Refresh Token 黑名单、Redis/内存双模式分布式锁与滑动窗口限流、登录连续 5 次失败锁定 15 分钟、客户手机号/身份证 AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；生产强制读取 `APP_JWT_SECRET` / `APP_CRYPTO_MASTER_KEY`。完整 RBAC 管理界面、AJ-Captcha 人机挑战、高敏接口小时/日累计配额与专项安全验收仍在目标范围。
 
 ## 仓库级安全底线
 
@@ -23,14 +23,16 @@
 ## 认证与账号安全
 
 - **登录方式**：支持自建员工账号（手机号 + 强密码哈希 `BCrypt`/`Argon2`）与**企业微信 / 钉钉扫码登录**；无公开自注册，员工账号由租户管理员创建或经组织同步生成。
-- **会话管理**：采用短时效 Access Token + Refresh Token（配合 Redis 存储会话状态/黑名单），支持员工离职或企微/钉钉同步禁用后**立即踢下线**。
+- **会话管理**：当前为无第三方依赖的 HS256 JWT：Access Token 有效期 2h（含 `jti`/`sub`/`tid`/`sid`/`tv`/`act`），Refresh Token 有效期 7d，`POST /api/auth/refresh` 单次轮换并作废旧 Refresh Token；`POST /api/auth/logout` 写入 Access/Refresh `jti` 黑名单并撤销 `sys_user_session`；`AuthService.revokeUserTokens(tenantId, userId)` 递增 `sys_user.token_version` 并撤销会话，`AuthInterceptor` 每次请求校验签名、过期、黑名单、会话撤销状态与 `token_version`，实现秒级踢下线。
+- **双模式状态存储**：`erp.redis.enabled=true`（`prod` / `local-docker`）使用 `StringRedisTemplate` + Lua 原子脚本实现 `DistributedLock`、`RateLimiter`、`SecurityStateStore`；`erp.redis.enabled=false`（`demo` / H2 测试）使用线程安全内存等价实现，并关闭 Redis 自动配置。生产 `application-prod.yml` 必须提供 `${REDIS_HOST}`、`${REDIS_PORT}`、`${REDIS_PASSWORD}`、`${APP_JWT_SECRET}`、`${APP_CRYPTO_MASTER_KEY}`，无默认回退。
+- **登录防爆破与限流**：`AuthService.login()` 按 `tenant_id + username` 统计连续密码失败，达到 5 次后锁定 15 分钟（窗口内失败会续期），登录成功清零；`ApiRateLimitInterceptor` 对登录入口按 IP 做滑动窗口限流、对普通 API 按令牌摘要做读写分档滑动窗口限流，超限返回 `429 Too Many Requests` 与 `Retry-After`，阈值可通过 `erp.security.*` 配置覆盖。
 - **多端隔离**：PC 端与移动端 Token 独立签发与撤销，互相不影响。
 - **接口限流、防机器人与防拖库防护（纯应用层：Nginx + Spring Boot `erp-infra` + Docker Redis）**：
   1. **防误杀门店共享出口 IP**：Nginx 仅做连接数与恶意扫描兜底；业务限流在 Spring Boot 过滤层通过 **Redis + Lua 滑动窗口**按 `tenant_id + user_id + endpoint` 精细计数，避免 4S 店全店员工共用同一宽带公网 IP 被误伤（未来若遇公网大流量 DDoS 可按需引入 ALB + WAF）。
   2. **三级接口限流与高敏防拖库配额**：
      - **公开/认证入口**（登录、短信验证码、C 端外链）：IP + 账号双维度限流，连续失败或高频触发行为滑块验证码（一期锁定开源 **AJ-Captcha**，内嵌于 `erp-backend`）。
      - **高敏/高成本接口**（查看客户明文 PII、Excel 导出、行驶证/VIN OCR、电子签章/支付下单）：除 QPS 限流外叠加**小时/日累计配额**（如单人查明文 ≤30 次/h、≤100 次/天），防止离职前脚本低频缓慢拖库。
-     - **普通业务接口**：按 `user_id` 滑动窗口限流（默认读 60 次/10s、写 20 次/10s，可配置）+ 关键写接口防重放幂等键。
+     - **普通业务接口**：Phase 1B Demo 默认按令牌摘要限流（读 600 次/10s、写 200 次/10s，可经 `erp.security.api-read-limit` / `api-write-limit` / `api-rate-window-seconds` 覆盖）；生产目标为按 `user_id` 滑动窗口限流并叠加关键写接口防重放幂等键，阈值待真实流量压测调优。
   3. **三级阶梯处置与实时告警**：
      - **轻度偶发超频** → 返回 `429 Too Many Requests`（带 `Retry-After`）。
      - **持续高频 / 命中高敏阈值** → 返回人机挑战码，前端弹出行为滑块验证码，校验通过放行。
@@ -58,6 +60,12 @@
 - 销售特价审批、退定/退款、未全额到账放车审批
 - 整车跨店调拨、盘盈盘亏核销、配件成本调整
 - 售后工单折让/免单、财务对账手工调账、敏感数据批量导出
+
+## Phase 1B 落地说明（2026-12-19）
+
+- **PII 库内加密**：`erp-infra` 的 `PiiCryptoService` 使用 AES-256-GCM（12 字节随机 IV、128-bit TAG）与 `enc:v1:` 前缀；密钥由 `erp.crypto.master-key` 经 HMAC-SHA256 按用途派生，不使用固定 IV。`mst_customer.mobile` / `id_card_no` 写入时加密并保存 `mobile_hash` / `id_card_hash`（HMAC-SHA256 盲索引）供精确查重；列表与 CRM 线索展示脱敏值，`GET /api/master/customers/{id}/pii` 解密返回明文并记 `SENSITIVE_READ` 审计。读取兼容历史未加密 seed 数据。
+- **请求追踪**：`TraceIdFilter` 读取合法 `X-Trace-Id` 或生成 32 位十六进制 traceId，写入 MDC 的 `traceId` 并回传响应头；`AuthInterceptor` 认证后写入 `tenantId`/`storeId`/`userId`，请求结束清理 MDC。`application.yml` 与 `application-prod.yml` 的日志格式输出上述 MDC 字段。
+- **关键库存路径**：整车建单锁车/交车、配件 FIFO 发料/退料/盘点创建与审批调整均接入 `DistributedLock`（Redis 模式 `SET NX PX` + owner token 安全释放 Lua；内存模式 CAS 过期清理），并与既有数据库 `FOR UPDATE`/乐观锁共同防超卖。锁为短事务锁（15s TTL），获取失败返回 409。
 
 ## 待确认项
 

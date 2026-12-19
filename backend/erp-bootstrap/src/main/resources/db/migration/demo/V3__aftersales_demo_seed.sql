@@ -4,7 +4,7 @@ INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_a
     (2011, 1001, 'SERVICE_ADVISOR', '服务顾问', 'STORE', TIMESTAMP '2026-12-19 09:00:00'),
     (2012, 1001, 'TECHNICIAN', '维修技师', 'STORE', TIMESTAMP '2026-12-19 09:00:00'),
     (2013, 1001, 'QC_INSPECTOR', '质检员', 'STORE', TIMESTAMP '2026-12-19 09:00:00'),
-    (2014, 1001, 'PARTS_CLERK', '配件库管', 'STORE', TIMESTAMP '2026-12-19 09:00:00'),
+    (2014, 1001, 'WAREHOUSE_KEEPER', '配件库管', 'STORE', TIMESTAMP '2026-12-19 09:00:00'),
     (2015, 1001, 'AFTERSALES_MANAGER', '售后经理', 'STORE', TIMESTAMP '2026-12-19 09:00:00');
 
 INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at) VALUES

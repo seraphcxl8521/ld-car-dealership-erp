@@ -57,8 +57,8 @@ onMounted(async () => {
         <el-table-column prop="partName" label="配件名称" min-width="160" />
         <el-table-column prop="onHandQty" label="在库" width="80" />
         <el-table-column prop="availableQty" label="可用" width="80" />
-        <el-table-column label="批次成本" width="130">
-          <template #default="{ row }"><MoneyText :cents="row.totalCostCents" /></template>
+        <el-table-column v-if="stocks.some((item) => item.totalCostCents !== null && item.totalCostCents !== undefined)" label="批次成本" width="130">
+          <template #default="{ row }"><MoneyText :cents="row.totalCostCents ?? '0'" /></template>
         </el-table-column>
       </el-table>
     </el-card>
@@ -68,8 +68,8 @@ onMounted(async () => {
         <el-table-column prop="batchNo" label="批次号" min-width="170" />
         <el-table-column prop="sourceType" label="来源" width="120" />
         <el-table-column prop="remainingQty" label="剩余数量" width="100" />
-        <el-table-column label="单位成本" width="120">
-          <template #default="{ row }"><MoneyText :cents="row.unitCostCents" /></template>
+        <el-table-column v-if="batches.some((item) => item.unitCostCents !== null && item.unitCostCents !== undefined)" label="单位成本" width="120">
+          <template #default="{ row }"><MoneyText :cents="row.unitCostCents ?? '0'" /></template>
         </el-table-column>
         <el-table-column prop="receivedAt" label="入库时间" min-width="170" />
       </el-table>

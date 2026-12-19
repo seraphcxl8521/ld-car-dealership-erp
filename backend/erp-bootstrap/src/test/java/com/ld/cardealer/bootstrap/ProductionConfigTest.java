@@ -41,11 +41,59 @@ class ProductionConfigTest {
         Map<String, Object> config = loadYaml("/application-demo.yml");
         Map<String, Object> spring = (Map<String, Object>) config.get("spring");
         Map<String, Object> flyway = (Map<String, Object>) spring.get("flyway");
+        Map<String, Object> erp = (Map<String, Object>) config.get("erp");
+        Map<String, Object> redis = (Map<String, Object>) erp.get("redis");
 
         assertThat(String.valueOf(flyway.get("locations")))
                 .contains("classpath:db/init/demo", "classpath:db/migration/common",
                         "classpath:db/migration/mysql")
                 .doesNotContain("db/seed/demo", "V9001");
+        assertThat(redis).containsEntry("enabled", false);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void productionProfileBindsSecuritySecretsRedisAndTraceableLogging() {
+        Map<String, Object> config = loadYaml("/application-prod.yml");
+        Map<String, Object> spring = (Map<String, Object>) config.get("spring");
+        Map<String, Object> data = (Map<String, Object>) spring.get("data");
+        Map<String, Object> redis = (Map<String, Object>) data.get("redis");
+        Map<String, Object> erp = (Map<String, Object>) config.get("erp");
+        Map<String, Object> redisSwitch = (Map<String, Object>) erp.get("redis");
+        Map<String, Object> jwt = (Map<String, Object>) erp.get("jwt");
+        Map<String, Object> crypto = (Map<String, Object>) erp.get("crypto");
+        Map<String, Object> logging = (Map<String, Object>) config.get("logging");
+        Map<String, Object> pattern = (Map<String, Object>) logging.get("pattern");
+
+        assertThat(redis)
+                .containsEntry("host", "${REDIS_HOST}")
+                .containsEntry("port", "${REDIS_PORT}")
+                .containsEntry("password", "${REDIS_PASSWORD}");
+        assertThat(redisSwitch).containsEntry("enabled", true);
+        assertThat(jwt).containsEntry("secret", "${APP_JWT_SECRET}");
+        assertThat(crypto).containsEntry("master-key", "${APP_CRYPTO_MASTER_KEY}");
+        assertThat(String.valueOf(pattern.get("console")))
+                .contains("traceId", "tenantId", "storeId", "userId");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void localDockerProfileBindsRedisAndSecurityProperties() {
+        Map<String, Object> config = loadYaml("/application-local-docker.yml");
+        Map<String, Object> spring = (Map<String, Object>) config.get("spring");
+        Map<String, Object> data = (Map<String, Object>) spring.get("data");
+        Map<String, Object> redis = (Map<String, Object>) data.get("redis");
+        Map<String, Object> erp = (Map<String, Object>) config.get("erp");
+        Map<String, Object> redisSwitch = (Map<String, Object>) erp.get("redis");
+        Map<String, Object> jwt = (Map<String, Object>) erp.get("jwt");
+        Map<String, Object> crypto = (Map<String, Object>) erp.get("crypto");
+
+        assertThat(String.valueOf(redis.get("host"))).contains("${REDIS_HOST");
+        assertThat(String.valueOf(redis.get("port"))).contains("${REDIS_PORT");
+        assertThat(String.valueOf(redis.get("password"))).contains("${REDIS_PASSWORD");
+        assertThat(redisSwitch).containsEntry("enabled", true);
+        assertThat(String.valueOf(jwt.get("secret"))).contains("${APP_JWT_SECRET");
+        assertThat(String.valueOf(crypto.get("master-key"))).contains("${APP_CRYPTO_MASTER_KEY");
     }
 
     @Test

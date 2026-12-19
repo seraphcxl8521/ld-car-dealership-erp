@@ -88,6 +88,24 @@ public class ReceivableFacade {
                 .orderByAsc(Receivable::getId));
     }
 
+    public Receivable createForTransfer(long tenantId, long storeId, long fromStoreId,
+                                        long transferId, long amountCents) {
+        Receivable ar = new Receivable();
+        ar.setId(IdWorker.getId());
+        ar.setStoreId(storeId);
+        ar.setArNo("AR-TRANSFER-" + transferId);
+        ar.setBizType("TRANSFER");
+        ar.setBizId(transferId);
+        ar.setPayerName("内部应收-门店" + fromStoreId);
+        ar.setFeeCategory("INTERNAL_TRANSFER");
+        ar.setReceivableCents(amountCents);
+        ar.setReceivedCents(0L);
+        ar.setStatus("UNPAID");
+        ar.setCreatedAt(LocalDateTime.now());
+        receivableMapper.insert(ar);
+        return ar;
+    }
+
     public Receivable createForWorkOrder(long tenantId, long storeId, long woId, String arNo,
                                          String payerName, long amountCents) {
         Receivable ar = new Receivable();
