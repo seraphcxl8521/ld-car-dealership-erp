@@ -30,14 +30,16 @@
 
 将 70+ 张业务表归约为 6 类语义清晰、职责不重叠的本原对象：
 
+> 当前 `demo-v1` 落地的是 35 张业务表的垂直切片基线；下表对象映射覆盖目标模型，标 `✓` 的为已在 Demo 基线/代码中有落地的对象，其余按后续阶段推进。
+
 | 本体层级 | 核心对象（Object Types） | 映射物理表（`✓` 为 `demo-v1` 已落地切片） | 本质职责 |
 | --- | --- | --- | --- |
 | **1. 主体与治理边界**<br/>*(Actors & Scope)* | `Tenant`(集团)、`Store`(门店/核算主体)、`Actor`(员工/角色)、`Customer`(客户)、`Supplier`(主机厂/供应商/保司) | `plt_tenant`✓、`sys_store`✓、`sys_user/role`✓、`mst_customer`✓、`mst_supplier` | 界定数据归属、操作身份与独立法人核算主体 |
 | **2. 商品目录与品牌**<br/>*(Catalog & Brand)* | `Brand`(品牌)、`VehicleSPU`(整车车系/SPU)、`VehicleSKU`(整车可售配置/SKU)、`PartSPU`(配件商品族/SPU)、`PartSKU`(配件件号/SKU) | `mst_brand`、`mst_vehicle_spu`、`mst_vehicle_sku`、`mst_part_spu`、`mst_part_sku` | 目录定义与品牌归属；全集团统一编码、审批与定价单位；门店通过 `sys_store_brand` 获得品牌授权 |
 | **3. 核心物理资产**<br/>*(Physical Assets)* | **`VehicleUnit`(物理车，VIN 唯一锚点)**、`PartBatch`(FIFO 物理批次) | `veh_vehicle_unit`✓、`mst_customer_vehicle`✓、`aft_part_stock_batch` | 资产真相源：一台车（VIN）只有一个物理存在，每个配件批次对应一笔真实成本 |
 | **4. 业务意图与履约单据**<br/>*(Intents & Workflows)* | `Lead`(线索)、`PurchaseOrder`✓、`TransferOrder`、`SalesOrder`✓、`Contract`、`WorkOrder`、`CareTask/Appointment` | `crm_lead`、`veh_purchase_order`✓、`sal_order`✓、`ext_esign_contract`、`aft_work_order`、`crm_care_task` | 带显式状态机的业务协作流；电子签章合同为跨业务域通用合同对象 |
-| **5. 不可变事实账本**<br/>*(Immutable Ledgers)* | `VehicleTxn`✓、`PartStockTxn`、`Receivable/Payable`✓、`PaymentTxn`✓、`VehicleCostItem`、`AuditLog`✓ | `veh_vehicle_txn`✓、`aft_part_stock_txn`、`fin_payment_txn`✓、`fin_vehicle_cost_item`、`sys_audit_log`✓ | 只追加不修改（Append-only）；经营结果必须可由账本重算与审计 |
-| **6. 规则与控制门禁**<br/>*(Policies & Gates)* | `ApprovalRule/Instance`(审批门禁)、`CareRule`(关怀规则)、`AccountingPeriod`(会计期间) | `apr_rule/instance`、`crm_care_rule`、`fin_accounting_period` | 拦截高风险动作、控制审批流转与关账期锁定 |
+| **5. 不可变事实账本**<br/>*(Immutable Ledgers)* | `VehicleTxn`✓、`PartStockTxn`、`Receivable/Payable`✓、`PaymentTxn`✓、`VehicleCostItem`、`AuditLog`✓ | `veh_vehicle_txn`✓、`aft_part_stock_txn`、`fin_payment_txn`✓、`fin_vehicle_cost_item`✓、`sys_audit_log`✓ | 只追加不修改（Append-only）；经营结果必须可由账本重算与审计 |
+| **6. 规则与控制门禁**<br/>*(Policies & Gates)* | `ApprovalRule/Instance`(审批门禁)、`CareRule`(关怀规则)、`AccountingPeriod`(会计期间) | `apr_rule/instance`✓、`crm_care_rule`、`fin_accounting_period`✓ | 拦截高风险动作、控制审批流转与关账期锁定 |
 
 ### 3.2 核心语义图谱（以 `VIN` 与 `Customer` 为双主轴）
 

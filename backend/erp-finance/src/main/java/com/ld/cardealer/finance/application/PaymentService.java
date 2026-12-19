@@ -6,6 +6,7 @@ import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.api.ReceivablePaidEvent;
+import com.ld.cardealer.finance.api.VehicleMarginFacade;
 import com.ld.cardealer.finance.domain.PaymentOrder;
 import com.ld.cardealer.finance.domain.PaymentTxn;
 import com.ld.cardealer.finance.domain.Receivable;
@@ -13,6 +14,7 @@ import com.ld.cardealer.finance.infrastructure.PaymentOrderMapper;
 import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
 import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -34,16 +36,19 @@ public class PaymentService {
     private final ReceivableFacade receivableFacade;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
+    private final VehicleMarginFacade vehicleMarginFacade;
 
     public PaymentService(PaymentOrderMapper paymentOrderMapper, PaymentTxnMapper paymentTxnMapper,
                           ReceivableMapper receivableMapper, ReceivableFacade receivableFacade,
-                          AuditService auditService, ApplicationEventPublisher eventPublisher) {
+                          AuditService auditService, ApplicationEventPublisher eventPublisher,
+                          VehicleMarginFacade vehicleMarginFacade) {
         this.paymentOrderMapper = paymentOrderMapper;
         this.paymentTxnMapper = paymentTxnMapper;
         this.receivableMapper = receivableMapper;
         this.receivableFacade = receivableFacade;
         this.auditService = auditService;
         this.eventPublisher = eventPublisher;
+        this.vehicleMarginFacade = vehicleMarginFacade;
     }
 
     public List<PaymentOrder> pendingCashierQueue() {
@@ -90,6 +95,7 @@ public class PaymentService {
     }
 
     @Transactional
+    @PeriodGuard
     public PaymentOrder confirm(long paymentOrderId) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current);

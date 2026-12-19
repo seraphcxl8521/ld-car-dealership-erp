@@ -1,16 +1,16 @@
 # Quality Score
 
 > 职责：给出可核查的质量基线、验证证据和已知缺口，不用主观打分掩盖未验证状态。
-> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，完整 MySQL 业务 E2E 和部分异常场景仍待补（更新日期：2026-12-18）。
+> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；完整 MySQL 业务 E2E 和部分异常场景仍待补（更新日期：2026-12-19）。
 
 ## 当前基线
 
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing | 后端 Maven 测试与 Playwright 主流程通过；跨租户 403、锁超时等异常场景 E2E 待补 |
+| 自动化测试 | Passing | 后端 13 个测试通过（含交车守卫、特批、账期、毛利、品牌授权、权限分类与 Agent 审计）；跨租户 403、锁超时等异常场景 E2E 待补 |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；Vite 单块 >500 kB 告警非阻塞 |
-| 数据与 schema 一致性 | Passing | H2 与 MySQL 8.0.46 空库 Flyway 均通过；35 张表中文注释齐全、0 物理外键、common/demo 结构一致 |
+| 数据与 schema 一致性 | Passing | H2 与 MySQL 8.0.46 空库 Flyway 均通过；35 张表中文注释齐全、0 物理外键；未上线阶段已将 ADR-007 字段并入单一 V1 基线 |
 | 安全与隐私 | Not measured | 已有安全基线与跨租户隔离测试；未完成专项安全验收 |
 | 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
 | 体验与无障碍 | Not measured | Demo 管理端与操作手册已提供；未完成无障碍专项验证 |
@@ -51,13 +51,44 @@ Checks:
 - Started Spring Boot with profile local-docker against erp_verify_demo; Flyway applied only V1__demo_init.sql (1 row, success)
 - GET /actuator/health and /actuator/health/readiness returned UP for both profiles
 - Verified 35 business tables, 0 tables/columns missing Chinese comments, 0 physical foreign keys, no mst_vehicle_model, 15 key tables and 4 key columns present
-- Verified common/demo table and column schema diff is 0; prod plt_tenant=0; demo plt_tenant=2, mst_brand=3, mst_vehicle_sku=3, veh_vehicle_unit=6, sys_user=4; sample MODEL-A / VIN-A1-001 matched
+- Verified common/demo table and column schema diff is 0; prod plt_tenant=0; demo plt_tenant=2; on 2026-12-18 seed had mst_brand=3, mst_vehicle_sku=3, veh_vehicle_unit=6, sys_user=4; sample MODEL-A / VIN-A1-001 matched (superseded by 2026-12-19 five-brand seed)
 Result: all passed
 Unverified / failing:
 - Full Demo API/UI E2E was not re-run against MySQL 8; scope was empty-database initialization, app startup, and health/readiness
 - H2 single-chunk frontend build warning (>500 kB) remains non-blocking
 Follow-up:
 - Run Demo API and Playwright E2E against MySQL 8 for production readiness
+- Add E2E cases for cross-tenant 403 and lock expiry release
+```
+
+> 说明：上一条 2026-12-18 记录保留当时的历史结果；2026-12-19 已将 Demo seed 品牌升级为领克、极氪、吉利、宝马、奔驰（5 个），并合并 V1/V2 为单一 V1 基线。
+
+```text
+Date: 2026-12-19
+Commit: working tree (demo-v1 ADR-007 guard implementation)
+Checks:
+- JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -pl erp-bootstrap -am clean test
+- pnpm run typecheck && pnpm run build
+- Regenerated V1__demo_init.sql from single V1 schema + demo seed
+- Regenerated docs/generated/db-schema.md from single V1 schema
+Result: all passed (13 backend tests: DemoFlowIntegrationTest 2, Adr007GuardIntegrationTest 4, DataPermissionClassificationTest 1, SchemaInitIntegrationTest 3, ProductionConfigTest 3, SchemaDocGenerator 1)
+Scope:
+- Delivery guard requires signed MAIN + latest SUPPLEMENT contract, PDI PASSED, receivable settlement, and certificate IN_STORE/REDEEMED or SPECIAL_DELIVERY approval
+- SPECIAL_DELIVERY supports FINANCE_BALANCE and CERT_DEFERRED with STORE_GM + STORE_FINANCE double approval; delivery_approval_id persisted
+- Certificate deferred flow keeps PLEDGED, then REDEEMED -> HANDED_OVER with sal_delivery_record.certificate_handed_over backfill
+- @PeriodGuard checks accounting period OPEN/REOPENED/CLOSED; current month lazy-created; reopen requires GROUP_FINANCE/GROUP_ADMIN
+- Vehicle margin returns delivery snapshot and dynamic cumulative margin; OEM rebate in later period affects dynamic only
+- Store brand authorization enforced for vehicle inbound; 5 brands seeded: 领克、极氪、吉利、宝马、奔驰
+- Declarative data permission registry classifies all 35 tables; unclassified table fails closed
+- sys_audit_log has actor_type and delegated_by_user_id; TenantContext supports AGENT + delegatedByUserId
+- V1/V2 merged into single V1 baseline because project is not yet live
+Post-merge verification (same day):
+- Playwright main flow passed (1 passed, 8.5s) against freshly seeded H2 demo data
+- MySQL 8.0.46 empty-database verification passed after V1/V2 merge: prod profile applied only V1__init_schema.sql; local-docker profile applied only V1__demo_init.sql; health/readiness UP; 35 tables, 0 missing table/column comments, 0 foreign keys, 5 seeded brands (领克、极氪、吉利、宝马、奔驰), all 5 new columns present; common/demo table diff 0
+Unverified / failing:
+- H2 single-chunk frontend build warning (>500 kB) remains non-blocking
+- Cross-tenant 403 and lock expiry E2E still not covered
+Follow-up:
 - Add E2E cases for cross-tenant 403 and lock expiry release
 ```
 

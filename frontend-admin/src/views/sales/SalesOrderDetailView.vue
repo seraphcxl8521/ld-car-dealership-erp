@@ -14,6 +14,7 @@ const vehicle = ref<VehicleUnit | null>(null)
 const transfer = reactive({ amountCents: 0, voucherNote: '银行回单已上传（演示）' })
 const creating = ref(false)
 const pdiLoading = ref(false)
+const approvalLoading = ref(false)
 
 const orderId = route.params.id as string
 const receivable = computed(() => detail.value?.receivables[0])
@@ -64,6 +65,22 @@ async function markPdi() {
   }
 }
 
+async function requestSpecialDelivery(exceptionTypes: string[]) {
+  approvalLoading.value = true
+  try {
+    await api(`/api/sales-orders/${orderId}/special-delivery`, {
+      method: 'POST',
+      body: JSON.stringify({ exceptionTypes }),
+    })
+    ElMessage.success('特批申请已提交，等待店长与财务审批')
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '提交特批失败')
+  } finally {
+    approvalLoading.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -98,6 +115,12 @@ onMounted(load)
             </el-descriptions-item>
             <el-descriptions-item label="创建时间">{{ detail.order.createdAt }}</el-descriptions-item>
             <el-descriptions-item label="交车时间">{{ detail.order.deliveredAt ?? '-' }}</el-descriptions-item>
+            <el-descriptions-item label="付款方式">
+              {{ detail.order.paymentMethod === 'FINANCE' ? '按揭' : '全款' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="合格证">
+              <StatusTag :status="vehicle?.certStatus ?? 'UNKNOWN'" />
+            </el-descriptions-item>
           </el-descriptions>
           <el-button
             v-if="vehicle && vehicle.pdiStatus !== 'PASSED'"
@@ -154,10 +177,26 @@ onMounted(load)
             description="可以继续 PDI 校验和交车。"
             :closable="false"
           />
+          <div v-if="detail.specialDelivery" class="approval-box">
+            <div class="row">
+              <span>交车特批</span>
+              <StatusTag :status="detail.specialDelivery.approved ? 'APPROVED' : 'PENDING_APPROVAL'" />
+            </div>
+            <p class="note">例外类型：{{ detail.specialDelivery.exceptionTypes.join(' / ') }}</p>
+          </div>
+          <el-button
+            v-if="vehicle && (vehicle.certStatus === 'PLEDGED' || vehicle.certStatus === 'NOT_ARRIVED')
+              && !detail.specialDelivery"
+            class="full"
+            :loading="approvalLoading"
+            @click="requestSpecialDelivery(['CERT_DEFERRED'])"
+          >
+            申请合格证延期特批
+          </el-button>
           <el-button
             class="full deliver"
             type="success"
-            :disabled="!receivable || receivable.status !== 'PAID'"
+            :disabled="!receivable || receivable.status !== 'PAID' || (vehicle?.certStatus === 'PLEDGED' && !detail.specialDelivery?.approved)"
             @click="router.push(`/delivery/${orderId}`)"
           >
             进入交车确认
@@ -209,5 +248,11 @@ h2 {
   font-size: 12px;
   line-height: 1.5;
   margin: 10px 0 0;
+}
+.approval-box {
+  margin-top: 12px;
+  padding: 10px;
+  background: #f7f9fc;
+  border-radius: 8px;
 }
 </style>

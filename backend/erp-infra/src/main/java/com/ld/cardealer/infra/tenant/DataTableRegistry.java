@@ -1,0 +1,58 @@
+package com.ld.cardealer.infra.tenant;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+public final class DataTableRegistry {
+
+    private static final Map<String, DataTableCategory> TABLES = new LinkedHashMap<>();
+    private static final Set<String> TENANT_SHARED_TABLES = Set.of(
+            "plt_tenant", "plt_tenant_plan", "plt_support_grant",
+            "sys_store", "sys_role", "sys_permission", "sys_user", "sys_user_role", "sys_user_session",
+            "sys_audit_log", "mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
+            "mst_part_spu", "mst_part_sku", "mst_customer", "mst_customer_vehicle",
+            "mst_file_object", "sys_store_brand", "ext_esign_contract",
+            "apr_rule"
+    );
+    private static final Set<String> STORE_SINGLE_TABLES = Set.of(
+            "veh_vehicle_unit", "veh_vehicle_txn", "veh_purchase_order",
+            "sal_order", "sal_order_item", "sal_delivery_record",
+            "fin_receivable", "fin_payment_order", "fin_payment_txn",
+            "fin_refund_order", "fin_invoice_record", "fin_vehicle_cost_item", "fin_accounting_period",
+            "apr_instance", "apr_task"
+    );
+    private static final Set<String> STORE_ITEM_INHERITED_TABLES = Set.of(
+            "veh_purchase_order_item", "aft_part_purchase_order_item", "veh_transfer_order_item"
+    );
+    private static final Set<String> COLLABORATIVE_TABLES = Set.of(
+            "veh_transfer_order", "aft_part_transfer_order", "aft_part_purchase_order"
+    );
+
+    static {
+        TENANT_SHARED_TABLES.forEach(table -> TABLES.put(table, table.startsWith("plt_")
+                ? DataTableCategory.PLATFORM : DataTableCategory.TENANT_SHARED));
+        STORE_SINGLE_TABLES.stream()
+                .filter(table -> !STORE_ITEM_INHERITED_TABLES.contains(table))
+                .forEach(table -> TABLES.put(table, DataTableCategory.STORE_SINGLE));
+        STORE_ITEM_INHERITED_TABLES.forEach(table -> TABLES.put(table, DataTableCategory.STORE_ITEM_INHERITED));
+        COLLABORATIVE_TABLES.forEach(table -> TABLES.put(table, DataTableCategory.STORE_COLLABORATIVE));
+    }
+
+    private DataTableRegistry() {
+    }
+
+    public static Map<String, DataTableCategory> tables() {
+        return Collections.unmodifiableMap(TABLES);
+    }
+
+    public static DataTableCategory categoryOf(String tableName) {
+        if (tableName == null) {
+            return null;
+        }
+        return TABLES.get(tableName.toLowerCase(Locale.ROOT));
+    }
+
+}

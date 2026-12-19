@@ -33,7 +33,7 @@ test('manual walkthrough', async ({ browser }) => {
   await sales.goto(`${BASE_URL}/purchases`)
   await shot(sales, '03-purchase-empty')
   const vin = `VIN-MANUAL-${Date.now()}`
-  await sales.getByPlaceholder('例如 VIN-A1-003').fill(vin)
+  await sales.getByPlaceholder('例如 VIN-LYNKCO-03-003').fill(vin)
   await shot(sales, '04-purchase-filled')
   await sales.getByRole('button', { name: '扫码验收入库' }).click()
   await expect(sales.getByText(`VIN ${vin} 已入库，销售可锁车`)).toBeVisible()
@@ -73,8 +73,8 @@ test('manual walkthrough', async ({ browser }) => {
 
   await login(sales, 1002, 'sales-b1')
   await sales.goto(`${BASE_URL}/vehicles`)
-  await expect(sales.getByText('VIN-B1-001')).toBeVisible()
-  await expect(sales.getByText('VIN-A1-001')).toHaveCount(0)
+  await expect(sales.getByText('VIN-LYNKCO-08-001')).toBeVisible()
+  await expect(sales.getByText('VIN-LYNKCO-03-001')).toHaveCount(0)
   await shot(sales, '15-tenant-b-isolation')
 
   await login(sales, 1001, 'admin-a')
@@ -82,13 +82,13 @@ test('manual walkthrough', async ({ browser }) => {
   await sales.locator('.store-select').click()
   await sales.keyboard.press('ArrowDown')
   await sales.keyboard.press('Enter')
-  await expect(sales.getByText('VIN-A2-001')).toBeVisible()
+  await expect(sales.getByText('VIN-LYNKCO-03-002')).toBeVisible()
   await shot(sales, '16-store-a2')
 
   await sales.locator('.store-select').click()
   await sales.keyboard.press('ArrowDown')
   await sales.keyboard.press('Enter')
-  await expect(sales.getByText('VIN-A3-001')).toBeVisible()
+  await expect(sales.getByText('VIN-BENZ-C260-002')).toBeVisible()
   await shot(sales, '17-store-a3')
 
   await salesContext.close()

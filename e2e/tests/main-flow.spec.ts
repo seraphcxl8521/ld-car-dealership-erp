@@ -28,7 +28,7 @@ test('inbound, lock, cashier confirm, PDI, delivery', async ({ browser }) => {
 
   await salesPage.goto(`${BASE_URL}/purchases`)
   const vin = `VIN-E2E-${Date.now()}`
-  await salesPage.getByPlaceholder('例如 VIN-A1-003').fill(vin)
+  await salesPage.getByPlaceholder('例如 VIN-LYNKCO-03-003').fill(vin)
   await salesPage.getByRole('button', { name: '扫码验收入库' }).click()
   await expect(salesPage.getByText(`VIN ${vin} 已入库，销售可锁车`)).toBeVisible()
 

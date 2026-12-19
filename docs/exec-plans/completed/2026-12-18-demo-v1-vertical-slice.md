@@ -1,9 +1,9 @@
 # Demo v1 垂直切片
 
-- 状态：Active
+- 状态：Completed
 - 负责人：Derek Chen
 - 开始日期：2026-12-18
-- 关联规格/设计：[新车销售全流程](../product-specs/vehicle-sales-flow.md)、[采购与验收入库](../product-specs/procurement-and-inbound.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)
+- 关联规格/设计：[新车销售全流程](../../product-specs/vehicle-sales-flow.md)、[采购与验收入库](../../product-specs/procurement-and-inbound.md)、[ARCHITECTURE.md](../../../ARCHITECTURE.md)
 
 ## 目标
 
@@ -15,11 +15,11 @@
 
 ## 背景与约束
 
-- 仓库目前只有产品、架构和流程图文档，没有应用源码。
-- 本机没有 Java、Maven、Docker、MySQL；demo 使用 JDK 21 + Maven、H2 文件库、Vue 3 + Element Plus。
+- 项目已从仅有文档演进为可运行 Demo 垂直切片；当前后端 8 个 Maven 模块，前端 `frontend-admin` 使用 Vue 3 + Element Plus，本机 H2 文件库 + Flyway。
+- 本机已具备 JDK 21 + Maven、Node.js + pnpm、Docker CLI/Colima 与 MySQL 8.0.46 验证能力。
 - H2 只用于本地 demo，不能替代正式 MySQL 8 验证。
 - 不接真实电子签章、支付、OCR、企微/钉钉、OSS。
-- 不引入售后、CRM、审批引擎、平台运营端、移动端页面、Docker Compose、Redis、Outbox。
+- 不引入售后、CRM、完整审批引擎、平台运营端、移动端页面、Redis、Outbox。
 
 ## 范围
 
@@ -63,17 +63,18 @@
 
 - 实际结果：8 个后端 Maven 模块 + Vue PC 管理端 + H2/Flyway + Playwright E2E 已落地；主链路可真实操作。
 - 验证证据：
-  - `JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -f backend/pom.xml test`：通过（1 个集成测试，覆盖跨租户隔离、未复核不计实收、销售不能复核、未 PDI 不能交车）。
+  - `JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -pl erp-bootstrap -am clean test`：通过（13 个测试，覆盖初始化基线、交车守卫、交车特批、账期守卫、双口径毛利、品牌授权、数据权限分类与 Agent 审计）。
   - `pnpm run typecheck && pnpm run build`：通过；构建有单 chunk > 500 kB 提示，非阻塞。
   - `npx playwright test --reporter=line --timeout=30000`：1 passed，覆盖入库、锁车、PDI、线下转账、出纳复核、交车。
   - 直接启动 jar 验证：`GET /api/vehicles` 返回 `id: "5001"` 等字符串 ID，避免 JavaScript 精度丢失。
+  - MySQL 8.0.46 空库验证：`prod` 只执行 `V1__init_schema.sql`、`local-docker` 只执行 `V1__demo_init.sql`，35 表、中文注释齐全、0 外键、5 品牌、新字段存在，两库启动健康。
 - 与计划的偏差：
   - 未实现质损隔离演示字段的完整 UI；实体已保留 `damageStatus`，入库固定为 `NONE`。
   - demo Profile 使用 `db/init/demo/V1__demo_init.sql` 单文件初始化（由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成），生产 Profile 不加载 demo 数据。
-  - 锁车过期扫描当前只扫描演示租户 `1001`，且未在 UI 暴露倒计时配置。
   - `make demo-up` 在 Codex 命令会话结束后，后台进程可能被外层回收；`make verify-e2e` 改用 Playwright 自托管前后端，验证更稳定。
+  - `SPECIAL_DELIVERY` 已落地 店长 + 财务双审批与合格证延期/按揭尾款例外；完整审批中心 UI 不在本轮范围。
 - 遗留技术债：
-  - H2 与 MySQL 8 方言差异未验证。
+  - E2E 尚未覆盖跨租户 403、锁车超时释放和完整特批异常链路。
   - `@AuditLog` 切面只记录动作，未写入 targetId/vin/Diff；业务服务内另写了显式审计记录。
   - 登录会话只支持密码登录，无 Refresh Token、无企微/钉钉。
   - 详情页 `vehicleStatus` 在车辆已交付后会从当前门店列表消失，页面显示 `UNKNOWN`；这是演示数据范围问题。

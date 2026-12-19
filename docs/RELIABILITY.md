@@ -1,7 +1,7 @@
 # Reliability
 
 > 职责：记录运行环境、部署拓扑、监控、备份恢复和故障处理方案。
-> 当前状态：本地 Docker 与阿里云双 ECS + OSS 全容器化生产拓扑已定稿（基线日期：2026-12-18，详见 [ADR-006](design-docs/006-ecs-oss-docker-production-topology.md)）；尚未搭建实际运行环境与演练恢复。
+> 当前状态：本地 Docker 与阿里云双 ECS + OSS 全容器化生产拓扑已定稿（基线日期：2026-12-18，详见 [ADR-006](design-docs/006-ecs-oss-docker-production-topology.md)）；本机 H2 Demo 与 MySQL 8.0.46 空库初始化已验证，生产环境搭建、备份恢复与演练仍属后续工作。
 
 ## 运行环境与部署拓扑
 
@@ -29,7 +29,7 @@
 
 ## 数据库迁移与 Schema 变更
 
-- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`）；后续 DDL 变更从 `V2` 起通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（`V{yyyyMMdd}_{seq}__{desc}.sql`）。
+- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`）；2026-12-19 已在 MySQL 8.0.46 空库验证这两条单基线。后续 DDL 变更从 `V2` 起通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（按 `V{seq}__{desc}.sql` 命名，当前迁移目录保留 `.gitkeep`）。
 - 遵循向后兼容优先原则（先加列/加表，确认新版本稳定后再清理废弃结构），避免大表锁表导致 4S 店白天高峰期业务中断。
 - 每次迁移变更同步重新生成 [docs/generated/db-schema.md](generated/db-schema.md) 并在 CI 校验无漂移。
 

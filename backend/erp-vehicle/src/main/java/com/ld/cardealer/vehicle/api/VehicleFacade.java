@@ -1,5 +1,6 @@
 package com.ld.cardealer.vehicle.api;
 
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import com.ld.cardealer.vehicle.infrastructure.VehicleMapper;
@@ -37,11 +38,16 @@ public class VehicleFacade {
         if (!"NONE".equals(unit.getDamageStatus())) {
             throw BizException.conflict("Vehicle is locked because of transport damage");
         }
+        if (!"PASSED".equals(unit.getPdiStatus()) && "DAMAGED_LOCKED".equals(unit.getDamageStatus())) {
+            throw BizException.conflict("Vehicle is locked because of transport damage");
+        }
         int updated = vehicleMapper.lockVehicle(tenantId, vehicleId, unit.getVersion(),
                 "SALES_LOCKED", "SALES_ORDER", orderId, expireAt);
         if (updated == 0) {
             throw BizException.conflict("Vehicle was changed by another session; refresh and retry");
         }
+        writeTxn(tenantId, storeId, vehicleId, unit.getVin(), "LOCK", "IN_STOCK",
+                "SALES_LOCKED", "SALES_ORDER", orderId, "Vehicle locked by sales order");
         return requireForStore(tenantId, storeId, vehicleId);
     }
 
@@ -54,6 +60,8 @@ public class VehicleFacade {
         if (updated == 0) {
             throw BizException.conflict("Vehicle was changed by another session; refresh and retry");
         }
+        writeTxn(tenantId, storeId, vehicleId, unit.getVin(), "UNLOCK", "SALES_LOCKED",
+                "IN_STOCK", "SALES_ORDER", null, "Vehicle lock released");
         return requireForStore(tenantId, storeId, vehicleId);
     }
 
@@ -66,6 +74,8 @@ public class VehicleFacade {
         if (updated == 0) {
             throw BizException.conflict("Vehicle was changed by another session; refresh and retry");
         }
+        writeTxn(tenantId, storeId, vehicleId, unit.getVin(), "DELIVER", "SALES_LOCKED",
+                "DELIVERED", "SALES_ORDER", unit.getLockedBizId(), "Vehicle delivered");
         return requireForStore(tenantId, storeId, vehicleId);
     }
 
@@ -76,5 +86,11 @@ public class VehicleFacade {
             vehicleMapper.updateById(unit);
         }
         return requireForStore(tenantId, storeId, vehicleId);
+    }
+
+    public void writeTxn(long tenantId, long storeId, long vehicleId, String vin, String txnType,
+                         String fromStatus, String toStatus, String bizType, Long bizId, String remark) {
+        vehicleMapper.insertTxn(IdWorker.getId(), tenantId, storeId, vehicleId, vin, txnType,
+                fromStatus, toStatus, bizType, bizId, remark, LocalDateTime.now());
     }
 }

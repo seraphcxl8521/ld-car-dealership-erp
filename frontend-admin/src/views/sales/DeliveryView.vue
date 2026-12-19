@@ -14,6 +14,7 @@ const detail = ref<SalesOrderDetail | null>(null)
 const vehicle = ref<VehicleUnit | null>(null)
 const result = ref<DeliveryResult | null>(null)
 const delivering = ref(false)
+const certificateLoading = ref(false)
 
 async function load() {
   detail.value = await api<SalesOrderDetail>(`/api/sales-orders/${orderId}`)
@@ -30,6 +31,20 @@ async function deliver() {
     ElMessage.error(error instanceof Error ? error.message : '交车失败')
   } finally {
     delivering.value = false
+  }
+}
+
+async function redeemCertificate() {
+  if (!vehicle.value) return
+  certificateLoading.value = true
+  try {
+    await api(`/api/vehicles/${vehicle.value.id}/certificate/redeem`, { method: 'POST' })
+    ElMessage.success('合格证已登记为已赎回')
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '合格证登记失败')
+  } finally {
+    certificateLoading.value = false
   }
 }
 
@@ -54,6 +69,9 @@ onMounted(load)
         <el-descriptions-item label="应收">
           <StatusTag :status="detail.receivables[0]?.status ?? 'UNKNOWN'" />
         </el-descriptions-item>
+        <el-descriptions-item label="合格证">
+          <StatusTag :status="vehicle?.certStatus ?? 'UNKNOWN'" />
+        </el-descriptions-item>
         <el-descriptions-item label="成交价">
           <MoneyText :cents="detail.order.vehicleSalePriceCents" />
         </el-descriptions-item>
@@ -62,13 +80,22 @@ onMounted(load)
         </el-descriptions-item>
       </el-descriptions>
       <el-alert
-        v-if="vehicle?.pdiStatus !== 'PASSED' || detail.receivables[0]?.status !== 'PAID'"
+        v-if="vehicle?.pdiStatus !== 'PASSED' || detail.receivables[0]?.status !== 'PAID'
+          || vehicle?.certStatus === 'PLEDGED' || vehicle?.certStatus === 'NOT_ARRIVED'"
         class="alert"
         type="warning"
         title="交车条件未满足"
-        description="必须 PDI 合格且应收结清；服务端仍会再次校验。"
+        description="必须 PDI 合格、应收结清且合格证在店/已赎回；例外需店长与财务特批。"
         :closable="false"
       />
+      <el-button
+        v-if="vehicle && (vehicle.certStatus === 'PLEDGED' || vehicle.certStatus === 'NOT_ARRIVED')"
+        class="cert-btn"
+        :loading="certificateLoading"
+        @click="redeemCertificate"
+      >
+        登记合格证已赎回
+      </el-button>
       <el-button type="success" class="deliver-btn" :loading="delivering" @click="deliver">
         确认交车
       </el-button>
@@ -110,6 +137,9 @@ h2 {
 }
 .deliver-btn {
   margin-top: 16px;
+}
+.cert-btn {
+  margin-top: 12px;
 }
 .result {
   width: min(520px, 80vw);

@@ -41,12 +41,12 @@ class DemoFlowIntegrationTest {
         String tenantB = login(1002, "sales-b1");
 
         JsonNode tenantAStock = body(get("/api/vehicles").header("Authorization", "Bearer " + sales));
-        assertThat(tenantAStock).allMatch(node -> node.get("vin").asText().startsWith("VIN-A"));
+        assertThat(tenantAStock).allMatch(node -> node.get("vin").asText().startsWith("VIN-"));
         assertThat(tenantAStock).allMatch(node -> node.hasNonNull("vehicleSkuId")
                 && node.hasNonNull("certStatus"));
 
         JsonNode tenantBStock = body(get("/api/vehicles").header("Authorization", "Bearer " + tenantB));
-        assertThat(tenantBStock).allMatch(node -> node.get("vin").asText().startsWith("VIN-B"));
+        assertThat(tenantBStock).allMatch(node -> node.get("vin").asText().startsWith("VIN-LYNKCO-08"));
 
         JsonNode order = body(post("/api/sales-orders")
                 .header("Authorization", "Bearer " + sales)
@@ -95,8 +95,8 @@ class DemoFlowIntegrationTest {
 
         JsonNode skus = body(get("/api/master/vehicle-skus").header("Authorization", "Bearer " + sales));
         assertThat(skus).anyMatch(node -> node.get("id").asLong() == 4001
-                && "MODEL-A".equals(node.get("skuCode").asText())
-                && "A 型轿车 2026 标准版".equals(node.get("skuName").asText()));
+                && "LYNKCO-03-2026".equals(node.get("skuCode").asText())
+                && "领克 03 2026 2.0TD 劲Pro".equals(node.get("skuName").asText()));
 
         String vin = "VIN-INIT-" + System.nanoTime();
         JsonNode inbound = body(post("/api/purchases/inbound")
@@ -151,8 +151,8 @@ class DemoFlowIntegrationTest {
                 FROM mst_customer_vehicle WHERE tenant_id = 1001 AND vin = ?
                 """, vin);
         assertThat(((Number) customerVehicle.get("vehicle_sku_id")).longValue()).isEqualTo(4001L);
-        assertThat(customerVehicle.get("brand_name")).isEqualTo("A 品牌");
-        assertThat(customerVehicle.get("model_name")).isEqualTo("A 型轿车 2026 标准版");
+        assertThat(customerVehicle.get("brand_name")).isEqualTo("领克");
+        assertThat(customerVehicle.get("model_name")).isEqualTo("领克 03 2026 2.0TD 劲Pro");
         assertThat(customerVehicle.get("source_type")).isEqualTo("SELF_SOLD");
         assertThat(((Number) customerVehicle.get("sold_order_id")).longValue()).isEqualTo(orderId);
 

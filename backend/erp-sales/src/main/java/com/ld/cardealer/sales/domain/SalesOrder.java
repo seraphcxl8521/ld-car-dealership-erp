@@ -18,6 +18,9 @@ public class SalesOrder {
     private Long vehicleSalePriceCents;
     private Long paidAmountCents;
     private String status;
+    private String orderMode;
+    private String paymentMethod;
+    private Long financeApprovalFileId;
     private LocalDateTime createdAt;
     private LocalDateTime deliveredAt;
 
@@ -107,6 +110,30 @@ public class SalesOrder {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getOrderMode() {
+        return orderMode;
+    }
+
+    public void setOrderMode(String orderMode) {
+        this.orderMode = orderMode;
+    }
+
+    public String getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    public void setPaymentMethod(String paymentMethod) {
+        this.paymentMethod = paymentMethod;
+    }
+
+    public Long getFinanceApprovalFileId() {
+        return financeApprovalFileId;
+    }
+
+    public void setFinanceApprovalFileId(Long financeApprovalFileId) {
+        this.financeApprovalFileId = financeApprovalFileId;
     }
 
     public LocalDateTime getCreatedAt() {

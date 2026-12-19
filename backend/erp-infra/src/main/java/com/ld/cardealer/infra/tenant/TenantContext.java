@@ -9,8 +9,30 @@ public final class TenantContext {
             long userId,
             String userName,
             long currentStoreId,
-            List<String> roleCodes
+            List<String> roleCodes,
+            String dataScope,
+            String actorType,
+            Long delegatedByUserId
     ) {
+        public CurrentUser(long tenantId, long userId, String userName, long currentStoreId,
+                           List<String> roleCodes) {
+            this(tenantId, userId, userName, currentStoreId, roleCodes, "STORE", "HUMAN", null);
+        }
+
+        public CurrentUser {
+            dataScope = dataScope == null ? "STORE" : dataScope;
+            actorType = actorType == null ? "HUMAN" : actorType;
+        }
+
+        public CurrentUser withActor(String actorType, Long delegatedByUserId) {
+            return new CurrentUser(tenantId, userId, userName, currentStoreId, roleCodes,
+                    dataScope, actorType, delegatedByUserId);
+        }
+
+        public boolean hasAllTenantScope() {
+            return "ALL_TENANT".equals(dataScope);
+        }
+
         public boolean hasRole(String roleCode) {
             return roleCodes != null && roleCodes.contains(roleCode);
         }

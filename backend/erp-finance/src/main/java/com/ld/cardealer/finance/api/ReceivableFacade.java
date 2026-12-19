@@ -37,6 +37,25 @@ public class ReceivableFacade {
         return ar;
     }
 
+    public Receivable createForFinanceOrder(long tenantId, long storeId, long orderId, long totalCents,
+                                            long downPaymentCents, long loanCents, String payerName) {
+        Receivable down = createForOrder(tenantId, storeId, orderId, downPaymentCents, payerName, "DOWN_PAYMENT");
+        Receivable loan = new Receivable();
+        loan.setId(IdWorker.getId());
+        loan.setStoreId(storeId);
+        loan.setArNo("AR-" + orderId + "-LOAN_BALANCE");
+        loan.setBizType("VEHICLE_SALES");
+        loan.setBizId(orderId);
+        loan.setPayerName(payerName);
+        loan.setFeeCategory("LOAN_BALANCE");
+        loan.setReceivableCents(loanCents);
+        loan.setReceivedCents(0L);
+        loan.setStatus("UNPAID");
+        loan.setCreatedAt(LocalDateTime.now());
+        receivableMapper.insert(loan);
+        return down;
+    }
+
     public Receivable requireForStore(long tenantId, long storeId, long arId) {
         Receivable ar = receivableMapper.selectById(arId);
         if (ar == null || !ar.getTenantId().equals(tenantId) || !ar.getStoreId().equals(storeId)) {

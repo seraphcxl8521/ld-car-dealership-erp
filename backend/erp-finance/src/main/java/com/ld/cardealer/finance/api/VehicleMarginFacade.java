@@ -1,0 +1,74 @@
+package com.ld.cardealer.finance.api;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.finance.domain.VehicleCostItem;
+import com.ld.cardealer.finance.infrastructure.VehicleCostItemMapper;
+import com.ld.cardealer.infra.cost.VehicleCostRecorder;
+import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class VehicleMarginFacade implements VehicleCostRecorder {
+
+    public record MarginView(long vehicleUnitId, String vin, String deliveryPeriod,
+                             long revenueCents, long deliverySnapshotCostCents,
+                             long dynamicCostCents, long snapshotGrossMarginCents,
+                             long dynamicGrossMarginCents) {
+    }
+
+    private final VehicleCostItemMapper vehicleCostItemMapper;
+
+    public VehicleMarginFacade(VehicleCostItemMapper vehicleCostItemMapper) {
+        this.vehicleCostItemMapper = vehicleCostItemMapper;
+    }
+
+    @Override
+    public void recordCost(long storeId, long vehicleUnitId, String vin, String costType, String direction,
+                           long amountCents, String accountingPeriod, String bizType, long bizId, String remark) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        VehicleCostItem item = new VehicleCostItem();
+        item.setId(com.baomidou.mybatisplus.core.toolkit.IdWorker.getId());
+        item.setTenantId(current.tenantId());
+        item.setStoreId(storeId);
+        item.setVehicleUnitId(vehicleUnitId);
+        item.setVin(vin);
+        item.setCostType(costType);
+        item.setDirection(direction);
+        item.setAmountCents(amountCents);
+        item.setBizOccurredAt(java.time.LocalDateTime.now());
+        item.setAccountingPeriod(accountingPeriod);
+        item.setBizType(bizType);
+        item.setBizId(bizId);
+        item.setRemark(remark);
+        item.setCreatedAt(java.time.LocalDateTime.now());
+        vehicleCostItemMapper.insert(item);
+    }
+
+    public MarginView margin(long vehicleUnitId, long revenueCents, String deliveryPeriod) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<VehicleCostItem> items = vehicleCostItemMapper.selectList(
+                new LambdaQueryWrapper<VehicleCostItem>()
+                        .eq(VehicleCostItem::getTenantId, current.tenantId())
+                        .eq(VehicleCostItem::getVehicleUnitId, vehicleUnitId));
+        if (items.isEmpty()) {
+            throw BizException.notFound("Vehicle cost ledger not found");
+        }
+        long snapshotCost = 0;
+        long dynamicCost = 0;
+        String vin = items.getFirst().getVin();
+        for (VehicleCostItem item : items) {
+            long cost = "DEDUCT".equals(item.getDirection())
+                    ? -item.getAmountCents() : item.getAmountCents();
+            dynamicCost += cost;
+            if (deliveryPeriod != null && item.getAccountingPeriod() != null
+                    && item.getAccountingPeriod().compareTo(deliveryPeriod) <= 0) {
+                snapshotCost += cost;
+            }
+        }
+        return new MarginView(vehicleUnitId, vin, deliveryPeriod, revenueCents, snapshotCost,
+                dynamicCost, revenueCents - snapshotCost, revenueCents - dynamicCost);
+    }
+}

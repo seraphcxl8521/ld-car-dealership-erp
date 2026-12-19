@@ -4,8 +4,9 @@
 
 ## 当前状态
 
-- 截至 2026-12-17，已完成产品基线与系统架构定稿（多租户 SaaS 4S 店车行集团 ERP，Java 21 + Spring Boot 3.x 模块化单体 + MyBatis-Plus + Flyway + MySQL 8.0 + Redis + Vue 3 双端 + Docker / 阿里云生产拓扑），详见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `docs/design-docs/`。
-- 尚无应用源码、构建配置、数据库迁移脚本、自动化测试或部署脚本；具体功能产品规格（`docs/product-specs/`）待按模块细化并审批。
+- 截至 2026-12-19，已完成产品基线与系统架构定稿（多租户 SaaS 4S 店车行集团 ERP，Java 21 + Spring Boot 3.x 模块化单体 + MyBatis-Plus + Flyway + MySQL 8.0 + Redis + Vue 3 双端 + Docker / 阿里云生产拓扑），详见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `docs/design-docs/`。
+- 可运行 Demo 垂直切片已落地：8 个后端 Maven 模块、`frontend-admin`（Vue 3 + Element Plus）、Flyway 单一初始化基线（35 张业务表、中文注释）、Playwright E2E，以及交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限分类和 Agent 委托审计字段。完整 13 模块目标架构、售后、CRM、移动端、真实签章/支付/OCR/OSS、Redis/Outbox 业务接入仍在后续阶段。
+- Demo 数据品牌为领克、极氪、吉利、宝马、奔驰；当前无 MySQL 存量库，未上线阶段 ADR-007 字段已并入单一 `V1` 基线，详见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
 - 文档中标注“待确认/待补充”的内容仍是未决问题，不代表已批准的需求或已实现的能力。
 
 ## 查询知识时的资料入口
@@ -63,7 +64,7 @@ docs/
 | 技术债 | [docs/exec-plans/tech-debt-tracker.md](docs/exec-plans/tech-debt-tracker.md) | 查已知问题、影响和下一步 |
 | 数据库结构 | [docs/generated/db-schema.md](docs/generated/db-schema.md) | 只作为生成快照读取，不手工修改 |
 | 产品需求总览 | [docs/product-specs/index.md](docs/product-specs/index.md) | 先看规格列表和状态 |
-| 新用户引导需求 | [docs/product-specs/new-user-onboarding.md](docs/product-specs/new-user-onboarding.md) | 当前为待补模板，需求尚未确认 |
+| 新用户引导需求 | [docs/product-specs/new-user-onboarding.md](docs/product-specs/new-user-onboarding.md) | 当前为待补模板，需求尚未确认（不阻塞 Demo 主流程） |
 | 外部设计系统、构建工具参考 | `docs/references/` | 包含 `design-system-reference-llms.txt`、`nixpacks-llms.txt`、`uv-llms.txt`；当前均为待补占位，先确认项目是否实际采用 |
 | 视觉、交互与内容设计规范 | [docs/DESIGN.md](docs/DESIGN.md) | 项目级设计约定 |
 | 前端技术选型与实现约定 | [docs/FRONTEND.md](docs/FRONTEND.md) | 前端架构、状态、测试与边界 |

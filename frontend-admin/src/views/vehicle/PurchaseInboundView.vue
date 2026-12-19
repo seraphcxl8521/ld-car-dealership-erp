@@ -55,7 +55,7 @@ onMounted(load)
       <template #header>验收入库</template>
       <el-form :inline="true" :model="form" @submit.prevent="submit">
         <el-form-item label="VIN">
-          <el-input v-model="form.vin" placeholder="例如 VIN-A1-003" style="width: 220px" />
+          <el-input v-model="form.vin" placeholder="例如 VIN-LYNKCO-03-003" style="width: 240px" />
         </el-form-item>
         <el-form-item label="车型 SKU">
           <el-select v-model="form.vehicleSkuId" style="width: 220px">

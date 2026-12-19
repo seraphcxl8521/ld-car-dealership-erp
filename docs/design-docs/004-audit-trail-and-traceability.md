@@ -76,3 +76,4 @@
 - **集成测试**：覆盖更新单据自动产出 `changed_fields_json`、敏感字段（密码/身份证/手机号）在审计快照中已脱敏、越权请求失败仍成功写入 `result = FAIL` 审计记录。
 - **权限校验**：验证生产/测试数据库应用账号对 `sys_audit_log` 执行 `UPDATE` / `DELETE` 被 MySQL 拒绝。
 - **归档演练**：上线前在测试环境演练单月分区导出至 MinIO/OSS、校验哈希及 `DROP PARTITION` 流程，并记录到 [QUALITY_SCORE.md](../QUALITY_SCORE.md)。
+- **Agent 委托追溯**：`sys_audit_log` 已预留 `actor_type`（`HUMAN`/`AGENT`）与 `delegated_by_user_id`；Demo 2026-12-19 已用集成测试验证 `AGENT` 与委托人工号可落库。L4 动作不可调用、L1–L3 权限裁剪将在接入 Agent Tool 时验证。

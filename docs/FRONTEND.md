@@ -1,7 +1,7 @@
 # Frontend
 
 > 职责：记录前端技术选型、目录边界、实现约定和验证方式。
-> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17）；前端源码尚未初始化。
+> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17）；`frontend-admin` Demo 已初始化并包含登录、工作台、车辆、销售、出纳与交车页面，`frontend-mobile` 仍为边界说明。
 
 ## 技术栈与终端划分
 
@@ -13,7 +13,7 @@
 | `frontend-mobile/` | 移动端 H5 / 小程序（库管扫码、售后接车环检拍照、销售移动跟进） | Vue 3 + TypeScript + Vite + Pinia + Vant（H5）或 uni-app（同时覆盖 H5 与微信小程序，初始化脚手架时二选一并锁定） |
 
 - **包管理器与锁文件**：推荐 `pnpm`（锁定 `pnpm-lock.yaml`），Node.js 使用 LTS 版本（20+）。
-- **构建、lint 与类型检查命令**：前端脚手架初始化后在此补充准确命令（`pnpm dev` / `pnpm build` / `pnpm typecheck` / `pnpm lint` / `pnpm test`）。
+- **构建与类型检查命令（当前 Demo）**：`pnpm run typecheck`、`pnpm run build`、`pnpm dev`；E2E 使用 `e2e/` 下的 `pnpm exec playwright test`。完整 lint/unit test 尚未配置。
 
 ## 目录与模块边界
 

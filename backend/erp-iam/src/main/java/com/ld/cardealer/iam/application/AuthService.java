@@ -97,9 +97,10 @@ public class AuthService {
         }
 
         UserRow user = users.getFirst();
+        String dataScope = dataScope(user.tenantId(), user.id());
         return new TenantContext.CurrentUser(
                 user.tenantId(), user.id(), user.realName(), session.currentStoreId(),
-                roles(user.tenantId(), user.id()));
+                roles(user.tenantId(), user.id()), dataScope, "HUMAN", null);
     }
 
     public SessionUser sessionUser(TenantContext.CurrentUser current) {
@@ -117,7 +118,9 @@ public class AuthService {
                 current.tenantId(), current.userId(),
                 dataScope(current.tenantId(), current.userId()), storeId);
         return new TenantContext.CurrentUser(current.tenantId(), current.userId(),
-                current.userName(), validStore, current.roleCodes());
+                current.userName(), validStore, current.roleCodes(),
+                dataScope(current.tenantId(), current.userId()), current.actorType(),
+                current.delegatedByUserId());
     }
 
     public void updateSessionStore(String token, long storeId) {
@@ -130,13 +133,21 @@ public class AuthService {
     }
 
     private String dataScope(long tenantId, long userId) {
-        return jdbcTemplate.queryForObject("""
-                        SELECT MAX(r.data_scope)
+        List<String> scopes = jdbcTemplate.queryForList("""
+                        SELECT r.data_scope
                         FROM sys_user_role ur
                         JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
                         WHERE ur.tenant_id = ? AND ur.user_id = ?
+                        ORDER BY CASE r.data_scope
+                            WHEN 'ALL_TENANT' THEN 4
+                            WHEN 'REGION' THEN 3
+                            WHEN 'STORE' THEN 2
+                            WHEN 'SELF' THEN 1
+                            ELSE 0 END DESC
+                        LIMIT 1
                         """,
                 String.class, tenantId, userId);
+        return scopes.isEmpty() ? "SELF" : scopes.getFirst();
     }
 
     private List<String> roles(long tenantId, long userId) {
