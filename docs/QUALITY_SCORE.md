@@ -25,7 +25,7 @@ Checks:
 - make verify
 - make demo-verify
 - make verify-e2e
-Result: passed — backend tests and frontend typecheck/build passed; Playwright demo run reset H2 then passed 5 stories serially in 1.0m (core 12.0s, risk 17.2s, aftersales 9.0s, crm 8.0s, analytics 9.7s); 57 screenshots and 5 offline Chinese HTML story pages generated under e2e/demo-screenshots/<story>/; regression Playwright E2E 22 passed (22.4s)
+Result: passed — backend tests and frontend typecheck/build passed; Playwright demo run reset H2 then passed 5 stories serially in 1.0m (core 12.0s, risk 17.0s, aftersales 9.0s, crm 8.0s, analytics 9.6s); 63 screenshots and 5 offline Chinese HTML story pages generated under e2e/demo-screenshots/<story>/; regression Playwright E2E 22 passed (22.4s)
 Scope:
 - docs: rewrote docs/demo-operation-manual.md; added docs/demo-playbook.md (5 stories, talk tracks, HTML index, rehearsal checklist, verification); updated README.md and README-DEMO.md stale counts/links; archived docs/exec-plans/completed/2026-12-20-demo-playbook.md
 - e2e: replaced e2e/scripted-demo.spec.ts with 5 independent-context stories; added e2e/demo-report.ts to emit offline single-file Chinese HTML pages with embedded screenshots; updated e2e/playwright-demo.config.ts (workers 1, maxFailures 1); deleted debug-only e2e/detail-check.spec.ts and old root screenshots 01-17*.png

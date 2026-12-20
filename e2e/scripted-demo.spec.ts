@@ -4,6 +4,17 @@ import { writeStoryHtml, type DemoShot, type DemoStory, type DemoStep } from './
 const BASE_URL = 'http://127.0.0.1:5173'
 const PASSWORD = 'demo1234'
 const RUN_STAMP = new Date().toLocaleString('sv-SE', { hour12: false }).slice(0, 16)
+const SHANGHAI_TZ = 'Asia/Shanghai'
+const DEMO_SEED_PERIOD = '2026-12'
+
+function currentPeriod() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: SHANGHAI_TZ }).slice(0, 7)
+}
+
+function futureAppointmentTime() {
+  const target = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  return target.toLocaleString('sv-SE', { timeZone: SHANGHAI_TZ, hour12: false }).slice(0, 19)
+}
 
 async function shot(page: Page, storyDir: string, name: string, caption: string): Promise<DemoShot> {
   await page.waitForLoadState('networkidle')
@@ -40,6 +51,12 @@ async function switchStore(page: Page, storeId: string) {
 async function fillFormItem(page: Page, label: string, value: string) {
   const item = page.locator('.el-form-item').filter({ hasText: label }).first()
   await item.locator('input, textarea').first().fill(value)
+}
+
+async function setPeriod(page: Page, period: string) {
+  const input = page.locator('.el-form-item').filter({ hasText: '账期' }).locator('input').first()
+  await input.fill(period)
+  await input.blur()
 }
 
 async function writeStory(story: DemoStory) {
@@ -179,6 +196,7 @@ test('故事 1：核心成交链路', async ({ browser }) => {
 test('故事 2：风控与例外', async ({ browser }) => {
   const dir = 'risk'
   const steps: DemoStep[] = []
+  const period = currentPeriod()
   const admin = await openAccount(browser, 1001, 'admin-a')
   const gm = await openAccount(browser, 1001, 'gm-a1')
   const gfinance = await openAccount(browser, 1001, 'gfinance-a')
@@ -254,17 +272,17 @@ test('故事 2：风控与例外', async ({ browser }) => {
     callout: '审批按规则角色与门店范围约束：普通销售或集团管理员代批会被 403 拒绝；两级通过后订单变为 DELIVERY_APPROVED。',
   })
 
-  // 3) 账期守卫：关闭 A2 2026-12 → 交车 409 → 申请反关账 → 审批 → 重试
+  // 3) 账期守卫：关闭 A2 当前月 → 交车 409 → 申请反关账 → 审批 → 重试
   await gfinance.page.goto(`${BASE_URL}/finance/periods`)
-  const a2PeriodRow = gfinance.page.locator('.el-table__row').filter({ hasText: '1102' }).filter({ hasText: '2026-12' })
+  const a2PeriodRow = gfinance.page.locator('.el-table__row').filter({ hasText: '1102' }).filter({ hasText: period })
   await a2PeriodRow.getByRole('button', { name: '关账' }).click()
-  await expect(gfinance.page.getByText('2026-12 已关账')).toBeVisible()
-  const periodClosed = await shot(gfinance.page, dir, '08-period-closed', '财务主管在 A2 关闭 2026-12 账期')
+  await expect(gfinance.page.getByText(`${period} 已关账`)).toBeVisible()
+  const periodClosed = await shot(gfinance.page, dir, '08-period-closed', `财务主管在 A2 关闭 ${period} 账期`)
 
   await admin.page.goto(`${BASE_URL}/delivery/${orderId}`)
   await admin.page.getByRole('button', { name: '确认交车' }).click()
-  await expect(admin.page.getByText('Accounting period is closed: 2026-12')).toBeVisible()
-  const periodGuard = await shot(admin.page, dir, '09-period-guard', '关闭账期后管理员重试交车：服务端返回 409 Accounting period is closed: 2026-12')
+  await expect(admin.page.getByText(`Accounting period is closed: ${period}`)).toBeVisible()
+  const periodGuard = await shot(admin.page, dir, '09-period-guard', `关闭账期后管理员重试交车：服务端返回 409 Accounting period is closed: ${period}`)
 
   gfinance.page.once('dialog', (dialog) => dialog.accept('演示反关账'))
   await gfinance.page.goto(`${BASE_URL}/finance/periods`)
@@ -277,10 +295,10 @@ test('故事 2：风控与例外', async ({ browser }) => {
   await expect(gfinance.page.getByText('已通过')).toBeVisible()
   await gfinance.page.goto(`${BASE_URL}/finance/periods`)
   await expect(a2PeriodRow.getByText('已反关账')).toBeVisible()
-  const periodReopened = await shot(gfinance.page, dir, '11-period-reopened', '审批通过后 A2 的 2026-12 变为“已反关账”，写操作恢复')
+  const periodReopened = await shot(gfinance.page, dir, '11-period-reopened', `审批通过后 A2 的 ${period} 变为“已反关账”，写操作恢复`)
   steps.push({
     title: '账期守卫与反关账审批',
-    body: 'gfinance-a 在 A2 关闭 2026-12 账期；admin-a 重试交车被 409 拦截；gfinance-a 申请反关账并在审批中心通过 PERIOD_REOPEN，账期变为 REOPENED。',
+    body: `gfinance-a 在 A2 关闭 ${period} 账期；admin-a 重试交车被 409 拦截；gfinance-a 申请反关账并在审批中心通过 PERIOD_REOPEN，账期变为 REOPENED。`,
     shots: [periodClosed, periodGuard, reopenRequested, periodReopened],
     callout: '当前 PERIOD_REOPEN 规则是 GROUP_FINANCE 单步，允许申请人自审，现场说明这是演示种子规则；关闭账期前需确保没有待出纳复核单。',
   })
@@ -302,13 +320,13 @@ test('故事 2：风控与例外', async ({ browser }) => {
   })
 
   // 4) 财务分析：双口径毛利、合并抵消、特批敞口；单车毛利接口
-  const margin = await gfinance.page.evaluate(async () => {
+  const margin = await gfinance.page.evaluate(async (deliveryPeriod) => {
     const token = localStorage.getItem('demo-token') ?? ''
-    const response = await fetch('/api/finance/vehicle-margin/5001?revenueCents=16000000&deliveryPeriod=2026-12', {
+    const response = await fetch(`/api/finance/vehicle-margin/5001?revenueCents=16000000&deliveryPeriod=${deliveryPeriod}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
     return response.json()
-  })
+  }, period)
   const marginData = margin.data
   await gfinance.page.goto(`${BASE_URL}/analytics/finance`)
   await expect(gfinance.page.getByText('月度收入与毛利趋势（SNAPSHOT）')).toBeVisible()
@@ -324,9 +342,9 @@ test('故事 2：风控与例外', async ({ browser }) => {
   const financeRisk = await shot(gfinance.page, dir, '16-finance-risk', '财务分析·风控敞口：应收账龄与 SPECIAL_DELIVERY 特批放车敞口')
   steps.push({
     title: '双口径毛利与风控敞口',
-    body: 'gfinance-a 打开财务分析，切换 SNAPSHOT / DYNAMIC 与集团合并抵消，再查看风控敞口。单车毛利当前没有页面入口，用接口 GET /api/finance/vehicle-margin/5001?revenueCents=16000000&deliveryPeriod=2026-12 展示。',
+    body: `gfinance-a 打开财务分析，切换 SNAPSHOT / DYNAMIC 与集团合并抵消，再查看风控敞口。单车毛利当前没有页面入口，用接口 GET /api/finance/vehicle-margin/5001?revenueCents=16000000&deliveryPeriod=${period} 展示。`,
     shots: [financeProfit, financeDynamic, financeRisk],
-    callout: `种子车 5001（VIN-LYNKCO-03-001）按 revenueCents=16000000、deliveryPeriod=2026-12 实测：快照毛利 ¥${(Number(marginData.snapshotGrossMarginCents) / 100).toFixed(2)}，动态毛利 ¥${(Number(marginData.dynamicGrossMarginCents) / 100).toFixed(2)}。若返利晚于交车账期入账（如 2027-01 返利），快照保持 ¥20,000.00、动态变为 ¥25,000.00，差额即返利贡献额。`,
+    callout: `种子车 5001（VIN-LYNKCO-03-001）按 revenueCents=16000000、deliveryPeriod=${period} 实测：快照毛利 ¥${(Number(marginData.snapshotGrossMarginCents) / 100).toFixed(2)}，动态毛利 ¥${(Number(marginData.dynamicGrossMarginCents) / 100).toFixed(2)}。若返利晚于交车账期入账，快照保持 ¥20,000.00、动态变为 ¥25,000.00，差额即返利贡献额。`,
   })
 
   await writeStory({
@@ -485,7 +503,7 @@ test('故事 4：CRM 获客与留存', async ({ browser }) => {
   const careTaskRow = sa.page.locator('.el-table__row').filter({ hasText: 'CT-8601' }).first()
   await careTaskRow.getByRole('button', { name: '登记结果' }).click()
   const dialog = sa.page.locator('.el-dialog:visible').last()
-  await dialog.locator('.el-form-item').filter({ hasText: '预约时间' }).locator('input').fill('2026-12-23 10:00:00')
+  await dialog.locator('.el-form-item').filter({ hasText: '预约时间' }).locator('input').fill(futureAppointmentTime())
   await sa.page.keyboard.press('Enter')
   await dialog.locator('.el-form-item').filter({ hasText: '备注' }).locator('textarea').fill('演示预约')
   await dialog.getByRole('button', { name: '保存' }).click()
@@ -559,6 +577,7 @@ test('故事 5：经营与财务分析', async ({ browser }) => {
 
   await admin.page.goto(`${BASE_URL}/analytics/operating`)
   await expect(admin.page.getByRole('heading', { name: '经营分析', exact: true })).toBeVisible()
+  await setPeriod(admin.page, DEMO_SEED_PERIOD)
   const operatingOrders = await shot(admin.page, dir, '01-operating-orders', '经营分析·订单分析：默认交车确认口径，显示订单漏斗、趋势与指标卡')
   await admin.page.locator('.el-form-item').filter({ hasText: '统计口径' }).locator('.el-select').click()
   await admin.page.getByRole('option', { name: '下单口径' }).click()
@@ -588,6 +607,7 @@ test('故事 5：经营与财务分析', async ({ browser }) => {
   })
 
   await gfinance.page.goto(`${BASE_URL}/analytics/finance`)
+  await setPeriod(gfinance.page, DEMO_SEED_PERIOD)
   await expect(gfinance.page.getByText('月度收入与毛利趋势（SNAPSHOT）')).toBeVisible()
   const financeProfit = await shot(gfinance.page, dir, '07-finance-profit', '财务分析·盈利与毛利：默认交车账期快照毛利（SNAPSHOT）')
   await gfinance.page.locator('.el-form-item').filter({ hasText: '毛利口径' }).locator('.el-select').click()

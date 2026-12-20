@@ -7,19 +7,19 @@
 
 ## 1. 演示前检查
 
-在仓库根目录执行：
+在仓库根目录先探测服务状态：
 
 ```bash
 make demo-status
 ```
 
-如果后端显示 `Down`、前端显示 `frontend down`，先启动：
+未启动时它会打印 `backend down` 和 `frontend down`（这是探测结果，不是命令报错）；启动后后端应返回 `{"status":"UP"}`，前端应打印 `frontend up on 5173`。任一项未启动，执行：
 
 ```bash
 make demo-up
 ```
 
-启动成功后终端会打印：
+`make demo-up` 会先执行 `pnpm --dir frontend-admin install --silent`，再启动后端 `8080` 与前端 `5173`；离线环境需要 `frontend-admin/node_modules` 已安装，否则先联网安装依赖或配置可用镜像。启动成功后终端会打印：
 
 ```text
 Demo ready: http://localhost:5173
@@ -28,14 +28,14 @@ Login: tenant 1001 / sales-a1 / demo1234
 
 浏览器打开 `http://localhost:5173`。建议使用 Chrome，窗口宽度不小于 1280px。
 
-需要从固定种子重新演示时：
+如果启动日志出现 `Migration checksum mismatch for migration version 1`（通常是本地旧 H2 文件），先从固定种子重置再启动：
 
 ```bash
 make demo-reset
 make demo-up
 ```
 
-`make demo-reset` 只删除本地 H2 demo 数据库文件（`backend/erp-bootstrap/data/demo*.db`、`backend/data/demo*.db`），不会动仓库里的其他文件；下次启动时 Flyway 重新执行 `V1__demo_init.sql` 种子。
+`make demo-reset` 只删除本地 H2 demo 数据库文件（`backend/erp-bootstrap/data/demo*.db`、`backend/data/demo*.db`），不会动仓库里的其他文件；下次启动时 Flyway 重新执行 `V1__demo_init.sql` 种子。详细排障见第 6 节。
 
 需要一次性验证 5 个演示故事并刷新截图与 HTML 演示页时：
 
@@ -43,7 +43,7 @@ make demo-up
 make demo-verify
 ```
 
-`make demo-verify` 会先停止已有服务、清理 H2 文件，再由 Playwright 启动全新前后端串行跑 5 个故事，结束后服务自动退出；随后需要现场演示时再执行 `make demo-up`。该命令要求本机有 JDK 21、Maven、pnpm 和 Chrome，且能访问本地端口 8080/5173。
+`make demo-verify` 会先停止已有服务、清理 H2 文件，再由 Playwright 启动全新前后端串行跑 5 个故事，结束后服务自动退出；随后需要现场演示时再执行 `make demo-up`。该命令要求本机有 JDK 21、Maven、pnpm 和 Chrome，且能访问本地端口 8080/5173。演示脚本按运行时的当前月和未来预约时间执行，不依赖固定账期。
 
 ## 2. 演示账号
 
@@ -54,27 +54,29 @@ make demo-verify
 | 账号 | 租户 ID | 门店范围 | 角色 | 能做什么 / 不能做什么 |
 |---|---|---|---|---|
 | `sales-a1` | 1001 | A1 旗舰店 | 销售顾问 | 建单、提交线下转账、交车；**不能**采购入库、PDI、出纳复核、看采购底价、看财务分析 |
-| `cashier-a1` | 1001 | A1 旗舰店 | 门店财务/出纳 | 出纳复核、关账、日终对账、退款复核、应付/发票、查看财务分析；不能建单 |
-| `gm-a1` | 1001 | A1 + A2（可切） | 门店总经理 | 交车特批第一级审批、采购入库、PDI、赎证/移交；A2 订单需切到 A2 |
+| `cashier-a1` | 1001 | A1 旗舰店 | 门店财务/出纳 | 出纳复核、关账、日终对账、退款复核、应付/发票、查看财务分析；**不能**建单，也**不能**发起反关账（反关账需 `gfinance-a` 或 `admin-a`） |
+| `gm-a1` | 1001 | A1 + A2（可切） | 门店总经理 | 交车特批第一级审批、PDI、赎证/移交；前端可见“采购入库”但后端只允许 `GROUP_ADMIN`/`WAREHOUSE_KEEPER`，实际入库会 403；A2 订单需切到 A2 |
 | `gfinance-a` | 1001 | A1/A2/A3（可切） | 集团财务主管 | 交车特批第二级审批、关账/反关账、财务分析；**不能**复核出纳到账 |
 | `admin-a` | 1001 | A1/A2/A3（可切） | 集团管理员 | 跨门店切换；采购入库、PDI、建单、提交转账、确认到账、交车、赎证/移交、特批申请 |
 | `sales-b1` | 1002 | B1 北方店 | 销售顾问 | 演示租户 B 品牌与数据隔离 |
 | `sa-a1` | 1001 | A1 旗舰店 | 服务顾问 | 售后接车、报价、签章、派工、结算、放行；PDI 合格；CRM 关怀任务与预约；经营分析售后视图（成本字段隐藏） |
 | `tech-a1` | 1001 | A1 旗舰店 | 维修技师 | 售后开工、完工 |
 | `qc-a1` | 1001 | A1 旗舰店 | 质检员 | 售后质检通过；PDI 合格 |
-| `parts-a1` | 1001 | A1 旗舰店 | 库管（`WAREHOUSE_KEEPER`） | 整车采购入库、PDI、售后 FIFO 发料/退料、配件调拨/盘点/采购；看配件成本 |
+| `parts-a1` | 1001 | A1 旗舰店 | 库管（`WAREHOUSE_KEEPER`） | 整车采购入库、售后 FIFO 发料/退料、配件调拨/盘点/采购；看配件成本；**不能**标记 PDI |
 | `aftmgr-a1` | 1001 | A1 旗舰店 | 售后经理 | 售后折让审批、反结算审批、配件调拨/盘点/采购审批 |
-| `salesmgr-a1` | 1001 | A1 旗舰店 | 展厅经理（`SALES_MANAGER`） | CRM 线索/渠道 ROI、建单、PDI、看采购底价 |
+| `salesmgr-a1` | 1001 | A1 旗舰店 | 展厅经理（`SALES_MANAGER`） | CRM 线索/渠道 ROI、建单、看采购底价；**不能**标记 PDI |
 | `parts-a2` | 1001 | A2 城东店 | A2 库管 | 配件采购、收货、调拨、盘点、赎证 |
 | `aftmgr-a2` | 1001 | A2 城东店 | A2 售后经理 | A2 配件采购/调拨/盘点/售后审批 |
 | `platform-admin` | 平台账号 | 平台运营端 | 平台管理员 | 平台入口 `/platform/login`：租户开通、套餐、暂停/恢复、技术支持授权 |
 
 ### 2.1 角色与菜单可见性要点
 
-- “采购入库”只对 `GROUP_ADMIN`、`WAREHOUSE_KEEPER`、`STORE_GM` 显示；“标记 PDI 合格”只对 `GROUP_ADMIN`、`AFTERSALES_MANAGER`、`QC_INSPECTOR`、`STORE_GM`、`SERVICE_ADVISOR` 显示，`sales-a1` 看不到这两个入口。
+- “采购入库”前端菜单对 `GROUP_ADMIN`、`WAREHOUSE_KEEPER`、`STORE_GM` 显示，但后端入库接口只允许 `GROUP_ADMIN`、`WAREHOUSE_KEEPER`；`gm-a1`（`STORE_GM`）能看到菜单，实际提交会 403，演示入库请用 `parts-a1` 或 `admin-a`。
+- “标记 PDI 合格”前端和后端都只允许 `GROUP_ADMIN`、`AFTERSALES_MANAGER`、`QC_INSPECTOR`、`STORE_GM`、`SERVICE_ADVISOR`；`sales-a1`、`parts-a1`、`salesmgr-a1` 看不到入口，也不能通过接口完成 PDI。
 - “财务分析”只对 `GROUP_ADMIN`、`GROUP_FINANCE`、`REGION_MANAGER`、`STORE_GM`、`STORE_FINANCE` 显示；`sales-a1` 访问会被拒绝。
-- 门店选择器只对拥有多门店范围的账号显示；`sales-a1`、`cashier-a1`、`sa-a1`、`parts-a1` 只能在本店操作。
+- 门店选择器始终显示；`sales-a1`、`cashier-a1`、`sa-a1`、`parts-a1` 只有本店选项，`admin-a`、`gm-a1`、`gfinance-a` 可切换门店。
 - 出纳确认到账只允许 `GROUP_ADMIN` 或 `STORE_FINANCE`；`gfinance-a` 虽是 `GROUP_FINANCE`，也不能复核出纳到账。
+- 关账允许 `GROUP_ADMIN`、`GROUP_FINANCE`、`STORE_FINANCE`；发起反关账只允许 `GROUP_ADMIN`、`GROUP_FINANCE`，`cashier-a1` 不能发起。
 
 ### 2.2 租户品牌演示
 
@@ -165,21 +167,22 @@ make demo-verify
 4. **申请特批**：回订单详情，点击“申请交车特批”，提示“特批申请已提交，等待店长与财务审批”，页面出现“交车特批”与两步任务。
 5. **第一级审批**：`gm-a1` 切到 A2 城东店，打开同一订单详情，点击“通过当前步骤”，提示“特批已通过当前步骤”。
 6. **第二级审批**：`gfinance-a` 切到 A2 城东店，打开同一订单详情，点击“通过当前步骤”，提示“特批已通过当前步骤”，订单状态变为 `DELIVERY_APPROVED`（放车审批通过）。
-7. **账期守卫**：`gfinance-a` 打开“账期管理”，找到门店 `1102`、账期 `2026-12` 这一行，点击“关账”；`admin-a` 回交车页点击“确认交车”，被 409 拦截：`Accounting period is closed: 2026-12`。
+7. **账期守卫**：`gfinance-a` 打开“账期管理”，找到门店 `1102`、当前月账期（`YYYY-MM`，可用 `date +%Y-%m` 查看）这一行，点击“关账”；`admin-a` 回交车页点击“确认交车”，被 409 拦截：`Accounting period is closed: <当前月>`。若列表尚未出现当前月行，先完成第 2 步 A2 出纳确认到账，系统会自动创建该行。
 8. **反关账审批**：`gfinance-a` 在账期管理点击该行“申请反关账”，输入原因（如“演示反关账”），提示“反关账审批已提交”；打开“审批中心”，在“我的待办”找到 `PERIOD_REOPEN` 点击“通过”；回账期管理确认该行状态变为“已反关账”（`REOPENED`）。
 9. **交车与合格证登记**：`admin-a` 回交车页点击“确认交车”，交车成功，结果页合格证仍为 `PLEDGED`、未移交；点击“登记合格证已赎回”，再点击“登记合格证已移交车主”，合格证变为 `HANDED_OVER`（已交证）。
 10. **双口径毛利**：`gfinance-a` 打开“财务分析”，在“盈利与毛利”切换“交车账期快照毛利 / 动态累计毛利”，打开“集团合并”开关，再依次查看“现金流”“风控敞口”“关账合规”。
 11. **单车毛利接口**（页面无入口，可用终端或浏览器开发者工具）：
 
 ```bash
+CURRENT_PERIOD=$(date +%Y-%m)
 TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"tenantId":"1001","username":"gfinance-a","password":"demo1234`"}' | jq -r '.data.token')
-curl -s "http://localhost:8080/api/finance/vehicle-margin/5001?revenueCents=16000000&deliveryPeriod=2026-12" \
+curl -s "http://localhost:8080/api/finance/vehicle-margin/5001?revenueCents=16000000&deliveryPeriod=${CURRENT_PERIOD}" \
   -H "Authorization: Bearer $TOKEN" | jq '.data'
 ```
 
-预期：种子车 `5001`（`VIN-LYNKCO-03-001`，采购成本 145,000 元、2026-12 已入账返利 5,000 元）返回 `snapshotGrossMarginCents=2000000`（¥20,000.00）、`dynamicGrossMarginCents=2000000`（¥20,000.00）。跨期返利（晚于交车账期入账，如测试中插入 2027-01 返利 5,000 元）只影响动态毛利：快照保持 ¥20,000.00，动态变为 ¥25,000.00。不要在日志中保留真实 token。
+预期：种子车 `5001`（`VIN-LYNKCO-03-001`，采购成本 145,000 元、返利 5,000 元）按当前月查询时返回 `snapshotGrossMarginCents=2000000`（¥20,000.00）、`dynamicGrossMarginCents=2000000`（¥20,000.00）。若交车账期早于成本/返利入账账期，快照只计入已入账部分；若返利晚于交车账期入账 5,000 元，则快照保持 ¥20,000.00、动态变为 ¥25,000.00。不要在日志中保留真实 token。
 
 ### 4.2 售后与配件 FIFO（故事 3）
 
@@ -203,7 +206,7 @@ curl -s "http://localhost:8080/api/finance/vehicle-margin/5001?revenueCents=1600
 1. `sales-a1` 打开“CRM 线索”，在“新建线索”填写姓名、11 位手机号，渠道默认“懂车帝”，点击“创建线索”；列表显示新线索，手机号脱敏。若同手机号在其他门店有活跃线索或已成交客户，会提示集团撞单但不阻断建档。
 2. 点击该线索“详情”，手机号默认脱敏；点击“查看明文”显示完整号码并写入敏感读审计。
 3. 在详情抽屉填写跟进内容，点击“保存跟进”；点击“标记已试驾”，线索状态变为“已试驾”。可继续点击“转销售订单”带入 `leadId`。
-4. `sa-a1` 打开“CRM 关怀任务”，找到 `CT-8601`，点击“登记结果”，结果选“已预约”，填写预约时间（如 `2026-12-23 10:00:00`），点击“保存”，提示“已登记并创建预约”。
+4. `sa-a1` 打开“CRM 关怀任务”，找到 `CT-8601`，点击“登记结果”，结果选“已预约”，填写当前时间之后的预约时间（如次日 `10:00:00`；后端会拒绝过去时间），点击“保存”，提示“已登记并创建预约”。
 5. 打开“CRM 预约”，可看到新生成的预约；可改约、取消、标记到店，或点击“从预约接车”跳到售后工单页并自动带入预约。
 6. 回“CRM 关怀任务”，对 `CT-8601` 点击“触达”并发送：首次短信发送成功（`SENT`）；7 天内再次发送被频控拦截（`BLOCKED_FREQ`）。触达记录表显示状态与拦截原因。
 7. `salesmgr-a1` 打开“CRM 渠道 ROI”，查看按渠道/活动的线索数、试驾数、成交数、CPL、CAC；可点击“新增渠道”“新增活动”。
@@ -297,8 +300,8 @@ lsof -nP -iTCP:8080 -iTCP:5173 -sTCP:LISTEN
 
 当前账号没有该动作权限。常见对应：
 
-- 采购入库需要 `GROUP_ADMIN`、`WAREHOUSE_KEEPER`、`STORE_GM`（`sales-a1` 不行）。
-- PDI 需要 `GROUP_ADMIN`、`AFTERSALES_MANAGER`、`QC_INSPECTOR`、`STORE_GM`、`SERVICE_ADVISOR`（`sales-a1` 不行）。
+- 采购入库需要 `GROUP_ADMIN`、`WAREHOUSE_KEEPER`（`sales-a1` 不行；`gm-a1` 菜单可见但后端 403）。
+- PDI 需要 `GROUP_ADMIN`、`AFTERSALES_MANAGER`、`QC_INSPECTOR`、`STORE_GM`、`SERVICE_ADVISOR`（`sales-a1`、`parts-a1`、`salesmgr-a1` 不行）。
 - 出纳确认到账需要 `GROUP_ADMIN`、`STORE_FINANCE`（`gfinance-a` 不行）。
 - 交车需要 `GROUP_ADMIN`、`STORE_FINANCE`、`SALES_CONSULTANT`。
 - 特批当前步骤需要对应角色（第一级 `STORE_GM`，第二级 `STORE_FINANCE` 或 `GROUP_FINANCE`），且门店范围匹配；普通销售或集团管理员代批会 403 `Current step requires ...`。
@@ -335,7 +338,7 @@ lsof -nP -iTCP:8080 -iTCP:5173 -sTCP:LISTEN
 
 合格证处于 `PLEDGED` / `NOT_ARRIVED` 或按揭尾款未结清时必须走特批。先在订单详情发起特批；A2 门店订单要先把 `gm-a1`、`gfinance-a` 右上角门店切到 A2，再依次点击“通过当前步骤”；审批通过后重试交车。
 
-### 交车返回 409 `Accounting period is closed: 2026-12`
+### 交车返回 409 `Accounting period is closed: <当前月>`
 
 当前账期已关闭。由 `gfinance-a` 在“账期管理”对对应门店发起“申请反关账”，在“审批中心”通过 `PERIOD_REOPEN` 后重试；反关账后状态为 `REOPENED`。
 
@@ -354,7 +357,7 @@ make demo-up
 
 不要手工修改 H2 文件或跳过 Flyway 校验。
 
-### `make demo-verify` 提示 `pnpm install` 失败（ENOTFOUND / fetch failed）
+### `make demo-up` 或 `make demo-verify` 提示 `pnpm install` 失败（ENOTFOUND / fetch failed）
 
 当前环境无法访问 npm 镜像。先在可联网环境执行 `cd e2e && pnpm install` 与 `cd frontend-admin && pnpm install`，或配置可用镜像后重跑；不要删除 `pnpm-lock.yaml`。
 
@@ -364,7 +367,9 @@ make demo-up
 
 ## 7. 最近一次验证记录
 
-2026-12-20 在基线提交 `de83cf8` + 当前工作区改动上完成：`make verify` 通过；`make demo-verify` 重置 H2 后串行跑通 5 个故事（5 passed，约 1 分钟），生成 5 个离线 HTML 演示页与 57 张截图；`make verify-e2e` 22 条回归测试通过（22.4s）。详见 [Demo 演示流程 · 验证记录](demo-playbook.md#验证记录) 与 [docs/QUALITY_SCORE.md](QUALITY_SCORE.md)。
+2026-12-20 在基线提交 `de83cf8` + 当次工作区改动上完成：`make verify` 通过；`make demo-verify` 重置 H2 后串行跑通 5 个故事（5 passed，约 1 分钟；本次 core 12.0s、risk 17.0s、aftersales 9.0s、crm 8.0s、analytics 9.6s），生成 5 个离线 HTML 演示页与 63 张截图（5 个故事目录的 PNG 总数）；`make verify-e2e` 22 条回归测试通过（22.4s）。详见 [Demo 演示流程 · 验证记录](demo-playbook.md#10-验证记录) 与 [docs/QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
+
+> 说明：本次 `make demo-verify` 已按当前文档和日期逻辑重跑并通过；`risk` 与 `analytics` 故事运行期间 Vite 客户端有非阻塞的 `ResizeObserver loop completed with undelivered notifications` 告警，不影响通过结果。
 
 ## 8. 演示边界
 

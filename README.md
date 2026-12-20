@@ -36,7 +36,7 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 | 层级 | 当前 Demo | 目标架构 |
 | --- | --- | --- |
-| 后端 | Java 21 + Spring Boot 3.5 + MyBatis-Plus 3.5 + Flyway 11（12 模块） | 13 模块模块化单体，见 [ARCHITECTURE.md](ARCHITECTURE.md) |
+| 后端 | Java 21 + Spring Boot 3.5 + MyBatis-Plus 3.5 + Flyway 11（13 模块） | 13 模块模块化单体，见 [ARCHITECTURE.md](ARCHITECTURE.md) |
 | 前端 | Vue 3.5 + TypeScript + Vite + Pinia + Element Plus（PC 管理端） | PC 管理后台 + 移动端 H5/小程序 |
 | 数据与中间件 | H2（MySQL 模式）+ Flyway | MySQL 8.0 + Redis + S3 兼容对象存储 |
 | 部署 | 本机 H2 + Docker Compose 本地仿真模板 | 阿里云 ECS / ALB / ACR / RDS / Tair / OSS |
