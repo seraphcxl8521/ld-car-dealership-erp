@@ -33,6 +33,8 @@
 
 每个 HTML 包含：故事标题、摘要、听众、建议时长、演示账号列表、按顺序编号的步骤、每步说明与话术提示、内嵌截图与图注。截图原图在同目录的 `*.png`，可单独引用。历史验收图 `e2e/demo-screenshots/apple-style/`、`e2e/demo-screenshots/tenant-compare/` 保留。
 
+故事 1 另提供带中文字幕的操作视频成片（1920×1080、30fps，每个动作 3–5 秒）：由 [demo-video/](../demo-video/README.md) 录制与渲染，产物为 `demo-video/out/story1-core.mp4` 与 `demo-video/story1-core.srt`。
+
 ## 3. 故事 1：核心成交链路
 
 - **听众**：首次接触系统的业务与售前听众。
