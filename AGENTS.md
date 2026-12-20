@@ -100,6 +100,7 @@ docs/
 - 架构、产品、设计、前端、质量、可靠性或安全约束发生变化时，在同一次改动中更新对应权威文档。
 - 新增数据库表必须遵守 7 条强约束（含每张表强制具备非空 `created_at` 与 `updated_at`，零例外，带 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 与中文 `COMMENT`），并在 `DataTableRegistry` 登记分类、重生成 `docs/generated/db-schema.md`，详见 [core-beliefs.md](docs/design-docs/core-beliefs.md) 与 [ADR-003](docs/design-docs/003-core-database-model.md)。
 - 迁移基线分界：首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成。
+- Git 内容规范：提交信息（commit message）、Pull Request 标题与描述、Release 说明统一使用简体中文（可保留 `feat`/`fix`/`docs` 类型前缀及代码/表名标识符），详见 [core-beliefs.md](docs/design-docs/core-beliefs.md)。
 - 执行计划使用 `YYYY-MM-DD-<short-slug>.md` 命名；完成后先补充结果和验证证据，再从 `active/` 移到 `completed/`。
 - 明确暂缓的已知问题记入 `docs/exec-plans/tech-debt-tracker.md`，写清影响、状态和下一步；解决时附上验证结果。
 - `docs/references/` 中的参考文件补充来源 URL、版本/提交和获取日期；未被项目采用的参考必须明确标注。
