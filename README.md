@@ -24,8 +24,8 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 - **后端 Demo**：12 个 Maven 模块（`erp-common`、`erp-infra`、`erp-approval`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-crm`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-bootstrap`）；完整 13 模块目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 - **平台运营**：`/platform/login`（Demo 账号 `platform-admin`）支持租户开通（初始化首店、9 个内置角色、集团管理员）、套餐与配额、暂停/恢复、限时技术支持授权与只读代登（`IMPERSONATED` 审计）；租户端 `/support-grants` 由 `GROUP_ADMIN` 签发/撤销授权。
 - **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车确认、售后工单、配件库存、配件调拨、配件盘点、配件采购、应付管理、发票管理、CRM 线索、CRM 关怀任务、CRM 预约与 CRM 渠道 ROI 页面。
-- **数据库**：H2（MySQL 兼容模式）+ Flyway；72 张业务表，全部带中文表备注与字段注释（V1 基线 35 张 + V2 售后 13 张 + V6 平台运营 6 张 + V10 售后配件运营 2 张 + V12/V13 采购、应付与发票扩展 6 张 + V15 CRM 9 张 + `sys_outbox_event` 1 张）；当前未上线，ADR-007 相关字段已并入单一 `V1` 基线。
-- **初始化与迁移**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)，并按 `V2` ~ `V16` 迁移脚本继续迁移。生产 Profile 不加载 demo 数据。
+- **数据库**：H2（MySQL 兼容模式）+ Flyway；79 张业务表按业务域分节压平为单一 `V1` 基线，全部带中文表备注与字段注释，全库 79 张表均具备 `created_at` / `updated_at`；当前未上线，原 `V2`~`V20` 增量已全部并入 `V1`，`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`。
+- **初始化与迁移**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)，一次 Flyway 初始化完成。生产 Profile 不加载 demo 数据；首次生产发布后结构变更只能通过 `V2+` 增量迁移追加。
 - **测试与文档生成**：后端测试覆盖初始化基线、中文注释、租户隔离、收款复核与交车链路；Playwright 覆盖主流程；[SchemaDocGenerator.java](backend/erp-bootstrap/src/test/java/com/ld/cardealer/bootstrap/SchemaDocGenerator.java) 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
 - **部署模板**：`deploy/local`（MySQL 8.0 + Redis 7 + MinIO 本地 Docker 仿真）与 `deploy/prod`（双 ECS 生产拓扑模板）。
 
@@ -54,8 +54,8 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 - **生产基线**：`backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（schema-only）。
 - **demo/local-docker 基线**：`backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql`，由公共基线 + `db/seed/demo/demo_seed.sql` 生成，一次 Flyway 初始化完成建表与演示数据；该文件禁止放入生产 classpath 初始化路径。
-- **后续迁移**：从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`。
-- **Schema 快照**：[docs/generated/db-schema.md](docs/generated/db-schema.md) 由 `make generate-db-schema` 生成，记录 72 张业务表、中文注释、字段与索引（V1 基线 35 张 + V2 售后 13 张 + V6 平台运营 6 张 + V10 售后配件运营 2 张 + V12/V13 采购、应付与发票扩展 6 张 + V15 CRM 9 张 + `sys_outbox_event` 1 张）。
+- **后续迁移**：首次生产发布前可将迁移压平回单一 `V1`；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成，放入 `db/migration/common/` 或 `db/migration/mysql/`。
+- **Schema 快照**：[docs/generated/db-schema.md](docs/generated/db-schema.md) 由 `make generate-db-schema` 生成，记录单一 `V1` 基线共 79 张业务表、中文注释、字段与索引（0 物理外键）。
 
 ## 仓库结构
 

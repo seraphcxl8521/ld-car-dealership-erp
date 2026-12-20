@@ -1,5 +1,9 @@
 package com.ld.cardealer.bootstrap;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.ld.cardealer.infra.tenant.TenantContext;
+import com.ld.cardealer.master.domain.Supplier;
+import com.ld.cardealer.master.infrastructure.SupplierMapper;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,8 +15,11 @@ import org.springframework.test.context.ActiveProfiles;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -25,21 +32,15 @@ class SchemaInitIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private SupplierMapper supplierMapper;
+
     @Test
     void demoBaselineRunsAsSingleMigrationAndDocumentsEveryTable() {
         assertThat(jdbcTemplate.queryForList(
                 "SELECT script FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
                 String.class))
-                .containsExactly("V1__demo_init.sql", "V2__aftersales.sql", "V3__aftersales_demo_seed.sql",
-                        "V4__tenant_branding.sql", "V5__tenant_branding_demo_seed.sql",
-                        "V6__platform.sql", "V7__platform_demo_seed.sql",
-                        "V8__approval_engine.sql", "V9__approval_engine_demo_seed.sql",
-                        "V10__aftersales_parts_ops.sql", "V11__aftersales_parts_ops_demo_seed.sql",
-                        "V12__parts_procurement_and_payables.sql", "V13__invoice_lifecycle.sql",
-                        "V14__parts_procurement_and_invoice_demo_seed.sql",
-                        "V15__crm.sql", "V16__crm_demo_seed.sql",
-                        "V17__phase1b_security_infra.sql", "V18__phase2_core_closure.sql",
-                        "V19__phase2_core_closure_demo_seed.sql");
+                .containsExactly("V1__demo_init.sql");
 
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
@@ -88,6 +89,73 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.table_constraints
                 WHERE table_schema = 'public' AND constraint_type = 'FOREIGN KEY'
+                """, Integer.class)).isZero();
+
+        List<Map<String, Object>> auditColumns = jdbcTemplate.queryForList("""
+                SELECT t.table_name, c.column_name, c.is_nullable, c.column_default, c.remarks
+                FROM information_schema.tables t
+                JOIN information_schema.columns c
+                  ON c.table_schema = t.table_schema AND c.table_name = t.table_name
+                WHERE t.table_schema = 'public'
+                  AND t.table_name <> 'flyway_schema_history'
+                  AND c.column_name IN ('created_at', 'updated_at')
+                """);
+        assertThat(auditColumns).hasSize(79 * 2).allSatisfy(row -> {
+            assertThat(row.get("is_nullable")).as("NOT NULL for %s.%s",
+                    row.get("table_name"), row.get("column_name")).isEqualTo("NO");
+            assertThat(row.get("column_default")).as("CURRENT_TIMESTAMP default for %s.%s",
+                    row.get("table_name"), row.get("column_name")).isNotNull();
+            assertChineseRemark("column " + row.get("table_name") + "." + row.get("column_name"),
+                    (String) row.get("remarks"));
+        });
+
+        List<Map<String, Object>> auditConsistency = jdbcTemplate.queryForList("""
+                SELECT table_name,
+                       SUM(CASE WHEN column_name = 'created_at' THEN 1 ELSE 0 END) AS created_count,
+                       SUM(CASE WHEN column_name = 'updated_at' THEN 1 ELSE 0 END) AS updated_count,
+                       MAX(CASE WHEN column_name = 'created_at' THEN column_default END) AS created_default,
+                       MAX(CASE WHEN column_name = 'updated_at' THEN column_default END) AS updated_default
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name <> 'flyway_schema_history'
+                  AND column_name IN ('created_at', 'updated_at')
+                GROUP BY table_name
+                ORDER BY table_name
+                """);
+        assertThat(auditConsistency).hasSize(79).allSatisfy(row -> {
+            assertThat(row.get("created_count")).as("created_at on %s", row.get("table_name")).isEqualTo(1L);
+            assertThat(row.get("updated_count")).as("updated_at on %s", row.get("table_name")).isEqualTo(1L);
+            assertThat(String.valueOf(row.get("created_default")))
+                    .as("created_at default on %s", row.get("table_name"))
+                    .containsIgnoringCase("CURRENT_TIMESTAMP");
+            assertThat(String.valueOf(row.get("updated_default")))
+                    .as("updated_at default on %s", row.get("table_name"))
+                    .containsIgnoringCase("CURRENT_TIMESTAMP");
+        });
+
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT table_name FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                  AND column_name IN ('created_at', 'updated_at')
+                  AND (is_nullable <> 'NO' OR column_default IS NULL)
+                """)).isEmpty();
+
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                  AND column_name = 'updated_at'
+                  AND column_on_update = 'CURRENT_TIMESTAMP'
+                """, Integer.class)).isEqualTo(79);
+
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM mst_brand
+                WHERE id IN (3501, 3502, 3503, 3504, 3505, 3511)
+                  AND updated_at <> created_at
+                """, Integer.class)).isZero();
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM aft_part_stock_txn
+                WHERE id IN (5801, 5802, 5803, 5804, 5811, 5812)
+                  AND updated_at <> created_at
                 """, Integer.class)).isZero();
 
         assertThat(jdbcTemplate.queryForObject(
@@ -162,6 +230,15 @@ class SchemaInitIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='apr_task' AND column_name = 'updated_at'",
                 Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema='public'
+                  AND table_name IN ('aft_part_purchase_order_item','aft_part_stocktake_item',
+                                     'crm_processed_event','fin_payment_txn','sal_delivery_record',
+                                     'sal_order_item','sys_permission','sys_user_role',
+                                     'veh_purchase_order_item','veh_vehicle_unit')
+                  AND column_name IN ('created_at','updated_at')
+                """, Integer.class)).isEqualTo(20);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM plt_tenant_plan", Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject(
@@ -189,9 +266,112 @@ class SchemaInitIntegrationTest {
 
         assertThat(demoSchema).isEqualTo(commonSchema);
         assertThat(new JdbcTemplate(new DriverManagerDataSource(commonUrl, "sa", ""))
+                .queryForList("SELECT script FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
+                        String.class))
+                .containsExactly("V1__init_schema.sql");
+        assertThat(new JdbcTemplate(new DriverManagerDataSource(commonUrl, "sa", ""))
                 .queryForObject("SELECT COUNT(*) FROM plt_tenant", Integer.class)).isZero();
         assertThat(new JdbcTemplate(new DriverManagerDataSource(demoUrl, "sa", ""))
                 .queryForObject("SELECT COUNT(*) FROM plt_tenant", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void auditTimestampColumnsAreCompleteAndNotNullAcrossAllBusinessTables() {
+        List<String> tables = jdbcTemplate.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                ORDER BY table_name
+                """, String.class);
+        assertThat(tables).hasSize(79);
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT table_name, column_name, is_nullable, column_default, remarks
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                  AND column_name IN ('created_at', 'updated_at')
+                """);
+        List<String> seen = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            String table = (String) row.get("table_name");
+            String column = (String) row.get("column_name");
+            seen.add(table + "." + column);
+            assertThat(row.get("is_nullable"))
+                    .as("NOT NULL for %s.%s", table, column).isEqualTo("NO");
+            assertChineseRemark("column " + table + "." + column, (String) row.get("remarks"));
+            assertThat(String.valueOf(row.get("column_default")))
+                    .as("CURRENT_TIMESTAMP default for %s.%s", table, column)
+                    .containsIgnoringCase("CURRENT_TIMESTAMP");
+            assertThat(String.valueOf(row.get("remarks")))
+                    .as("Chinese comment for %s.%s", table, column)
+                    .contains(column.equals("created_at") ? "创建时间" : "更新时间");
+        }
+        for (String table : tables) {
+            assertThat(seen).as("created_at/updated_at on %s", table)
+                    .contains(table + ".created_at", table + ".updated_at");
+        }
+    }
+
+    @Test
+    void metaObjectHandlerFillsAuditTimestampsOnInsertAndUpdate() throws Exception {
+        Supplier supplier = new Supplier();
+        supplier.setId(900000001L);
+        supplier.setTenantId(1001L);
+        supplier.setSupplierCode("META-TEST-" + System.nanoTime());
+        supplier.setSupplierName("时间戳自动填充测试供应商");
+        supplier.setStatus("ACTIVE");
+        supplierMapper.insert(supplier);
+        try {
+            assertThat(supplier.getCreatedAt()).isNotNull();
+            assertThat(supplier.getUpdatedAt()).isEqualTo(supplier.getCreatedAt());
+            Map<String, Object> inserted = jdbcTemplate.queryForMap(
+                    "SELECT created_at, updated_at FROM mst_supplier WHERE id = ?", supplier.getId());
+            assertThat(inserted.get("created_at")).isNotNull();
+            assertThat(inserted.get("updated_at")).isNotNull();
+            Timestamp createdAt = (Timestamp) inserted.get("created_at");
+            Timestamp updatedAt = (Timestamp) inserted.get("updated_at");
+            assertThat(updatedAt.after(createdAt) || updatedAt.equals(createdAt)).isTrue();
+
+            Thread.sleep(20);
+            TenantContext.set(new TenantContext.CurrentUser(1001L, 3001L, "admin-a", 1101L,
+                    List.of("GROUP_ADMIN")));
+            try {
+                long draftId = 900000002L;
+                String draftCode = "META-DB-TEST-" + System.nanoTime();
+                LocalDateTime seedTime = LocalDateTime.now().minusHours(1).withNano(0);
+                jdbcTemplate.update("""
+                        INSERT INTO mst_supplier (id, tenant_id, supplier_code, supplier_name, status, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)
+                        """, draftId, 1001L, draftCode, "数据库时间戳兜底测试供应商", seedTime, seedTime);
+                jdbcTemplate.update("""
+                        UPDATE mst_supplier SET supplier_name = ? WHERE id = ?
+                        """, "数据库兜底更新后的供应商名称", draftId);
+                Map<String, Object> dbUpdated = jdbcTemplate.queryForMap(
+                        "SELECT created_at, updated_at FROM mst_supplier WHERE id = ?", draftId);
+                assertThat(((Timestamp) dbUpdated.get("created_at")).toLocalDateTime()).isEqualTo(seedTime);
+                Timestamp dbUpdatedAt = (Timestamp) dbUpdated.get("updated_at");
+                assertThat(dbUpdatedAt.after((Timestamp) dbUpdated.get("created_at"))
+                        || dbUpdatedAt.equals(dbUpdated.get("created_at"))).isTrue();
+                assertThat(dbUpdatedAt.after(Timestamp.valueOf(seedTime))).isTrue();
+
+                Supplier loaded = supplierMapper.selectOne(new LambdaQueryWrapper<Supplier>()
+                        .eq(Supplier::getId, supplier.getId()));
+                assertThat(loaded.getUpdatedAt()).isEqualTo(loaded.getCreatedAt());
+                LocalDateTime createdBeforeUpdate = loaded.getCreatedAt();
+                LocalDateTime updatedBeforeUpdate = loaded.getUpdatedAt();
+                Thread.sleep(20);
+                loaded.setSupplierName("ORM 更新后的供应商名称");
+                supplierMapper.updateById(loaded);
+                Supplier updated = supplierMapper.selectById(supplier.getId());
+                assertThat(updated.getCreatedAt()).isEqualTo(createdBeforeUpdate);
+                assertThat(!updated.getUpdatedAt().isBefore(updated.getCreatedAt())).isTrue();
+                assertThat(updated.getUpdatedAt().isAfter(updatedBeforeUpdate)).isTrue();
+            } finally {
+                TenantContext.clear();
+                jdbcTemplate.update("DELETE FROM mst_supplier WHERE id = ?", 900000002L);
+            }
+        } finally {
+            jdbcTemplate.update("DELETE FROM mst_supplier WHERE id = ?", supplier.getId());
+        }
     }
 
     @Test
@@ -203,6 +383,28 @@ class SchemaInitIntegrationTest {
         assertThat(demoInit).isEqualTo(
                 "-- Generated demo baseline: common schema plus demo seed. Do not edit manually.\n\n"
                         + schema + "\n" + seed);
+    }
+
+    @Test
+    void v1BaselineIsCleanSingleFileWithAllTablesAndNoAlterStatements() throws IOException {
+        String schema = resource("db/init/common/V1__init_schema.sql");
+        String upper = schema.toUpperCase(Locale.ROOT);
+
+        assertThat(schema).doesNotContain("ALTER TABLE");
+        assertThat(upper).doesNotContain("AUTO_INCREMENT");
+        assertThat(upper).doesNotContain("FOREIGN KEY");
+        String[] tableBlocks = schema.split("(?m)^CREATE TABLE ");
+        assertThat(tableBlocks).hasSize(80);
+        String createdAtPrefix = "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间";
+        String updatedAtLine = "updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'";
+        for (int i = 1; i < tableBlocks.length; i++) {
+            String block = tableBlocks[i].substring(0, tableBlocks[i].indexOf(") COMMENT="));
+            assertThat(block).as("audit columns on table block %d", i)
+                    .contains(createdAtPrefix).contains(updatedAtLine);
+            assertThat(block.split("created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP", -1))
+                    .as("single created_at on table block %d", i).hasSize(2);
+            assertThat(block.split(updatedAtLine, -1)).as("single updated_at on table block %d", i).hasSize(2);
+        }
     }
 
     private List<String> schemaSnapshot(String url, String... locations) {

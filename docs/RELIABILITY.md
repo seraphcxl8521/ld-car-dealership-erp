@@ -29,7 +29,7 @@
 
 ## 数据库迁移与 Schema 变更
 
-- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`）；2026-12-19 已在 MySQL 8.0.46 空库验证这两条单基线。后续 DDL 变更从 `V2` 起通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（按 `V{seq}__{desc}.sql` 命名，当前迁移目录保留 `.gitkeep`）。
+- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`），均为压平后的单一 `V1` 基线（79 张业务表，0 `ALTER TABLE`）。**首次生产发布前可将迁移压平回单一 `V1`；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**——通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（按 `V{seq}__{desc}.sql` 命名，当前迁移目录仅保留 `.gitkeep`）。
 - 遵循向后兼容优先原则（先加列/加表，确认新版本稳定后再清理废弃结构），避免大表锁表导致 4S 店白天高峰期业务中断。
 - 每次迁移变更同步重新生成 [docs/generated/db-schema.md](generated/db-schema.md) 并在 CI 校验无漂移。
 

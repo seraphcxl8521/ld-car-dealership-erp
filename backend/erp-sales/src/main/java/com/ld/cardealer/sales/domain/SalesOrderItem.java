@@ -1,7 +1,10 @@
 package com.ld.cardealer.sales.domain;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+
+import java.time.LocalDateTime;
 
 @TableName("sal_order_item")
 public class SalesOrderItem {
@@ -15,6 +18,10 @@ public class SalesOrderItem {
     private Long amountCents;
     @TableField("is_gift")
     private Boolean gift;
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createdAt;
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updatedAt;
 
     public Long getId() {
         return id;
@@ -78,5 +85,21 @@ public class SalesOrderItem {
 
     public void setGift(Boolean gift) {
         this.gift = gift;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

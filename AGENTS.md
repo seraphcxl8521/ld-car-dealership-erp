@@ -5,8 +5,8 @@
 ## 当前状态
 
 - 截至 2026-12-19，已完成产品基线与系统架构定稿（多租户 SaaS 4S 店车行集团 ERP，Java 21 + Spring Boot 3.x 模块化单体 + MyBatis-Plus + Flyway + MySQL 8.0 + Redis + Vue 3 双端 + Docker / 阿里云生产拓扑），详见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `docs/design-docs/`。
-- 可运行 Demo 垂直切片已落地：12 个后端 Maven 模块（`erp-common`、`erp-infra`、`erp-approval`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-crm`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-bootstrap`）、`frontend-admin`（Vue 3 + Element Plus）、Flyway `V1`~`V18`（demo 到 V19）共 79 张表（中文注释完整）、Playwright E2E，以及交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限分类、字段级底价/配件成本裁剪、客户 PII 脱敏与审计、SELF/REGION/ALL 数据范围、售后工单/配件 FIFO/盘点/调拨/采购/应付/发票、CRM 线索与关怀任务、平台运营端和最小 Outbox。Phase 2 已补齐整车采购审批/质损隔离/跨店调拨/盲盘、新车期货配车与草稿签约、统一退款单 `fin_refund_order`（销售退订与售后反结算共用）、日终对账/关账差异卡控/凭证底稿导出、IAM 与主数据管理 API 及 7 个 PC 视图。`erp-integration` 仍为规划模块（当前仅 `erp-infra` 内模拟签章与支付），移动端页面、真实第三方签章/支付/OCR/OSS/企微钉钉与 Redis 仍待后续阶段。
-- Demo 数据品牌为领克、极氪、吉利、宝马、奔驰；当前无 MySQL 存量库，未上线阶段 ADR-007 字段已并入单一 `V1` 基线，详见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
+- 可运行 Demo 垂直切片已落地：12 个后端 Maven 模块（`erp-common`、`erp-infra`、`erp-approval`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-crm`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-bootstrap`）、`frontend-admin`（Vue 3 + Element Plus）、Flyway 单一 `V1` 基线（首次发布前已压平，生产 `db/init/common/V1__init_schema.sql` 与 demo `db/init/demo/V1__demo_init.sql` 各只执行 1 条迁移）共 79 张表（按业务域分节、0 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`，中文表/列注释完整，全库 79 张表均统一具备 `created_at`/`updated_at` 并由 DB 默认值 + `ErpMetaObjectHandler` 双兜底）、Playwright E2E，以及交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限分类、字段级底价/配件成本裁剪、客户 PII 脱敏与审计、SELF/REGION/ALL 数据范围、售后工单/配件 FIFO/盘点/调拨/采购/应付/发票、CRM 线索与关怀任务、平台运营端和最小 Outbox。Phase 2 已补齐整车采购审批/质损隔离/跨店调拨/盲盘、新车期货配车与草稿签约、统一退款单 `fin_refund_order`（销售退订与售后反结算共用）、日终对账/关账差异卡控/凭证底稿导出、IAM 与主数据管理 API 及 7 个 PC 视图。`erp-integration` 仍为规划模块（当前仅 `erp-infra` 内模拟签章与支付），移动端页面、真实第三方签章/支付/OCR/OSS/企微钉钉与 Redis 仍待后续阶段。
+- Demo 数据品牌为领克、极氪、吉利、宝马、奔驰；当前无 MySQL 存量库，未上线阶段全部历史增量（原 `V2`~`V20`）已压平并入单一 `V1` 基线，`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`，详见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
 - 文档中标注“待确认/待补充”的内容仍是未决问题，不代表已批准的需求或已实现的能力。
 
 ## 查询知识时的资料入口
@@ -98,6 +98,8 @@ docs/
 ## 资料维护约定
 
 - 架构、产品、设计、前端、质量、可靠性或安全约束发生变化时，在同一次改动中更新对应权威文档。
+- 新增数据库表必须遵守 7 条强约束（含每张表强制具备非空 `created_at` 与 `updated_at`，零例外，带 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 与中文 `COMMENT`），并在 `DataTableRegistry` 登记分类、重生成 `docs/generated/db-schema.md`，详见 [core-beliefs.md](docs/design-docs/core-beliefs.md) 与 [ADR-003](docs/design-docs/003-core-database-model.md)。
+- 迁移基线分界：首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成。
 - 执行计划使用 `YYYY-MM-DD-<short-slug>.md` 命名；完成后先补充结果和验证证据，再从 `active/` 移到 `completed/`。
 - 明确暂缓的已知问题记入 `docs/exec-plans/tech-debt-tracker.md`，写清影响、状态和下一步；解决时附上验证结果。
 - `docs/references/` 中的参考文件补充来源 URL、版本/提交和获取日期；未被项目采用的参考必须明确标注。

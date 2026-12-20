@@ -1,30 +1,38 @@
 -- Demo-only seed fragment. Included into db/init/demo/V1__demo_init.sql.
 -- Never load this fragment in production.
-INSERT INTO plt_tenant (id, tenant_code, tenant_name, status, created_at) VALUES
-    (1001, 'TENANT_A', '华东汽车集团', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (1002, 'TENANT_B', '北方汽车集团', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+-- Flattened demo seed: baseline plus all historical incremental seeds in former execution order.
+INSERT INTO plt_tenant
+    (id, tenant_code, tenant_name, status, created_at, logo_url, theme_color,
+     contact_name, contact_mobile, plan_id, max_stores, max_users, expired_at, updated_at)
+VALUES
+    (1001, 'TENANT_A', '华东汽车集团', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00',
+     '/tenant-logos/tenant-a.svg', '#1f6feb', '王集团', '13800000001', 8102, 5, 100,
+     TIMESTAMP '2027-12-31 23:59:59', TIMESTAMP '2026-12-19 09:00:00'),
+    (1002, 'TENANT_B', '北方汽车集团', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00',
+     '/tenant-logos/tenant-b.svg', '#0f766e', '赵集团', '13900000001', 8101, 1, 10,
+     TIMESTAMP '2027-12-31 23:59:59', TIMESTAMP '2026-12-19 09:00:00');
 
-INSERT INTO sys_store (id, tenant_id, store_code, store_name, status, created_at) VALUES
-    (1101, 1001, 'A1', 'A1 旗舰店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00'),
-    (1102, 1001, 'A2', 'A2 城东店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00'),
-    (1103, 1001, 'A3', 'A3 城西店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00'),
-    (1201, 1002, 'B1', 'B1 北方店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO sys_store (id, tenant_id, store_code, store_name, status, created_at, updated_at) VALUES
+    (1101, 1001, 'A1', 'A1 旗舰店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (1102, 1001, 'A2', 'A2 城东店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (1103, 1001, 'A3', 'A3 城西店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (1201, 1002, 'B1', 'B1 北方店', 'OPEN', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
-INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_at) VALUES
-    (2001, 1001, 'GROUP_ADMIN', '集团管理员', 'ALL_TENANT', TIMESTAMP '2026-12-18 09:00:00'),
-    (2002, 1001, 'SALES_CONSULTANT', '销售顾问', 'SELF', TIMESTAMP '2026-12-18 09:00:00'),
-    (2003, 1001, 'STORE_FINANCE', '门店财务', 'STORE', TIMESTAMP '2026-12-18 09:00:00'),
-    (2004, 1002, 'SALES_CONSULTANT', '销售顾问', 'SELF', TIMESTAMP '2026-12-18 09:00:00'),
-    (2005, 1001, 'STORE_GM', '门店总经理', 'STORE', TIMESTAMP '2026-12-18 09:00:00'),
-    (2006, 1001, 'GROUP_FINANCE', '集团财务主管', 'ALL_TENANT', TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_at, updated_at) VALUES
+    (2001, 1001, 'GROUP_ADMIN', '集团管理员', 'ALL_TENANT', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (2002, 1001, 'SALES_CONSULTANT', '销售顾问', 'SELF', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (2003, 1001, 'STORE_FINANCE', '门店财务', 'STORE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (2004, 1002, 'SALES_CONSULTANT', '销售顾问', 'SELF', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (2005, 1001, 'STORE_GM', '门店总经理', 'STORE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (2006, 1001, 'GROUP_FINANCE', '集团财务主管', 'ALL_TENANT', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
-INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at) VALUES
-    (3001, 1001, 'admin-a', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '王集团', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3002, 1001, 'sales-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '李销售', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3003, 1001, 'cashier-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '陈出纳', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3004, 1002, 'sales-b1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '赵销售', 1201, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3005, 1001, 'gm-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '张店总', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3006, 1001, 'gfinance-a', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '刘财务', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at, updated_at) VALUES
+    (3001, 1001, 'admin-a', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '王集团', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3002, 1001, 'sales-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '李销售', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3003, 1001, 'cashier-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '陈出纳', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3004, 1002, 'sales-b1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '赵销售', 1201, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3005, 1001, 'gm-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '张店总', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3006, 1001, 'gfinance-a', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '刘财务', 1101, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
 INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALUES
     (3101, 1001, 3001, 2001, 0),
@@ -35,154 +43,370 @@ INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALU
     (3107, 1001, 3005, 2005, 1102),
     (3106, 1001, 3006, 2006, 0);
 
-INSERT INTO mst_brand (id, tenant_id, brand_code, brand_name, brand_scope, logo_url, sort_order, status, created_at) VALUES
-    (3501, 1001, 'LYNKCO', '领克', 'VEHICLE', NULL, 1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3502, 1001, 'ZEEKR', '极氪', 'VEHICLE', NULL, 2, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3503, 1001, 'GEELY', '吉利', 'VEHICLE', NULL, 3, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3504, 1001, 'BMW', '宝马', 'VEHICLE', NULL, 4, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3505, 1001, 'BENZ', '奔驰', 'VEHICLE', NULL, 5, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3511, 1002, 'LYNKCO', '领克', 'VEHICLE', NULL, 1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO mst_brand (id, tenant_id, brand_code, brand_name, brand_scope, logo_url, sort_order, status, created_at, updated_at) VALUES
+    (3501, 1001, 'LYNKCO', '领克', 'VEHICLE', NULL, 1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3502, 1001, 'ZEEKR', '极氪', 'VEHICLE', NULL, 2, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3503, 1001, 'GEELY', '吉利', 'VEHICLE', NULL, 3, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3504, 1001, 'BMW', '宝马', 'VEHICLE', NULL, 4, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3505, 1001, 'BENZ', '奔驰', 'VEHICLE', NULL, 5, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3511, 1002, 'LYNKCO', '领克', 'VEHICLE', NULL, 1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
-INSERT INTO mst_vehicle_spu (id, tenant_id, brand_id, spu_code, spu_name, body_type, segment, status, created_at) VALUES
-    (3601, 1001, 3501, 'SPU-LYNKCO-03', '领克 03', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3602, 1001, 3502, 'SPU-ZEEKR-001', '极氪 001', 'HATCHBACK', 'C', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3603, 1001, 3503, 'SPU-GEELY-星越L', '吉利 星越L', 'SUV', 'C', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3604, 1001, 3504, 'SPU-BMW-3', '宝马 3 系', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3605, 1001, 3505, 'SPU-BENZ-C', '奔驰 C 级', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3611, 1002, 3511, 'SPU-LYNKCO-08', '领克 08', 'SUV', 'C', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO mst_vehicle_spu (id, tenant_id, brand_id, spu_code, spu_name, body_type, segment, status, created_at, updated_at) VALUES
+    (3601, 1001, 3501, 'SPU-LYNKCO-03', '领克 03', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3602, 1001, 3502, 'SPU-ZEEKR-001', '极氪 001', 'HATCHBACK', 'C', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3603, 1001, 3503, 'SPU-GEELY-星越L', '吉利 星越L', 'SUV', 'C', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3604, 1001, 3504, 'SPU-BMW-3', '宝马 3 系', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3605, 1001, 3505, 'SPU-BENZ-C', '奔驰 C 级', 'SEDAN', 'B', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3611, 1002, 3511, 'SPU-LYNKCO-08', '领克 08', 'SUV', 'C', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
-INSERT INTO mst_vehicle_sku
-    (id, tenant_id, spu_id, sku_code, sku_name, model_year, fuel_type, trim_name, spec_json,
-     msrp_cents, min_retail_price_cents, max_retail_price_cents, approval_status, status, created_at)
-VALUES
+INSERT INTO mst_vehicle_sku (id, tenant_id, spu_id, sku_code, sku_name, model_year, fuel_type, trim_name, spec_json, msrp_cents, min_retail_price_cents, max_retail_price_cents, approval_status, status, created_at, updated_at) VALUES
     (4001, 1001, 3601, 'LYNKCO-03-2026', '领克 03 2026 2.0TD 劲Pro', 2026, 'ICE', '劲Pro', NULL,
-     16000000, 14500000, 16000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+     16000000, 14500000, 16000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
     (4002, 1001, 3602, 'ZEEKR-001-2026', '极氪 001 2026 WE 版', 2026, 'EV', 'WE 版', NULL,
-     26900000, 25000000, 26900000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+     26900000, 25000000, 26900000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
     (4003, 1001, 3603, 'GEELY-XINGYUE-2026', '吉利 星越L 2026 2.0T 豪华型', 2026, 'ICE', '豪华型', NULL,
-     16000000, 14500000, 16000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+     16000000, 14500000, 16000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
     (4004, 1001, 3604, 'BMW-325LI-2026', '宝马 325Li 2026 M 运动套装', 2026, 'ICE', 'M 运动套装', NULL,
-     34000000, 29000000, 34000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+     34000000, 29000000, 34000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
     (4005, 1001, 3605, 'BENZ-C260L-2026', '奔驰 C 260 L 2026 运动版', 2026, 'ICE', '运动版', NULL,
-     36500000, 31000000, 36500000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
+     36500000, 31000000, 36500000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
     (4011, 1002, 3611, 'LYNKCO-08-2026', '领克 08 2026 EM-P 长续航', 2026, 'PHEV', '长续航', NULL,
-     22000000, 20000000, 22000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+     22000000, 20000000, 22000000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
-INSERT INTO sys_store_brand (id, tenant_id, store_id, brand_id, status, created_at) VALUES
-    (3701, 1001, 1101, 3501, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3702, 1001, 1101, 3502, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3703, 1001, 1101, 3503, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3704, 1001, 1101, 3504, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3705, 1001, 1101, 3505, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3706, 1001, 1102, 3501, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3707, 1001, 1102, 3504, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3708, 1001, 1103, 3505, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00'),
-    (3709, 1002, 1201, 3511, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO sys_store_brand (id, tenant_id, store_id, brand_id, status, created_at, updated_at) VALUES
+    (3701, 1001, 1101, 3501, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3702, 1001, 1101, 3502, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3703, 1001, 1101, 3503, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3704, 1001, 1101, 3504, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3705, 1001, 1101, 3505, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3706, 1001, 1102, 3501, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3707, 1001, 1102, 3504, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3708, 1001, 1103, 3505, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (3709, 1002, 1201, 3511, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
 INSERT INTO veh_vehicle_unit
     (id, tenant_id, store_id, vin, vehicle_sku_id, purchase_price_cents, cert_status, status, damage_status, pdi_status,
-     inbound_at, version)
+     locked_biz_type, locked_biz_id, inbound_at, version)
 VALUES
-    (5001, 1001, 1101, 'VIN-LYNKCO-03-001', 4001, 14500000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5002, 1001, 1101, 'VIN-ZEEKR-001-001', 4002, 25000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5003, 1001, 1101, 'VIN-BMW-325-001', 4004, 29000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5004, 1001, 1101, 'VIN-BENZ-C260-001', 4005, 31000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5005, 1001, 1101, 'VIN-GEELY-XY-001', 4003, 14500000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5006, 1001, 1102, 'VIN-LYNKCO-03-002', 4001, 14500000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5007, 1001, 1102, 'VIN-BMW-325-002', 4004, 29000000, 'PLEDGED', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5008, 1001, 1103, 'VIN-BENZ-C260-002', 4005, 31000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5101, 1002, 1201, 'VIN-LYNKCO-08-001', 4011, 20000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0),
-    (5102, 1002, 1201, 'VIN-LYNKCO-08-002', 4011, 20000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', TIMESTAMP '2026-12-18 09:30:00', 0);
+    (5001, 1001, 1101, 'VIN-LYNKCO-03-001', 4001, 14500000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5002, 1001, 1101, 'VIN-ZEEKR-001-001', 4002, 25000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5003, 1001, 1101, 'VIN-BMW-325-001', 4004, 29000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5004, 1001, 1101, 'VIN-BENZ-C260-001', 4005, 31000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5005, 1001, 1101, 'VIN-GEELY-XY-001', 4003, 14500000, 'IN_STORE', 'SALES_LOCKED', 'NONE', 'PENDING', 'SALES_ORDER', 7101, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5006, 1001, 1102, 'VIN-LYNKCO-03-002', 4001, 14500000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5007, 1001, 1102, 'VIN-BMW-325-002', 4004, 29000000, 'PLEDGED', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5008, 1001, 1103, 'VIN-BENZ-C260-002', 4005, 31000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5101, 1002, 1201, 'VIN-LYNKCO-08-001', 4011, 20000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0),
+    (5102, 1002, 1201, 'VIN-LYNKCO-08-002', 4011, 20000000, 'IN_STORE', 'IN_STOCK', 'NONE', 'PENDING', NULL, NULL, TIMESTAMP '2026-12-18 09:30:00', 0);
 
-INSERT INTO mst_customer (id, tenant_id, customer_no, customer_name, mobile, id_card_no, created_at) VALUES
-    (6001, 1001, 'CUS-A-001', '周先生', '13800001001', '330102199001011234', TIMESTAMP '2026-12-18 09:00:00'),
-    (6002, 1001, 'CUS-A-002', '吴女士', '13800001002', '330102199202022345', TIMESTAMP '2026-12-18 09:00:00'),
-    (6003, 1001, 'CUS-A-003', '孙先生', '13800001003', '330102198803033456', TIMESTAMP '2026-12-18 09:00:00'),
-    (6101, 1002, 'CUS-B-001', '郑先生', '13900002001', '110102198804044567', TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO mst_customer (id, tenant_id, customer_no, customer_name, mobile, id_card_no, created_at, updated_at) VALUES
+    (6001, 1001, 'CUS-A-001', '周先生', '13800001001', '330102199001011234', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (6002, 1001, 'CUS-A-002', '吴女士', '13800001002', '330102199202022345', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (6003, 1001, 'CUS-A-003', '孙先生', '13800001003', '330102198803033456', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (6101, 1002, 'CUS-B-001', '郑先生', '13900002001', '110102198804044567', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
-INSERT INTO apr_rule
-    (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at)
-VALUES
+INSERT INTO apr_rule (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at, updated_at) VALUES
     (8001, 1001, 0, 'SPECIAL_DELIVERY', '交车特批（店长 + 财务）', NULL,
      '[{"step":1,"role":"STORE_GM"},{"step":2,"role":"STORE_FINANCE"}]',
-     1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00');
+     1, 'ACTIVE', TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
-INSERT INTO sal_order
-    (id, tenant_id, store_id, order_no, customer_id, sales_consultant_id, vehicle_unit_id, vin,
-     vehicle_sale_price_cents, paid_amount_cents, status, created_at, delivered_at)
-VALUES
+INSERT INTO sal_order (id, tenant_id, store_id, order_no, customer_id, sales_consultant_id, vehicle_unit_id, vin, vehicle_sale_price_cents, paid_amount_cents, status, created_at, delivered_at, updated_at) VALUES
     (7101, 1001, 1101, 'SO-DEMO-SIGNED-001', 6003, 3002, 5005, 'VIN-GEELY-XY-001',
-     16000000, 0, 'SIGNED', TIMESTAMP '2026-12-18 09:05:00', NULL);
+     16000000, 0, 'SIGNED', TIMESTAMP '2026-12-18 09:05:00', NULL, TIMESTAMP '2026-12-18 09:05:00');
 
-UPDATE veh_vehicle_unit SET status = 'SALES_LOCKED', locked_biz_type = 'SALES_ORDER', locked_biz_id = 7101 WHERE id = 5005;
 
-INSERT INTO fin_receivable
-    (id, tenant_id, store_id, ar_no, biz_type, biz_id, payer_name, fee_category,
-     receivable_cents, received_cents, status, created_at)
-VALUES
+INSERT INTO fin_receivable (id, tenant_id, store_id, ar_no, biz_type, biz_id, payer_name, fee_category, receivable_cents, received_cents, status, created_at, updated_at) VALUES
     (9401, 1001, 1101, 'AR-7101-BALANCE', 'VEHICLE_SALES', 7101, '孙先生', 'BALANCE',
-     16000000, 0, 'UNPAID', TIMESTAMP '2026-12-18 09:05:00');
+     16000000, 0, 'UNPAID', TIMESTAMP '2026-12-18 09:05:00', TIMESTAMP '2026-12-18 09:05:00');
 
 INSERT INTO sal_order_item
     (id, tenant_id, store_id, order_id, item_type, item_name, amount_cents, is_gift)
 VALUES
     (9451, 1001, 1101, 7101, 'VEHICLE', 'VIN-GEELY-XY-001', 16000000, FALSE);
 
-INSERT INTO ext_esign_contract
-    (id, tenant_id, store_id, contract_no, contract_type, biz_type, biz_id, provider,
-     ext_flow_id, sign_status, signed_file_id, signed_at, created_at)
-VALUES
+INSERT INTO ext_esign_contract (id, tenant_id, store_id, contract_no, contract_type, biz_type, biz_id, provider, ext_flow_id, sign_status, signed_file_id, signed_at, created_at, updated_at) VALUES
     (9001, 1001, 1101, 'CONTRACT-A-2026-0001', 'MAIN', 'VEHICLE_SALES', 7101, 'DEMO_ESIGN',
-     NULL, 'SIGNED', NULL, TIMESTAMP '2026-12-18 09:10:00', TIMESTAMP '2026-12-18 09:05:00');
+     NULL, 'SIGNED', NULL, TIMESTAMP '2026-12-18 09:10:00', TIMESTAMP '2026-12-18 09:05:00', TIMESTAMP '2026-12-18 09:05:00');
 
-INSERT INTO fin_accounting_period
-    (id, tenant_id, store_id, period_month, status, closed_by, closed_at, reopen_approval_id, reopen_reason, created_at)
-VALUES
-    (9101, 1001, 1101, '2026-12', 'OPEN', NULL, NULL, NULL, NULL, TIMESTAMP '2026-12-18 09:00:00'),
-    (9102, 1001, 1102, '2026-12', 'OPEN', NULL, NULL, NULL, NULL, TIMESTAMP '2026-12-18 09:00:00'),
-    (9103, 1001, 1103, '2026-12', 'OPEN', NULL, NULL, NULL, NULL, TIMESTAMP '2026-12-18 09:00:00'),
-    (9104, 1001, 1101, '2026-11', 'CLOSED', 3001, TIMESTAMP '2026-12-01 09:00:00', NULL, NULL, TIMESTAMP '2026-11-01 09:00:00'),
-    (9105, 1001, 1101, '2026-10', 'CLOSED', 3001, TIMESTAMP '2026-11-01 09:00:00', NULL, NULL, TIMESTAMP '2026-10-01 09:00:00'),
-    (9111, 1002, 1201, '2026-12', 'OPEN', NULL, NULL, NULL, NULL, TIMESTAMP '2026-12-18 09:00:00');
+INSERT INTO fin_accounting_period (id, tenant_id, store_id, period_month, status, closed_by, closed_at, reopen_approval_id, reopen_reason, created_at, updated_at) VALUES
+    (9101, 1001, 1101, '2026-12', 'OPEN', NULL, NULL, NULL, NULL, TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (9102, 1001, 1102, '2026-12', 'OPEN', NULL, NULL, NULL, NULL, TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (9103, 1001, 1103, '2026-12', 'OPEN', NULL, NULL, NULL, NULL, TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00'),
+    (9104, 1001, 1101, '2026-11', 'CLOSED', 3001, TIMESTAMP '2026-12-01 09:00:00', NULL, NULL, TIMESTAMP '2026-11-01 09:00:00', TIMESTAMP '2026-11-01 09:00:00'),
+    (9105, 1001, 1101, '2026-10', 'CLOSED', 3001, TIMESTAMP '2026-11-01 09:00:00', NULL, NULL, TIMESTAMP '2026-10-01 09:00:00', TIMESTAMP '2026-10-01 09:00:00'),
+    (9111, 1002, 1201, '2026-12', 'OPEN', NULL, NULL, NULL, NULL, TIMESTAMP '2026-12-18 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
 
-INSERT INTO fin_vehicle_cost_item
-    (id, tenant_id, store_id, vehicle_unit_id, vin, cost_type, direction, amount_cents,
-     biz_occurred_at, accounting_period, biz_type, biz_id, remark, created_at)
-VALUES
+INSERT INTO fin_vehicle_cost_item (id, tenant_id, store_id, vehicle_unit_id, vin, cost_type, direction, amount_cents, biz_occurred_at, accounting_period, biz_type, biz_id, remark, created_at, updated_at) VALUES
     (9201, 1001, 1101, 5001, 'VIN-LYNKCO-03-001', 'PURCHASE', 'ADD', 14500000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5001, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5001, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9202, 1001, 1101, 5001, 'VIN-LYNKCO-03-001', 'OEM_REBATE', 'DEDUCT', 500000,
-     TIMESTAMP '2026-12-18 10:00:00', '2026-12', 'REBATE', 9202, '演示主机厂返利', TIMESTAMP '2026-12-18 10:00:00'),
+     TIMESTAMP '2026-12-18 10:00:00', '2026-12', 'REBATE', 9202, '演示主机厂返利', TIMESTAMP '2026-12-18 10:00:00', TIMESTAMP '2026-12-18 10:00:00'),
     (9203, 1001, 1101, 5002, 'VIN-ZEEKR-001-001', 'PURCHASE', 'ADD', 25000000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5002, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5002, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9204, 1001, 1101, 5003, 'VIN-BMW-325-001', 'PURCHASE', 'ADD', 29000000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5003, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5003, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9205, 1001, 1101, 5004, 'VIN-BENZ-C260-001', 'PURCHASE', 'ADD', 31000000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5004, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5004, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9206, 1001, 1101, 5005, 'VIN-GEELY-XY-001', 'PURCHASE', 'ADD', 14500000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5005, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5005, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9207, 1001, 1102, 5006, 'VIN-LYNKCO-03-002', 'PURCHASE', 'ADD', 14500000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5006, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5006, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9208, 1001, 1102, 5007, 'VIN-BMW-325-002', 'PURCHASE', 'ADD', 29000000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5007, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5007, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9209, 1001, 1103, 5008, 'VIN-BENZ-C260-002', 'PURCHASE', 'ADD', 31000000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5008, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5008, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9211, 1002, 1201, 5101, 'VIN-LYNKCO-08-001', 'PURCHASE', 'ADD', 20000000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5101, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00'),
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5101, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00'),
     (9212, 1002, 1201, 5102, 'VIN-LYNKCO-08-002', 'PURCHASE', 'ADD', 20000000,
-     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5102, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00');
+     TIMESTAMP '2026-12-18 09:30:00', '2026-12', 'VEHICLE_INBOUND', 5102, '演示采购成本', TIMESTAMP '2026-12-18 09:30:00', TIMESTAMP '2026-12-18 09:30:00');
 
 INSERT INTO veh_vehicle_txn
-    (id, tenant_id, store_id, vehicle_unit_id, vin, txn_type, from_status, to_status,
-     biz_type, biz_id, remark, created_at)
+    (id, tenant_id, store_id, vehicle_unit_id, vin, txn_type, from_status, to_status, biz_type, biz_id, remark, created_at, updated_at)
 SELECT 9300 + id, tenant_id, store_id, id, vin, 'INBOUND', NULL, 'IN_STOCK',
-       'VEHICLE_INBOUND', id, '演示期初入库', inbound_at
+       'VEHICLE_INBOUND', id, '演示期初入库', inbound_at, inbound_at
 FROM veh_vehicle_unit
 WHERE id IN (5001, 5002, 5003, 5004, 5006, 5007, 5008, 5101, 5102);
 
-INSERT INTO veh_vehicle_txn
-    (id, tenant_id, store_id, vehicle_unit_id, vin, txn_type, from_status, to_status,
-     biz_type, biz_id, remark, created_at)
-VALUES
+INSERT INTO veh_vehicle_txn (id, tenant_id, store_id, vehicle_unit_id, vin, txn_type, from_status, to_status, biz_type, biz_id, remark, created_at, updated_at) VALUES
     (9805, 1001, 1101, 5005, 'VIN-GEELY-XY-001', 'LOCK', 'IN_STOCK', 'SALES_LOCKED',
-     'SALES_ORDER', 7101, '演示签约锁车', TIMESTAMP '2026-12-18 09:05:00');
+     'SALES_ORDER', 7101, '演示签约锁车', TIMESTAMP '2026-12-18 09:05:00', TIMESTAMP '2026-12-18 09:05:00');
+
+-- 售后维保、配件 FIFO 与仓库演示数据
+
+-- Demo-only aftersales seed: roles, users, parts, FIFO stock, approval rule and one closed work order.
+
+INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_at, updated_at) VALUES
+    (2011, 1001, 'SERVICE_ADVISOR', '服务顾问', 'STORE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (2012, 1001, 'TECHNICIAN', '维修技师', 'STORE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (2013, 1001, 'QC_INSPECTOR', '质检员', 'STORE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (2014, 1001, 'WAREHOUSE_KEEPER', '配件库管', 'STORE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (2015, 1001, 'AFTERSALES_MANAGER', '售后经理', 'STORE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at, updated_at) VALUES
+    (3011, 1001, 'sa-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '钱顾问', 1101, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (3012, 1001, 'tech-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '吴技师', 1101, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (3013, 1001, 'qc-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '郑质检', 1101, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (3014, 1001, 'parts-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '冯库管', 1101, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (3015, 1001, 'aftmgr-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '褚经理', 1101, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALUES
+    (3201, 1001, 3011, 2011, 1101),
+    (3202, 1001, 3012, 2012, 1101),
+    (3203, 1001, 3013, 2013, 1101),
+    (3204, 1001, 3014, 2014, 1101),
+    (3205, 1001, 3015, 2015, 1101);
+
+INSERT INTO apr_rule (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at, updated_at) VALUES
+    (8002, 1001, 0, 'AFTER_DISCOUNT', '售后折让审批（售后经理）', NULL,
+     '[{"step":1,"role":"AFTERSALES_MANAGER"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO mst_part_spu (id, tenant_id, brand_id, spu_code, spu_name, category_code, is_accessory, unit, common_spec_json, status, created_at, updated_at) VALUES
+    (4201, 1001, 3501, 'PART-SPU-FILTER', '机油滤清器', 'FILTER', FALSE, '个', NULL,
+     'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (4202, 1001, 3501, 'PART-SPU-BRAKE', '前刹车片', 'BRAKE', FALSE, '套', NULL,
+     'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (4203, 1001, 3501, 'PART-SPU-AIR', '空调滤芯', 'FILTER', FALSE, '个', NULL,
+     'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO mst_part_sku (id, tenant_id, spu_id, sku_code, sku_name, oem_part_no, pack_spec, retail_price_cents, min_retail_price_cents, max_retail_price_cents, ref_cost_cents, approval_status, status, created_at, updated_at) VALUES
+    (4301, 1001, 4201, 'PART-OIL-FILTER', '原厂机油滤清器', 'OEM-90915-YZZE1', '1个/盒',
+     8000, 6000, 9000, 4500, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (4302, 1001, 4202, 'PART-BRAKE-FRONT', '原厂前刹车片', 'OEM-BRAKE-001', '1套',
+     30000, 26000, 32000, 12500, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (4303, 1001, 4203, 'PART-AIR-FILTER', '原厂空调滤芯', 'OEM-AIR-001', '1个/盒',
+     9000, 7000, 10000, 4500, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO mst_warehouse (id, tenant_id, store_id, warehouse_code, warehouse_name, warehouse_type, address, status, created_at, updated_at) VALUES
+    (5501, 1001, 1101, 'WH-A1-PART', 'A1 配件仓', 'PART', 'A1 旗舰店售后配件仓',
+     'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO aft_part_stock (id, tenant_id, store_id, warehouse_id, part_sku_id, on_hand_qty, reserved_qty, available_qty, total_cost_cents, min_safety_qty, max_safety_qty, last_outbound_at, is_frozen, version, created_at, updated_at) VALUES
+    (5601, 1001, 1101, 5501, 4301, 8, 0, 8, 37000, 2, 20, NULL, FALSE, 0, TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (5602, 1001, 1101, 5501, 4302, 5, 0, 5, 63000, 1, 10, NULL, FALSE, 0, TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (5603, 1001, 1101, 5501, 4303, 8, 0, 8, 37000, 2, 20, NULL, FALSE, 0, TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO aft_part_stock_batch (id, tenant_id, store_id, warehouse_id, part_sku_id, batch_no, source_type, source_biz_id, initial_qty, remaining_qty, unit_cost_cents, received_at, created_at, updated_at) VALUES
+    (5701, 1001, 1101, 5501, 4301, 'B-OIL-20261201', 'PURCHASE_IN', 1, 3, 3, 4000,
+     TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-01 09:00:00'),
+    (5702, 1001, 1101, 5501, 4301, 'B-OIL-20261210', 'PURCHASE_IN', 1, 5, 5, 5000,
+     TIMESTAMP '2026-12-10 09:00:00', TIMESTAMP '2026-12-10 09:00:00', TIMESTAMP '2026-12-10 09:00:00'),
+    (5703, 1001, 1101, 5501, 4302, 'B-BRAKE-20261205', 'PURCHASE_IN', 1, 2, 2, 12000,
+     TIMESTAMP '2026-12-05 09:00:00', TIMESTAMP '2026-12-05 09:00:00', TIMESTAMP '2026-12-05 09:00:00'),
+    (5704, 1001, 1101, 5501, 4302, 'B-BRAKE-20261212', 'PURCHASE_IN', 1, 3, 3, 13000,
+     TIMESTAMP '2026-12-12 09:00:00', TIMESTAMP '2026-12-12 09:00:00', TIMESTAMP '2026-12-12 09:00:00'),
+    (5705, 1001, 1101, 5501, 4303, 'B-AIR-20261201', 'PURCHASE_IN', 1, 3, 3, 4000,
+     TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-01 09:00:00'),
+    (5706, 1001, 1101, 5501, 4303, 'B-AIR-20261210', 'PURCHASE_IN', 1, 5, 5, 5000,
+     TIMESTAMP '2026-12-10 09:00:00', TIMESTAMP '2026-12-10 09:00:00', TIMESTAMP '2026-12-10 09:00:00');
+
+INSERT INTO aft_part_stock_txn (id, tenant_id, store_id, warehouse_id, part_sku_id, batch_id, txn_type, direction, qty, unit_cost_cents, total_cost_cents, balance_after_qty, biz_type, biz_id, biz_line_id, ref_txn_id, biz_no, created_at, updated_at) VALUES
+    (5801, 1001, 1101, 5501, 4301, 5701, 'PURCHASE_IN', 'IN', 3, 4000, 12000, 3,
+     'PART_PURCHASE', 1, NULL, NULL, 'PO-DEMO-OIL-1', TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-01 09:00:00'),
+    (5802, 1001, 1101, 5501, 4301, 5702, 'PURCHASE_IN', 'IN', 5, 5000, 25000, 5,
+     'PART_PURCHASE', 1, NULL, NULL, 'PO-DEMO-OIL-2', TIMESTAMP '2026-12-10 09:00:00', TIMESTAMP '2026-12-10 09:00:00'),
+    (5803, 1001, 1101, 5501, 4302, 5703, 'PURCHASE_IN', 'IN', 2, 12000, 24000, 2,
+     'PART_PURCHASE', 2, NULL, NULL, 'PO-DEMO-BRAKE-1', TIMESTAMP '2026-12-05 09:00:00', TIMESTAMP '2026-12-05 09:00:00'),
+    (5804, 1001, 1101, 5501, 4302, 5704, 'PURCHASE_IN', 'IN', 3, 13000, 39000, 3,
+     'PART_PURCHASE', 2, NULL, NULL, 'PO-DEMO-BRAKE-2', TIMESTAMP '2026-12-12 09:00:00', TIMESTAMP '2026-12-12 09:00:00');
+
+INSERT INTO mst_customer_vehicle (id, tenant_id, vin, customer_id, vehicle_sku_id, brand_name, model_name, source_type, sold_store_id, sold_order_id, delivered_at, created_at, last_service_store_id, last_service_at, last_service_mileage_km, updated_at) VALUES
+    (6501, 1001, 'VIN-DEMO-AFT-001', 6001, 4001, '领克', '领克 03 2026 2.0TD 劲Pro', 'EXTERNAL',
+     1101, NULL, NULL, TIMESTAMP '2026-12-15 09:20:00', 1101, TIMESTAMP '2026-12-15 12:20:00', 23000, TIMESTAMP '2026-12-15 09:20:00');
+
+INSERT INTO aft_reception (id, tenant_id, store_id, reception_no, customer_id, customer_vehicle_id, vin, plate_no, service_advisor_id, mileage_km, fuel_level_pct, ocr_raw_json, inspection_photo_ids_json, damage_marks_json, customer_complaint, status, created_at, updated_at) VALUES
+    (7101, 1001, 1101, 'RC-DEMO-001', 6001, 6501, 'VIN-DEMO-AFT-001', '浙A·DEMO01',
+     3011, 23000, 60, NULL, NULL, NULL, '常规保养（演示样例）', 'CONVERTED', TIMESTAMP '2026-12-15 09:30:00', TIMESTAMP '2026-12-15 09:30:00');
+
+INSERT INTO aft_work_order (id, tenant_id, store_id, wo_no, reception_id, orig_wo_id, customer_id, customer_vehicle_id, vin, plate_no, service_advisor_id, repair_type, is_waiting_parts, has_pending_addendum, claim_doc_file_id, labor_total_cents, part_total_cents, discount_cents, discount_approval_id, receivable_total_cents, paid_total_cents, status, qc_by, qc_at, settled_at, closed_at, created_at, updated_at) VALUES
+    (7001, 1001, 1101, 'WO-DEMO-CLOSED-001', 7101, NULL, 6001, 6501, 'VIN-DEMO-AFT-001', '浙A·DEMO01',
+     3011, 'MAINTENANCE', FALSE, FALSE, NULL, 15000, 8000, 0, NULL, 23000, 23000, 'CLOSED',
+     3013, TIMESTAMP '2026-12-15 11:50:00', TIMESTAMP '2026-12-15 12:00:00',
+     TIMESTAMP '2026-12-15 12:20:00', TIMESTAMP '2026-12-15 09:40:00', TIMESTAMP '2026-12-15 09:40:00');
+
+INSERT INTO aft_work_order_labor (id, tenant_id, store_id, wo_id, labor_code, labor_name, std_hours, hour_price_cents, discount_cents, amount_cents, payer_type, payer_id, is_addendum, addendum_confirmed, technician_id, status, created_at, updated_at) VALUES
+    (7301, 1001, 1101, 7001, 'OIL_CHANGE', '常规保养工时', 1.00, 15000, 0, 15000, 'CUSTOMER', 6001,
+     FALSE, TRUE, 3012, 'COMPLETED', TIMESTAMP '2026-12-15 09:40:00', TIMESTAMP '2026-12-15 09:40:00');
+
+INSERT INTO aft_work_order_part (id, tenant_id, store_id, wo_id, part_sku_id, part_code, part_name, req_qty, issued_qty, returned_qty, sale_price_cents, fifo_cost_total_cents, discount_cents, amount_cents, payer_type, payer_id, is_addendum, addendum_confirmed, created_at, updated_at) VALUES
+    (7401, 1001, 1101, 7001, 4301, 'PART-OIL-FILTER', '原厂机油滤清器', 1, 1, 0, 8000, 4000, 0, 8000,
+     'CUSTOMER', 6001, FALSE, TRUE, TIMESTAMP '2026-12-15 09:40:00', TIMESTAMP '2026-12-15 09:40:00');
+
+INSERT INTO ext_esign_contract (id, tenant_id, store_id, contract_no, contract_type, biz_type, biz_id, provider, ext_flow_id, sign_status, signed_file_id, signed_at, created_at, updated_at) VALUES
+    (7601, 1001, 1101, 'AFTERSALES-WO-DEMO-CLOSED-001-MAIN', 'MAIN', 'AFTERSALES_AUTH', 7001,
+     'DEMO_ESIGN', NULL, 'SIGNED', NULL, TIMESTAMP '2026-12-15 09:35:00', TIMESTAMP '2026-12-15 09:32:00', TIMESTAMP '2026-12-15 09:32:00');
+
+INSERT INTO fin_receivable (id, tenant_id, store_id, ar_no, biz_type, biz_id, payer_name, fee_category, receivable_cents, received_cents, status, created_at, updated_at) VALUES
+    (7501, 1001, 1101, 'AR-WO-DEMO-CLOSED-001-CUSTOMER-6001', 'WORK_ORDER', 7001, '周先生',
+     'AFTERSALES_SETTLE', 23000, 23000, 'PAID', TIMESTAMP '2026-12-15 12:00:00', TIMESTAMP '2026-12-15 12:00:00');
+
+-- 平台运营演示数据（租户品牌与套餐配额已并入上方 plt_tenant 初始行）
+
+-- Demo-only platform seed: plans, platform admin, and tenant quota/contact fields.
+
+INSERT INTO plt_tenant_plan (id, plan_code, plan_name, default_max_stores, default_max_users, feature_flags_json, status, created_at, updated_at) VALUES
+    (8101, 'STARTER', '基础版', 1, 10, NULL, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8102, 'GROWTH', '成长版', 5, 100, NULL, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8103, 'ENTERPRISE', '企业版', 1000, 1000, NULL, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO plt_platform_user (id, username, password_hash, real_name, status, created_at, updated_at) VALUES (8201, 'platform-admin',
+        '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa',
+        '平台运营', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO apr_rule (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at, updated_at) VALUES
+    (8003, 1001, 0, 'PERIOD_REOPEN', '反关账审批（集团财务主管）', NULL,
+     '[{"step":1,"role":"GROUP_FINANCE"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO mst_warehouse (id, tenant_id, store_id, warehouse_code, warehouse_name, warehouse_type, address, status, created_at, updated_at) VALUES
+    (5502, 1001, 1102, 'WH-A2-PART', 'A2 配件仓', 'PART', 'A2 城东店售后配件仓',
+     'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at, updated_at) VALUES
+    (3016, 1001, 'parts-a2', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', 'A2 库管', 1102, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALUES
+    (3206, 1001, 3016, 2014, 1102);
+
+INSERT INTO aft_part_stock (id, tenant_id, store_id, warehouse_id, part_sku_id, on_hand_qty, reserved_qty, available_qty, total_cost_cents, min_safety_qty, max_safety_qty, last_outbound_at, is_frozen, version, created_at, updated_at) VALUES
+    (5611, 1001, 1102, 5502, 4301, 3, 0, 3, 15000, 1, 20, NULL, FALSE, 0, TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (5612, 1001, 1102, 5502, 4302, 2, 0, 2, 26000, 1, 10, NULL, FALSE, 0, TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO aft_part_stock_batch (id, tenant_id, store_id, warehouse_id, part_sku_id, batch_no, source_type, source_biz_id, initial_qty, remaining_qty, unit_cost_cents, received_at, created_at, updated_at) VALUES
+    (5711, 1001, 1102, 5502, 4301, 'B-A2-OIL-20261215', 'PURCHASE_IN', 1, 3, 3, 5000,
+     TIMESTAMP '2026-12-15 09:00:00', TIMESTAMP '2026-12-15 09:00:00', TIMESTAMP '2026-12-15 09:00:00'),
+    (5712, 1001, 1102, 5502, 4302, 'B-A2-BRAKE-20261215', 'PURCHASE_IN', 1, 2, 2, 13000,
+     TIMESTAMP '2026-12-15 09:00:00', TIMESTAMP '2026-12-15 09:00:00', TIMESTAMP '2026-12-15 09:00:00');
+
+INSERT INTO aft_part_stock_txn (id, tenant_id, store_id, warehouse_id, part_sku_id, batch_id, txn_type, direction, qty, unit_cost_cents, total_cost_cents, balance_after_qty, biz_type, biz_id, biz_line_id, ref_txn_id, biz_no, created_at, updated_at) VALUES
+    (5811, 1001, 1102, 5502, 4301, 5711, 'PURCHASE_IN', 'IN', 3, 5000, 15000, 3,
+     'PART_PURCHASE', 1, NULL, NULL, 'PO-A2-OIL-1', TIMESTAMP '2026-12-15 09:00:00', TIMESTAMP '2026-12-15 09:00:00'),
+    (5812, 1001, 1102, 5502, 4302, 5712, 'PURCHASE_IN', 'IN', 2, 13000, 26000, 2,
+     'PART_PURCHASE', 2, NULL, NULL, 'PO-A2-BRAKE-1', TIMESTAMP '2026-12-15 09:00:00', TIMESTAMP '2026-12-15 09:00:00');
+
+INSERT INTO apr_rule (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at, updated_at) VALUES
+    (8004, 1001, 0, 'AFTER_TRANSFER', '跨店调拨审批（售后经理）', NULL,
+     '[{"step":1,"role":"AFTERSALES_MANAGER"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8005, 1001, 0, 'AFTER_STOCKTAKE', '配件盘点审批（售后经理）', NULL,
+     '[{"step":1,"role":"AFTERSALES_MANAGER"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8006, 1001, 0, 'AFTER_REVERSAL', '反结算审批（售后经理 + 门店财务）', NULL,
+     '[{"step":1,"role":"AFTERSALES_MANAGER"},{"step":2,"role":"STORE_FINANCE"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO mst_supplier (id, tenant_id, supplier_code, supplier_name, status, created_at, updated_at) VALUES
+    (6201, 1001, 'SUP-OEM-A', '华东原厂配件供应中心', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (6202, 1001, 'SUP-LOCAL-A', '城东汽配经销部', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (6203, 1001, 'SUP-OLD-A', '停用供应商', 'INACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at, updated_at) VALUES
+    (3017, 1001, 'aftmgr-a2', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', 'A2 售后经理', 1102, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALUES
+    (3207, 1001, 3017, 2015, 1102);
+
+INSERT INTO apr_rule (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at, updated_at) VALUES
+    (8007, 1001, 0, 'PART_PURCHASE', '配件采购审批（低额：售后经理）',
+     '{"amount_cents":{"lt":5000000}}',
+     '[{"step":1,"role":"AFTERSALES_MANAGER"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8008, 1001, 0, 'PART_PURCHASE', '配件采购审批（高额：售后经理 + 集团财务）',
+     '{"amount_cents":{"gte":5000000}}',
+     '[{"step":1,"role":"AFTERSALES_MANAGER"},{"step":2,"role":"GROUP_FINANCE"}]', 2, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+-- Demo-only CRM seed: sales manager account, channels, campaign, lead, rules, tasks and appointment.
+
+INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_at, updated_at) VALUES
+    (2016, 1001, 'SALES_MANAGER', '展厅经理', 'STORE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at, updated_at) VALUES
+    (3018, 1001, 'salesmgr-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', 'A1 展厅经理', 1101, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALUES
+    (3208, 1001, 3018, 2016, 1101);
+
+INSERT INTO crm_channel (id, tenant_id, parent_id, channel_level, channel_code, channel_name, channel_type, status, created_at, updated_at) VALUES
+    (8101, 1001, 0, 1, 'ONLINE_MEDIA', '线上垂媒', 'ONLINE_MEDIA', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8102, 1001, 0, 1, 'SHORT_VIDEO', '短视频', 'SHORT_VIDEO', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8103, 1001, 8101, 2, 'DCD', '懂车帝', 'ONLINE_MEDIA', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8104, 1001, 8102, 2, 'DOUYIN', '抖音', 'SHORT_VIDEO', 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO crm_campaign (id, tenant_id, store_id, campaign_code, campaign_name, channel_id, start_at, end_at, budget_cents, actual_cost_cents, status, created_at, updated_at) VALUES
+    (8201, 1001, 1101, 'CAMP-2026-12-DCD', '十二月懂车帝线索活动', 8103,
+     TIMESTAMP '2026-12-01 00:00:00', TIMESTAMP '2026-12-31 23:59:59', 5000000, 1200000, 'ACTIVE', TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-01 09:00:00');
+
+INSERT INTO crm_lead (id, tenant_id, store_id, lead_no, customer_id, customer_name, mobile, channel_id, campaign_id, intention_vehicle_sku_id, intention_level, owner_user_id, status, is_group_duplicate, next_follow_at, created_at, updated_at) VALUES
+    (8301, 1001, 1101, 'LEAD-8301', 6001, '周先生', '13800001001', 8103, 8201, 4001, 'A', 3002, 'FOLLOWING', FALSE, TIMESTAMP '2026-12-20 10:00:00', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO crm_lead_follow_up (id, tenant_id, store_id, lead_id, operator_id, follow_type, content, next_follow_at, created_at, updated_at) VALUES
+    (8401, 1001, 1101, 8301, 3002, 'PHONE', '已电话沟通，客户关注领克 03 现车', TIMESTAMP '2026-12-20 10:00:00', TIMESTAMP '2026-12-19 09:30:00', TIMESTAMP '2026-12-19 09:30:00');
+
+INSERT INTO crm_care_rule (id, tenant_id, store_id, brand_id, fuel_type, care_type, trigger_months, trigger_km, advance_days, auto_touch_channels_json, msg_template_code, freq_limit_days, status, created_at, updated_at) VALUES
+    (8501, 1001, 0, NULL, 'ALL', 'FIRST_MAINTENANCE', 3, 5000, 15, '["SMS"]', 'CARE_FIRST_MAINT', 7, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8502, 1001, 0, NULL, 'ICE', 'REGULAR_MAINTENANCE', 6, 10000, 15, '["SMS"]', 'CARE_REGULAR_MAINT', 7, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8503, 1001, 0, NULL, 'ALL', 'DELIVERY_FOLLOW_UP', NULL, NULL, 0, '["SMS"]', 'CARE_DELIVERY_FOLLOW', 7, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8504, 1001, 0, NULL, 'ALL', 'SERVICE_FOLLOW_UP', NULL, NULL, 0, '["SMS"]', 'CARE_SERVICE_FOLLOW', 7, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8505, 1001, 0, NULL, 'ALL', 'BIRTHDAY_CARE', NULL, NULL, 0, '["SMS"]', 'CARE_BIRTHDAY', 7, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO crm_care_task (id, tenant_id, store_id, task_no, rule_id, care_type, cycle_key, customer_id, customer_vehicle_id, vin, due_date, assignee_user_id, status, appointment_id, created_at, updated_at) VALUES
+    (8601, 1001, 1101, 'CT-8601', 8504, 'SERVICE_FOLLOW_UP', 'SERVICE_3D-20261215', 6001, 6501, 'VIN-DEMO-AFT-001', DATE '2026-12-20', 3011, 'PENDING', NULL, TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8602, 1001, 1101, 'CT-8602', 8503, 'DELIVERY_FOLLOW_UP', 'DELIVERY_3D-20261218', 6001, 6501, 'VIN-DEMO-AFT-001', DATE '2026-12-21', 3011, 'APPOINTED', 8701, TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO crm_service_appointment (id, tenant_id, store_id, appt_no, care_task_id, customer_id, customer_vehicle_id, vin, plate_no, service_advisor_id, appt_time, service_type, remark, status, created_at, updated_at) VALUES
+    (8701, 1001, 1101, 'APPT-8701', 8602, 6001, 6501, 'VIN-DEMO-AFT-001', '浙A·DEMO01', 3011,
+     TIMESTAMP '2026-12-22 10:00:00', 'MAINTENANCE', '演示预约', 'CONFIRMED', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+
+
+INSERT INTO apr_rule (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at, updated_at) VALUES
+    (8009, 1001, 0, 'VEH_PURCHASE', '整车采购审批（店长 + 集团财务）', NULL,
+     '[{"step":1,"role":"STORE_GM"},{"step":2,"role":"GROUP_FINANCE"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8010, 1001, 0, 'VEH_TRANSFER', '整车跨店调拨审批（调入门店店长）', NULL,
+     '[{"step":1,"role":"STORE_GM"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8011, 1001, 0, 'SALES_REFUND', '新车退订审批（店长 + 门店财务）', NULL,
+     '[{"step":1,"role":"STORE_GM"},{"step":2,"role":"STORE_FINANCE"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8012, 1001, 0, 'VEH_STOCKTAKE', '整车盘点审批（店长）', NULL,
+     '[{"step":1,"role":"STORE_GM"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+INSERT INTO mst_store_sku_price
+    (id, tenant_id, store_id, sku_type, sku_id, store_retail_price_cents, status, updated_by, created_at, updated_at)
+VALUES
+    (8801, 1001, 1101, 'VEHICLE_SKU', 4001, 15800000, 'ACTIVE', 3001,
+     TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
+    (8802, 1001, 1101, 'PART_SKU', 4301, 7800, 'ACTIVE', 3001,
+     TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');

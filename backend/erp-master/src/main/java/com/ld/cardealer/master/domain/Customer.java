@@ -1,6 +1,8 @@
 package com.ld.cardealer.master.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDate;
@@ -26,7 +28,10 @@ public class Customer {
     private Long firstCampaignId;
     private Long referrerCustomerId;
     private Boolean doNotDisturb;
+    @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updatedAt;
 
     public Long getId() {
         return id;
@@ -97,4 +102,6 @@ public class Customer {
     public void setDoNotDisturb(Boolean doNotDisturb) { this.doNotDisturb = doNotDisturb; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

@@ -1,5 +1,7 @@
 package com.ld.cardealer.vehicle.domain;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
@@ -19,7 +21,9 @@ public class TransferOrder {
     private LocalDateTime shippedAt;
     private LocalDateTime receivedAt;
     private Long createdBy;
+    @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
 
     public Long getId() { return id; }
