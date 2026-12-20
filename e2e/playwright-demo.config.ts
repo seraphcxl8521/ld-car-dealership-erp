@@ -2,8 +2,11 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: '.',
-  testMatch: ['scripted-demo.spec.ts', 'detail-check.spec.ts'],
-  timeout: 60_000,
+  testMatch: ['scripted-demo.spec.ts'],
+  timeout: 180_000,
+  workers: 1,
+  fullyParallel: false,
+  maxFailures: 1,
   webServer: [
     {
       command: 'cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -DskipTests -pl erp-bootstrap -am package && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/opt/openjdk@21/bin/java -jar erp-bootstrap/target/erp-bootstrap-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo',

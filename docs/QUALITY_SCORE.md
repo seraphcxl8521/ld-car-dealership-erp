@@ -20,6 +20,28 @@
 
 ```text
 Date: 2026-12-20
+Commit: working tree (demo playbook split, 5 story demo scripts and offline HTML reports; base de83cf8)
+Checks:
+- make verify
+- make demo-verify
+- make verify-e2e
+Result: passed — backend tests and frontend typecheck/build passed; Playwright demo run reset H2 then passed 5 stories serially in 1.0m (core 12.0s, risk 17.2s, aftersales 9.0s, crm 8.0s, analytics 9.7s); 57 screenshots and 5 offline Chinese HTML story pages generated under e2e/demo-screenshots/<story>/; regression Playwright E2E 22 passed (22.4s)
+Scope:
+- docs: rewrote docs/demo-operation-manual.md; added docs/demo-playbook.md (5 stories, talk tracks, HTML index, rehearsal checklist, verification); updated README.md and README-DEMO.md stale counts/links; archived docs/exec-plans/completed/2026-12-20-demo-playbook.md
+- e2e: replaced e2e/scripted-demo.spec.ts with 5 independent-context stories; added e2e/demo-report.ts to emit offline single-file Chinese HTML pages with embedded screenshots; updated e2e/playwright-demo.config.ts (workers 1, maxFailures 1); deleted debug-only e2e/detail-check.spec.ts and old root screenshots 01-17*.png
+- Makefile: added demo-verify target (stop demo, clear H2, run Playwright demo config)
+- docs corrections: sales-a1 cannot inbound or mark PDI; core chain uses parts-a1/sales-a1/cashier-a1/sa-a1; reverse close is PERIOD_REOPEN approval; vehicle-margin has no page entry; seed 5001 snapshot/dynamic margin is 20000/20000 CNY for 2026-12; README module/table/spec counts updated to 13/84/7 Approved + 1 Draft/ADR-008
+Unverified / failing:
+- MySQL 8 empty-database migration for the flattened 84-table V1 baseline still not re-run
+- demo-promo/scripts/capture-demo.mjs remains stale (old sales-a1 inbound/PDI permissions and modelId payload) and demo-promo.mp4 was not re-rendered
+- Vite client logged non-blocking ResizeObserver warnings during analytics story
+Follow-up:
+- Re-run MySQL 8 empty-database verification and update docs/QUALITY_SCORE.md
+- Refresh demo-promo capture script and video in a separate task if needed
+```
+
+```text
+Date: 2026-12-20
 Commit: working tree (Phase 3B-2 aftersales FIFO & CRM retention analytics)
 Checks:
 - make generate-db-init && bash scripts/generate-db-schema.sh

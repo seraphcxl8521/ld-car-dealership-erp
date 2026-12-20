@@ -29,20 +29,22 @@ make demo-up
 
 打开 `http://localhost:5173`。
 
-完整演示步骤见 [Demo 操作手册](docs/demo-operation-manual.md)。
+操作步骤与账号见 [Demo 操作手册](docs/demo-operation-manual.md)，5 个演示故事、话术与离线 HTML 演示页见 [Demo 演示流程](docs/demo-playbook.md)。
 
 默认演示账号：
 
 | 账号 | 租户 | 用途 |
 |---|---|---|
-| `sales-a1` | 1001 | 销售顾问，建单、发起收款、交车（不可见采购底价，无入库/PDI/赎证权限） |
-| `parts-a1` | 1001 | 库管，整车入库、配件采购/调拨/盘点 |
-| `sa-a1` | 1001 | 服务顾问，PDI 质检与售后接车 |
+| `sales-a1` | 1001 | 销售顾问，建单、发起收款、交车（不可见采购底价，无入库/PDI/出纳复核/财务分析权限） |
+| `parts-a1` | 1001 | 库管，整车采购入库、PDI、配件采购/调拨/盘点、售后 FIFO 发料 |
+| `sa-a1` | 1001 | 服务顾问，PDI 合格、售后接车/结算/放行、CRM 关怀任务与预约 |
 | `cashier-a1` | 1001 | 门店出纳，复核线下转账 |
 | `gm-a1` | 1001 | 门店总经理，交车特批第一级审批 |
 | `gfinance-a` | 1001 | 集团财务主管，交车特批第二级审批 / 关账 / 反关账 |
-| `admin-a` | 1001 | 集团管理员，可切换 3 个门店 |
+| `admin-a` | 1001 | 集团管理员，可切换 3 个门店，可建单/PDI/转账/确认到账/交车/特批申请/赎证移交 |
 | `sales-b1` | 1002 | 租户 B 销售，用于验证跨租户隔离 |
+| `salesmgr-a1` | 1001 | 展厅经理，CRM 线索/渠道 ROI、建单 |
+| `parts-a2` / `aftmgr-a2` | 1001 | A2 城东店库管 / 售后经理，用于配件采购与审批 |
 
 统一 demo 密码：`demo1234`
 
@@ -62,7 +64,7 @@ db/init/demo/V1__demo_init.sql      # 公共 schema + demo seed，一次 Flyway 
 db/init/common/V1__init_schema.sql  # 生产 schema-only 基线
 ```
 
-`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，全部历史增量（原 `V2`~`V20`：售后、租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与统一审计时间戳）已压平并入单一 `V1` 基线，当前共 79 张业务表；`V1__init_schema.sql` 为按业务域分节的干净 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`（0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 79 张表均含 `created_at`/`updated_at`），`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`：
+`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，全部历史增量（原 `V2`~`V20`：售后、租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与统一审计时间戳、Phase 3B 数据分析）已压平并入单一 `V1` 基线，当前共 84 张业务表；`V1__init_schema.sql` 为按业务域分节的干净 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`（0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 84 张表均含 `created_at`/`updated_at`），`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`：
 
 ```bash
 make generate-db-init
@@ -84,6 +86,7 @@ make verify
 make verify-backend
 make verify-frontend
 make verify-e2e
+make demo-verify
 ```
 
 `make verify-e2e` 使用本机 Chrome，由 Playwright 托管前后端，覆盖：
@@ -96,20 +99,28 @@ make verify-e2e
 - 交车后客户车辆档案写入
 - 交车合同、PDI、应收与合格证守卫（含特批路径）
 
+`make demo-verify` 重置 H2 后串行执行 5 个演示故事（核心成交、风控与例外、售后与配件 FIFO、CRM 获客与留存、经营与财务分析），并把截图与中文离线 HTML 演示页写入 `e2e/demo-screenshots/<story>/`：
+
+- `core/index.html`：故事 1 核心成交链路
+- `risk/index.html`：故事 2 风控与例外
+- `aftersales/index.html`：故事 3 售后与配件 FIFO
+- `crm/index.html`：故事 4 CRM 获客与留存
+- `analytics/index.html`：故事 5 经营与财务分析
+
 ## 目录
 
 ```text
-backend/             12 个 Maven 模块，只包含本切片实际使用的模块
+backend/             13 个 Maven 模块，只包含本切片实际使用的模块
 frontend-admin/      Vue 3 + TypeScript + Element Plus
 frontend-mobile/     仅保留移动端边界说明
-e2e/                 Playwright 主流程测试
+e2e/                 Playwright 回归测试、演示脚本、截图与 HTML 演示页
 deploy/              本地运行说明
 docs/                既有产品、架构和流程图文档
 ```
 
 ## 已知边界
 
-- H2 用于本地 demo（MySQL 兼容模式）；MySQL 8.0 目标环境仍需单独执行迁移验证（本轮已在 MySQL 8.0.46 空库验证单一基线）。
+- H2 用于本地 demo（MySQL 兼容模式）；压平后的 84 表单一 `V1` 尚未重跑 MySQL 8 空库迁移验证（早先 MySQL 8.0.46 验证记录见 `docs/QUALITY_SCORE.md`）。
 - 未接真实电子签章、支付、OCR、企微/钉钉、OSS。
 - 售后已提供工单、电子委托书、增项确认、FIFO 发料/退料、折让审批、跨店调拨、配件盘点、反结算、质量返修、结算与配件库存演示；独立 `erp-approval` 审批引擎与审批中心已落地。CRM 已提供线索/跟进/撞单/归因/ROI、5 类关怀任务、demo 触达与 DND/频控、维保预约与到店转接车；最小 Outbox 已落地但仅用于内部事件分发，尚未接入 Redis 或真实外部消息通道。移动端页面仍未实现。
 - 字段级 PII 加密、生产级审计归档、完整 RBAC 管理界面不在本轮范围。
