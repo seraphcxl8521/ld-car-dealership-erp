@@ -26,7 +26,7 @@ public class AnalyticsQueryService {
                                        List<Map<String, Object>> rows, List<String> columns) {
     }
 
-    private static final Set<String> DOMAINS = Set.of("OPERATING", "FINANCE");
+    private static final Set<String> DOMAINS = Set.of("OPERATING", "FINANCE", "AFTERSALES", "CRM");
     private static final Set<String> OPERATING_METRICS = Set.of(
             "DELIVERY_COUNT", "DELIVERY_REVENUE", "VEHICLE_REVENUE", "DERIVATIVE_REVENUE",
             "FINANCE_COUNT", "AVG_DELIVERY_CYCLE_DAYS", "FINANCE_PENETRATION",
@@ -34,7 +34,20 @@ public class AnalyticsQueryService {
             "IN_STOCK_COUNT", "SALES_LOCKED_COUNT", "DAMAGED_LOCKED_COUNT", "AGE_OVER_60_COUNT",
             "AGE_OVER_90_COUNT", "LOCK_TIMEOUT_RISK", "DIO_DAYS", "STOCK_SALES_RATIO",
             "INVENTORY_CAPITAL_CENTS", "NEW_CUSTOMER_COUNT", "DEAL_CUSTOMER_COUNT",
-            "AVG_DEAL_AMOUNT", "MULTI_VEHICLE_COUNT", "MULTI_VEHICLE_RATE");
+            "AVG_DEAL_AMOUNT", "MULTI_VEHICLE_COUNT", "MULTI_VEHICLE_RATE",
+            "AFTERSALES_VISIT_COUNT", "AFTERSALES_NET_REVENUE", "AFTERSALES_AVG_REVENUE",
+            "AFTERSALES_LABOR_REVENUE", "AFTERSALES_PART_REVENUE", "AFTERSALES_LABOR_RATIO",
+            "AFTERSALES_PART_RATIO", "AFTERSALES_REWORK_RATE", "AFTERSALES_REVERSAL_COUNT",
+            "AFTERSALES_REVERSAL_REFUND", "AFTERSALES_REVERSAL_SUPPLEMENT",
+            "AFTERSALES_PART_DIO_DAYS", "AFTERSALES_SLOW_MOVING_SKU_COUNT",
+            "AFTERSALES_SLOW_MOVING_RATIO", "AFTERSALES_LOW_STOCK_COUNT",
+            "AFTERSALES_FIFO_COST", "AFTERSALES_DIRECT_MARGIN", "AFTERSALES_PART_MARGIN_RATE",
+            "AFTERSALES_PART_STOCK_COST", "AFTERSALES_SLOW_MOVING_COST",
+            "CRM_LEAD_COUNT", "CRM_FOLLOWING_COUNT", "CRM_VISITED_COUNT", "CRM_ORDERED_COUNT",
+            "CRM_LOST_COUNT", "CRM_VISIT_RATE", "CRM_ORDER_RATE", "CRM_LOST_RATE",
+            "CRM_AD_SPEND_CENTS", "CRM_DEAL_REVENUE_CENTS", "CRM_DEAL_GROSS_MARGIN",
+            "CRM_CHANNEL_ROI", "CRM_CARE_DUE_COUNT", "CRM_CARE_FULFILLMENT_RATE",
+            "CRM_CARE_OVERDUE_RATE", "CRM_CARE_APPT_ARRIVAL_RATE");
     private static final Set<String> FINANCE_METRICS = Set.of(
             "DELIVERY_REVENUE", "GROSS_MARGIN_CENTS", "GROSS_MARGIN_RATE", "SNAPSHOT_GROSS_MARGIN",
             "DYNAMIC_GROSS_MARGIN", "REBATE_CONTRIBUTION", "AVG_UNIT_MARGIN", "NEGATIVE_MARGIN_COUNT",
@@ -64,7 +77,6 @@ public class AnalyticsQueryService {
     }
 
     public AnalyticsQueryResult query(AnalyticsQuerySpec spec) {
-        TenantContext.CurrentUser current = support.requireAnalyticsViewer();
         if (spec == null) {
             throw BizException.badRequest("Analytics query spec is required");
         }
@@ -72,8 +84,21 @@ public class AnalyticsQueryService {
         if (!DOMAINS.contains(domain)) {
             throw BizException.badRequest("Unsupported analytics domain: " + spec.domain());
         }
+        TenantContext.CurrentUser current = domain.equals("AFTERSALES")
+                ? support.requireAftersalesViewer()
+                : support.requireAnalyticsViewer();
         if (domain.equals("FINANCE")) {
             support.requireFinanceViewer(current);
+        }
+        if (domain.equals("CRM") && support.isSalesConsultantOnly(current)
+                && spec.metricCodes() != null && spec.metricCodes().stream()
+                .filter(code -> code != null)
+                .map(code -> code.trim().toUpperCase())
+                .anyMatch(code -> List.of("CRM_AD_SPEND_CENTS", "CRM_DEAL_REVENUE_CENTS",
+                        "CRM_DEAL_GROSS_MARGIN", "CRM_CHANNEL_ROI", "CRM_CARE_DUE_COUNT",
+                        "CRM_CARE_FULFILLMENT_RATE", "CRM_CARE_OVERDUE_RATE",
+                        "CRM_CARE_APPT_ARRIVAL_RATE").contains(code))) {
+            throw BizException.forbidden("Sales consultants can only query their own lead funnel");
         }
         if (spec.metricCodes() == null || spec.metricCodes().isEmpty()) {
             throw BizException.badRequest("metricCodes is required");
@@ -101,8 +126,15 @@ public class AnalyticsQueryService {
                 throw BizException.badRequest("Filter is not allowed in the analytics contract: " + key);
             }
         }
-        String timeCaliber = support.normalizedTimeCaliber(spec.timeCaliber());
+        String timeCaliber = domain.equals("AFTERSALES") || domain.equals("CRM")
+                ? (spec.timeCaliber() == null || spec.timeCaliber().isBlank()
+                ? "SETTLEMENT" : spec.timeCaliber().trim().toUpperCase())
+                : support.normalizedTimeCaliber(spec.timeCaliber());
         String marginCaliber = support.normalizedMarginCaliber(spec.marginCaliber());
+        if ((domain.equals("AFTERSALES") || domain.equals("CRM"))
+                && !List.of("SETTLEMENT", "DELIVERY").contains(timeCaliber)) {
+            throw BizException.badRequest("timeCaliber is not supported for " + domain);
+        }
         AnalyticsModels.AnalyticsFilter filter = new AnalyticsModels.AnalyticsFilter(
                 stringFilter(rawFilters, "period"),
                 stringFilter(rawFilters, "startDate"),
@@ -118,12 +150,22 @@ public class AnalyticsQueryService {
         List<Map<String, Object>> allMetrics = new ArrayList<>();
         List<Map<String, Object>> rows = new ArrayList<>();
         if (domain.equals("OPERATING")) {
+            boolean aftersalesMetric = metricCodes.stream().anyMatch(code -> code.startsWith("AFTERSALES_"));
+            boolean crmMetric = metricCodes.stream().anyMatch(code -> code.startsWith("CRM_"));
             boolean inventoryMetric = metricCodes.stream().anyMatch(code -> code.startsWith("INVENTORY")
                     || code.contains("STOCK") || code.contains("DAMAGED") || code.contains("AGE_OVER")
                     || code.contains("LOCK_TIMEOUT") || code.equals("DIO_DAYS"));
             boolean customerMetric = metricCodes.stream().anyMatch(code -> code.contains("CUSTOMER")
                     || code.contains("MULTI_VEHICLE") || code.equals("AVG_DEAL_AMOUNT"));
-            if (inventoryMetric) {
+            if (aftersalesMetric) {
+                AnalyticsModels.OperatingAftersalesResponse aftersales = operatingService.aftersales(filter);
+                aftersales.metrics().forEach(metric -> allMetrics.add(toMetricMap(metric)));
+                rows.addAll(groupRows(aftersales.workOrders(), groupBy, null, null, null));
+            } else if (crmMetric) {
+                AnalyticsModels.OperatingCrmResponse crm = operatingService.crm(filter);
+                crm.metrics().forEach(metric -> allMetrics.add(toMetricMap(metric)));
+                rows.addAll(groupRows(crm.leads(), groupBy, "channelName", null, null));
+            } else if (inventoryMetric) {
                 AnalyticsModels.OperatingInventoryResponse inventory = operatingService.inventory(filter);
                 inventory.metrics().forEach(metric -> allMetrics.add(toMetricMap(metric)));
                 rows.addAll(groupRows(inventory.vehicles(), groupBy, "brandName", "spuName", "skuName"));
@@ -136,6 +178,14 @@ public class AnalyticsQueryService {
                 orders.metrics().forEach(metric -> allMetrics.add(toMetricMap(metric)));
                 rows.addAll(groupRows(orders.orders(), groupBy, "brandName", "spuName", "skuName"));
             }
+        } else if (domain.equals("AFTERSALES")) {
+            AnalyticsModels.OperatingAftersalesResponse aftersales = operatingService.aftersales(filter);
+            aftersales.metrics().forEach(metric -> allMetrics.add(toMetricMap(metric)));
+            rows.addAll(groupRows(aftersales.workOrders(), groupBy, null, null, null));
+        } else if (domain.equals("CRM")) {
+            AnalyticsModels.OperatingCrmResponse crm = operatingService.crm(filter);
+            crm.metrics().forEach(metric -> allMetrics.add(toMetricMap(metric)));
+            rows.addAll(groupRows(crm.leads(), groupBy, "channelName", null, null));
         } else {
             AnalyticsModels.FinanceProfitResponse profit = financeService.profit(filter);
             List<Map<String, Object>> financeMetrics = new ArrayList<>();

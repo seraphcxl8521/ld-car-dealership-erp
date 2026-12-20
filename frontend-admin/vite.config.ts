@@ -16,9 +16,6 @@ export default defineConfig({
     environment: 'jsdom',
   },
   build: {
-    // ECharts core + zrender + 4 chart types is ~558 kB minified (~189 kB gzip) in its own
-    // lazy route chunk; keep the warning threshold aligned with the audited vendor size.
-    chunkSizeWarningLimit: 600,
     rolldownOptions: {
       output: {
         manualChunks(id) {
@@ -26,7 +23,9 @@ export default defineConfig({
             return 'vendor-zrender'
           }
           if (id.includes('node_modules/echarts')) {
-            return 'vendor-echarts'
+            const match = id.match(/echarts\/(?:lib|esm)\/(charts|components|coord|core|data|layout|model|scale|util|view|renderer|animation|chart|component|extension|loading|theme)\//)
+            if (match) return `vendor-echarts-${match[1]}`
+            return 'vendor-echarts-core'
           }
           if (id.includes('node_modules/element-plus')) {
             const match = id.match(/element-plus\/(?:es|lib)\/components\/([a-z0-9-]+)\//)

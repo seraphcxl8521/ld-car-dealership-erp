@@ -72,6 +72,8 @@ public class AnalyticsSummaryService {
         long effectiveStoreId = resolveSingleStore(current, storeId);
         refreshDailySales(current.tenantId(), effectiveStoreId, date);
         refreshDailyInventory(current.tenantId(), effectiveStoreId, date);
+        refreshDailyAftersales(current.tenantId(), effectiveStoreId, date);
+        refreshDailyCrmFunnel(current.tenantId(), effectiveStoreId, date);
         refreshMonthlyFinance(current.tenantId(), effectiveStoreId, accountingPeriod);
         analyticsCache.evictTenant(current.tenantId());
         Map<String, Object> result = new LinkedHashMap<>();
@@ -87,6 +89,8 @@ public class AnalyticsSummaryService {
         for (Long storeId : readModelMapper.listStoreIds(tenantId)) {
             refreshDailySales(tenantId, storeId, statDate);
             refreshDailyInventory(tenantId, storeId, statDate);
+            refreshDailyAftersales(tenantId, storeId, statDate);
+            refreshDailyCrmFunnel(tenantId, storeId, statDate);
             refreshMonthlyFinance(tenantId, storeId, accountingPeriod);
         }
     }
@@ -295,6 +299,266 @@ public class AnalyticsSummaryService {
         if (transferCount > 0) {
             readModelMapper.insertMonthlyFinance(mirrorTransfer);
         }
+    }
+
+    @Transactional
+    public void refreshDailyAftersales(long tenantId, long storeId, LocalDate statDate) {
+        readModelMapper.deleteDailyAftersales(tenantId, storeId, statDate);
+        LocalDateTime from = statDate.atStartOfDay();
+        LocalDateTime to = statDate.plusDays(1).atStartOfDay();
+        List<Map<String, Object>> workOrders = jdbcTemplate.queryForList("""
+                SELECT wo.id, wo.repair_type, wo.orig_wo_id, wo.labor_total_cents, wo.part_total_cents,
+                       wo.receivable_total_cents,
+                       COALESCE((SELECT SUM(p.fifo_cost_total_cents) FROM aft_work_order_part p
+                                  WHERE p.tenant_id = wo.tenant_id AND p.wo_id = wo.id), 0) AS fifo_cost_cents,
+                       COALESCE((SELECT SUM(r.refund_cents) FROM aft_work_order_reversal r
+                                  WHERE r.tenant_id = wo.tenant_id AND r.wo_id = wo.id
+                                    AND r.status = 'COMPLETED'), 0) AS reversal_refund_cents,
+                       COALESCE((SELECT SUM(r.supplement_cents) FROM aft_work_order_reversal r
+                                  WHERE r.tenant_id = wo.tenant_id AND r.wo_id = wo.id
+                                    AND r.status = 'COMPLETED'), 0) AS reversal_supplement_cents
+                FROM aft_work_order wo
+                WHERE wo.tenant_id = ? AND wo.store_id = ? AND wo.status IN ('SETTLED', 'CLOSED')
+                  AND COALESCE(wo.closed_at, wo.settled_at) >= ? AND COALESCE(wo.closed_at, wo.settled_at) < ?
+                """, tenantId, storeId, from, to);
+        Map<String, Map<String, Object>> merged = new LinkedHashMap<>();
+        for (Map<String, Object> wo : workOrders) {
+            String repairType = String.valueOf(wo.get("repair_type"));
+            Map<String, Object> row = merged.computeIfAbsent(repairType,
+                    ignored -> blankAftersalesRow(tenantId, storeId, statDate, repairType));
+            long net = toLong(wo.get("receivable_total_cents"));
+            long fifo = toLong(wo.get("fifo_cost_cents"));
+            row.put("visitCount", toLong(row.get("visitCount")) + 1);
+            row.put("netRevenueCents", toLong(row.get("netRevenueCents")) + net);
+            row.put("laborRevenueCents", toLong(row.get("laborRevenueCents"))
+                    + toLong(wo.get("labor_total_cents")));
+            row.put("partRevenueCents", toLong(row.get("partRevenueCents"))
+                    + toLong(wo.get("part_total_cents")));
+            row.put("fifoCostCents", toLong(row.get("fifoCostCents")) + fifo);
+            row.put("directMarginCents", toLong(row.get("directMarginCents")) + net - fifo);
+            if (wo.get("orig_wo_id") != null) {
+                row.put("reworkCount", toLong(row.get("reworkCount")) + 1);
+            }
+        }
+        for (Map<String, Object> reversal : jdbcTemplate.queryForList("""
+                SELECT r.repair_type, rv.refund_cents, rv.supplement_cents
+                FROM aft_work_order_reversal rv
+                JOIN aft_work_order r ON r.id = rv.wo_id AND r.tenant_id = rv.tenant_id
+                WHERE rv.tenant_id = ? AND rv.store_id = ? AND rv.status = 'COMPLETED'
+                  AND COALESCE(rv.completed_at, rv.created_at) >= ?
+                  AND COALESCE(rv.completed_at, rv.created_at) < ?
+                """, tenantId, storeId, from, to)) {
+            String repairType = String.valueOf(reversal.get("repair_type"));
+            Map<String, Object> row = merged.get(repairType);
+            if (row != null) {
+                row.put("reversalCount", toLong(row.get("reversalCount")) + 1);
+                row.put("reversalRefundCents", toLong(row.get("reversalRefundCents"))
+                        + toLong(reversal.get("refund_cents")));
+                row.put("reversalSupplementCents", toLong(row.get("reversalSupplementCents"))
+                        + toLong(reversal.get("supplement_cents")));
+            }
+        }
+        Map<String, Long> outboundByRepairType = new LinkedHashMap<>();
+        for (Map<String, Object> txn : jdbcTemplate.queryForList("""
+                SELECT wo.repair_type, t.total_cost_cents
+                FROM aft_part_stock_txn t
+                LEFT JOIN aft_work_order wo ON wo.id = t.biz_id AND wo.tenant_id = t.tenant_id
+                WHERE t.tenant_id = ? AND t.store_id = ? AND t.txn_type = 'WO_ISSUE'
+                  AND t.created_at >= ? AND t.created_at < ?
+                """, tenantId, storeId, from, to)) {
+            String repairType = txn.get("repair_type") == null ? "UNSPECIFIED" : String.valueOf(txn.get("repair_type"));
+            outboundByRepairType.merge(repairType, toLong(txn.get("total_cost_cents")), Long::sum);
+        }
+        for (Map.Entry<String, Long> entry : outboundByRepairType.entrySet()) {
+            Map<String, Object> row = merged.computeIfAbsent(entry.getKey(),
+                    ignored -> blankAftersalesRow(tenantId, storeId, statDate, entry.getKey()));
+            row.put("partOutboundCostCents", entry.getValue());
+        }
+        for (Map<String, Object> row : merged.values()) {
+            if (nonzeroAftersales(row)) {
+                readModelMapper.insertDailyAftersales(row);
+            }
+        }
+    }
+
+    @Transactional
+    public void refreshDailyCrmFunnel(long tenantId, long storeId, LocalDate statDate) {
+        readModelMapper.deleteDailyCrmFunnel(tenantId, storeId, statDate);
+        LocalDateTime from = statDate.atStartOfDay();
+        LocalDateTime to = statDate.plusDays(1).atStartOfDay();
+        Map<String, Map<String, Object>> merged = new LinkedHashMap<>();
+        for (Map<String, Object> lead : jdbcTemplate.queryForList("""
+                SELECT COALESCE(c.parent_id, l.channel_id) AS channel_id, COALESCE(l.campaign_id, 0) AS campaign_id,
+                       l.status, COUNT(*) AS cnt
+                FROM crm_lead l
+                LEFT JOIN crm_channel c ON c.id = l.channel_id AND c.tenant_id = l.tenant_id
+                WHERE l.tenant_id = ? AND l.store_id = ? AND l.created_at >= ? AND l.created_at < ?
+                GROUP BY COALESCE(c.parent_id, l.channel_id), COALESCE(l.campaign_id, 0), l.status
+                """, tenantId, storeId, from, to)) {
+            long channelId = toLong(lead.get("channel_id"));
+            long campaignId = toLong(lead.get("campaign_id"));
+            Map<String, Object> row = crmRow(merged, tenantId, storeId, statDate, channelId, campaignId);
+            long count = toLong(lead.get("cnt"));
+            String status = String.valueOf(lead.get("status"));
+            row.put("newLeadCount", toLong(row.get("newLeadCount")) + count);
+            switch (status) {
+                case "FOLLOWING" -> row.put("followingLeadCount", toLong(row.get("followingLeadCount")) + count);
+                case "TEST_DRIVEN" -> {
+                    row.put("followingLeadCount", toLong(row.get("followingLeadCount")) + count);
+                    row.put("visitedLeadCount", toLong(row.get("visitedLeadCount")) + count);
+                }
+                case "ORDERED" -> row.put("orderedLeadCount", toLong(row.get("orderedLeadCount")) + count);
+                case "LOST" -> row.put("lostLeadCount", toLong(row.get("lostLeadCount")) + count);
+                default -> {
+                }
+            }
+        }
+        for (Map<String, Object> campaign : jdbcTemplate.queryForList("""
+                SELECT COALESCE(c.parent_id, cp.channel_id) AS channel_id, cp.id AS campaign_id,
+                       cp.store_id, cp.channel_id AS raw_channel_id, cp.actual_cost_cents
+                FROM crm_campaign cp
+                LEFT JOIN crm_channel c ON c.id = cp.channel_id AND c.tenant_id = cp.tenant_id
+                WHERE cp.tenant_id = ? AND cp.actual_cost_cents > 0
+                  AND (cp.start_at IS NULL OR cp.start_at < ?)
+                  AND (cp.end_at IS NULL OR cp.end_at >= ?)
+                """, tenantId, to, from)) {
+            long campaignStoreId = toLong(campaign.get("store_id"));
+            if (campaignStoreId == 0L || campaignStoreId == storeId) {
+                long channelId = toLong(campaign.get("channel_id"));
+                long campaignId = toLong(campaign.get("campaign_id"));
+                Map<String, Object> row = crmRow(merged, tenantId, storeId, statDate, channelId, campaignId);
+                row.put("adSpendCents", toLong(row.get("adSpendCents"))
+                        + toLong(campaign.get("actual_cost_cents")));
+            }
+        }
+        for (Map<String, Object> deal : jdbcTemplate.queryForList("""
+                SELECT COALESCE(c.parent_id, l.channel_id) AS channel_id, COALESCE(l.campaign_id, 0) AS campaign_id,
+                       d.accounting_period, d.vehicle_unit_id, s.vehicle_sale_price_cents,
+                       COALESCE((SELECT SUM(i.amount_cents) FROM sal_order_item i
+                                  WHERE i.order_id = s.id AND i.is_gift = FALSE
+                                    AND i.item_type <> 'VEHICLE'), 0) AS derivative_cents
+                FROM crm_lead l
+                JOIN sal_delivery_record d ON d.order_id = l.converted_order_id AND d.tenant_id = l.tenant_id
+                JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
+                LEFT JOIN crm_channel c ON c.id = l.channel_id AND c.tenant_id = l.tenant_id
+                WHERE l.tenant_id = ? AND l.store_id = ? AND l.status = 'ORDERED'
+                  AND d.delivered_at >= ? AND d.delivered_at < ?
+                """, tenantId, storeId, from, to)) {
+            long channelId = toLong(deal.get("channel_id"));
+            long campaignId = toLong(deal.get("campaign_id"));
+            Map<String, Object> row = crmRow(merged, tenantId, storeId, statDate, channelId, campaignId);
+            long revenue = toLong(deal.get("vehicle_sale_price_cents")) + toLong(deal.get("derivative_cents"));
+            String period = deal.get("accounting_period") == null
+                    ? YearMonth.from(statDate).toString() : String.valueOf(deal.get("accounting_period"));
+            Long snapshotCost = jdbcTemplate.queryForObject("""
+                    SELECT COALESCE(SUM(CASE WHEN direction = 'DEDUCT' THEN -amount_cents ELSE amount_cents END), 0)
+                    FROM fin_vehicle_cost_item
+                    WHERE tenant_id = ? AND vehicle_unit_id = ? AND accounting_period <= ?
+                    """, Long.class, tenantId, toLong(deal.get("vehicle_unit_id")), period);
+            row.put("dealRevenueCents", toLong(row.get("dealRevenueCents")) + revenue);
+            row.put("dealGrossMarginCents", toLong(row.get("dealGrossMarginCents"))
+                    + revenue - (snapshotCost == null ? 0L : snapshotCost));
+        }
+        for (Map<String, Object> task : jdbcTemplate.queryForList("""
+                SELECT COALESCE(c.parent_id, l.channel_id, 0) AS channel_id,
+                       COALESCE(l.campaign_id, 0) AS campaign_id,
+                       t.status, t.appointment_id, a.status AS appointment_status
+                FROM crm_care_task t
+                LEFT JOIN crm_service_appointment a ON a.id = t.appointment_id AND a.tenant_id = t.tenant_id
+                LEFT JOIN crm_lead l ON l.customer_id = t.customer_id AND l.store_id = t.store_id
+                                    AND l.tenant_id = t.tenant_id
+                LEFT JOIN crm_channel c ON c.id = l.channel_id AND c.tenant_id = l.tenant_id
+                WHERE t.tenant_id = ? AND t.store_id = ? AND t.due_date >= ? AND t.due_date <= ?
+                """, tenantId, storeId, statDate, statDate)) {
+            long channelId = toLong(task.get("channel_id"));
+            long campaignId = toLong(task.get("campaign_id"));
+            Map<String, Object> row = crmRow(merged, tenantId, storeId, statDate, channelId, campaignId);
+            row.put("careDueCount", toLong(row.get("careDueCount")) + 1);
+            String status = String.valueOf(task.get("status"));
+            if (List.of("COMPLETED", "CLOSED").contains(status)) {
+                row.put("careCompletedCount", toLong(row.get("careCompletedCount")) + 1);
+            } else if (!"SKIPPED".equals(status) && statDate.isBefore(LocalDate.now())) {
+                row.put("careOverdueCount", toLong(row.get("careOverdueCount")) + 1);
+            }
+            boolean appointed = List.of("APPOINTED", "COMPLETED").contains(status)
+                    || task.get("appointment_id") != null;
+            if (appointed) {
+                row.put("careAppointedCount", toLong(row.get("careAppointedCount")) + 1);
+                if ("ARRIVED".equals(String.valueOf(task.get("appointment_status")))
+                        || "COMPLETED".equals(status)) {
+                    row.put("careAppointedArrivedCount", toLong(row.get("careAppointedArrivedCount")) + 1);
+                }
+            }
+        }
+        for (Map<String, Object> row : merged.values()) {
+            if (nonzeroCrm(row)) {
+                readModelMapper.insertDailyCrmFunnel(row);
+            }
+        }
+    }
+
+    private Map<String, Object> crmRow(Map<String, Map<String, Object>> merged, long tenantId, long storeId,
+                                       LocalDate statDate, long channelId, long campaignId) {
+        String key = channelId + ":" + campaignId;
+        return merged.computeIfAbsent(key, ignored -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", IdWorker.getId());
+            row.put("tenantId", tenantId);
+            row.put("storeId", storeId);
+            row.put("statDate", statDate);
+            row.put("channelId", channelId);
+            row.put("campaignId", campaignId);
+            row.put("newLeadCount", 0L);
+            row.put("followingLeadCount", 0L);
+            row.put("visitedLeadCount", 0L);
+            row.put("orderedLeadCount", 0L);
+            row.put("lostLeadCount", 0L);
+            row.put("adSpendCents", 0L);
+            row.put("dealRevenueCents", 0L);
+            row.put("dealGrossMarginCents", 0L);
+            row.put("careDueCount", 0L);
+            row.put("careCompletedCount", 0L);
+            row.put("careOverdueCount", 0L);
+            row.put("careAppointedCount", 0L);
+            row.put("careAppointedArrivedCount", 0L);
+            return row;
+        });
+    }
+
+    private boolean nonzeroCrm(Map<String, Object> row) {
+        return List.of("newLeadCount", "followingLeadCount", "visitedLeadCount", "orderedLeadCount",
+                        "lostLeadCount", "adSpendCents", "dealRevenueCents", "dealGrossMarginCents",
+                        "careDueCount", "careCompletedCount", "careOverdueCount", "careAppointedCount",
+                        "careAppointedArrivedCount")
+                .stream().anyMatch(key -> toLong(row.get(key)) != 0);
+    }
+
+    private Map<String, Object> blankAftersalesRow(long tenantId, long storeId, LocalDate statDate,
+                                                   String repairType) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", IdWorker.getId());
+        row.put("tenantId", tenantId);
+        row.put("storeId", storeId);
+        row.put("statDate", statDate);
+        row.put("repairType", repairType);
+        row.put("visitCount", 0L);
+        row.put("netRevenueCents", 0L);
+        row.put("laborRevenueCents", 0L);
+        row.put("partRevenueCents", 0L);
+        row.put("fifoCostCents", 0L);
+        row.put("directMarginCents", 0L);
+        row.put("reworkCount", 0L);
+        row.put("reversalCount", 0L);
+        row.put("reversalRefundCents", 0L);
+        row.put("reversalSupplementCents", 0L);
+        row.put("partOutboundCostCents", 0L);
+        return row;
+    }
+
+    private boolean nonzeroAftersales(Map<String, Object> row) {
+        return List.of("visitCount", "netRevenueCents", "fifoCostCents", "reworkCount",
+                        "reversalCount", "partOutboundCostCents")
+                .stream().anyMatch(key -> toLong(row.get(key)) != 0);
     }
 
     private void attachCashAndInvoice(Map<String, Object> row, long tenantId, long storeId,

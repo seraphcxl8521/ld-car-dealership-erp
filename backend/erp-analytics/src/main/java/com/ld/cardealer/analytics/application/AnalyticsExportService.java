@@ -50,6 +50,43 @@ public class AnalyticsExportService {
             headers = List.of("deliveryId", "orderNo", "storeName", "vin", "brandName", "skuName",
                     "deliveredAt", "revenueCents", "snapshotGrossMarginCents", "dynamicGrossMarginCents",
                     "grossMarginCents", "grossMarginRate");
+        } else if (normalizedReport.startsWith("AFTERSALES") || normalizedDrill.startsWith("AFTERSALES_")) {
+            support.requireAftersalesViewer();
+            String type = normalizedDrill.isEmpty() ? "AFTERSALES_WORK_ORDERS" : normalizedDrill;
+            rows = operatingService.drilldown(type, filter).rows();
+            if (type.equals("AFTERSALES_SLOW_PARTS") || type.equals("AFTERSALES_LOW_STOCK")) {
+                headers = List.of("stockId", "storeId", "warehouseId", "warehouseName", "partSkuId",
+                        "partCode", "partName", "onHandQty", "availableQty", "minSafetyQty",
+                        "lastOutboundAt", "ageDays", "stockCostCents");
+            } else {
+                headers = support.costFlag(current).equals("COST")
+                        ? List.of("workOrderId", "workOrderNo", "storeId", "origWorkOrderId", "vin",
+                        "repairType", "status", "settledAt", "closedAt", "laborRevenueCents",
+                        "partRevenueCents", "netRevenueCents", "fifoCostCents", "directMarginCents",
+                        "reversalRefundCents", "reversalSupplementCents")
+                        : List.of("workOrderId", "workOrderNo", "storeId", "origWorkOrderId", "vin",
+                        "repairType", "status", "settledAt", "closedAt", "laborRevenueCents",
+                        "partRevenueCents", "netRevenueCents", "reversalRefundCents",
+                        "reversalSupplementCents");
+            }
+        } else if (normalizedReport.startsWith("CRM") || normalizedDrill.startsWith("CRM_")) {
+            String type = normalizedDrill.isEmpty() ? "CRM_LEADS" : normalizedDrill;
+            rows = operatingService.drilldown(type, filter).rows();
+            if (type.equals("CRM_LEADS")) {
+                headers = List.of("leadId", "storeId", "leadNo", "customerId", "customerName",
+                        "ownerUserId", "channelId", "channelName", "parentChannelName", "campaignId",
+                        "campaignName", "status", "intentionLevel", "convertedOrderId", "lostReason",
+                        "createdAt", "updatedAt");
+            } else if (type.equals("CRM_OVERDUE_CARE")) {
+                headers = List.of("id", "storeId", "taskNo", "careType", "customerId",
+                        "customerVehicleId", "vin", "dueDate", "assigneeUserId", "status",
+                        "followResult", "appointmentId", "completedAt", "createdAt");
+            } else {
+                headers = List.of("vehicleId", "vin", "customerId", "brandName", "modelName",
+                        "soldStoreId", "soldStoreName", "soldOrderId", "deliveredAt",
+                        "lastServiceStoreId", "lastServiceStoreName", "lastServiceAt",
+                        "lastServiceMileageKm", "retentionCategory");
+            }
         } else {
             String type = normalizedDrill.isEmpty() ? "DELIVERY_ORDERS" : normalizedDrill;
             if (type.contains("INVENTORY") || type.contains("OVER_AGE") || type.contains("DAMAGE")

@@ -78,6 +78,47 @@ public interface AnalyticsReadModelMapper {
             """)
     int insertMonthlyFinance(Map<String, Object> row);
 
+    @Delete("""
+            DELETE FROM ana_daily_aftersales_summary
+            WHERE tenant_id = #{tenantId} AND store_id = #{storeId} AND stat_date = #{statDate}
+            """)
+    int deleteDailyAftersales(long tenantId, long storeId, LocalDate statDate);
+
+    @Insert("""
+            INSERT INTO ana_daily_aftersales_summary
+            (id, tenant_id, store_id, stat_date, repair_type, visit_count, net_revenue_cents,
+             labor_revenue_cents, part_revenue_cents, fifo_cost_cents, direct_margin_cents,
+             rework_count, reversal_count, reversal_refund_cents, reversal_supplement_cents,
+             part_outbound_cost_cents, created_at, updated_at)
+            VALUES (#{id}, #{tenantId}, #{storeId}, #{statDate}, #{repairType}, #{visitCount},
+                    #{netRevenueCents}, #{laborRevenueCents}, #{partRevenueCents}, #{fifoCostCents},
+                    #{directMarginCents}, #{reworkCount}, #{reversalCount}, #{reversalRefundCents},
+                    #{reversalSupplementCents}, #{partOutboundCostCents},
+                    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """)
+    int insertDailyAftersales(Map<String, Object> row);
+
+    @Delete("""
+            DELETE FROM ana_daily_crm_funnel_summary
+            WHERE tenant_id = #{tenantId} AND store_id = #{storeId} AND stat_date = #{statDate}
+            """)
+    int deleteDailyCrmFunnel(long tenantId, long storeId, LocalDate statDate);
+
+    @Insert("""
+            INSERT INTO ana_daily_crm_funnel_summary
+            (id, tenant_id, store_id, stat_date, channel_id, campaign_id, new_lead_count,
+             following_lead_count, visited_lead_count, ordered_lead_count, lost_lead_count,
+             ad_spend_cents, deal_revenue_cents, deal_gross_margin_cents, care_due_count,
+             care_completed_count, care_overdue_count, care_appointed_count,
+             care_appointed_arrived_count, created_at, updated_at)
+            VALUES (#{id}, #{tenantId}, #{storeId}, #{statDate}, #{channelId}, #{campaignId},
+                    #{newLeadCount}, #{followingLeadCount}, #{visitedLeadCount}, #{orderedLeadCount},
+                    #{lostLeadCount}, #{adSpendCents}, #{dealRevenueCents}, #{dealGrossMarginCents},
+                    #{careDueCount}, #{careCompletedCount}, #{careOverdueCount}, #{careAppointedCount},
+                    #{careAppointedArrivedCount}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """)
+    int insertDailyCrmFunnel(Map<String, Object> row);
+
     /**
      * Cross-period rebate refresh: only dynamic margin columns are updated; snapshot columns stay immutable.
      */
@@ -161,6 +202,44 @@ public interface AnalyticsReadModelMapper {
             """)
     List<Map<String, Object>> dailySalesByDate(long tenantId, String startDate, String endDate,
                                                 @Param("storeIds") String storeIds);
+
+    @Select("""
+            SELECT stat_date, SUM(visit_count) AS visit_count, SUM(net_revenue_cents) AS net_revenue_cents,
+                   SUM(labor_revenue_cents) AS labor_revenue_cents,
+                   SUM(part_revenue_cents) AS part_revenue_cents,
+                   SUM(fifo_cost_cents) AS fifo_cost_cents,
+                   SUM(direct_margin_cents) AS direct_margin_cents,
+                   SUM(rework_count) AS rework_count,
+                   SUM(part_outbound_cost_cents) AS part_outbound_cost_cents
+            FROM ana_daily_aftersales_summary
+            WHERE tenant_id = #{tenantId} AND stat_date >= #{startDate} AND stat_date <= #{endDate}
+              AND store_id IN (${storeIds})
+            GROUP BY stat_date
+            ORDER BY stat_date
+            """)
+    List<Map<String, Object>> dailyAftersalesByDate(long tenantId, String startDate, String endDate,
+                                                     @Param("storeIds") String storeIds);
+
+    @Select("""
+            SELECT stat_date, SUM(new_lead_count) AS new_lead_count,
+                   SUM(following_lead_count) AS following_lead_count,
+                   SUM(visited_lead_count) AS visited_lead_count,
+                   SUM(ordered_lead_count) AS ordered_lead_count,
+                   SUM(lost_lead_count) AS lost_lead_count,
+                   SUM(ad_spend_cents) AS ad_spend_cents,
+                   SUM(deal_revenue_cents) AS deal_revenue_cents,
+                   SUM(deal_gross_margin_cents) AS deal_gross_margin_cents,
+                   SUM(care_due_count) AS care_due_count,
+                   SUM(care_completed_count) AS care_completed_count,
+                   SUM(care_overdue_count) AS care_overdue_count
+            FROM ana_daily_crm_funnel_summary
+            WHERE tenant_id = #{tenantId} AND stat_date >= #{startDate} AND stat_date <= #{endDate}
+              AND store_id IN (${storeIds})
+            GROUP BY stat_date
+            ORDER BY stat_date
+            """)
+    List<Map<String, Object>> dailyCrmByDate(long tenantId, String startDate, String endDate,
+                                              @Param("storeIds") String storeIds);
 
     @Select("""
             SELECT accounting_period, SUM(delivery_count) AS delivery_count,

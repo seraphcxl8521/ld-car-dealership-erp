@@ -88,6 +88,25 @@ public class AnalyticsSupport {
         }
     }
 
+    public TenantContext.CurrentUser requireAftersalesViewer() {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER", "STORE_GM",
+                "STORE_FINANCE", "SALES_MANAGER", "AFTERSALES_MANAGER", "WAREHOUSE_KEEPER",
+                "SERVICE_ADVISOR")) {
+            throw BizException.forbidden("Current role cannot view aftersales analytics");
+        }
+        if (isSalesConsultantOnly(current)) {
+            throw BizException.forbidden("Sales consultants cannot view aftersales analytics");
+        }
+        return current;
+    }
+
+    public boolean isSalesConsultantOnly(TenantContext.CurrentUser current) {
+        return (current.hasSelfScope() || current.hasRole("SALES_CONSULTANT"))
+                && !current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER");
+    }
+
     public String effectiveScopeType(TenantContext.CurrentUser current) {
         if (current.hasSelfScope() || (current.hasRole("SALES_CONSULTANT")
                 && !current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
@@ -105,6 +124,15 @@ public class AnalyticsSupport {
 
     public String costFlag(TenantContext.CurrentUser current) {
         return current.canViewVehicleCost() ? "COST" : "NOCOST";
+    }
+
+    public boolean canViewAftersalesCost(TenantContext.CurrentUser current) {
+        return current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "STORE_GM", "STORE_FINANCE",
+                "AFTERSALES_MANAGER", "WAREHOUSE_KEEPER");
+    }
+
+    public String aftersalesCostFlag(TenantContext.CurrentUser current) {
+        return canViewAftersalesCost(current) ? "PART_COST" : "NO_PART_COST";
     }
 
     public DateRange resolveDateRange(AnalyticsModels.AnalyticsFilter filter) {

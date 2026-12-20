@@ -35,7 +35,7 @@ class DataPermissionClassificationTest {
             }
         }
         assertThat(unclassified).isEmpty();
-        assertThat(tables).hasSize(82);
+        assertThat(tables).hasSize(84);
         assertThat(DataTableRegistry.categoryOf("veh_vehicle_unit"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("mst_customer"))
@@ -113,6 +113,10 @@ class DataPermissionClassificationTest {
         assertThat(DataTableRegistry.categoryOf("ana_daily_inventory_snapshot"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("ana_monthly_finance_summary"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("ana_daily_aftersales_summary"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("ana_daily_crm_funnel_summary"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
     }
 }

@@ -1672,6 +1672,57 @@ CREATE TABLE ana_monthly_finance_summary (
 CREATE UNIQUE INDEX uk_ana_monthly_finance_grain ON ana_monthly_finance_summary (tenant_id, store_id, accounting_period, brand_id, is_internal_transfer);
 CREATE INDEX idx_ana_monthly_finance_store_period ON ana_monthly_finance_summary (tenant_id, store_id, accounting_period);
 
+CREATE TABLE ana_daily_aftersales_summary (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    stat_date DATE NOT NULL COMMENT '统计日期（结算或离厂确认日期）',
+    repair_type VARCHAR(32) NOT NULL COMMENT '维修类型（MAINTENANCE/REPAIR/ACCIDENT/WARRANTY/PDI_INSTALL/REWORK）',
+    visit_count INT NOT NULL DEFAULT 0 COMMENT '进厂台次（已结算/关闭工单数）',
+    net_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '工单净产值（分）',
+    labor_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '工时收入（分）',
+    part_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '配件收入（分）',
+    fifo_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '工单配件FIFO出库成本（分）',
+    direct_margin_cents BIGINT NOT NULL DEFAULT 0 COMMENT '售后直接毛利（分）',
+    rework_count INT NOT NULL DEFAULT 0 COMMENT '返修工单台次（关联原工单）',
+    reversal_count INT NOT NULL DEFAULT 0 COMMENT '已完成反结算次数',
+    reversal_refund_cents BIGINT NOT NULL DEFAULT 0 COMMENT '反结算退款金额（分）',
+    reversal_supplement_cents BIGINT NOT NULL DEFAULT 0 COMMENT '反结算补收金额（分）',
+    part_outbound_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日配件出库FIFO成本（分）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='每日售后维保与配件经营汇总表';
+
+CREATE UNIQUE INDEX uk_ana_daily_aftersales_grain ON ana_daily_aftersales_summary (tenant_id, store_id, stat_date, repair_type);
+CREATE INDEX idx_ana_daily_aftersales_store_date ON ana_daily_aftersales_summary (tenant_id, store_id, stat_date);
+
+CREATE TABLE ana_daily_crm_funnel_summary (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    stat_date DATE NOT NULL COMMENT '统计日期',
+    channel_id BIGINT NOT NULL DEFAULT 0 COMMENT '二级渠道ID（0表示未分渠道）',
+    campaign_id BIGINT NOT NULL DEFAULT 0 COMMENT '市场活动ID（0表示无活动）',
+    new_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日新增线索数',
+    following_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日处于跟进中或已试驾的线索数',
+    visited_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日到店试驾线索数',
+    ordered_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日成交线索数',
+    lost_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日战败线索数',
+    ad_spend_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日渠道活动投放花费（分）',
+    deal_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日归因成交收入（分）',
+    deal_gross_margin_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日归因交车快照毛利（分）',
+    care_due_count INT NOT NULL DEFAULT 0 COMMENT '当日到期关怀任务数',
+    care_completed_count INT NOT NULL DEFAULT 0 COMMENT '当日到期已履约关怀任务数',
+    care_overdue_count INT NOT NULL DEFAULT 0 COMMENT '当日到期未履约逾期任务数',
+    care_appointed_count INT NOT NULL DEFAULT 0 COMMENT '当日到期转预约任务数',
+    care_appointed_arrived_count INT NOT NULL DEFAULT 0 COMMENT '当日到期预约且已到店任务数',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='每日CRM获客与留存漏斗汇总表';
+
+CREATE UNIQUE INDEX uk_ana_daily_crm_funnel_grain ON ana_daily_crm_funnel_summary (tenant_id, store_id, stat_date, channel_id, campaign_id);
+CREATE INDEX idx_ana_daily_crm_funnel_store_date ON ana_daily_crm_funnel_summary (tenant_id, store_id, stat_date);
+
 -- Demo-only seed fragment. Included into db/init/demo/V1__demo_init.sql.
 -- Never load this fragment in production.
 -- Flattened demo seed: baseline plus all historical incremental seeds in former execution order.
@@ -2138,3 +2189,196 @@ VALUES
     (9812, 1001, 1102, '2026-12', 3504, FALSE, 2, 67200000, 58000000, 9200000, 58000000, 9200000, 0, 0, 0, 0, 67200000, 30000000, 0, 0, 2, 67200000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
     (9813, 1001, 1102, '2026-12', 3501, TRUE, 0, 0, 0, 0, 0, 0, 0, 0, 1, 18000000, 0, 0, 0, 0, 0, 0, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
     (9821, 1001, 1103, '2026-12', 3505, FALSE, 1, 36000000, 31000000, 5000000, 31000000, 5000000, 0, 0, 0, 0, 36000000, 16000000, 0, 0, 1, 36000000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00');
+
+-- Phase 3B-2 售后维保与 CRM 获客分析演示补充数据（独立 ID 段，不修改既有演示单据）
+
+INSERT INTO mst_part_spu (id, tenant_id, brand_id, spu_code, spu_name, category_code, is_accessory, unit, common_spec_json, status, created_at, updated_at) VALUES
+    (4291, 1001, 3501, 'PART-SPU-SLOW', '180天呆滞滤芯', 'FILTER', FALSE, '个', NULL,
+     'ACTIVE', TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-01 09:00:00');
+
+INSERT INTO mst_part_sku (id, tenant_id, spu_id, sku_code, sku_name, oem_part_no, pack_spec, retail_price_cents, min_retail_price_cents, max_retail_price_cents, ref_cost_cents, approval_status, status, created_at, updated_at) VALUES
+    (4391, 1001, 4291, 'PART-SLOW-FILTER', '慢周转空调滤芯（呆滞演示）', 'OEM-SLOW-001', '1个/盒',
+     6500, 5000, 7000, 3000, 'APPROVED', 'ACTIVE', TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-01 09:00:00');
+
+INSERT INTO aft_part_stock (id, tenant_id, store_id, warehouse_id, part_sku_id, on_hand_qty, reserved_qty, available_qty, total_cost_cents, min_safety_qty, max_safety_qty, last_outbound_at, is_frozen, version, created_at, updated_at) VALUES
+    (5681, 1001, 1101, 5501, 4391, 10, 0, 10, 30000, 2, 20, NULL, FALSE, 0, TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-01 09:00:00');
+
+INSERT INTO mst_warehouse (id, tenant_id, store_id, warehouse_code, warehouse_name, warehouse_type, address, status, created_at, updated_at) VALUES
+    (5503, 1001, 1101, 'WH-A1-LOWSTOCK', 'A1 精品配件仓', 'PART', 'A1 旗舰店精品配件仓',
+     'ACTIVE', TIMESTAMP '2026-12-10 09:00:00', TIMESTAMP '2026-12-10 09:00:00');
+
+INSERT INTO aft_part_stock (id, tenant_id, store_id, warehouse_id, part_sku_id, on_hand_qty, reserved_qty, available_qty, total_cost_cents, min_safety_qty, max_safety_qty, last_outbound_at, is_frozen, version, created_at, updated_at) VALUES
+    (5682, 1001, 1101, 5503, 4303, 1, 0, 1, 5000, 3, 20, TIMESTAMP '2026-12-18 09:00:00', FALSE, 0, TIMESTAMP '2026-12-10 09:00:00', TIMESTAMP '2026-12-18 09:00:00');
+
+INSERT INTO aft_part_stock_batch (id, tenant_id, store_id, warehouse_id, part_sku_id, batch_no, source_type, source_biz_id, initial_qty, remaining_qty, unit_cost_cents, received_at, created_at, updated_at) VALUES
+    (5781, 1001, 1101, 5501, 4391, 'B-SLOW-20260501', 'PURCHASE_IN', 1, 10, 10, 3000,
+     TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-01 09:00:00');
+
+INSERT INTO aft_part_stock_txn (id, tenant_id, store_id, warehouse_id, part_sku_id, batch_id, txn_type, direction, qty, unit_cost_cents, total_cost_cents, balance_after_qty, biz_type, biz_id, biz_line_id, ref_txn_id, biz_no, created_at, updated_at) VALUES
+    (5881, 1001, 1101, 5501, 4391, 5781, 'PURCHASE_IN', 'IN', 10, 3000, 30000, 10,
+     'PART_PURCHASE', 1, NULL, NULL, 'PO-DEMO-SLOW-1', TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-01 09:00:00'),
+    (5882, 1001, 1101, 5501, 4302, 5703, 'WO_ISSUE', 'OUT', 1, 12000, 12000, 1,
+     'WORK_ORDER', 7901, 7791, NULL, 'WO-DEMO-CLOSED-003', TIMESTAMP '2026-12-15 12:05:00', TIMESTAMP '2026-12-15 12:05:00');
+
+INSERT INTO mst_customer_vehicle (id, tenant_id, vin, customer_id, vehicle_sku_id, brand_name, model_name, source_type, sold_store_id, sold_order_id, delivered_at, created_at, last_service_store_id, last_service_at, last_service_mileage_km, updated_at) VALUES
+    (6591, 1001, 'VIN-DEMO-RET-SELF', 6002, 4001, '领克', '领克 03 2026 2.0TD 劲Pro', 'SELF_SOLD',
+     1101, 7911, TIMESTAMP '2026-06-01 10:00:00', TIMESTAMP '2026-06-01 10:00:00', 1101, TIMESTAMP '2026-11-15 10:00:00', 12300, TIMESTAMP '2026-11-15 10:00:00'),
+    (6592, 1001, 'VIN-DEMO-RET-CROSS', 6003, 4001, '领克', '领克 03 2026 2.0TD 劲Pro', 'SELF_SOLD',
+     1101, 7912, TIMESTAMP '2026-04-10 10:00:00', TIMESTAMP '2026-04-10 10:00:00', 1102, TIMESTAMP '2026-10-20 10:00:00', 9800, TIMESTAMP '2026-10-20 10:00:00'),
+    (6593, 1001, 'VIN-DEMO-RET-DORMANT', 6001, 4001, '领克', '领克 03 2026 2.0TD 劲Pro', 'SELF_SOLD',
+     1101, 7913, TIMESTAMP '2026-05-15 10:00:00', TIMESTAMP '2026-05-15 10:00:00', NULL, NULL, NULL, TIMESTAMP '2026-05-15 10:00:00'),
+    (6594, 1001, 'VIN-DEMO-RET-OLD', 6002, 4002, '极氪', '极氪 001', 'SELF_SOLD',
+     1101, 7914, TIMESTAMP '2025-10-15 10:00:00', TIMESTAMP '2025-10-15 10:00:00', 1101, TIMESTAMP '2026-01-15 10:00:00', 5500, TIMESTAMP '2026-01-15 10:00:00');
+
+INSERT INTO veh_vehicle_unit (id, tenant_id, store_id, vin, vehicle_sku_id, purchase_price_cents, cert_status, status, damage_status, pdi_status, inbound_at, delivered_at, version, created_at, updated_at) VALUES
+    (5091, 1001, 1101, 'VIN-DEMO-RET-SELF', 4001, 14500000, 'HANDED_OVER', 'DELIVERED', 'NONE', 'PASSED',
+     TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-06-01 10:00:00', 0, TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-06-01 10:00:00'),
+    (5092, 1001, 1101, 'VIN-DEMO-RET-CROSS', 4001, 14500000, 'HANDED_OVER', 'DELIVERED', 'NONE', 'PASSED',
+     TIMESTAMP '2026-04-01 09:00:00', TIMESTAMP '2026-04-10 10:00:00', 0, TIMESTAMP '2026-04-01 09:00:00', TIMESTAMP '2026-04-10 10:00:00'),
+    (5093, 1001, 1101, 'VIN-DEMO-RET-DORMANT', 4001, 14500000, 'HANDED_OVER', 'DELIVERED', 'NONE', 'PASSED',
+     TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-15 10:00:00', 0, TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-15 10:00:00'),
+    (5094, 1001, 1101, 'VIN-DEMO-RET-OLD', 4002, 25000000, 'HANDED_OVER', 'DELIVERED', 'NONE', 'PASSED',
+     TIMESTAMP '2025-10-01 09:00:00', TIMESTAMP '2025-10-15 10:00:00', 0, TIMESTAMP '2025-10-01 09:00:00', TIMESTAMP '2025-10-15 10:00:00');
+
+INSERT INTO sal_order (id, tenant_id, store_id, order_no, customer_id, sales_consultant_id, vehicle_unit_id, vin, vehicle_sale_price_cents, paid_amount_cents, status, order_mode, payment_method, created_at, delivered_at, updated_at) VALUES
+    (7911, 1001, 1101, 'SO-DEMO-RET-SELF', 6002, 3018, 5091, 'VIN-DEMO-RET-SELF', 15000000, 15000000, 'DELIVERED', 'SPOT', 'FULL', TIMESTAMP '2026-05-20 09:00:00', TIMESTAMP '2026-06-01 10:00:00', TIMESTAMP '2026-06-01 10:00:00'),
+    (7912, 1001, 1101, 'SO-DEMO-RET-CROSS', 6003, 3005, 5092, 'VIN-DEMO-RET-CROSS', 15000000, 15000000, 'DELIVERED', 'SPOT', 'FULL', TIMESTAMP '2026-04-01 09:00:00', TIMESTAMP '2026-04-10 10:00:00', TIMESTAMP '2026-04-10 10:00:00'),
+    (7913, 1001, 1101, 'SO-DEMO-RET-DORMANT', 6001, 3002, 5093, 'VIN-DEMO-RET-DORMANT', 15000000, 15000000, 'DELIVERED', 'SPOT', 'FULL', TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-15 10:00:00', TIMESTAMP '2026-05-15 10:00:00'),
+    (7914, 1001, 1101, 'SO-DEMO-RET-OLD', 6002, 3018, 5094, 'VIN-DEMO-RET-OLD', 26000000, 26000000, 'DELIVERED', 'SPOT', 'FULL', TIMESTAMP '2025-10-01 09:00:00', TIMESTAMP '2025-10-15 10:00:00', TIMESTAMP '2025-10-15 10:00:00');
+
+INSERT INTO sal_order_item (id, tenant_id, store_id, order_id, item_type, item_name, amount_cents, is_gift) VALUES
+    (7951, 1001, 1101, 7911, 'VEHICLE', 'VIN-DEMO-RET-SELF', 15000000, FALSE),
+    (7952, 1001, 1101, 7912, 'VEHICLE', 'VIN-DEMO-RET-CROSS', 15000000, FALSE),
+    (7953, 1001, 1101, 7913, 'VEHICLE', 'VIN-DEMO-RET-DORMANT', 15000000, FALSE),
+    (7954, 1001, 1101, 7914, 'VEHICLE', 'VIN-DEMO-RET-OLD', 26000000, FALSE);
+
+INSERT INTO sal_delivery_record (id, tenant_id, store_id, order_id, vehicle_unit_id, vin, customer_vehicle_id, delivered_by, delivered_at, certificate_handed_over, accounting_period, created_at, updated_at) VALUES
+    (7921, 1001, 1101, 7911, 5091, 'VIN-DEMO-RET-SELF', 6591, 3002, TIMESTAMP '2026-06-01 10:00:00', TRUE, '2026-06', TIMESTAMP '2026-06-01 10:00:00', TIMESTAMP '2026-06-01 10:00:00'),
+    (7922, 1001, 1101, 7912, 5092, 'VIN-DEMO-RET-CROSS', 6592, 3002, TIMESTAMP '2026-04-10 10:00:00', TRUE, '2026-04', TIMESTAMP '2026-04-10 10:00:00', TIMESTAMP '2026-04-10 10:00:00'),
+    (7923, 1001, 1101, 7913, 5093, 'VIN-DEMO-RET-DORMANT', 6593, 3002, TIMESTAMP '2026-05-15 10:00:00', TRUE, '2026-05', TIMESTAMP '2026-05-15 10:00:00', TIMESTAMP '2026-05-15 10:00:00'),
+    (7924, 1001, 1101, 7914, 5094, 'VIN-DEMO-RET-OLD', 6594, 3002, TIMESTAMP '2025-10-15 10:00:00', TRUE, '2025-10', TIMESTAMP '2025-10-15 10:00:00', TIMESTAMP '2025-10-15 10:00:00');
+
+INSERT INTO fin_vehicle_cost_item (id, tenant_id, store_id, vehicle_unit_id, vin, cost_type, direction, amount_cents, biz_occurred_at, accounting_period, biz_type, biz_id, remark, created_at, updated_at) VALUES
+    (9291, 1001, 1101, 5091, 'VIN-DEMO-RET-SELF', 'PURCHASE', 'ADD', 12000000, TIMESTAMP '2026-05-01 09:00:00', '2026-06', 'VEHICLE_INBOUND', 5091, '留存演示采购成本', TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-01 09:00:00'),
+    (9292, 1001, 1101, 5092, 'VIN-DEMO-RET-CROSS', 'PURCHASE', 'ADD', 12000000, TIMESTAMP '2026-04-01 09:00:00', '2026-04', 'VEHICLE_INBOUND', 5092, '跨店留存演示采购成本', TIMESTAMP '2026-04-01 09:00:00', TIMESTAMP '2026-04-01 09:00:00'),
+    (9293, 1001, 1101, 5093, 'VIN-DEMO-RET-DORMANT', 'PURCHASE', 'ADD', 12000000, TIMESTAMP '2026-05-01 09:00:00', '2026-05', 'VEHICLE_INBOUND', 5093, '沉默车籍演示采购成本', TIMESTAMP '2026-05-01 09:00:00', TIMESTAMP '2026-05-01 09:00:00'),
+    (9294, 1001, 1101, 5094, 'VIN-DEMO-RET-OLD', 'PURCHASE', 'ADD', 22000000, TIMESTAMP '2025-10-01 09:00:00', '2025-10', 'VEHICLE_INBOUND', 5094, '超期未回厂演示采购成本', TIMESTAMP '2025-10-01 09:00:00', TIMESTAMP '2025-10-01 09:00:00');
+
+INSERT INTO aft_work_order (id, tenant_id, store_id, wo_no, reception_id, orig_wo_id, customer_id, customer_vehicle_id, vin, plate_no, service_advisor_id, repair_type, is_waiting_parts, has_pending_addendum, claim_doc_file_id, labor_total_cents, part_total_cents, discount_cents, discount_approval_id, receivable_total_cents, paid_total_cents, status, qc_by, qc_at, settled_at, closed_at, created_at, updated_at) VALUES
+    (7901, 1001, 1101, 'WO-DEMO-CLOSED-003', NULL, NULL, 6001, 6501, 'VIN-DEMO-AFT-001', '浙A·DEMO01',
+     3011, 'REPAIR', FALSE, FALSE, NULL, 22000, 18000, 0, NULL, 40000, 40000, 'CLOSED',
+     3013, TIMESTAMP '2026-12-15 11:50:00', TIMESTAMP '2026-12-15 11:55:00',
+     TIMESTAMP '2026-12-15 12:05:00', TIMESTAMP '2026-12-15 09:50:00', TIMESTAMP '2026-12-15 09:50:00'),
+    (7902, 1001, 1101, 'WO-DEMO-REWORK-001', NULL, 7001, 6001, 6501, 'VIN-DEMO-AFT-001', '浙A·DEMO01',
+     3011, 'REWORK', FALSE, FALSE, NULL, 5000, 0, 0, NULL, 5000, 5000, 'CLOSED',
+     3013, TIMESTAMP '2026-12-17 11:50:00', TIMESTAMP '2026-12-17 11:55:00',
+     TIMESTAMP '2026-12-17 12:10:00', TIMESTAMP '2026-12-17 09:50:00', TIMESTAMP '2026-12-17 09:50:00'),
+    (7903, 1001, 1101, 'WO-DEMO-ACCIDENT-001', NULL, NULL, 6002, 6591, 'VIN-DEMO-RET-SELF', '浙A·DEMO02',
+     3011, 'ACCIDENT', FALSE, FALSE, NULL, 30000, 15000, 0, NULL, 45000, 45000, 'CLOSED',
+     3013, TIMESTAMP '2026-11-15 09:50:00', TIMESTAMP '2026-11-15 10:00:00',
+     TIMESTAMP '2026-11-15 10:20:00', TIMESTAMP '2026-11-15 09:30:00', TIMESTAMP '2026-11-15 09:30:00'),
+    (7904, 1001, 1102, 'WO-DEMO-CROSS-001', NULL, NULL, 6003, 6592, 'VIN-DEMO-RET-CROSS', '浙A·DEMO03',
+     3016, 'WARRANTY', FALSE, FALSE, NULL, 18000, 10000, 0, NULL, 28000, 28000, 'SETTLED',
+     3013, TIMESTAMP '2026-12-08 09:50:00', TIMESTAMP '2026-12-08 10:00:00',
+     NULL, TIMESTAMP '2026-12-08 09:30:00', TIMESTAMP '2026-12-08 09:30:00'),
+    (7905, 1001, 1101, 'WO-DEMO-BODY-001', NULL, NULL, 6001, 6501, 'VIN-DEMO-AFT-001', '浙A·DEMO01',
+     3011, 'PDI_INSTALL', FALSE, FALSE, NULL, 9000, 6000, 0, NULL, 15000, 15000, 'CLOSED',
+     3013, TIMESTAMP '2026-10-18 09:50:00', TIMESTAMP '2026-10-18 10:00:00',
+     TIMESTAMP '2026-10-18 10:20:00', TIMESTAMP '2026-10-18 09:30:00', TIMESTAMP '2026-10-18 09:30:00');
+
+INSERT INTO aft_work_order_part (id, tenant_id, store_id, wo_id, part_sku_id, part_code, part_name, req_qty, issued_qty, returned_qty, sale_price_cents, fifo_cost_total_cents, discount_cents, amount_cents, payer_type, payer_id, addendum_confirmed, created_at, updated_at) VALUES
+    (7791, 1001, 1101, 7901, 4302, 'PART-BRAKE-FRONT', '原厂前刹车片', 1, 1, 0, 18000, 12000, 0, 18000,
+     'CUSTOMER', 6001, TRUE, TIMESTAMP '2026-12-15 09:50:00', TIMESTAMP '2026-12-15 09:50:00'),
+    (7792, 1001, 1101, 7903, 4301, 'PART-OIL-FILTER', '原厂机油滤清器', 2, 2, 0, 16000, 8000, 0, 16000,
+     'CUSTOMER', 6002, TRUE, TIMESTAMP '2026-11-15 09:30:00', TIMESTAMP '2026-11-15 09:30:00'),
+    (7793, 1001, 1102, 7904, 4302, 'PART-BRAKE-FRONT', '原厂前刹车片', 1, 1, 0, 10000, 6000, 0, 10000,
+     'OEM_WARRANTY', 6003, TRUE, TIMESTAMP '2026-12-08 09:30:00', TIMESTAMP '2026-12-08 09:30:00');
+
+INSERT INTO aft_work_order_reversal (id, tenant_id, store_id, wo_id, approval_instance_id, reason, status, original_receivable_cents, new_receivable_cents, refund_cents, supplement_cents, completed_at, created_at, updated_at) VALUES
+    (7891, 1001, 1101, 7905, NULL, '演示反结算退补', 'COMPLETED', 16000, 15000, 1000, 0,
+     TIMESTAMP '2026-10-18 10:00:00', TIMESTAMP '2026-10-18 09:30:00', TIMESTAMP '2026-10-18 10:00:00'),
+    (7892, 1001, 1101, 7903, NULL, '演示反结算补收', 'COMPLETED', 45000, 46000, 0, 1000,
+     TIMESTAMP '2026-11-15 10:30:00', TIMESTAMP '2026-11-15 10:25:00', TIMESTAMP '2026-11-15 10:30:00'),
+    (7893, 1001, 1101, 7901, NULL, '演示反结算退补', 'COMPLETED', 40000, 40700, 1000, 700,
+     TIMESTAMP '2026-12-15 12:30:00', TIMESTAMP '2026-12-15 12:25:00', TIMESTAMP '2026-12-15 12:30:00');
+
+INSERT INTO mst_customer_vehicle (id, tenant_id, vin, customer_id, vehicle_sku_id, brand_name, model_name, source_type, sold_store_id, sold_order_id, delivered_at, created_at, last_service_store_id, last_service_at, last_service_mileage_km, updated_at) VALUES
+    (6595, 1001, 'VIN-DEMO-CRM-DEC', 6003, 4001, '领克', '领克 03 2026 2.0TD 劲Pro', 'SELF_SOLD',
+     1101, 7915, TIMESTAMP '2026-12-06 10:00:00', TIMESTAMP '2026-12-06 10:00:00', 1101, TIMESTAMP '2026-12-06 10:00:00', 100, TIMESTAMP '2026-12-06 10:00:00');
+
+INSERT INTO veh_vehicle_unit (id, tenant_id, store_id, vin, vehicle_sku_id, purchase_price_cents, cert_status, status, damage_status, pdi_status, inbound_at, delivered_at, version, created_at, updated_at) VALUES
+    (5095, 1001, 1101, 'VIN-DEMO-CRM-DEC', 4001, 12000000, 'HANDED_OVER', 'DELIVERED', 'NONE', 'PASSED',
+     TIMESTAMP '2026-11-20 09:00:00', TIMESTAMP '2026-12-06 10:00:00', 0, TIMESTAMP '2026-11-20 09:00:00', TIMESTAMP '2026-12-06 10:00:00');
+
+INSERT INTO sal_order (id, tenant_id, store_id, order_no, customer_id, sales_consultant_id, vehicle_unit_id, vin, vehicle_sale_price_cents, paid_amount_cents, status, order_mode, payment_method, created_at, delivered_at, updated_at) VALUES
+    (7915, 1001, 1101, 'SO-DEMO-CRM-DEC', 6003, 3005, 5095, 'VIN-DEMO-CRM-DEC', 16000000, 16000000, 'DELIVERED', 'SPOT', 'FULL', TIMESTAMP '2026-12-02 09:00:00', TIMESTAMP '2026-12-06 10:00:00', TIMESTAMP '2026-12-06 10:00:00');
+
+INSERT INTO sal_order_item (id, tenant_id, store_id, order_id, item_type, item_name, amount_cents, is_gift) VALUES
+    (7955, 1001, 1101, 7915, 'VEHICLE', 'VIN-DEMO-CRM-DEC', 16000000, FALSE);
+
+INSERT INTO sal_delivery_record (id, tenant_id, store_id, order_id, vehicle_unit_id, vin, customer_vehicle_id, delivered_by, delivered_at, certificate_handed_over, accounting_period, created_at, updated_at) VALUES
+    (7925, 1001, 1101, 7915, 5095, 'VIN-DEMO-CRM-DEC', 6595, 3002, TIMESTAMP '2026-12-06 10:00:00', TRUE, '2026-12', TIMESTAMP '2026-12-06 10:00:00', TIMESTAMP '2026-12-06 10:00:00');
+
+INSERT INTO fin_vehicle_cost_item (id, tenant_id, store_id, vehicle_unit_id, vin, cost_type, direction, amount_cents, biz_occurred_at, accounting_period, biz_type, biz_id, remark, created_at, updated_at) VALUES
+    (9295, 1001, 1101, 5095, 'VIN-DEMO-CRM-DEC', 'PURCHASE', 'ADD', 12000000, TIMESTAMP '2026-11-20 09:00:00', '2026-12', 'VEHICLE_INBOUND', 5095, 'CRM归因成交演示成本', TIMESTAMP '2026-11-20 09:00:00', TIMESTAMP '2026-11-20 09:00:00');
+
+INSERT INTO aft_part_stock_txn (id, tenant_id, store_id, warehouse_id, part_sku_id, batch_id, txn_type, direction, qty, unit_cost_cents, total_cost_cents, balance_after_qty, biz_type, biz_id, biz_line_id, ref_txn_id, biz_no, created_at, updated_at) VALUES
+    (5883, 1001, 1101, 5501, 4301, 5701, 'WO_ISSUE', 'OUT', 1, 4000, 4000, 2,
+     'WORK_ORDER', 7905, NULL, NULL, 'WO-DEMO-BODY-001', TIMESTAMP '2026-10-18 10:10:00', TIMESTAMP '2026-10-18 10:10:00');
+
+INSERT INTO crm_channel (id, tenant_id, parent_id, channel_level, channel_code, channel_name, channel_type, status, created_at, updated_at) VALUES
+    (8191, 1001, 8102, 2, 'WECHAT_CHANNEL', '视频号', 'SHORT_VIDEO', 'ACTIVE', TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-01 09:00:00');
+
+INSERT INTO crm_campaign (id, tenant_id, store_id, campaign_code, campaign_name, channel_id, start_at, end_at, budget_cents, actual_cost_cents, status, created_at, updated_at) VALUES
+    (8291, 1001, 1101, 'CAMP-2026-11-VIDEO', '十一月短视频投放', 8104,
+     TIMESTAMP '2026-11-01 00:00:00', TIMESTAMP '2026-11-30 23:59:59', 3000000, 800000, 'INACTIVE', TIMESTAMP '2026-11-01 09:00:00', TIMESTAMP '2026-11-01 09:00:00');
+
+INSERT INTO crm_lead (id, tenant_id, store_id, lead_no, customer_id, customer_name, mobile, channel_id, campaign_id, intention_vehicle_sku_id, intention_level, owner_user_id, status, is_group_duplicate, converted_order_id, lost_reason, created_at, updated_at) VALUES
+    (8391, 1001, 1101, 'LEAD-DEMO-NEW', 6001, '周先生', '13800001001', 8103, 8201, 4001, 'A', 3002, 'NEW', FALSE, NULL, NULL, TIMESTAMP '2026-12-05 09:00:00', TIMESTAMP '2026-12-05 09:00:00'),
+    (8392, 1001, 1101, 'LEAD-DEMO-FOLLOW', 6001, '周先生', '13800001001', 8103, 8201, 4001, 'B', 3002, 'TEST_DRIVEN', FALSE, NULL, NULL, TIMESTAMP '2026-12-08 09:00:00', TIMESTAMP '2026-12-08 09:00:00'),
+    (8393, 1001, 1101, 'LEAD-DEMO-ORDERED', 6001, '周先生', '13800001001', 8103, 8201, 4001, 'A', 3002, 'ORDERED', FALSE, 7911, NULL, TIMESTAMP '2026-12-02 09:00:00', TIMESTAMP '2026-12-02 09:00:00'),
+    (8394, 1001, 1101, 'LEAD-DEMO-LOST', 6001, '周先生', '13800001001', 8104, 8291, 4001, 'C', 3002, 'LOST', FALSE, NULL, '预算不匹配', TIMESTAMP '2026-12-04 09:00:00', TIMESTAMP '2026-12-04 09:00:00'),
+    (8395, 1001, 1101, 'LEAD-DEMO-OTHER-OWNER', 6003, '孙先生', '13800001003', 8103, 8201, 4001, 'B', 3018, 'FOLLOWING', FALSE, NULL, NULL, TIMESTAMP '2026-12-09 09:00:00', TIMESTAMP '2026-12-09 09:00:00'),
+    (8396, 1001, 1102, 'LEAD-DEMO-STORE2', 6003, '孙先生', '13800001003', 8104, 8291, 4001, 'A', 3002, 'FOLLOWING', FALSE, NULL, NULL, TIMESTAMP '2026-11-16 09:00:00', TIMESTAMP '2026-11-16 09:00:00'),
+    (8397, 1001, 1101, 'LEAD-DEMO-DEC-ORDERED', 6003, '孙先生', '13800001003', 8103, 8201, 4001, 'A', 3002, 'ORDERED', FALSE, 7915, NULL, TIMESTAMP '2026-12-02 09:00:00', TIMESTAMP '2026-12-02 09:00:00');
+
+INSERT INTO crm_lead_follow_up (id, tenant_id, store_id, lead_id, operator_id, follow_type, content, created_at, updated_at) VALUES
+    (8491, 1001, 1101, 8392, 3002, 'TEST_DRIVE', '邀约到店试驾', TIMESTAMP '2026-12-10 09:00:00', TIMESTAMP '2026-12-10 09:00:00'),
+    (8492, 1001, 1101, 8392, 3002, 'VISIT', '展厅二次到店洽谈', TIMESTAMP '2026-12-11 09:00:00', TIMESTAMP '2026-12-11 09:00:00');
+
+INSERT INTO crm_care_task (id, tenant_id, store_id, task_no, rule_id, care_type, cycle_key, customer_id, customer_vehicle_id, vin, due_date, assignee_user_id, status, follow_result, appointment_id, completed_at, created_at, updated_at) VALUES
+    (8691, 1001, 1101, 'CT-DEMO-DONE', 8504, 'SERVICE_FOLLOW_UP', 'SERVICE_DONE-20261210', 6001, 6501, 'VIN-DEMO-AFT-001', DATE '2026-12-10', 3011, 'COMPLETED', '客户满意', NULL, TIMESTAMP '2026-12-10 10:00:00', TIMESTAMP '2026-12-05 09:00:00', TIMESTAMP '2026-12-10 10:00:00'),
+    (8692, 1001, 1101, 'CT-DEMO-APPT', 8503, 'DELIVERY_FOLLOW_UP', 'DELIVERY_APPT-20261208', 6002, 6591, 'VIN-DEMO-RET-SELF', DATE '2026-12-08', 3011, 'APPOINTED', '已预约保养', 8791, NULL, TIMESTAMP '2026-12-05 09:00:00', TIMESTAMP '2026-12-05 09:00:00'),
+    (8693, 1001, 1101, 'CT-DEMO-OVERDUE', 8504, 'SERVICE_FOLLOW_UP', 'SERVICE_OVERDUE-20261205', 6003, 6592, 'VIN-DEMO-RET-CROSS', DATE '2026-12-05', 3011, 'PENDING', NULL, NULL, NULL, TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-01 09:00:00'),
+    (8694, 1001, 1101, 'CT-DEMO-CONTACT', 8504, 'SERVICE_FOLLOW_UP', 'SERVICE_CONTACT-20261212', 6001, 6501, 'VIN-DEMO-AFT-001', DATE '2026-12-12', 3011, 'CONTACTED', '已联系待确认', NULL, NULL, TIMESTAMP '2026-12-05 09:00:00', TIMESTAMP '2026-12-12 09:00:00');
+
+INSERT INTO crm_service_appointment (id, tenant_id, store_id, appt_no, care_task_id, customer_id, customer_vehicle_id, vin, plate_no, service_advisor_id, appt_time, service_type, remark, status, created_at, updated_at) VALUES
+    (8791, 1001, 1101, 'APPT-DEMO-APPT', 8692, 6001, 6591, 'VIN-DEMO-RET-SELF', '浙A·DEMO02', 3011,
+     TIMESTAMP '2026-12-12 10:00:00', 'MAINTENANCE', '演示已到店预约', 'ARRIVED', TIMESTAMP '2026-12-05 09:00:00', TIMESTAMP '2026-12-05 09:00:00');
+
+INSERT INTO ana_daily_aftersales_summary
+    (id, tenant_id, store_id, stat_date, repair_type, visit_count, net_revenue_cents,
+     labor_revenue_cents, part_revenue_cents, fifo_cost_cents, direct_margin_cents,
+     rework_count, reversal_count, reversal_refund_cents, reversal_supplement_cents,
+     part_outbound_cost_cents, created_at, updated_at)
+VALUES
+    (9951, 1001, 1101, DATE '2026-10-18', 'PDI_INSTALL', 1, 15000, 9000, 6000, 4000, 11000, 0, 1, 1000, 0, 4000, TIMESTAMP '2026-10-18 23:00:00', TIMESTAMP '2026-10-18 23:00:00'),
+    (9952, 1001, 1101, DATE '2026-11-15', 'ACCIDENT', 1, 45000, 30000, 15000, 8000, 37000, 0, 0, 0, 0, 8000, TIMESTAMP '2026-11-15 23:00:00', TIMESTAMP '2026-11-15 23:00:00'),
+    (9953, 1001, 1101, DATE '2026-12-08', 'MAINTENANCE', 3, 78000, 37000, 26000, 16000, 62000, 1, 0, 0, 0, 16000, TIMESTAMP '2026-12-08 23:00:00', TIMESTAMP '2026-12-08 23:00:00'),
+    (9954, 1001, 1101, DATE '2026-12-15', 'REPAIR', 1, 40000, 22000, 18000, 12000, 28000, 0, 0, 0, 0, 12000, TIMESTAMP '2026-12-15 23:00:00', TIMESTAMP '2026-12-15 23:00:00'),
+    (9955, 1001, 1101, DATE '2026-12-17', 'REWORK', 1, 0, 5000, 0, 0, 0, 1, 0, 0, 0, 0, TIMESTAMP '2026-12-17 23:00:00', TIMESTAMP '2026-12-17 23:00:00'),
+    (9956, 1001, 1102, DATE '2026-12-08', 'WARRANTY', 1, 28000, 18000, 10000, 6000, 22000, 0, 0, 0, 0, 6000, TIMESTAMP '2026-12-08 23:00:00', TIMESTAMP '2026-12-08 23:00:00');
+
+INSERT INTO ana_daily_crm_funnel_summary
+    (id, tenant_id, store_id, stat_date, channel_id, campaign_id, new_lead_count,
+     following_lead_count, visited_lead_count, ordered_lead_count, lost_lead_count,
+     ad_spend_cents, deal_revenue_cents, deal_gross_margin_cents, care_due_count,
+     care_completed_count, care_overdue_count, care_appointed_count,
+     care_appointed_arrived_count, created_at, updated_at)
+VALUES
+    (9961, 1001, 1101, DATE '2026-12-02', 8103, 8201, 2, 1, 1, 1, 0, 1200000, 15000000, 3000000, 0, 0, 0, 0, 0, TIMESTAMP '2026-12-02 23:00:00', TIMESTAMP '2026-12-02 23:00:00'),
+    (9962, 1001, 1101, DATE '2026-12-05', 8103, 8201, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, TIMESTAMP '2026-12-05 23:00:00', TIMESTAMP '2026-12-05 23:00:00'),
+    (9963, 1001, 1101, DATE '2026-12-08', 8104, 8291, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, TIMESTAMP '2026-12-08 23:00:00', TIMESTAMP '2026-12-08 23:00:00'),
+    (9964, 1001, 1101, DATE '2026-12-10', 8103, 8201, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, TIMESTAMP '2026-12-10 23:00:00', TIMESTAMP '2026-12-10 23:00:00'),
+    (9965, 1001, 1101, DATE '2026-12-12', 8103, 8201, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, TIMESTAMP '2026-12-12 23:00:00', TIMESTAMP '2026-12-12 23:00:00'),
+    (9966, 1001, 1102, DATE '2026-11-16', 8104, 8291, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, TIMESTAMP '2026-11-16 23:00:00', TIMESTAMP '2026-11-16 23:00:00');
