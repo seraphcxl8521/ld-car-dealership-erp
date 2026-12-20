@@ -1,0 +1,14 @@
+{
+  "name": "ld-car-dealer-demo-video",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "record": "node record.mjs",
+    "render": "node render.mjs",
+    "build": "node record.mjs && node render.mjs"
+  },
+  "dependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

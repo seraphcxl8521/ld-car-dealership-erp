@@ -1,0 +1,115 @@
+{
+  "id": "story1-core",
+  "title": "故事一：核心成交链路",
+  "intro": {
+    "eyebrow": "LD CAR DEALER ERP · 操作演示",
+    "title": "核心成交链路",
+    "subtitle": "采购入库 → 锁车建单 → 出纳复核 → PDI 合格 → 交车转档",
+    "footer": "多租户 4S 店集团 ERP · 演示数据",
+    "duration": 2.6
+  },
+  "outro": {
+    "eyebrow": "演示完成",
+    "title": "一次成交，四道业务卡控",
+    "points": [
+      "VIN 入库后才可\n锁车建单",
+      "线下转账须出纳\n复核到账",
+      "PDI 合格且\n应收结清才可交车",
+      "租户身份来自\n服务端会话"
+    ],
+    "duration": 3.0
+  },
+  "steps": [
+    {
+      "id": "01-keeper-login",
+      "role": "库管",
+      "account": "parts-a1",
+      "tenant": "A",
+      "subtitle": "库管 parts-a1 登录 A1 旗舰店工作台"
+    },
+    {
+      "id": "02-purchase-form",
+      "role": "库管",
+      "account": "parts-a1",
+      "tenant": "A",
+      "subtitle": "录入 VIN，采购价改为 145,000 元"
+    },
+    {
+      "id": "03-purchase-inbound",
+      "role": "库管",
+      "account": "parts-a1",
+      "tenant": "A",
+      "subtitle": "扫码验收入库，车辆进入在库台账"
+    },
+    {
+      "id": "04-order-form",
+      "role": "销售顾问",
+      "account": "sales-a1",
+      "tenant": "A",
+      "subtitle": "选择在库现车，成交价改为 160,000 元"
+    },
+    {
+      "id": "05-order-lock",
+      "role": "销售顾问",
+      "account": "sales-a1",
+      "tenant": "A",
+      "subtitle": "建单并锁车：车辆锁定，生成应收单"
+    },
+    {
+      "id": "06-transfer-submit",
+      "role": "销售顾问",
+      "account": "sales-a1",
+      "tenant": "A",
+      "subtitle": "提交线下转账：销售制单，等待出纳复核"
+    },
+    {
+      "id": "07-cashier-queue",
+      "role": "出纳",
+      "account": "cashier-a1",
+      "tenant": "A",
+      "subtitle": "打开复核队列，核对 160,000 元转账收款单"
+    },
+    {
+      "id": "08-cashier-confirm",
+      "role": "出纳",
+      "account": "cashier-a1",
+      "tenant": "A",
+      "subtitle": "确认到账：写入实收流水，订单推进结清"
+    },
+    {
+      "id": "09-order-paid",
+      "role": "销售顾问",
+      "account": "sales-a1",
+      "tenant": "A",
+      "subtitle": "销售回到订单列表：订单已结清、应收已收款"
+    },
+    {
+      "id": "10-pdi-passed",
+      "role": "服务顾问",
+      "account": "sa-a1",
+      "tenant": "A",
+      "subtitle": "服务顾问标记 PDI 合格，交车前置条件达成"
+    },
+    {
+      "id": "11-delivery-check",
+      "role": "销售顾问",
+      "account": "sales-a1",
+      "tenant": "A",
+      "subtitle": "进入交车确认：订单已结清、PDI 已合格"
+    },
+    {
+      "id": "12-delivery-done",
+      "role": "销售顾问",
+      "account": "sales-a1",
+      "tenant": "A",
+      "subtitle": "确认交车：车辆已交付，生成客户车辆档案"
+    },
+    {
+      "id": "13-tenant-isolation",
+      "role": "租户 B 销售",
+      "account": "sales-b1",
+      "tenant": "B",
+      "subtitle": "切换租户 B：只看得到北方汽车集团的车辆"
+    }
+  ]
+}

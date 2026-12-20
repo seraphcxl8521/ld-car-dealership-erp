@@ -107,6 +107,10 @@ make demo-verify
 - `crm/index.html`：故事 4 CRM 获客与留存
 - `analytics/index.html`：故事 5 经营与财务分析
 
+### 演示操作视频
+
+`demo-video/` 提供故事 1「核心成交链路」的可复现录屏流水线：Playwright 驱动真实页面逐动作抓帧（1920×1080、30fps），带虚拟光标与点击涟漪，ffmpeg 合成带角色角标、步骤进度与中文字幕的成片。成片输出到 `demo-video/out/story1-core.mp4`，字幕为 `demo-video/story1-core.srt`；运行方式见 [demo-video/README.md](demo-video/README.md)。
+
 ## 目录
 
 ```text

@@ -31,3 +31,7 @@ playwright-report/
 
 # macOS
 .DS_Store
+
+# Demo video work files and rendered video (subtitle .srt stays tracked)
+demo-video/.work/
+demo-video/out/
