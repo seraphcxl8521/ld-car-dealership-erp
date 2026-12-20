@@ -15,6 +15,7 @@ import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
 import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
 import com.ld.cardealer.finance.infrastructure.RefundOrderMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
@@ -310,6 +311,8 @@ public class RefundService {
         eventPublisher.publishEvent(new RefundApprovedEvent(
                 current.tenantId(), refund.getStoreId(), refund.getBizType(), refund.getBizId(),
                 refund.getId()));
+        eventPublisher.publishEvent(new AnalyticsRecalcRequestedEvent(
+                current.tenantId(), refund.getStoreId(), YearMonth.now().toString(), null));
         return refund;
     }
 

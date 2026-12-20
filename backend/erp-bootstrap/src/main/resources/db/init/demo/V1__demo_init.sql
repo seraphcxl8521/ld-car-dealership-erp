@@ -1,7 +1,7 @@
 -- Generated demo baseline: common schema plus demo seed. Do not edit manually.
 
 -- Flyway baseline schema for fresh databases (ADR-007 final model).
--- Flattened single V1 baseline: 79 business tables, logical references only, no auto-increment columns.
+-- Flattened single V1 baseline: 82 business tables, logical references only, no auto-increment columns.
 -- Every table and column carries a Chinese COMMENT; every table has NOT NULL created_at/updated_at.
 -- Do not modify this file once the first production release has shipped; append V2+ migrations instead.
 
@@ -1587,6 +1587,91 @@ CREATE TABLE crm_service_appointment (
 CREATE UNIQUE INDEX uk_crm_appt_no ON crm_service_appointment (tenant_id, appt_no);
 CREATE INDEX idx_crm_appt_store_time ON crm_service_appointment (tenant_id, store_id, appt_time, status);
 
+-- ---------------------------------------------------------------------------
+-- 数据分析域（erp-analytics，只读分析轻汇总表）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE ana_daily_sales_summary (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    stat_date DATE NOT NULL COMMENT '统计日期',
+    brand_id BIGINT NOT NULL DEFAULT 0 COMMENT '品牌ID（0表示未分品牌汇总）',
+    spu_id BIGINT NOT NULL DEFAULT 0 COMMENT '整车SPU ID（0表示未分车系汇总）',
+    new_order_count INT NOT NULL DEFAULT 0 COMMENT '当日新增订单台数（下单口径，不含草稿）',
+    new_order_amount_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日新增订单金额（分）',
+    signed_contract_count INT NOT NULL DEFAULT 0 COMMENT '当日电子签约合同数',
+    delivery_count INT NOT NULL DEFAULT 0 COMMENT '当日交车台数',
+    delivery_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日交车成交总额（分）',
+    vehicle_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日整车收入（分）',
+    derivative_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日衍生品收入（分，非赠送）',
+    finance_count INT NOT NULL DEFAULT 0 COMMENT '当日按揭交车台数',
+    delivery_cycle_days_sum BIGINT NOT NULL DEFAULT 0 COMMENT '当日交车周期合计天数（分子）',
+    delivery_cycle_count INT NOT NULL DEFAULT 0 COMMENT '当日交车周期统计台数（分母）',
+    refund_order_count INT NOT NULL DEFAULT 0 COMMENT '当日退订订单数',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='每日销售经营汇总表';
+
+CREATE UNIQUE INDEX uk_ana_daily_sales_grain ON ana_daily_sales_summary (tenant_id, store_id, stat_date, brand_id, spu_id);
+CREATE INDEX idx_ana_daily_sales_store_date ON ana_daily_sales_summary (tenant_id, store_id, stat_date);
+
+CREATE TABLE ana_daily_inventory_snapshot (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    snapshot_date DATE NOT NULL COMMENT '快照日期',
+    brand_id BIGINT NOT NULL DEFAULT 0 COMMENT '品牌ID（0表示未分品牌汇总）',
+    spu_id BIGINT NOT NULL DEFAULT 0 COMMENT '整车SPU ID（0表示未分车系汇总）',
+    in_transit_count INT NOT NULL DEFAULT 0 COMMENT '在途台数',
+    in_stock_count INT NOT NULL DEFAULT 0 COMMENT '可售现车台数',
+    sales_locked_count INT NOT NULL DEFAULT 0 COMMENT '销售锁定台数',
+    transfer_locked_count INT NOT NULL DEFAULT 0 COMMENT '调拨锁定台数',
+    pdi_passed_count INT NOT NULL DEFAULT 0 COMMENT '待交车（PDI合格）台数',
+    damaged_locked_count INT NOT NULL DEFAULT 0 COMMENT '质损隔离台数',
+    age_0_30_count INT NOT NULL DEFAULT 0 COMMENT '库龄0-30天台数',
+    age_31_60_count INT NOT NULL DEFAULT 0 COMMENT '库龄31-60天台数',
+    age_61_90_count INT NOT NULL DEFAULT 0 COMMENT '库龄61-90天台数',
+    age_90_plus_count INT NOT NULL DEFAULT 0 COMMENT '库龄90天以上台数',
+    cert_pledged_count INT NOT NULL DEFAULT 0 COMMENT '合格证质押台数',
+    stock_purchase_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '在库采购成本占用总额（分）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='每日整车库存快照表';
+
+CREATE UNIQUE INDEX uk_ana_daily_inventory_grain ON ana_daily_inventory_snapshot (tenant_id, store_id, snapshot_date, brand_id, spu_id);
+CREATE INDEX idx_ana_daily_inventory_store_date ON ana_daily_inventory_snapshot (tenant_id, store_id, snapshot_date);
+
+CREATE TABLE ana_monthly_finance_summary (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    accounting_period VARCHAR(7) NOT NULL COMMENT '会计账期（YYYY-MM）',
+    brand_id BIGINT NOT NULL DEFAULT 0 COMMENT '品牌ID（0表示未分品牌汇总）',
+    is_internal_transfer BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否内部调拨往来（集团合并口径抵消标识）',
+    delivery_count INT NOT NULL DEFAULT 0 COMMENT '当期交车台数',
+    delivery_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期交车收入（分）',
+    snapshot_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '交车账期快照成本（分）',
+    snapshot_gross_margin_cents BIGINT NOT NULL DEFAULT 0 COMMENT '交车账期快照毛利（分，历史关账后锁定）',
+    dynamic_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '动态累计成本（分，含跨期返利）',
+    dynamic_gross_margin_cents BIGINT NOT NULL DEFAULT 0 COMMENT '动态累计毛利（分）',
+    rebate_deduction_cents BIGINT NOT NULL DEFAULT 0 COMMENT '主机厂返利冲减额（分）',
+    negative_margin_count INT NOT NULL DEFAULT 0 COMMENT '负毛利台数',
+    internal_transfer_count INT NOT NULL DEFAULT 0 COMMENT '内部调拨往来笔数',
+    internal_transfer_amount_cents BIGINT NOT NULL DEFAULT 0 COMMENT '内部调拨往来金额（分，集团合并口径抵消）',
+    received_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期实收总额（分）',
+    paid_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期实付总额（分）',
+    refund_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期退款总额（分）',
+    penalty_retained_cents BIGINT NOT NULL DEFAULT 0 COMMENT '违约金留存（分）',
+    invoice_count INT NOT NULL DEFAULT 0 COMMENT '当期开票台数',
+    invoice_amount_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期开票金额（分）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='月度业务财务汇总表';
+
+CREATE UNIQUE INDEX uk_ana_monthly_finance_grain ON ana_monthly_finance_summary (tenant_id, store_id, accounting_period, brand_id, is_internal_transfer);
+CREATE INDEX idx_ana_monthly_finance_store_period ON ana_monthly_finance_summary (tenant_id, store_id, accounting_period);
+
 -- Demo-only seed fragment. Included into db/init/demo/V1__demo_init.sql.
 -- Never load this fragment in production.
 -- Flattened demo seed: baseline plus all historical incremental seeds in former execution order.
@@ -1999,3 +2084,57 @@ VALUES
      TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00'),
     (8802, 1001, 1101, 'PART_SKU', 4301, 7800, 'ACTIVE', 3001,
      TIMESTAMP '2026-12-19 09:00:00', TIMESTAMP '2026-12-19 09:00:00');
+
+-- 数据分析演示种子：跨月销售/财务汇总与每日库存快照（租户 1001 门店 1101/1102/1103）
+
+INSERT INTO ana_daily_sales_summary
+    (id, tenant_id, store_id, stat_date, brand_id, spu_id, new_order_count, new_order_amount_cents,
+     signed_contract_count, delivery_count, delivery_revenue_cents, vehicle_revenue_cents,
+     derivative_revenue_cents, finance_count, delivery_cycle_days_sum, delivery_cycle_count,
+     refund_order_count, created_at, updated_at)
+VALUES
+    (9601, 1001, 1101, DATE '2026-10-18', 3501, 3601, 4, 62400000, 4, 3, 47400000, 46200000, 1200000, 1, 42, 3, 0, TIMESTAMP '2026-10-18 23:00:00', TIMESTAMP '2026-10-18 23:00:00'),
+    (9602, 1001, 1101, DATE '2026-11-12', 3501, 3601, 5, 79000000, 5, 4, 63200000, 61600000, 1600000, 2, 48, 4, 0, TIMESTAMP '2026-11-12 23:00:00', TIMESTAMP '2026-11-12 23:00:00'),
+    (9603, 1001, 1101, DATE '2026-11-20', 3502, 3602, 2, 53800000, 2, 2, 53600000, 52000000, 1600000, 1, 30, 2, 0, TIMESTAMP '2026-11-20 23:00:00', TIMESTAMP '2026-11-20 23:00:00'),
+    (9604, 1001, 1101, DATE '2026-12-05', 3501, 3601, 3, 47400000, 3, 2, 31800000, 31000000, 800000, 1, 20, 2, 0, TIMESTAMP '2026-12-05 23:00:00', TIMESTAMP '2026-12-05 23:00:00'),
+    (9605, 1001, 1101, DATE '2026-12-16', 3504, 3604, 2, 68000000, 2, 1, 33800000, 33000000, 800000, 0, 12, 1, 0, TIMESTAMP '2026-12-16 23:00:00', TIMESTAMP '2026-12-16 23:00:00'),
+    (9611, 1001, 1102, DATE '2026-11-15', 3501, 3601, 3, 47400000, 3, 2, 31800000, 31000000, 800000, 1, 22, 2, 0, TIMESTAMP '2026-11-15 23:00:00', TIMESTAMP '2026-11-15 23:00:00'),
+    (9612, 1001, 1102, DATE '2026-12-10', 3504, 3604, 2, 68000000, 2, 2, 67200000, 65600000, 1600000, 1, 26, 2, 0, TIMESTAMP '2026-12-10 23:00:00', TIMESTAMP '2026-12-10 23:00:00'),
+    (9621, 1001, 1103, DATE '2026-12-08', 3505, 3605, 2, 72000000, 2, 1, 36000000, 35200000, 800000, 1, 15, 1, 0, TIMESTAMP '2026-12-08 23:00:00', TIMESTAMP '2026-12-08 23:00:00');
+
+INSERT INTO ana_daily_inventory_snapshot
+    (id, tenant_id, store_id, snapshot_date, brand_id, spu_id, in_transit_count, in_stock_count,
+     sales_locked_count, transfer_locked_count, pdi_passed_count, damaged_locked_count,
+     age_0_30_count, age_31_60_count, age_61_90_count, age_90_plus_count, cert_pledged_count,
+     stock_purchase_cost_cents, created_at, updated_at)
+VALUES
+    (9701, 1001, 1101, DATE '2026-12-16', 3501, 3601, 0, 1, 1, 0, 0, 0, 2, 0, 0, 0, 0, 29000000, TIMESTAMP '2026-12-16 23:00:00', TIMESTAMP '2026-12-16 23:00:00'),
+    (9702, 1001, 1101, DATE '2026-12-17', 3501, 3601, 0, 1, 1, 0, 0, 0, 2, 0, 0, 0, 0, 29000000, TIMESTAMP '2026-12-17 23:00:00', TIMESTAMP '2026-12-17 23:00:00'),
+    (9703, 1001, 1101, DATE '2026-12-18', 3501, 3601, 0, 4, 1, 0, 0, 1, 4, 0, 1, 0, 0, 105500000, TIMESTAMP '2026-12-18 23:00:00', TIMESTAMP '2026-12-18 23:00:00'),
+    (9704, 1001, 1101, DATE '2026-12-19', 3501, 3601, 0, 4, 1, 0, 0, 1, 3, 1, 1, 0, 0, 105500000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
+    (9705, 1001, 1101, DATE '2026-12-20', 3501, 3601, 0, 4, 1, 0, 0, 1, 3, 1, 1, 0, 0, 105500000, TIMESTAMP '2026-12-20 00:30:00', TIMESTAMP '2026-12-20 00:30:00'),
+    (9711, 1001, 1102, DATE '2026-12-18', 3501, 3601, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 1, 43500000, TIMESTAMP '2026-12-18 23:00:00', TIMESTAMP '2026-12-18 23:00:00'),
+    (9712, 1001, 1102, DATE '2026-12-19', 3501, 3601, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 1, 43500000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
+    (9713, 1001, 1102, DATE '2026-12-20', 3501, 3601, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 1, 43500000, TIMESTAMP '2026-12-20 00:30:00', TIMESTAMP '2026-12-20 00:30:00'),
+    (9721, 1001, 1103, DATE '2026-12-18', 3505, 3605, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 31000000, TIMESTAMP '2026-12-18 23:00:00', TIMESTAMP '2026-12-18 23:00:00'),
+    (9722, 1001, 1103, DATE '2026-12-19', 3505, 3605, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 31000000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
+    (9723, 1001, 1103, DATE '2026-12-20', 3505, 3605, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 31000000, TIMESTAMP '2026-12-20 00:30:00', TIMESTAMP '2026-12-20 00:30:00');
+
+INSERT INTO ana_monthly_finance_summary
+    (id, tenant_id, store_id, accounting_period, brand_id, is_internal_transfer, delivery_count,
+     delivery_revenue_cents, snapshot_cost_cents, snapshot_gross_margin_cents, dynamic_cost_cents,
+     dynamic_gross_margin_cents, rebate_deduction_cents, negative_margin_count,
+     internal_transfer_count, internal_transfer_amount_cents, received_cents,
+     paid_cents, refund_cents, penalty_retained_cents, invoice_count, invoice_amount_cents,
+     created_at, updated_at)
+VALUES
+    (9801, 1001, 1101, '2026-10', 3501, FALSE, 3, 47400000, 43500000, 3900000, 43500000, 3900000, 0, 0, 0, 0, 47400000, 18000000, 0, 0, 3, 47400000, TIMESTAMP '2026-10-31 23:00:00', TIMESTAMP '2026-10-31 23:00:00'),
+    (9802, 1001, 1101, '2026-11', 3501, FALSE, 4, 63200000, 58000000, 5200000, 58000000, 5200000, 0, 0, 0, 0, 63200000, 24000000, 0, 0, 4, 63200000, TIMESTAMP '2026-11-30 23:00:00', TIMESTAMP '2026-11-30 23:00:00'),
+    (9803, 1001, 1101, '2026-11', 3502, FALSE, 2, 53600000, 50000000, 3600000, 50000000, 3600000, 0, 0, 0, 0, 53600000, 20000000, 0, 0, 2, 53600000, TIMESTAMP '2026-11-30 23:00:00', TIMESTAMP '2026-11-30 23:00:00'),
+    (9804, 1001, 1101, '2026-12', 3501, FALSE, 2, 31800000, 29000000, 2800000, 28500000, 3300000, 500000, 0, 0, 0, 31800000, 12000000, 0, 0, 1, 15800000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
+    (9805, 1001, 1101, '2026-12', 3504, FALSE, 1, 33800000, 29000000, 4800000, 29000000, 4800000, 0, 0, 0, 0, 33800000, 15000000, 0, 0, 1, 33800000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
+    (9806, 1001, 1101, '2026-12', 3501, TRUE, 0, 0, 0, 0, 0, 0, 0, 0, 1, 18000000, 0, 0, 0, 0, 0, 0, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
+    (9811, 1001, 1102, '2026-11', 3501, FALSE, 2, 31800000, 29000000, 2800000, 29000000, 2800000, 0, 0, 0, 0, 31800000, 12000000, 0, 0, 2, 31800000, TIMESTAMP '2026-11-30 23:00:00', TIMESTAMP '2026-11-30 23:00:00'),
+    (9812, 1001, 1102, '2026-12', 3504, FALSE, 2, 67200000, 58000000, 9200000, 58000000, 9200000, 0, 0, 0, 0, 67200000, 30000000, 0, 0, 2, 67200000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
+    (9813, 1001, 1102, '2026-12', 3501, TRUE, 0, 0, 0, 0, 0, 0, 0, 0, 1, 18000000, 0, 0, 0, 0, 0, 0, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00'),
+    (9821, 1001, 1103, '2026-12', 3505, FALSE, 1, 36000000, 31000000, 5000000, 31000000, 5000000, 0, 0, 0, 0, 36000000, 16000000, 0, 0, 1, 36000000, TIMESTAMP '2026-12-19 23:00:00', TIMESTAMP '2026-12-19 23:00:00');

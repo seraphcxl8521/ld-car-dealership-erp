@@ -1,7 +1,7 @@
 # ADR-008: 数据分析模块（`erp-analytics`）与轻读模型架构
 
-- 状态：Draft
-- 决策日期：2026-12-19
+- 状态：Accepted
+- 决策日期：2026-12-20
 - 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[数据分析产品规格](../product-specs/data-analytics.md)、[ADR-001 模块化单体与多租户](001-modular-monolith-and-multi-tenancy.md)、[ADR-002 外部集成与 Outbox](002-external-integrations-and-outbox.md)、[ADR-003 数据库核心模型](003-core-database-model.md)、[ADR-004 操作审计追溯](004-audit-trail-and-traceability.md)、[ADR-006 双 ECS 容器化生产拓扑](006-ecs-oss-docker-production-topology.md)、[ADR-007 领域本体与 Agent 语义层](007-domain-ontology-and-agent-readiness.md)、[SECURITY.md](../SECURITY.md)
 
 ---
@@ -62,7 +62,7 @@ flowchart TD
 
 ### 3.3 轻汇总表设计（`ana_*`，一期规划）
 
-> 所有 `ana_*` 表均按门店级（含 `tenant_id` + `store_id`）建表、带中文表/列注释、无物理外键，并注册至 `DataPermissionTableRegistry` 为 `STORE_SCOPED`。
+> 所有 `ana_*` 表均按门店级（含 `tenant_id` + `store_id`）建表，严格遵守 7 条建表强约束（含非空 `created_at`/`updated_at`、`DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP`、中文表/列注释、0 物理外键、0 自增），并注册至 `DataTableRegistry` 为 `STORE_SINGLE`。未发布生产前直接并入单一 `V1__init_schema.sql`。
 
 1. **`ana_daily_sales_summary`（每日销售经营汇总表）**
    - 粒度：`(tenant_id, store_id, stat_date, brand_id, spu_id)`

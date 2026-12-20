@@ -43,12 +43,12 @@
 
 ### 1.3 两类通用字段模板
 
-**统一审计时间戳硬约束（全库零例外）**：全库所有业务表（共 79 张，含主数据、单据、明细、关联表以及不可变流水/审计表）均必须同时具备非空 `created_at`（创建时间）与 `updated_at`（更新时间），统一列定义如下：
+**统一审计时间戳硬约束（全库零例外）**：全库所有业务表（共 82 张，含主数据、单据、明细、关联表以及不可变流水/审计表）均必须同时具备非空 `created_at`（创建时间）与 `updated_at`（更新时间），统一列定义如下：
 
 - `created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'`
 - `updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'`
 
-数据库层通过 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 保证直接 SQL 写入与更新时自动维护；应用层通过 MyBatis-Plus `ErpMetaObjectHandler`（`insertFill` 填充 `createdAt` 与 `updatedAt`，`updateFill` 刷新 `updatedAt`）配合实体 `@TableField(fill = FieldFill.INSERT)` / `@TableField(fill = FieldFill.INSERT_UPDATE)` 形成 ORM 兜底。不可变账本/流水/审计表在只追加、无更新时 `created_at` 与 `updated_at` 两值一致。该约束由 `SchemaInitIntegrationTest` 对全库 79 张业务表逐表门禁校验。
+数据库层通过 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 保证直接 SQL 写入与更新时自动维护；应用层通过 MyBatis-Plus `ErpMetaObjectHandler`（`insertFill` 填充 `createdAt` 与 `updatedAt`，`updateFill` 刷新 `updatedAt`）配合实体 `@TableField(fill = FieldFill.INSERT)` / `@TableField(fill = FieldFill.INSERT_UPDATE)` 形成 ORM 兜底。不可变账本/流水/审计表在只追加、无更新时 `created_at` 与 `updated_at` 两值一致。该约束由 `SchemaInitIntegrationTest` 对全库 82 张业务表逐表门禁校验。
 
 - **A. 可变业务/档案表（支持逻辑删除 + 乐观锁）**：
   - `id BIGINT UNSIGNED PRIMARY KEY`（主键ID，Snowflake/TSID）
@@ -368,6 +368,16 @@ erDiagram
 | `crm_service_appointment`（维保预约表） | 可变(门店级) | `store_id`(门店ID), `appt_no`(预约单号), `care_task_id`(来源关怀任务ID), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `vin`(车架号), `plate_no`(车牌号), `service_advisor_id`(服务顾问用户ID), `appt_time`(预约到店时间), `service_type`(预约服务类型：MAINTENANCE-保养/REPAIR-维修/INSURANCE-保险), `remark`(备注), `status`(预约状态：CONFIRMED-已确认/ARRIVED-已到店/CANCELLED-已取消/NO_SHOW-未到店), `reception_id`(到店后转接车环检单ID), `created_at`(创建时间), `updated_at`(更新时间) | `UK(tenant_id, appt_no)`<br/>`IDX(tenant_id, store_id, appt_time, status)` |
 | `crm_processed_event`（CRM 已处理事件表） | 不可变(租户共享) | `store_id`(门店ID), `event_type`(领域事件类型), `biz_key`(业务幂等键), `processed_at`(处理完成时间) | `UK(tenant_id, biz_key)` |
 
+### 3.11 数据分析域（`erp-analytics`，门店级轻汇总表）
+
+详见 [ADR-008](008-data-analytics-and-read-model.md) 与 [data-analytics.md](../product-specs/data-analytics.md)。3 张 `ana_*` 表均为门店级（`tenant_id + store_id`）轻汇总表，登记为 `STORE_SINGLE`，由 `erp-analytics` 定时任务与事件增量幂等重算写入；其他模块和 `erp-analytics` 查询侧只能只读消费。
+
+| 表名（中文表备注） | 类型 | 核心字段（中文列注释） | 关键索引与约束 |
+| --- | --- | --- | --- |
+| `ana_daily_sales_summary`（每日销售经营汇总表） | 可变(门店级) | `stat_date`(统计日期), `brand_id`(品牌ID，0 表示未分品牌), `spu_id`(整车SPU ID，0 表示未分车系), `new_order_count`(当日新增订单台数), `new_order_amount_cents`(当日新增订单金额，分), `signed_contract_count`(当日电子签约合同数), `delivery_count`(当日交车台数), `delivery_revenue_cents`(当日交车成交总额，分), `vehicle_revenue_cents`(当日整车收入，分), `derivative_revenue_cents`(当日衍生品收入，分), `finance_count`(当日按揭交车台数), `delivery_cycle_days_sum`(交车周期合计天数), `delivery_cycle_count`(交车周期统计台数), `refund_order_count`(当日退订订单数) | `UK(tenant_id, store_id, stat_date, brand_id, spu_id)`<br/>`IDX(tenant_id, store_id, stat_date)` |
+| `ana_daily_inventory_snapshot`（每日整车库存快照表） | 可变(门店级) | `snapshot_date`(快照日期), `brand_id`(品牌ID，0 表示未分品牌), `spu_id`(整车SPU ID，0 表示未分车系), `in_transit_count`(在途台数), `in_stock_count`(可售现车台数), `sales_locked_count`(销售锁定台数), `transfer_locked_count`(调拨锁定台数), `pdi_passed_count`(待交车台数), `damaged_locked_count`(质损隔离台数), `age_0_30_count`(库龄0-30天台数), `age_31_60_count`(库龄31-60天台数), `age_61_90_count`(库龄61-90天台数), `age_90_plus_count`(库龄90天以上台数), `cert_pledged_count`(合格证质押台数), `stock_purchase_cost_cents`(在库采购成本占用总额，分) | `UK(tenant_id, store_id, snapshot_date, brand_id, spu_id)`<br/>`IDX(tenant_id, store_id, snapshot_date)` |
+| `ana_monthly_finance_summary`（月度业务财务汇总表） | 可变(门店级) | `accounting_period`(会计账期 YYYY-MM), `brand_id`(品牌ID，0 表示未分品牌), `is_internal_transfer`(是否内部调拨往来), `delivery_count`(交车台数), `delivery_revenue_cents`(交车收入，分), `snapshot_cost_cents`(快照成本，分), `snapshot_gross_margin_cents`(交车账期快照毛利，分，历史关账后不改写), `dynamic_cost_cents`(动态累计成本，分), `dynamic_gross_margin_cents`(动态累计毛利，分), `rebate_deduction_cents`(主机厂返利冲减额，分), `negative_margin_count`(负毛利台数), `internal_transfer_count`(内部调拨往来笔数), `internal_transfer_amount_cents`(内部调拨往来金额，分), `received_cents`(实收总额，分), `paid_cents`(实付总额，分), `refund_cents`(退款总额，分), `penalty_retained_cents`(违约金留存，分), `invoice_count`(开票台数), `invoice_amount_cents`(开票金额，分) | `UK(tenant_id, store_id, accounting_period, brand_id, is_internal_transfer)`<br/>`IDX(tenant_id, store_id, accounting_period)` |
+
 ---
 
 ## 4. 关键事务与复杂逻辑落库约定
@@ -433,13 +443,13 @@ erDiagram
 
 1. **Flyway 初始化基线与迁移基线分界原则**：
    - **首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**。压平只允许发生在未发布阶段，且必须验证压平前后全库表/列/索引结构 100% 等价、demo 种子数据逐行一致。
-   - 当前尚无已部署的 MySQL 存量库，最终模型已压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（79 张业务表按业务域分节，一步到位 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`，0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 79 张表均含 `created_at`/`updated_at` 及中文表/列注释）；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。
+   - 当前尚无已部署的 MySQL 存量库，最终模型已压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（82 张业务表按业务域分节，一步到位 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`，0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 82 张表均含 `created_at`/`updated_at` 及中文表/列注释）；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。
    - 此前 V2~V20 的售后、租户品牌、平台运营、审批引擎、配件运营/采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与审计时间戳统一迁移已全部压平并入 `V1`，`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`。首次生产发布后的结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`，绝不再修改已发布的 `V1`。
 2. **ADR-007 决策落地（当前基线）**：不保留 V1→V2 升级链，直接固化 O-1 ~ O-6 的最终结构：
    - 目录与品牌：建立 `mst_brand` → `mst_vehicle_spu` → `mst_vehicle_sku` 与 `mst_part_spu` → `mst_part_sku` 单树，并保留 `sys_store_brand` 门店授权关系；旧 `mst_vehicle_model` / `model_id` 不再存在；
    - 电子合同：`ext_esign_contract` 取代设计中的 `sal_contract`，`signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；
    - 跨期字段与索引：`sal_delivery_record`、`fin_payment_txn`、`fin_refund_order`、`fin_invoice_record` 包含 `accounting_period`；`fin_vehicle_cost_item` 包含 `biz_occurred_at`、`accounting_period` 及账期查询索引；
-   - 中文注释：当前 79 张业务表及所有字段均带中文表备注与列注释，由自动化测试校验无缺失；
+   - 中文注释：当前 82 张业务表及所有字段均带中文表备注与列注释，由自动化测试校验无缺失；
    - 历史兼容：当前无 MySQL 存量数据，已压平为单一 `V1` 基线，不提供任何历史版本升级链或数据回填；本地 H2 通过 `make demo-reset` 重新初始化。
 3. **生成物校验**：通过 `make generate-db-schema` 从 `db/init/common` 的实际初始化结果生成 [docs/generated/db-schema.md](../generated/db-schema.md)；同一基线已在 MySQL 8.0.46 空库执行并确认无漂移（见 [QUALITY_SCORE.md](../QUALITY_SCORE.md)）。
 4. **关键测试覆盖**：

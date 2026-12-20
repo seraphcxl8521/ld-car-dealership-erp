@@ -8,8 +8,10 @@ import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.domain.AccountingPeriod;
 import com.ld.cardealer.finance.infrastructure.AccountingPeriodMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.period.PeriodPolicy;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
@@ -27,15 +29,18 @@ public class AccountingPeriodService implements PeriodPolicy {
     private final JdbcTemplate jdbcTemplate;
     private final ApprovalFacade approvalFacade;
     private final ReconciliationService reconciliationService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AccountingPeriodService(AccountingPeriodMapper accountingPeriodMapper, AuditService auditService,
                                    JdbcTemplate jdbcTemplate, ApprovalFacade approvalFacade,
-                                   ReconciliationService reconciliationService) {
+                                   ReconciliationService reconciliationService,
+                                   ApplicationEventPublisher eventPublisher) {
         this.accountingPeriodMapper = accountingPeriodMapper;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
         this.approvalFacade = approvalFacade;
         this.reconciliationService = reconciliationService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -145,6 +150,8 @@ public class AccountingPeriodService implements PeriodPolicy {
         accountingPeriodMapper.updateById(period);
         auditService.record("WRITE", "ACCOUNTING_PERIOD_CLOSED", "ACCOUNTING_PERIOD", period.getId(),
                 periodMonth, null, "Accounting period closed", "SUCCESS");
+        eventPublisher.publishEvent(new AnalyticsRecalcRequestedEvent(
+                current.tenantId(), storeId, periodMonth, null));
         return period;
     }
 
@@ -204,6 +211,8 @@ public class AccountingPeriodService implements PeriodPolicy {
             auditService.record("APPROVAL", "ACCOUNTING_PERIOD_REOPENED", "ACCOUNTING_PERIOD",
                     period.getId(), period.getPeriodMonth(), null,
                     "Accounting period reopened via approval " + event.instanceId(), "SUCCESS");
+            eventPublisher.publishEvent(new AnalyticsRecalcRequestedEvent(
+                    event.tenantId(), event.storeId(), period.getPeriodMonth(), null));
         } finally {
             if (previous == null) {
                 TenantContext.clear();
