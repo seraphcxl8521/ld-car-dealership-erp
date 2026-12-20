@@ -32,7 +32,9 @@ public final class DataTableRegistry {
             "aft_part_stock", "aft_part_stock_batch", "aft_part_stock_txn",
             "aft_part_stocktake_order", "aft_part_stocktake_item",
             "crm_lead", "crm_lead_follow_up", "crm_care_task", "crm_touch_log",
-            "crm_service_appointment"
+            "crm_service_appointment",
+            "ana_daily_sales_summary", "ana_daily_inventory_snapshot",
+            "ana_monthly_finance_summary"
     );
     private static final Set<String> STORE_ITEM_INHERITED_TABLES = Set.of(
             "veh_purchase_order_item", "aft_part_purchase_order_item", "veh_transfer_order_item",

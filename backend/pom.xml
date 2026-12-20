@@ -29,6 +29,7 @@
         <module>erp-aftersales</module>
         <module>erp-finance</module>
         <module>erp-platform</module>
+        <module>erp-analytics</module>
         <module>erp-bootstrap</module>
     </modules>
 

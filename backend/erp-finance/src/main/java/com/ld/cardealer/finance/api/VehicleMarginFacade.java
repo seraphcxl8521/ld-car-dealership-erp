@@ -5,7 +5,9 @@ import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.domain.VehicleCostItem;
 import com.ld.cardealer.finance.infrastructure.VehicleCostItemMapper;
 import com.ld.cardealer.infra.cost.VehicleCostRecorder;
+import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -20,9 +22,12 @@ public class VehicleMarginFacade implements VehicleCostRecorder {
     }
 
     private final VehicleCostItemMapper vehicleCostItemMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public VehicleMarginFacade(VehicleCostItemMapper vehicleCostItemMapper) {
+    public VehicleMarginFacade(VehicleCostItemMapper vehicleCostItemMapper,
+                               ApplicationEventPublisher eventPublisher) {
         this.vehicleCostItemMapper = vehicleCostItemMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -45,6 +50,8 @@ public class VehicleMarginFacade implements VehicleCostRecorder {
         item.setRemark(remark);
         item.setCreatedAt(java.time.LocalDateTime.now());
         vehicleCostItemMapper.insert(item);
+        eventPublisher.publishEvent(new AnalyticsRecalcRequestedEvent(
+                current.tenantId(), storeId, accountingPeriod, vehicleUnitId));
     }
 
     public MarginView margin(long vehicleUnitId, long revenueCents, String deliveryPeriod) {

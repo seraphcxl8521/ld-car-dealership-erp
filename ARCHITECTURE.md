@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)）。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -94,6 +94,7 @@ flowchart TB
 | `erp-crm` | 用户运营域 | 二级获客渠道与市场活动归因、轻量线索池与撞单提示、购车后全周期维保提醒/续保/年检/关怀规则引擎、双轨触达与维保预约闭环 | 销售成交单据与工单施工执行（通过领域事件订阅联动） |
 | `erp-aftersales` | 售后与配件域 | 接车环检（OCR+拍照）、维保工单、工时项目、配件采购/入库/盘点/跨店调拨、工单领料/退料、完工质检 | 最终资金实收（调用 `erp-finance`） |
 | `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、**会计期间管理与 `PeriodPolicy` 实现**、单车成本与双口径毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
+| `erp-analytics` | 只读数据分析域（CQRS 轻读侧，第 13 个后端模块） | 经营分析（订单/库存/客户）、财务分析（双口径毛利/现金流/风控敞口/关账合规/集团合并抵消）、`ana_*` 轻汇总表定时与事件增量重算、双模式短缓存、流式 UTF-8 BOM CSV 审计导出、白名单只读查询契约 `POST /api/analytics/query`；仅依赖 `erp-common` 与 `erp-infra` | 任何业务域写操作、审批状态机、AI 自由 SQL 查询、售后/CRM 二期分析 |
 | `erp-integration` | 外部集成域（规划中，尚未建 Maven 模块） | 目标职责：统一外部适配层（企微/钉钉、通用电子签章合同 `ext_esign_contract`、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关、经 `FileObjectFacade` 登记/读取签章 PDF；当前 Demo 仅由 `erp-infra` 提供模拟电子签章与支付单能力 | 业务状态机决策（销售与售后各自保留业务状态机） |
 | `erp-bootstrap` | 启动装配层 | Spring Boot 启动入口、全局配置、Flyway 迁移脚本聚合、OpenAPI 文档 | 业务逻辑 |
 
@@ -110,6 +111,8 @@ flowchart TD
     Boot --> Aftersales["erp-aftersales"]
     Boot --> Finance["erp-finance"]
     Boot --> Vehicle["erp-vehicle"]
+    Boot --> Analytics["erp-analytics"]
+    Analytics --> Infra
 
     Sales --> Vehicle
     Sales --> Finance
@@ -157,6 +160,7 @@ flowchart TD
 4. **电子签章合同与文件归档边界**：`erp-integration` 可单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`ext_esign_contract.signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；`erp-master` 不得反向依赖 `erp-integration`。销售与售后各自保留业务状态机，电签状态是子状态，不替代销售订单或维保工单状态。
 5. **CRM 当前实现边界**：`erp-sales` 通过 `CrmLeadFacade` 单向调用 `erp-crm` 固化成交归因；`erp-crm` 暂通过内部 `CrmMessageProvider` SPI 发送消息，不新增 `erp-integration` 模块。交车与离厂事实先写 `sys_outbox_event`，由 `erp-crm` 幂等消费；整车合格证移交通过 `CertificateHandedOverEvent` 领域事件回填 `sal_delivery_record`，`erp-vehicle` 不反向写销售表。
 6. **CRM 跨模块端口**：`erp-aftersales` 不依赖 `erp-crm`，预约校验与到店回填通过 `erp-infra` 的 `AppointmentLookup` 端口，由 `erp-crm` 实现；CRM 派发/分配顾问时通过 `erp-infra` 的 `StoreStaffQuery` 端口读取 IAM 提供的门店活跃员工与门店列表；CRM 的撞单已成交判断与 ROI 成交汇总通过 `erp-infra` 的 `SalesDealQuery` 端口读取销售事实；CRM 读取整车动力类型/品牌通过 `CrmReferenceQuery` 端口由 `erp-master` 实现；定时扫描活跃租户通过 `ActiveTenantQuery` 端口由 `erp-platform` 实现。`erp-crm` 不直接查 IAM/销售/主数据/平台表，也不在 Maven 中新增对 `erp-iam`/`erp-sales`/`erp-platform` 的依赖。
+7. **数据分析只读例外条款（ADR-008）**：`erp-analytics` 是独立的 CQRS 只读分析模块，**只依赖 `erp-common` 与 `erp-infra`**，不依赖任何业务写模块，任何业务模块也不得反向依赖 `erp-analytics`。作为显式架构例外，`erp-analytics` 的只读查询可通过 `AnalyticsQueryExecutor` / Mapper 对业务表执行只读 `SELECT` 聚合与下钻，但必须满足：① 非 `ana_*` 表禁止任何 `INSERT/UPDATE/DELETE`（架构守卫测试强制）；② 所有查询显式绑定 `TenantContext` 与声明式数据权限范围，禁止 `@InterceptorIgnore(tenantId = true)`；③ 仅允许对自身 `ana_*` 轻汇总表写入，用于定时汇总与事件增量重算；④ 业务表字段变更须同步回归 `Phase3BDataAnalyticsIntegrationTest`。缓存 Key 必须包含 `ana:{tenantId}:{scopeType}:{scopeHash}:{costFlag}:{metricCode}:{queryHash}`，底价/毛利字段按 `vehicle:cost:view` 角色裁剪，销售顾问经营分析强制 `SELF`。
 
 ## 4. 数据归属、多租户隔离与一致性
 
@@ -232,6 +236,7 @@ ld-car-dealership-erp/
 │   ├── erp-crm/
 │   ├── erp-aftersales/
 │   ├── erp-finance/
+│   ├── erp-analytics/           # 只读分析域：经营/财务分析、ana_* 汇总、CSV 审计导出
 │   ├── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
 ├── frontend-admin/              # Vue 3 + TS + Element Plus (PC 租户后台 + 平台运营端)
 ├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (移动端 H5 / 小程序)
@@ -257,6 +262,7 @@ ld-car-dealership-erp/
   - [ADR-005: 用户运营体系（获客渠道归因与购车后全周期维保关怀）](docs/design-docs/005-crm-acquisition-and-lifecycle-care.md)
   - [ADR-006: 双 ECS + OSS 全容器化生产部署拓扑与演进路径](docs/design-docs/006-ecs-oss-docker-production-topology.md)
   - [ADR-007: 领域本体模型（Domain Ontology）与 AI Agent 语义层演进基线](docs/design-docs/007-domain-ontology-and-agent-readiness.md)
+  - [ADR-008: 数据分析模块（`erp-analytics`）与轻读模型架构](docs/design-docs/008-data-analytics-and-read-model.md)
 
 ## 更新规则
 

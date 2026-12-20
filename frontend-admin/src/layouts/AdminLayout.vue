@@ -18,6 +18,8 @@ const storeOptions = computed(() =>
 
 const roleSet = computed(() => new Set(session.user?.roles ?? []))
 const hasAnyRole = (...roles: string[]) => roles.some((role) => roleSet.value.has(role))
+const isSalesConsultantOnly = computed(() => hasAnyRole('SALES_CONSULTANT')
+  && !hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER'))
 const menuItems = computed(() => [
   { path: '/dashboard', label: '工作台', visible: true },
   { path: '/vehicles', label: '整车库存', visible: true },
@@ -44,6 +46,19 @@ const menuItems = computed(() => [
   { path: '/aftersales/purchase-orders', label: '配件采购', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
   { path: '/support-grants', label: '技术支持授权', visible: hasAnyRole('GROUP_ADMIN') },
   { path: '/approvals', label: '审批中心', visible: true },
+])
+
+const analyticsItems = computed(() => [
+  {
+    path: '/analytics/operating',
+    label: '经营分析',
+    visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER', 'SALES_CONSULTANT'),
+  },
+  {
+    path: '/analytics/finance',
+    label: '财务分析',
+    visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE'),
+  },
 ])
 
 let lastStoreId = session.user?.storeId ?? ''
@@ -96,6 +111,16 @@ async function logout() {
         >
           {{ item.label }}
         </el-menu-item>
+        <el-menu-item-group title="数据分析">
+          <el-menu-item
+            v-for="item in analyticsItems.filter((entry) => entry.visible)"
+            :key="item.path"
+            :index="item.path"
+            tabindex="0"
+          >
+            {{ item.label }}
+          </el-menu-item>
+        </el-menu-item-group>
       </el-menu>
     </el-aside>
     <el-container>

@@ -4,19 +4,19 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-20 09:40:50 +08:00
+- 生成时间：2026-12-20 10:54:26 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`ee84e79`（工作区 dirty）
-- 业务表数量：79
+- 来源提交：`8866e4c`（工作区 dirty）
+- 业务表数量：82
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | init schema | `V1__init_schema.sql` | -1959716664 |
+| `1` | init schema | `V1__init_schema.sql` | -1187608254 |
 
 ## 表概览
 
@@ -101,6 +101,9 @@
 | `aft_work_order_labor` | 工单工时明细表 | 18 | 2 |
 | `aft_work_order_part` | 工单配件明细表 | 20 | 2 |
 | `aft_work_order_reversal` | 售后工单反结算记录表 | 15 | 2 |
+| `ana_daily_inventory_snapshot` | 每日整车库存快照表 | 20 | 3 |
+| `ana_daily_sales_summary` | 每日销售经营汇总表 | 19 | 3 |
+| `ana_monthly_finance_summary` | 月度业务财务汇总表 | 24 | 3 |
 
 ## 表结构
 
@@ -2354,5 +2357,113 @@
 
 - PRIMARY KEY (`id`)
 - INDEX `idx_aft_wo_reversal_wo` (`tenant_id`, `wo_id`, `created_at`)
+
+物理外键：无
+
+### `ana_daily_inventory_snapshot`
+
+中文表备注：每日整车库存快照表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `snapshot_date` | `DATE` | 否 | - | 快照日期 |
+| `brand_id` | `BIGINT` | 否 | `0` | 品牌ID（0表示未分品牌汇总） |
+| `spu_id` | `BIGINT` | 否 | `0` | 整车SPU ID（0表示未分车系汇总） |
+| `in_transit_count` | `INT` | 否 | `0` | 在途台数 |
+| `in_stock_count` | `INT` | 否 | `0` | 可售现车台数 |
+| `sales_locked_count` | `INT` | 否 | `0` | 销售锁定台数 |
+| `transfer_locked_count` | `INT` | 否 | `0` | 调拨锁定台数 |
+| `pdi_passed_count` | `INT` | 否 | `0` | 待交车（PDI合格）台数 |
+| `damaged_locked_count` | `INT` | 否 | `0` | 质损隔离台数 |
+| `age_0_30_count` | `INT` | 否 | `0` | 库龄0-30天台数 |
+| `age_31_60_count` | `INT` | 否 | `0` | 库龄31-60天台数 |
+| `age_61_90_count` | `INT` | 否 | `0` | 库龄61-90天台数 |
+| `age_90_plus_count` | `INT` | 否 | `0` | 库龄90天以上台数 |
+| `cert_pledged_count` | `INT` | 否 | `0` | 合格证质押台数 |
+| `stock_purchase_cost_cents` | `BIGINT` | 否 | `0` | 在库采购成本占用总额（分） |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_ana_daily_inventory_grain` (`tenant_id`, `store_id`, `snapshot_date`, `brand_id`, `spu_id`)
+- INDEX `idx_ana_daily_inventory_store_date` (`tenant_id`, `store_id`, `snapshot_date`)
+
+物理外键：无
+
+### `ana_daily_sales_summary`
+
+中文表备注：每日销售经营汇总表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `stat_date` | `DATE` | 否 | - | 统计日期 |
+| `brand_id` | `BIGINT` | 否 | `0` | 品牌ID（0表示未分品牌汇总） |
+| `spu_id` | `BIGINT` | 否 | `0` | 整车SPU ID（0表示未分车系汇总） |
+| `new_order_count` | `INT` | 否 | `0` | 当日新增订单台数（下单口径，不含草稿） |
+| `new_order_amount_cents` | `BIGINT` | 否 | `0` | 当日新增订单金额（分） |
+| `signed_contract_count` | `INT` | 否 | `0` | 当日电子签约合同数 |
+| `delivery_count` | `INT` | 否 | `0` | 当日交车台数 |
+| `delivery_revenue_cents` | `BIGINT` | 否 | `0` | 当日交车成交总额（分） |
+| `vehicle_revenue_cents` | `BIGINT` | 否 | `0` | 当日整车收入（分） |
+| `derivative_revenue_cents` | `BIGINT` | 否 | `0` | 当日衍生品收入（分，非赠送） |
+| `finance_count` | `INT` | 否 | `0` | 当日按揭交车台数 |
+| `delivery_cycle_days_sum` | `BIGINT` | 否 | `0` | 当日交车周期合计天数（分子） |
+| `delivery_cycle_count` | `INT` | 否 | `0` | 当日交车周期统计台数（分母） |
+| `refund_order_count` | `INT` | 否 | `0` | 当日退订订单数 |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_ana_daily_sales_grain` (`tenant_id`, `store_id`, `stat_date`, `brand_id`, `spu_id`)
+- INDEX `idx_ana_daily_sales_store_date` (`tenant_id`, `store_id`, `stat_date`)
+
+物理外键：无
+
+### `ana_monthly_finance_summary`
+
+中文表备注：月度业务财务汇总表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `accounting_period` | `VARCHAR(7)` | 否 | - | 会计账期（YYYY-MM） |
+| `brand_id` | `BIGINT` | 否 | `0` | 品牌ID（0表示未分品牌汇总） |
+| `is_internal_transfer` | `BOOLEAN` | 否 | `FALSE` | 是否内部调拨往来（集团合并口径抵消标识） |
+| `delivery_count` | `INT` | 否 | `0` | 当期交车台数 |
+| `delivery_revenue_cents` | `BIGINT` | 否 | `0` | 当期交车收入（分） |
+| `snapshot_cost_cents` | `BIGINT` | 否 | `0` | 交车账期快照成本（分） |
+| `snapshot_gross_margin_cents` | `BIGINT` | 否 | `0` | 交车账期快照毛利（分，历史关账后锁定） |
+| `dynamic_cost_cents` | `BIGINT` | 否 | `0` | 动态累计成本（分，含跨期返利） |
+| `dynamic_gross_margin_cents` | `BIGINT` | 否 | `0` | 动态累计毛利（分） |
+| `rebate_deduction_cents` | `BIGINT` | 否 | `0` | 主机厂返利冲减额（分） |
+| `negative_margin_count` | `INT` | 否 | `0` | 负毛利台数 |
+| `internal_transfer_count` | `INT` | 否 | `0` | 内部调拨往来笔数 |
+| `internal_transfer_amount_cents` | `BIGINT` | 否 | `0` | 内部调拨往来金额（分，集团合并口径抵消） |
+| `received_cents` | `BIGINT` | 否 | `0` | 当期实收总额（分） |
+| `paid_cents` | `BIGINT` | 否 | `0` | 当期实付总额（分） |
+| `refund_cents` | `BIGINT` | 否 | `0` | 当期退款总额（分） |
+| `penalty_retained_cents` | `BIGINT` | 否 | `0` | 违约金留存（分） |
+| `invoice_count` | `INT` | 否 | `0` | 当期开票台数 |
+| `invoice_amount_cents` | `BIGINT` | 否 | `0` | 当期开票金额（分） |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_ana_monthly_finance_grain` (`tenant_id`, `store_id`, `accounting_period`, `brand_id`, `is_internal_transfer`)
+- INDEX `idx_ana_monthly_finance_store_period` (`tenant_id`, `store_id`, `accounting_period`)
 
 物理外键：无

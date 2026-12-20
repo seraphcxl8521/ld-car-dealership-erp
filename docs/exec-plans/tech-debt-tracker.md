@@ -7,8 +7,8 @@
 | ID | 区域 | 问题与证据 | 影响 | 状态 | 下一步 / 关联计划 |
 | --- | --- | --- | --- | --- | --- |
 | TD-001 | 测试 | E2E 尚未覆盖跨租户 403、锁车超时释放与完整特批异常链路 | 回归保护不完整 | Open | 在 `e2e/` 增加对应 Playwright/API 用例 |
-| TD-002 | 前端 | Vite 生产构建单 chunk >500 kB | 首屏加载偏大但非阻塞 | Open | 按路由拆分 `frontend-admin` 首页、车辆与销售页面 |
-| TD-003 | 数据权限 | 数据权限分类表已覆盖 79 张业务表（分类表 79 张，Flyway 当前 79 张，含 Phase 2 新增表与 `veh_stocktake_order_item`/`fin_reconciliation_diff` 继承规则）；`SELF`、`REGION`、`X-Store-Id: ALL` 与 `WAREHOUSE_KEEPER` 已落地并有回归测试；历史只读跨模块 SQL：`MasterController.canRevealPii` 查询 `crm_lead` 判断本人负责顾问、`AftersalesPayableReferenceResolver` 联查 `mst_supplier`、`InvoiceService.registerInput` 读取 `veh_purchase_order` 归属门店、`IamStoreStaffQuery` 与 `AuthService` 读取 IAM/平台表属职责内；其余业务服务跨模块直查已清理，尚待补正式只读 Facade 端口 | 仍有少量历史只读跨模块 SQL 未端口化 | Open | 在后续阶段将剩余只读查询迁入 `erp-infra` 端口或对应 Facade，并补静态扫描测试 |
+| TD-002 | 前端 | Phase 3B-1 已将 `frontend-admin` 业务视图全部改为动态 `import()` 路由懒加载，并按 `vendor-vue` / `vendor-element` / `vendor-echarts` 与路由 chunk 拆分；生产构建无 >500 kB 告警（2026-12-20 验证通过） | 无 | Resolved | 新增页面继续使用路由懒加载与共享图表组件，禁止引入页面级硬编码色值 |
+| TD-003 | 数据权限 | 数据权限分类表已覆盖 82 张业务表（含 Phase 3B-1 新增 `ana_daily_sales_summary`、`ana_daily_inventory_snapshot`、`ana_monthly_finance_summary`，全部登记为 `STORE_SINGLE`）；`SELF`、`REGION`、`X-Store-Id: ALL`、`WAREHOUSE_KEEPER` 与 `erp-analytics` 只读查询例外已落地并有回归测试；历史只读跨模块 SQL 剩余项：`MasterController.canRevealPii` 查询 `crm_lead`、`AftersalesPayableReferenceResolver` 联查 `mst_supplier`、`InvoiceService.registerInput` 读取 `veh_purchase_order` 归属门店、`IamStoreStaffQuery` 与 `AuthService` 读取 IAM/平台表属职责内；其余业务服务跨模块直查已清理，尚待补正式只读 Facade 端口 | 仍有少量历史只读跨模块 SQL 未端口化 | Open | 在后续阶段将剩余只读查询迁入 `erp-infra` 端口或对应 Facade，并补静态扫描测试 |
 | TD-004 | 审计 | `@AuditLog` 切面只记录动作摘要，未写入 targetId/vin/Diff；业务服务大多手工调用 `AuditService` | 审计字段覆盖不完整 | Open | 统一 Action 契约后补全 Diff 与目标标识 |
 | TD-005 | 集成 | 电子签章合同目前为 Demo 模拟签约，支付/OCR/企微/钉钉/OSS 未接入 | 不能用于生产环境 | Open | 接入 `erp-integration` 与真实厂商回调验签 |
 | TD-006 | 运维 | 本地 Docker Compose 与双 ECS 生产拓扑仅有模板，尚无生产环境备份恢复演练 | 生产上线前置缺失 | Open | 在测试 ECS 执行 `make local-up` 与备份恢复演练 |

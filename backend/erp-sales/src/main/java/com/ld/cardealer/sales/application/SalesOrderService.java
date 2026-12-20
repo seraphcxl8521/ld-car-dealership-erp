@@ -15,6 +15,7 @@ import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.crm.api.CrmLeadFacade;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.outbox.OutboxWriter;
 import com.ld.cardealer.infra.period.PeriodGuard;
@@ -94,6 +95,7 @@ public class SalesOrderService {
     private final int lockMinutes;
     private final DistributedLock distributedLock;
     private final RefundFacade refundFacade;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     public SalesOrderService(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper,
                              CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
@@ -106,7 +108,8 @@ public class SalesOrderService {
                              ObjectMapper objectMapper,
                              @Value("${demo.lock-minutes:1440}") int lockMinutes,
                              DistributedLock distributedLock,
-                             RefundFacade refundFacade) {
+                             RefundFacade refundFacade,
+                             org.springframework.context.ApplicationEventPublisher eventPublisher) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
         this.customerFacade = customerFacade;
@@ -126,6 +129,7 @@ public class SalesOrderService {
         this.lockMinutes = lockMinutes;
         this.distributedLock = distributedLock;
         this.refundFacade = refundFacade;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -248,6 +252,8 @@ public class SalesOrderService {
         }
         auditService.record("WRITE", "SALES_ORDER_CREATED", "SALES_ORDER", order.getId(),
                 order.getOrderNo(), order.getVin(), "Vehicle locked by a sales order", "SUCCESS");
+        eventPublisher.publishEvent(new AnalyticsRecalcRequestedEvent(
+                current.tenantId(), current.currentStoreId(), YearMonth.now().toString(), unit == null ? null : unit.getId()));
         return order;
     }
 
@@ -450,6 +456,8 @@ public class SalesOrderService {
                 unit.getId(), order.getVehicleSalePriceCents(), accountingPeriod);
         auditService.record("WRITE", "VEHICLE_DELIVERED", "SALES_ORDER", order.getId(),
                 order.getOrderNo(), order.getVin(), "Vehicle delivered and customer archive created", "SUCCESS");
+        eventPublisher.publishEvent(new AnalyticsRecalcRequestedEvent(
+                current.tenantId(), current.currentStoreId(), accountingPeriod, unit.getId()));
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("tenantId", current.tenantId());
         payload.put("storeId", current.currentStoreId());

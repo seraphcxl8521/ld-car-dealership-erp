@@ -1,5 +1,5 @@
 -- Flyway baseline schema for fresh databases (ADR-007 final model).
--- Flattened single V1 baseline: 79 business tables, logical references only, no auto-increment columns.
+-- Flattened single V1 baseline: 82 business tables, logical references only, no auto-increment columns.
 -- Every table and column carries a Chinese COMMENT; every table has NOT NULL created_at/updated_at.
 -- Do not modify this file once the first production release has shipped; append V2+ migrations instead.
 
@@ -1584,3 +1584,88 @@ CREATE TABLE crm_service_appointment (
 
 CREATE UNIQUE INDEX uk_crm_appt_no ON crm_service_appointment (tenant_id, appt_no);
 CREATE INDEX idx_crm_appt_store_time ON crm_service_appointment (tenant_id, store_id, appt_time, status);
+
+-- ---------------------------------------------------------------------------
+-- 数据分析域（erp-analytics，只读分析轻汇总表）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE ana_daily_sales_summary (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    stat_date DATE NOT NULL COMMENT '统计日期',
+    brand_id BIGINT NOT NULL DEFAULT 0 COMMENT '品牌ID（0表示未分品牌汇总）',
+    spu_id BIGINT NOT NULL DEFAULT 0 COMMENT '整车SPU ID（0表示未分车系汇总）',
+    new_order_count INT NOT NULL DEFAULT 0 COMMENT '当日新增订单台数（下单口径，不含草稿）',
+    new_order_amount_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日新增订单金额（分）',
+    signed_contract_count INT NOT NULL DEFAULT 0 COMMENT '当日电子签约合同数',
+    delivery_count INT NOT NULL DEFAULT 0 COMMENT '当日交车台数',
+    delivery_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日交车成交总额（分）',
+    vehicle_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日整车收入（分）',
+    derivative_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日衍生品收入（分，非赠送）',
+    finance_count INT NOT NULL DEFAULT 0 COMMENT '当日按揭交车台数',
+    delivery_cycle_days_sum BIGINT NOT NULL DEFAULT 0 COMMENT '当日交车周期合计天数（分子）',
+    delivery_cycle_count INT NOT NULL DEFAULT 0 COMMENT '当日交车周期统计台数（分母）',
+    refund_order_count INT NOT NULL DEFAULT 0 COMMENT '当日退订订单数',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='每日销售经营汇总表';
+
+CREATE UNIQUE INDEX uk_ana_daily_sales_grain ON ana_daily_sales_summary (tenant_id, store_id, stat_date, brand_id, spu_id);
+CREATE INDEX idx_ana_daily_sales_store_date ON ana_daily_sales_summary (tenant_id, store_id, stat_date);
+
+CREATE TABLE ana_daily_inventory_snapshot (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    snapshot_date DATE NOT NULL COMMENT '快照日期',
+    brand_id BIGINT NOT NULL DEFAULT 0 COMMENT '品牌ID（0表示未分品牌汇总）',
+    spu_id BIGINT NOT NULL DEFAULT 0 COMMENT '整车SPU ID（0表示未分车系汇总）',
+    in_transit_count INT NOT NULL DEFAULT 0 COMMENT '在途台数',
+    in_stock_count INT NOT NULL DEFAULT 0 COMMENT '可售现车台数',
+    sales_locked_count INT NOT NULL DEFAULT 0 COMMENT '销售锁定台数',
+    transfer_locked_count INT NOT NULL DEFAULT 0 COMMENT '调拨锁定台数',
+    pdi_passed_count INT NOT NULL DEFAULT 0 COMMENT '待交车（PDI合格）台数',
+    damaged_locked_count INT NOT NULL DEFAULT 0 COMMENT '质损隔离台数',
+    age_0_30_count INT NOT NULL DEFAULT 0 COMMENT '库龄0-30天台数',
+    age_31_60_count INT NOT NULL DEFAULT 0 COMMENT '库龄31-60天台数',
+    age_61_90_count INT NOT NULL DEFAULT 0 COMMENT '库龄61-90天台数',
+    age_90_plus_count INT NOT NULL DEFAULT 0 COMMENT '库龄90天以上台数',
+    cert_pledged_count INT NOT NULL DEFAULT 0 COMMENT '合格证质押台数',
+    stock_purchase_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '在库采购成本占用总额（分）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='每日整车库存快照表';
+
+CREATE UNIQUE INDEX uk_ana_daily_inventory_grain ON ana_daily_inventory_snapshot (tenant_id, store_id, snapshot_date, brand_id, spu_id);
+CREATE INDEX idx_ana_daily_inventory_store_date ON ana_daily_inventory_snapshot (tenant_id, store_id, snapshot_date);
+
+CREATE TABLE ana_monthly_finance_summary (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    accounting_period VARCHAR(7) NOT NULL COMMENT '会计账期（YYYY-MM）',
+    brand_id BIGINT NOT NULL DEFAULT 0 COMMENT '品牌ID（0表示未分品牌汇总）',
+    is_internal_transfer BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否内部调拨往来（集团合并口径抵消标识）',
+    delivery_count INT NOT NULL DEFAULT 0 COMMENT '当期交车台数',
+    delivery_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期交车收入（分）',
+    snapshot_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '交车账期快照成本（分）',
+    snapshot_gross_margin_cents BIGINT NOT NULL DEFAULT 0 COMMENT '交车账期快照毛利（分，历史关账后锁定）',
+    dynamic_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '动态累计成本（分，含跨期返利）',
+    dynamic_gross_margin_cents BIGINT NOT NULL DEFAULT 0 COMMENT '动态累计毛利（分）',
+    rebate_deduction_cents BIGINT NOT NULL DEFAULT 0 COMMENT '主机厂返利冲减额（分）',
+    negative_margin_count INT NOT NULL DEFAULT 0 COMMENT '负毛利台数',
+    internal_transfer_count INT NOT NULL DEFAULT 0 COMMENT '内部调拨往来笔数',
+    internal_transfer_amount_cents BIGINT NOT NULL DEFAULT 0 COMMENT '内部调拨往来金额（分，集团合并口径抵消）',
+    received_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期实收总额（分）',
+    paid_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期实付总额（分）',
+    refund_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期退款总额（分）',
+    penalty_retained_cents BIGINT NOT NULL DEFAULT 0 COMMENT '违约金留存（分）',
+    invoice_count INT NOT NULL DEFAULT 0 COMMENT '当期开票台数',
+    invoice_amount_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期开票金额（分）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='月度业务财务汇总表';
+
+CREATE UNIQUE INDEX uk_ana_monthly_finance_grain ON ana_monthly_finance_summary (tenant_id, store_id, accounting_period, brand_id, is_internal_transfer);
+CREATE INDEX idx_ana_monthly_finance_store_period ON ana_monthly_finance_summary (tenant_id, store_id, accounting_period);

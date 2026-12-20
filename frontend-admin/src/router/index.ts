@@ -1,81 +1,49 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AdminLayout from '../layouts/AdminLayout.vue'
-import DashboardView from '../views/DashboardView.vue'
-import LoginView from '../views/iam/LoginView.vue'
-import VehicleListView from '../views/vehicle/VehicleListView.vue'
-import PurchaseInboundView from '../views/vehicle/PurchaseInboundView.vue'
-import SalesOrderListView from '../views/sales/SalesOrderListView.vue'
-import SalesOrderDetailView from '../views/sales/SalesOrderDetailView.vue'
-import CashierReviewView from '../views/finance/CashierReviewView.vue'
-import DeliveryView from '../views/sales/DeliveryView.vue'
-import WorkOrderListView from '../views/aftersales/WorkOrderListView.vue'
-import WorkOrderDetailView from '../views/aftersales/WorkOrderDetailView.vue'
-import PartsStockView from '../views/aftersales/PartsStockView.vue'
 import PlatformLayout from '../layouts/PlatformLayout.vue'
-import PlatformLoginView from '../views/platform/PlatformLoginView.vue'
-import PlatformTenantsView from '../views/platform/PlatformTenantsView.vue'
-import PlatformTenantDetailView from '../views/platform/PlatformTenantDetailView.vue'
-import PlatformPlansView from '../views/platform/PlatformPlansView.vue'
-import PlatformSupportGrantsView from '../views/platform/PlatformSupportGrantsView.vue'
-import SupportGrantsView from '../views/platform/SupportGrantsView.vue'
-import ApprovalCenterView from '../views/approval/ApprovalCenterView.vue'
-import TransfersView from '../views/aftersales/TransfersView.vue'
-import StocktakesView from '../views/aftersales/StocktakesView.vue'
-import PurchaseOrdersView from '../views/aftersales/PurchaseOrdersView.vue'
-import PayablesView from '../views/finance/PayablesView.vue'
-import InvoicesView from '../views/finance/InvoicesView.vue'
-import CrmLeadsView from '../views/crm/CrmLeadsView.vue'
-import CrmCareTasksView from '../views/crm/CrmCareTasksView.vue'
-import CrmAppointmentsView from '../views/crm/CrmAppointmentsView.vue'
-import CrmRoiView from '../views/crm/CrmRoiView.vue'
-import VehicleTransfersView from '../views/vehicle/VehicleTransfersView.vue'
-import AccountingPeriodsView from '../views/finance/AccountingPeriodsView.vue'
-import RefundsView from '../views/finance/RefundsView.vue'
-import ReconciliationView from '../views/finance/ReconciliationView.vue'
-import UsersView from '../views/iam/UsersView.vue'
-import CatalogView from '../views/master/CatalogView.vue'
-import CustomersView from '../views/master/CustomersView.vue'
 import { useSessionStore } from '../stores/session'
 import { usePlatformSessionStore } from '../stores/platformSession'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/login', component: LoginView },
-    { path: '/platform/login', component: PlatformLoginView },
+    { path: '/login', component: () => import('../views/iam/LoginView.vue') },
+    { path: '/platform/login', component: () => import('../views/platform/PlatformLoginView.vue') },
     {
       path: '/',
       component: AdminLayout,
       children: [
         { path: '', redirect: '/dashboard' },
-    { path: 'dashboard', component: DashboardView },
-        { path: 'vehicles', component: VehicleListView },
-        { path: 'vehicle/transfers', component: VehicleTransfersView },
-        { path: 'purchases', component: PurchaseInboundView },
-        { path: 'sales-orders', component: SalesOrderListView },
-        { path: 'sales-orders/:id', component: SalesOrderDetailView },
-        { path: 'finance/cashier', component: CashierReviewView },
-        { path: 'finance/payables', component: PayablesView },
-        { path: 'finance/invoices', component: InvoicesView },
-        { path: 'finance/periods', component: AccountingPeriodsView },
-        { path: 'finance/refunds', component: RefundsView },
-        { path: 'finance/reconciliation', component: ReconciliationView },
-        { path: 'iam/users', component: UsersView },
-        { path: 'master/catalog', component: CatalogView },
-        { path: 'master/customers', component: CustomersView },
-        { path: 'crm/leads', component: CrmLeadsView },
-        { path: 'crm/care-tasks', component: CrmCareTasksView },
-        { path: 'crm/appointments', component: CrmAppointmentsView },
-        { path: 'crm/roi', component: CrmRoiView },
-        { path: 'delivery/:orderId', component: DeliveryView },
-        { path: 'aftersales/work-orders', component: WorkOrderListView },
-        { path: 'aftersales/work-orders/:id', component: WorkOrderDetailView },
-        { path: 'aftersales/parts', component: PartsStockView },
-        { path: 'aftersales/transfers', component: TransfersView },
-        { path: 'aftersales/stocktakes', component: StocktakesView },
-        { path: 'aftersales/purchase-orders', component: PurchaseOrdersView },
-        { path: 'support-grants', component: SupportGrantsView },
-        { path: 'approvals', component: ApprovalCenterView },
+        { path: 'dashboard', component: () => import('../views/DashboardView.vue') },
+        { path: 'vehicles', component: () => import('../views/vehicle/VehicleListView.vue') },
+        { path: 'vehicle/transfers', component: () => import('../views/vehicle/VehicleTransfersView.vue') },
+        { path: 'purchases', component: () => import('../views/vehicle/PurchaseInboundView.vue') },
+        { path: 'sales-orders', component: () => import('../views/sales/SalesOrderListView.vue') },
+        { path: 'sales-orders/:id', component: () => import('../views/sales/SalesOrderDetailView.vue') },
+        { path: 'finance/cashier', component: () => import('../views/finance/CashierReviewView.vue') },
+        { path: 'finance/payables', component: () => import('../views/finance/PayablesView.vue') },
+        { path: 'finance/invoices', component: () => import('../views/finance/InvoicesView.vue') },
+        { path: 'finance/periods', component: () => import('../views/finance/AccountingPeriodsView.vue') },
+        { path: 'finance/refunds', component: () => import('../views/finance/RefundsView.vue') },
+        { path: 'finance/reconciliation', component: () => import('../views/finance/ReconciliationView.vue') },
+        { path: 'iam/users', component: () => import('../views/iam/UsersView.vue') },
+        { path: 'master/catalog', component: () => import('../views/master/CatalogView.vue') },
+        { path: 'master/customers', component: () => import('../views/master/CustomersView.vue') },
+        { path: 'crm/leads', component: () => import('../views/crm/CrmLeadsView.vue') },
+        { path: 'crm/care-tasks', component: () => import('../views/crm/CrmCareTasksView.vue') },
+        { path: 'crm/appointments', component: () => import('../views/crm/CrmAppointmentsView.vue') },
+        { path: 'crm/roi', component: () => import('../views/crm/CrmRoiView.vue') },
+        { path: 'delivery/:orderId', component: () => import('../views/sales/DeliveryView.vue') },
+        { path: 'aftersales/work-orders', component: () => import('../views/aftersales/WorkOrderListView.vue') },
+        { path: 'aftersales/work-orders/:id', component: () => import('../views/aftersales/WorkOrderDetailView.vue') },
+        { path: 'aftersales/parts', component: () => import('../views/aftersales/PartsStockView.vue') },
+        { path: 'aftersales/transfers', component: () => import('../views/aftersales/TransfersView.vue') },
+        { path: 'aftersales/stocktakes', component: () => import('../views/aftersales/StocktakesView.vue') },
+        { path: 'aftersales/purchase-orders', component: () => import('../views/aftersales/PurchaseOrdersView.vue') },
+        { path: 'analytics/operating', component: () => import('../views/analytics/OperatingAnalyticsView.vue') },
+        { path: 'analytics/finance', component: () => import('../views/analytics/FinanceAnalyticsView.vue') },
+        { path: 'support-grants', component: () => import('../views/platform/SupportGrantsView.vue') },
+        { path: 'approvals', component: () => import('../views/approval/ApprovalCenterView.vue') },
       ],
     },
     {
@@ -83,10 +51,10 @@ const router = createRouter({
       component: PlatformLayout,
       children: [
         { path: '', redirect: '/platform/tenants' },
-        { path: 'tenants', component: PlatformTenantsView },
-        { path: 'tenants/:id', component: PlatformTenantDetailView },
-        { path: 'plans', component: PlatformPlansView },
-        { path: 'support-grants', component: PlatformSupportGrantsView },
+        { path: 'tenants', component: () => import('../views/platform/PlatformTenantsView.vue') },
+        { path: 'tenants/:id', component: () => import('../views/platform/PlatformTenantDetailView.vue') },
+        { path: 'plans', component: () => import('../views/platform/PlatformPlansView.vue') },
+        { path: 'support-grants', component: () => import('../views/platform/PlatformSupportGrantsView.vue') },
       ],
     },
   ],

@@ -14,6 +14,7 @@ import com.ld.cardealer.finance.infrastructure.PaymentOrderMapper;
 import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
 import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
@@ -141,6 +142,8 @@ public class PaymentService {
 
         eventPublisher.publishEvent(new ReceivablePaidEvent(
                 current.tenantId(), current.currentStoreId(), ar.getBizType(), ar.getBizId()));
+        eventPublisher.publishEvent(new AnalyticsRecalcRequestedEvent(
+                current.tenantId(), current.currentStoreId(), YearMonth.now().toString(), null));
 
         auditService.record("WRITE", "CASHIER_CONFIRMED_PAYMENT", "PAYMENT_ORDER", pay.getId(),
                 pay.getPayOrderNo(), null, "Cashier confirmed bank transfer", "SUCCESS");
