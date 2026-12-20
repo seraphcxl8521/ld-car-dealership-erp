@@ -49,7 +49,7 @@ class SchemaInitIntegrationTest {
                 """, String.class);
 
         assertThat(tables)
-                .hasSize(82)
+                .hasSize(84)
                 .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
                         "mst_part_spu", "mst_part_sku", "sys_store_brand",
                         "mst_supplier", "fin_payable", "aft_part_purchase_receipt",
@@ -70,14 +70,15 @@ class SchemaInitIntegrationTest {
                         "crm_channel", "crm_campaign", "crm_lead", "crm_lead_follow_up",
                         "crm_care_rule", "crm_care_task", "crm_touch_log", "crm_service_appointment",
                         "ana_daily_sales_summary", "ana_daily_inventory_snapshot",
-                        "ana_monthly_finance_summary")
+                        "ana_monthly_finance_summary", "ana_daily_aftersales_summary",
+                        "ana_daily_crm_funnel_summary")
                 .doesNotContain("mst_vehicle_model");
 
         List<Map<String, Object>> tableRemarks = jdbcTemplate.queryForList("""
                 SELECT table_name, remarks FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 """);
-        assertThat(tableRemarks).hasSize(82).allSatisfy(row ->
+        assertThat(tableRemarks).hasSize(84).allSatisfy(row ->
                 assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
 
         List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
@@ -102,7 +103,7 @@ class SchemaInitIntegrationTest {
                   AND t.table_name <> 'flyway_schema_history'
                   AND c.column_name IN ('created_at', 'updated_at')
                 """);
-        assertThat(auditColumns).hasSize(82 * 2).allSatisfy(row -> {
+        assertThat(auditColumns).hasSize(84 * 2).allSatisfy(row -> {
             assertThat(row.get("is_nullable")).as("NOT NULL for %s.%s",
                     row.get("table_name"), row.get("column_name")).isEqualTo("NO");
             assertThat(row.get("column_default")).as("CURRENT_TIMESTAMP default for %s.%s",
@@ -124,7 +125,7 @@ class SchemaInitIntegrationTest {
                 GROUP BY table_name
                 ORDER BY table_name
                 """);
-        assertThat(auditConsistency).hasSize(82).allSatisfy(row -> {
+        assertThat(auditConsistency).hasSize(84).allSatisfy(row -> {
             assertThat(row.get("created_count")).as("created_at on %s", row.get("table_name")).isEqualTo(1L);
             assertThat(row.get("updated_count")).as("updated_at on %s", row.get("table_name")).isEqualTo(1L);
             assertThat(String.valueOf(row.get("created_default")))
@@ -147,7 +148,7 @@ class SchemaInitIntegrationTest {
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                   AND column_name = 'updated_at'
                   AND column_on_update = 'CURRENT_TIMESTAMP'
-                """, Integer.class)).isEqualTo(82);
+        """, Integer.class)).isEqualTo(84);
 
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM mst_brand
@@ -284,7 +285,7 @@ class SchemaInitIntegrationTest {
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 ORDER BY table_name
                 """, String.class);
-        assertThat(tables).hasSize(82);
+        assertThat(tables).hasSize(84);
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT table_name, column_name, is_nullable, column_default, remarks
@@ -396,7 +397,7 @@ class SchemaInitIntegrationTest {
         assertThat(upper).doesNotContain("AUTO_INCREMENT");
         assertThat(upper).doesNotContain("FOREIGN KEY");
         String[] tableBlocks = schema.split("(?m)^CREATE TABLE ");
-        assertThat(tableBlocks).hasSize(83);
+        assertThat(tableBlocks).hasSize(85);
         String createdAtPrefix = "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间";
         String updatedAtLine = "updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'";
         for (int i = 1; i < tableBlocks.length; i++) {

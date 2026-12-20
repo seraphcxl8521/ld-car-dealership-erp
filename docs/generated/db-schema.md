@@ -4,19 +4,19 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-20 10:54:26 +08:00
+- 生成时间：2026-12-20 11:43:43 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`8866e4c`（工作区 dirty）
-- 业务表数量：82
+- 来源提交：`b62e023`（工作区 dirty）
+- 业务表数量：84
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | init schema | `V1__init_schema.sql` | -1187608254 |
+| `1` | init schema | `V1__init_schema.sql` | -2018631264 |
 
 ## 表概览
 
@@ -101,6 +101,8 @@
 | `aft_work_order_labor` | 工单工时明细表 | 18 | 2 |
 | `aft_work_order_part` | 工单配件明细表 | 20 | 2 |
 | `aft_work_order_reversal` | 售后工单反结算记录表 | 15 | 2 |
+| `ana_daily_aftersales_summary` | 每日售后维保与配件经营汇总表 | 18 | 3 |
+| `ana_daily_crm_funnel_summary` | 每日CRM获客与留存漏斗汇总表 | 21 | 3 |
 | `ana_daily_inventory_snapshot` | 每日整车库存快照表 | 20 | 3 |
 | `ana_daily_sales_summary` | 每日销售经营汇总表 | 19 | 3 |
 | `ana_monthly_finance_summary` | 月度业务财务汇总表 | 24 | 3 |
@@ -2357,6 +2359,75 @@
 
 - PRIMARY KEY (`id`)
 - INDEX `idx_aft_wo_reversal_wo` (`tenant_id`, `wo_id`, `created_at`)
+
+物理外键：无
+
+### `ana_daily_aftersales_summary`
+
+中文表备注：每日售后维保与配件经营汇总表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `stat_date` | `DATE` | 否 | - | 统计日期（结算或离厂确认日期） |
+| `repair_type` | `VARCHAR(32)` | 否 | - | 维修类型（MAINTENANCE/REPAIR/ACCIDENT/WARRANTY/PDI_INSTALL/REWORK） |
+| `visit_count` | `INT` | 否 | `0` | 进厂台次（已结算/关闭工单数） |
+| `net_revenue_cents` | `BIGINT` | 否 | `0` | 工单净产值（分） |
+| `labor_revenue_cents` | `BIGINT` | 否 | `0` | 工时收入（分） |
+| `part_revenue_cents` | `BIGINT` | 否 | `0` | 配件收入（分） |
+| `fifo_cost_cents` | `BIGINT` | 否 | `0` | 工单配件FIFO出库成本（分） |
+| `direct_margin_cents` | `BIGINT` | 否 | `0` | 售后直接毛利（分） |
+| `rework_count` | `INT` | 否 | `0` | 返修工单台次（关联原工单） |
+| `reversal_count` | `INT` | 否 | `0` | 已完成反结算次数 |
+| `reversal_refund_cents` | `BIGINT` | 否 | `0` | 反结算退款金额（分） |
+| `reversal_supplement_cents` | `BIGINT` | 否 | `0` | 反结算补收金额（分） |
+| `part_outbound_cost_cents` | `BIGINT` | 否 | `0` | 当日配件出库FIFO成本（分） |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_ana_daily_aftersales_grain` (`tenant_id`, `store_id`, `stat_date`, `repair_type`)
+- INDEX `idx_ana_daily_aftersales_store_date` (`tenant_id`, `store_id`, `stat_date`)
+
+物理外键：无
+
+### `ana_daily_crm_funnel_summary`
+
+中文表备注：每日CRM获客与留存漏斗汇总表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `stat_date` | `DATE` | 否 | - | 统计日期 |
+| `channel_id` | `BIGINT` | 否 | `0` | 二级渠道ID（0表示未分渠道） |
+| `campaign_id` | `BIGINT` | 否 | `0` | 市场活动ID（0表示无活动） |
+| `new_lead_count` | `INT` | 否 | `0` | 当日新增线索数 |
+| `following_lead_count` | `INT` | 否 | `0` | 当日处于跟进中或已试驾的线索数 |
+| `visited_lead_count` | `INT` | 否 | `0` | 当日到店试驾线索数 |
+| `ordered_lead_count` | `INT` | 否 | `0` | 当日成交线索数 |
+| `lost_lead_count` | `INT` | 否 | `0` | 当日战败线索数 |
+| `ad_spend_cents` | `BIGINT` | 否 | `0` | 当日渠道活动投放花费（分） |
+| `deal_revenue_cents` | `BIGINT` | 否 | `0` | 当日归因成交收入（分） |
+| `deal_gross_margin_cents` | `BIGINT` | 否 | `0` | 当日归因交车快照毛利（分） |
+| `care_due_count` | `INT` | 否 | `0` | 当日到期关怀任务数 |
+| `care_completed_count` | `INT` | 否 | `0` | 当日到期已履约关怀任务数 |
+| `care_overdue_count` | `INT` | 否 | `0` | 当日到期未履约逾期任务数 |
+| `care_appointed_count` | `INT` | 否 | `0` | 当日到期转预约任务数 |
+| `care_appointed_arrived_count` | `INT` | 否 | `0` | 当日到期预约且已到店任务数 |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_ana_daily_crm_funnel_grain` (`tenant_id`, `store_id`, `stat_date`, `channel_id`, `campaign_id`)
+- INDEX `idx_ana_daily_crm_funnel_store_date` (`tenant_id`, `store_id`, `stat_date`)
 
 物理外键：无
 

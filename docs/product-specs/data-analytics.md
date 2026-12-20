@@ -105,9 +105,14 @@
 | 复购 / 多车保有率 | 同一 `customer_id` 在 `mst_customer_vehicle` 中拥有 `>=2` 台车的客户数占比 | 衡量集团老客复购与增购价值 |
 | 客户车籍保有量 | `mst_customer_vehicle` 总量，按 `source_type`（`SELF_SOLD` 自售 vs `EXTERNAL` 外部收车）、`sold_store_id`、品牌与车型分布 | 集团共享视角下反映潜在售后基盘 |
 
-#### D. 经营分析二期扩展槽位（预留，一期不实施）
-- **售后维保分析**（待 `aft_work_order` / `aft_part_stock_batch` 落库后接入）：进厂台次、工单产值、单车产值、返修率、配件 FIFO 周转率与呆滞件（>180 天无出库）占比。
-- **CRM 获客与留存分析**（待 `crm_lead` / `crm_care_task` 落库后接入）：二级获客渠道 ROI、线索到店/成交转化率、首保/续保回厂率、跨店保养流失分析。
+#### D. 经营分析·售后维保与配件 FIFO 分析（Phase 3B-2，来源：`aft_work_order`、`aft_work_order_part`、`aft_work_order_reversal`、`aft_part_stock`、`aft_part_stock_txn`）
+- **归属时间口径**：默认按结算/离厂确认口径（以 `closed_at`，空则回退 `settled_at` 归属，状态为 `SETTLED`/`CLOSED`）。
+- **核心指标**：进厂台次、工单净产值、单车产值、工时/配件收入占比、售后直接毛利（`receivable_total_cents - SUM(fifo_cost_total_cents)`）与配件毛利率、返修率（`orig_wo_id IS NOT NULL` 占比）、反结算次数与退补额、配件库存周转天数（DIO）、180 天呆滞件 SKU 数与成本占比、低安全库存预警数；支持下钻到工单、返修单、呆滞 SKU 与低库存 SKU。
+- **权限边界**：销售顾问访问返回 `403`；无配件成本权限角色（如普通服务顾问）服务端裁剪 FIFO 成本、配件库存成本与毛利字段。
+
+#### E. 经营分析·CRM 获客与全周期留存分析（Phase 3B-2，来源：`crm_channel`、`crm_campaign`、`crm_lead`、`crm_care_task`、`crm_service_appointment`、`mst_customer_vehicle`、`sal_delivery_record`、`fin_vehicle_cost_item`）
+- **核心指标**：二级渠道/活动线索量、到店/成交转化漏斗、投放花费与并入交车单车毛利的真实渠道 ROI、关怀任务履约率/逾期率/预约到店转化率；自售车籍（`source_type = 'SELF_SOLD'`）留存三分法——本店维保留存（`last_service_store_id = sold_store_id`）、集团内跨店维保（`last_service_store_id <> sold_store_id`）、沉默/潜在流失车籍（交车满 180 天未进厂或超 365 天未进厂）；支持下钻到渠道线索、逾期关怀任务与跨店/沉默车籍明细。
+- **权限边界**：销售顾问仅可见本人 `SELF` 线索漏斗，服务端隐藏投放花费、带毛利 ROI 与跨店留存大盘。
 
 ---
 

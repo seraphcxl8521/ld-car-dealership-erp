@@ -77,6 +77,28 @@ test('admin navigates operating analytics, switches caliber, and opens drilldown
   await expect(page.getByText('库龄分桶与预警（60 / 90 天）')).toBeVisible()
   await expect(page.getByText('合格证状态分布')).toBeVisible()
 
+  await page.getByText('售后维保', { exact: true }).click()
+  await expect(page.getByText('售后产值趋势（结算确认口径）')).toBeVisible()
+  await expect(page.getByText('180 天呆滞件（1 个）')).toBeVisible()
+  await expect(page.getByText('低安全库存预警（1 个）')).toBeVisible()
+  await expect(page.getByText('单车产值', { exact: true })).toBeVisible()
+  await expect(page.getByText('售后直接毛利', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '工单下钻' }).click()
+  await expect(page.locator('.el-drawer')).toBeVisible()
+  await expect(page.locator('.el-drawer')).toContainText('WO-DEMO-REWORK-001')
+  await page.keyboard.press('Escape')
+
+  await page.getByText('CRM 获客与留存', { exact: true }).click()
+  await expect(page.getByText('获客线索漏斗')).toBeVisible()
+  await expect(page.getByText('二级渠道带毛利 ROI 排行')).toBeVisible()
+  await expect(page.getByText('关怀任务履约', { exact: true })).toBeVisible()
+  await expect(page.getByText('自售车籍留存三分法', { exact: true })).toBeVisible()
+  await expect(page.locator('.el-table').filter({ hasText: '本店维保留存' }).first()).toBeVisible()
+  await page.getByRole('button', { name: '渠道线索下钻' }).click()
+  await expect(page.locator('.el-drawer')).toBeVisible()
+  await expect(page.locator('.el-drawer')).toContainText('LEAD-8301')
+  await page.keyboard.press('Escape')
+
   await page.getByText('订单分析', { exact: true }).click()
   await page.locator('.el-form-item').filter({ hasText: '统计口径' }).locator('.el-select').click()
   await page.getByRole('option', { name: '下单口径' }).click()
@@ -129,8 +151,16 @@ test('sales consultant sees only SELF operating analytics and no inventory or fi
   await expect(page.getByRole('heading', { name: '经营分析', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '财务分析', exact: true })).toHaveCount(0)
   await expect(page.getByText('库存分析', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('售后维保', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '导出 CSV' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: '整车库存', exact: true })).toBeVisible()
+
+  await page.getByText('CRM 获客与留存', { exact: true }).click()
+  await expect(page.getByText('当前为销售顾问个人视图')).toBeVisible()
+  await expect(page.getByText('获客线索漏斗')).toBeVisible()
+  await expect(page.getByRole('button', { name: '导出 CSV' })).toHaveCount(0)
+  await expect(page.getByText('二级渠道带毛利 ROI 排行')).toHaveCount(0)
+  await expect(page.getByText('自售车籍留存三分法').first()).toHaveCount(0)
 
   await page.goto(`${BASE_URL}/analytics/finance`)
   await expect(page.getByText('当前角色不可查看财务分析')).toBeVisible()
@@ -147,9 +177,30 @@ test('sales consultant sees only SELF operating analytics and no inventory or fi
     const exported = await fetch('/api/analytics/export?report=OPERATING', {
       headers: { Authorization: `Bearer ${token}` },
     })
-    return { inventory: inventory.status, finance: finance.status, exported: exported.status }
+    const aftersales = await fetch('/api/analytics/operating/aftersales', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const crm = await fetch('/api/analytics/operating/crm', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => r.json())
+    return { inventory: inventory.status, finance: finance.status, exported: exported.status,
+      aftersales: aftersales.status, crmSelfOnly: crm.data?.selfOnly }
   })
   expect(status.inventory).toBe(403)
   expect(status.finance).toBe(403)
   expect(status.exported).toBe(403)
+  expect(status.aftersales).toBe(403)
+  expect(status.crmSelfOnly).toBe(true)
+})
+
+test('service advisor sees aftersales analytics with cost and margin fields hidden', async ({ page }) => {
+  await login(page, 1001, 'sa-a1')
+  await page.getByRole('menuitem', { name: '经营分析', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '经营分析', exact: true })).toBeVisible()
+  await page.getByText('售后维保', { exact: true }).click()
+  await expect(page.getByText('售后产值趋势（结算确认口径）')).toBeVisible()
+  await expect(page.getByText('进厂台次', { exact: true })).toBeVisible()
+  await expect(page.getByText('售后直接毛利', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('配件库存总成本', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '导出 CSV' })).toHaveCount(0)
 })

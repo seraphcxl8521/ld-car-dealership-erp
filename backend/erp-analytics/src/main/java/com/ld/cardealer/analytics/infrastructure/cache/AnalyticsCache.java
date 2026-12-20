@@ -40,7 +40,9 @@ public class AnalyticsCache {
         String scopeHash = sha256(scopeType + "|" + current.currentStoreId() + "|"
                 + current.permittedStoreIds() + "|" + current.allStores() + "|"
                 + (current.hasSelfScope() ? current.userId() : 0L));
-        String costFlag = current.canViewVehicleCost() ? "COST" : "NOCOST";
+        String costFlag = "v=" + current.canViewVehicleCost()
+                + "|p=" + current.canViewPartCost()
+                + "|a=" + canViewAftersalesCost(current);
         return "ana:" + current.tenantId() + ":" + scopeType + ":" + scopeHash + ":" + costFlag
                 + ":" + metricCode + ":" + sha256(json(queryFingerprint));
     }
@@ -73,6 +75,11 @@ public class AnalyticsCache {
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Failed to serialize analytics cache payload", ex);
         }
+    }
+
+    private boolean canViewAftersalesCost(TenantContext.CurrentUser current) {
+        return current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "STORE_GM", "STORE_FINANCE",
+                "AFTERSALES_MANAGER", "WAREHOUSE_KEEPER");
     }
 
     private String sha256(String value) {

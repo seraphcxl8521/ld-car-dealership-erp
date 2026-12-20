@@ -86,6 +86,35 @@ public class AnalyticsController {
                 "DELIVERY", "SNAPSHOT", false, salesConsultantId)));
     }
 
+    @GetMapping("/operating/aftersales")
+    public ApiResponse<AnalyticsModels.OperatingAftersalesResponse> operatingAftersales(
+            @RequestParam(required = false) String period,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) Long storeId,
+            @RequestParam(required = false) Long brandId,
+            @RequestParam(required = false) Long spuId,
+            @RequestParam(required = false) Long skuId) {
+        return ApiResponse.ok(operatingService.aftersales(new AnalyticsModels.AnalyticsFilter(
+                period, startDate, endDate, storeId, brandId, spuId, skuId,
+                "SETTLEMENT", "SNAPSHOT", false, null)));
+    }
+
+    @GetMapping("/operating/crm")
+    public ApiResponse<AnalyticsModels.OperatingCrmResponse> operatingCrm(
+            @RequestParam(required = false) String period,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) Long storeId,
+            @RequestParam(required = false) Long brandId,
+            @RequestParam(required = false) Long spuId,
+            @RequestParam(required = false) Long skuId,
+            @RequestParam(required = false) Long salesConsultantId) {
+        return ApiResponse.ok(operatingService.crm(new AnalyticsModels.AnalyticsFilter(
+                period, startDate, endDate, storeId, brandId, spuId, skuId,
+                "DELIVERY", "SNAPSHOT", false, salesConsultantId)));
+    }
+
     @GetMapping("/operating/drilldown")
     public ApiResponse<AnalyticsModels.DrilldownResponse> operatingDrilldown(
             @RequestParam String drillType,

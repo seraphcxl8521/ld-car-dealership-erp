@@ -43,12 +43,12 @@
 
 ### 1.3 两类通用字段模板
 
-**统一审计时间戳硬约束（全库零例外）**：全库所有业务表（共 82 张，含主数据、单据、明细、关联表以及不可变流水/审计表）均必须同时具备非空 `created_at`（创建时间）与 `updated_at`（更新时间），统一列定义如下：
+**统一审计时间戳硬约束（全库零例外）**：全库所有业务表（共 84 张，含主数据、单据、明细、关联表以及不可变流水/审计表）均必须同时具备非空 `created_at`（创建时间）与 `updated_at`（更新时间），统一列定义如下：
 
 - `created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'`
 - `updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'`
 
-数据库层通过 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 保证直接 SQL 写入与更新时自动维护；应用层通过 MyBatis-Plus `ErpMetaObjectHandler`（`insertFill` 填充 `createdAt` 与 `updatedAt`，`updateFill` 刷新 `updatedAt`）配合实体 `@TableField(fill = FieldFill.INSERT)` / `@TableField(fill = FieldFill.INSERT_UPDATE)` 形成 ORM 兜底。不可变账本/流水/审计表在只追加、无更新时 `created_at` 与 `updated_at` 两值一致。该约束由 `SchemaInitIntegrationTest` 对全库 82 张业务表逐表门禁校验。
+数据库层通过 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 保证直接 SQL 写入与更新时自动维护；应用层通过 MyBatis-Plus `ErpMetaObjectHandler`（`insertFill` 填充 `createdAt` 与 `updatedAt`，`updateFill` 刷新 `updatedAt`）配合实体 `@TableField(fill = FieldFill.INSERT)` / `@TableField(fill = FieldFill.INSERT_UPDATE)` 形成 ORM 兜底。不可变账本/流水/审计表在只追加、无更新时 `created_at` 与 `updated_at` 两值一致。该约束由 `SchemaInitIntegrationTest` 对全库 84 张业务表逐表门禁校验。
 
 - **A. 可变业务/档案表（支持逻辑删除 + 乐观锁）**：
   - `id BIGINT UNSIGNED PRIMARY KEY`（主键ID，Snowflake/TSID）
@@ -443,13 +443,14 @@ erDiagram
 
 1. **Flyway 初始化基线与迁移基线分界原则**：
    - **首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**。压平只允许发生在未发布阶段，且必须验证压平前后全库表/列/索引结构 100% 等价、demo 种子数据逐行一致。
-   - 当前尚无已部署的 MySQL 存量库，最终模型已压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（82 张业务表按业务域分节，一步到位 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`，0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 82 张表均含 `created_at`/`updated_at` 及中文表/列注释）；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。
+   - 当前尚无已部署的 MySQL 存量库，最终模型已压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（84 张业务表按业务域分节，一步到位 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`，0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 84 张表均含 `created_at`/`updated_at` 及中文表/列注释）；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。
    - 此前 V2~V20 的售后、租户品牌、平台运营、审批引擎、配件运营/采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与审计时间戳统一迁移已全部压平并入 `V1`，`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`。首次生产发布后的结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`，绝不再修改已发布的 `V1`。
 2. **ADR-007 决策落地（当前基线）**：不保留 V1→V2 升级链，直接固化 O-1 ~ O-6 的最终结构：
    - 目录与品牌：建立 `mst_brand` → `mst_vehicle_spu` → `mst_vehicle_sku` 与 `mst_part_spu` → `mst_part_sku` 单树，并保留 `sys_store_brand` 门店授权关系；旧 `mst_vehicle_model` / `model_id` 不再存在；
    - 电子合同：`ext_esign_contract` 取代设计中的 `sal_contract`，`signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；
    - 跨期字段与索引：`sal_delivery_record`、`fin_payment_txn`、`fin_refund_order`、`fin_invoice_record` 包含 `accounting_period`；`fin_vehicle_cost_item` 包含 `biz_occurred_at`、`accounting_period` 及账期查询索引；
-   - 中文注释：当前 82 张业务表及所有字段均带中文表备注与列注释，由自动化测试校验无缺失；
+   - 中文注释：当前 84 张业务表及所有字段均带中文表备注与列注释，由自动化测试校验无缺失；
+   - 分析轻汇总表：`ana_daily_sales_summary`、`ana_daily_inventory_snapshot`、`ana_monthly_finance_summary`、`ana_daily_aftersales_summary`（按门店/统计日/维修类型汇总进厂台次、净产值、工时/配件收入、FIFO 成本、直接毛利、返修、反结算与配件出库成本）与 `ana_daily_crm_funnel_summary`（按门店/统计日/二级渠道/活动汇总线索漏斗、投放花费、归因成交收入与交车快照毛利、关怀任务履约与预约到店）均为 `STORE_SINGLE`，仅 `erp-analytics` 读写；
    - 历史兼容：当前无 MySQL 存量数据，已压平为单一 `V1` 基线，不提供任何历史版本升级链或数据回填；本地 H2 通过 `make demo-reset` 重新初始化。
 3. **生成物校验**：通过 `make generate-db-schema` 从 `db/init/common` 的实际初始化结果生成 [docs/generated/db-schema.md](../generated/db-schema.md)；同一基线已在 MySQL 8.0.46 空库执行并确认无漂移（见 [QUALITY_SCORE.md](../QUALITY_SCORE.md)）。
 4. **关键测试覆盖**：

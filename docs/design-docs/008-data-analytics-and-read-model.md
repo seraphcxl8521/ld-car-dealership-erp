@@ -79,9 +79,9 @@ flowchart TD
    - 核心指标：当期交车台数、当期交车收入、**交车账期快照成本与快照毛利**、**动态累计成本与动态毛利**、主机厂返利冲减额、负毛利台数、当期实收/实付/退款总额、违约金留存、开票台数与金额。
    - 用途：支撑月度财务分析、双口径毛利对比与集团合并报表（集团合并视角直接过滤 `is_internal_transfer = 0`）。
 
-4. **二期扩展槽位（暂不建表）**：
-   - `ana_daily_aftersales_summary`（售后进厂台次、工单产值、FIFO 毛利、返修率）
-   - `ana_daily_crm_funnel_summary`（二级获客渠道线索量、到店/成交转化与 ROI）
+4. **Phase 3B-2 扩展轻汇总表（并入单一 `V1` 基线）**：
+   - **`ana_daily_aftersales_summary`（每日售后维保与配件经营汇总表）**：粒度 `(tenant_id, store_id, stat_date, repair_type)`，汇总进厂台次、工单净产值、工时/配件收入、配件 FIFO 成本与售后直接毛利、返修台次、反结算次数与退补金额、当日配件出库 FIFO 成本。
+   - **`ana_daily_crm_funnel_summary`（每日 CRM 获客与留存漏斗汇总表）**：粒度 `(tenant_id, store_id, stat_date, channel_id, campaign_id)`，汇总新增线索、到店/成交线索、投放花费、成交收入与交车快照毛利、关怀任务到期/履约/预约到店数。
 
 ### 3.4 汇总调度与事件驱动增量重算
 

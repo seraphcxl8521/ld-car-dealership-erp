@@ -1669,3 +1669,54 @@ CREATE TABLE ana_monthly_finance_summary (
 
 CREATE UNIQUE INDEX uk_ana_monthly_finance_grain ON ana_monthly_finance_summary (tenant_id, store_id, accounting_period, brand_id, is_internal_transfer);
 CREATE INDEX idx_ana_monthly_finance_store_period ON ana_monthly_finance_summary (tenant_id, store_id, accounting_period);
+
+CREATE TABLE ana_daily_aftersales_summary (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    stat_date DATE NOT NULL COMMENT '统计日期（结算或离厂确认日期）',
+    repair_type VARCHAR(32) NOT NULL COMMENT '维修类型（MAINTENANCE/REPAIR/ACCIDENT/WARRANTY/PDI_INSTALL/REWORK）',
+    visit_count INT NOT NULL DEFAULT 0 COMMENT '进厂台次（已结算/关闭工单数）',
+    net_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '工单净产值（分）',
+    labor_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '工时收入（分）',
+    part_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '配件收入（分）',
+    fifo_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '工单配件FIFO出库成本（分）',
+    direct_margin_cents BIGINT NOT NULL DEFAULT 0 COMMENT '售后直接毛利（分）',
+    rework_count INT NOT NULL DEFAULT 0 COMMENT '返修工单台次（关联原工单）',
+    reversal_count INT NOT NULL DEFAULT 0 COMMENT '已完成反结算次数',
+    reversal_refund_cents BIGINT NOT NULL DEFAULT 0 COMMENT '反结算退款金额（分）',
+    reversal_supplement_cents BIGINT NOT NULL DEFAULT 0 COMMENT '反结算补收金额（分）',
+    part_outbound_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日配件出库FIFO成本（分）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='每日售后维保与配件经营汇总表';
+
+CREATE UNIQUE INDEX uk_ana_daily_aftersales_grain ON ana_daily_aftersales_summary (tenant_id, store_id, stat_date, repair_type);
+CREATE INDEX idx_ana_daily_aftersales_store_date ON ana_daily_aftersales_summary (tenant_id, store_id, stat_date);
+
+CREATE TABLE ana_daily_crm_funnel_summary (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    stat_date DATE NOT NULL COMMENT '统计日期',
+    channel_id BIGINT NOT NULL DEFAULT 0 COMMENT '二级渠道ID（0表示未分渠道）',
+    campaign_id BIGINT NOT NULL DEFAULT 0 COMMENT '市场活动ID（0表示无活动）',
+    new_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日新增线索数',
+    following_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日处于跟进中或已试驾的线索数',
+    visited_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日到店试驾线索数',
+    ordered_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日成交线索数',
+    lost_lead_count INT NOT NULL DEFAULT 0 COMMENT '当日战败线索数',
+    ad_spend_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日渠道活动投放花费（分）',
+    deal_revenue_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日归因成交收入（分）',
+    deal_gross_margin_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日归因交车快照毛利（分）',
+    care_due_count INT NOT NULL DEFAULT 0 COMMENT '当日到期关怀任务数',
+    care_completed_count INT NOT NULL DEFAULT 0 COMMENT '当日到期已履约关怀任务数',
+    care_overdue_count INT NOT NULL DEFAULT 0 COMMENT '当日到期未履约逾期任务数',
+    care_appointed_count INT NOT NULL DEFAULT 0 COMMENT '当日到期转预约任务数',
+    care_appointed_arrived_count INT NOT NULL DEFAULT 0 COMMENT '当日到期预约且已到店任务数',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='每日CRM获客与留存漏斗汇总表';
+
+CREATE UNIQUE INDEX uk_ana_daily_crm_funnel_grain ON ana_daily_crm_funnel_summary (tenant_id, store_id, stat_date, channel_id, campaign_id);
+CREATE INDEX idx_ana_daily_crm_funnel_store_date ON ana_daily_crm_funnel_summary (tenant_id, store_id, stat_date);

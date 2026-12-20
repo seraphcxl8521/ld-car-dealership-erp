@@ -62,6 +62,26 @@ public final class AnalyticsModels {
                                              List<Map<String, Object>> customers) {
     }
 
+    public record OperatingAftersalesResponse(String timeCaliber, boolean costVisible,
+                                              Long fifoCostCents, Long partStockCostCents,
+                                              Long slowMovingCostCents, Long directMarginCents,
+                                              Double partMarginRate, Double partDioDays,
+                                              List<MetricValue> metrics,
+                                              List<Map<String, Object>> repairTypes,
+                                              List<Map<String, Object>> trend,
+                                              List<Map<String, Object>> workOrders,
+                                              List<Map<String, Object>> slowMovingParts,
+                                              List<Map<String, Object>> lowStockParts) {
+    }
+
+    public record OperatingCrmResponse(boolean selfOnly, boolean costVisible, List<MetricValue> metrics,
+                                       List<Map<String, Object>> funnel,
+                                       List<Map<String, Object>> channelRanking,
+                                       List<Map<String, Object>> careStats,
+                                       List<Map<String, Object>> retention,
+                                       List<Map<String, Object>> leads) {
+    }
+
     public record DrilldownResponse(String drillType, String timeCaliber, String marginCaliber,
                                     int total, List<Map<String, Object>> rows) {
     }
