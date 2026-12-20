@@ -1,5 +1,7 @@
 package com.ld.cardealer.master.domain;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.math.BigDecimal;
@@ -20,7 +22,10 @@ public class CustomerVehicle {
     private Long soldStoreId;
     private Long soldOrderId;
     private LocalDateTime deliveredAt;
+    @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updatedAt;
     private Long lastServiceStoreId;
     private LocalDateTime lastServiceAt;
     private Long lastServiceMileageKm;
@@ -122,6 +127,14 @@ public class CustomerVehicle {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public Long getLastServiceStoreId() { return lastServiceStoreId; }

@@ -1,5 +1,7 @@
 package com.ld.cardealer.finance.domain;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
@@ -23,6 +25,7 @@ public class InvoiceRecord {
     private String status;
     private LocalDateTime issuedAt;
     private String accountingPeriod;
+    @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
     private String invoiceDirection;
     private Long originalInvoiceId;
@@ -33,6 +36,7 @@ public class InvoiceRecord {
     private String actionReason;
     private String actionPeriod;
     private String externalActionNo;
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
 
     public Long getId() { return id; }

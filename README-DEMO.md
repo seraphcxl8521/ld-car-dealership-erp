@@ -62,20 +62,20 @@ db/init/demo/V1__demo_init.sql      # 公共 schema + demo seed，一次 Flyway 
 db/init/common/V1__init_schema.sql  # 生产 schema-only 基线
 ```
 
-`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，ADR-007 所需字段与客户身份证脱敏字段已并入 `V1` 基线（包括 `sys_audit_log.actor_type/delegated_by_user_id`、`sal_order.order_mode/payment_method/finance_approval_file_id` 与 `mst_customer.id_card_no`）；后续模块表结构从 `V2` 起通过迁移脚本演进：
+`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，全部历史增量（原 `V2`~`V20`：售后、租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与统一审计时间戳）已压平并入单一 `V1` 基线，当前共 79 张业务表；`V1__init_schema.sql` 为按业务域分节的干净 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`（0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 79 张表均含 `created_at`/`updated_at`），`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`：
 
 ```bash
 make generate-db-init
 make generate-db-schema   # 更新 docs/generated/db-schema.md
 ```
 
-后续表结构变更从 `V2` 起放入 `db/migration/common/` 或 `db/migration/mysql/`；生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。`V2` 已加入售后工单与配件 FIFO 表结构，`V3` 为售后 demo seed；`V4`~`V16` 依次加入租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM 与 demo seed，当前共 72 张表。
+**迁移基线分界**：首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成（放入 `db/migration/common/` 或 `db/migration/mysql/`）。生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。
 
-租户品牌：`V4__tenant_branding.sql` 为 `plt_tenant` 增加 `logo_url`、`theme_color`，`V5__tenant_branding_demo_seed.sql` 为两个 demo 租户配置各自的集团标志与主题色（1001 华东汽车集团 蓝色 `#1f6feb`，1002 北方汽车集团 青绿 `#0f766e`）；登录后侧栏、页头、`document.title` 与 Element Plus 主色按当前租户生效。
+租户品牌：`plt_tenant` 含 `logo_url`、`theme_color`，两个 demo 租户已配置各自的集团标志与主题色（1001 华东汽车集团 蓝色 `#1f6feb`，1002 北方汽车集团 青绿 `#0f766e`）；登录后侧栏、页头、`document.title` 与 Element Plus 主色按当前租户生效。
 
-平台运营：`V6__platform.sql` 为 `plt_tenant` 增加联系人/套餐/配额/到期字段并新增 `plt_tenant_plan`、`plt_platform_user`、`plt_platform_session`、`plt_support_grant`、`plt_support_session`、`plt_audit_log`；`V7__platform_demo_seed.sql` 预置 3 个套餐与平台账号 `platform-admin`（统一 demo 密码）。平台入口 `/platform/login`。
+平台运营：`plt_tenant` 含联系人/套餐/配额/到期字段，并预置 `plt_tenant_plan`、`plt_platform_user`、`plt_platform_session`、`plt_support_grant`、`plt_support_session`、`plt_audit_log`；demo 种子预置 3 个套餐与平台账号 `platform-admin`（统一 demo 密码）。平台入口 `/platform/login`。
 
-CRM 用户运营：`V15__crm.sql` 新建 `crm_channel`、`crm_campaign`、`crm_lead`、`crm_lead_follow_up`、`crm_care_rule`、`crm_care_task`、`crm_touch_log`、`crm_service_appointment`、`crm_processed_event` 与 `sys_outbox_event`，并扩展 `mst_customer`、`mst_customer_vehicle`、`sal_order`（当前共 72 张表）；`V16__crm_demo_seed.sql` 预置渠道、活动、线索、5 类关怀规则、任务与预约。演示账号新增 `salesmgr-a1`（`SALES_MANAGER`，门店 1101），`sa-a1` 复用为服务顾问。
+CRM 用户运营：`crm_channel`、`crm_campaign`、`crm_lead`、`crm_lead_follow_up`、`crm_care_rule`、`crm_care_task`、`crm_touch_log`、`crm_service_appointment`、`crm_processed_event` 与 `sys_outbox_event` 已并入 `V1`，demo 种子预置渠道、活动、线索、5 类关怀规则、任务与预约。演示账号新增 `salesmgr-a1`（`SALES_MANAGER`，门店 1101），`sa-a1` 复用为服务顾问。
 
 ## 验证
 

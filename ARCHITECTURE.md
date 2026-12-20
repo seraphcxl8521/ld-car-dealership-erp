@@ -192,7 +192,7 @@ flowchart TD
 
 ### 4.4 数据规模演进与分库分表预留约束
 - 演进顺序：**双 ECS 自建 Docker MySQL/Redis 起步 → 迁回托管 RDS/Tair + ALB 消除单点 → RDS 读写分离与冷数据归档 → 大租户按 `tenant_id` 动态路由独立库 → 按业务域垂直分库 → 阿里云 PolarDB-X / ShardingSphere 按 `tenant_id` 水平分片**（详见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md) 与 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md)）。
-- 一期建表与编码必须遵守 6 条约束：**禁用自增主键（统一 Snowflake/TSID `BIGINT`）、`tenant_id` 作为核心联合索引最左前缀、禁用数据库物理外键与跨模块 SQL JOIN、业务唯一索引包含 `tenant_id`、严禁跨租户写事务、所有表必须带中文表备注且所有字段必须带中文列注释（MySQL/H2 `COMMENT`）**（详见 [ADR-003](docs/design-docs/003-core-database-model.md)）。
+- 建表与编码必须遵守 7 条强约束：**禁用自增主键（统一 Snowflake/TSID `BIGINT`）、`tenant_id` 作为核心联合索引最左前缀、禁用数据库物理外键与跨模块 SQL JOIN、业务唯一索引包含 `tenant_id`、严禁跨租户写事务、所有表必须带中文表备注且所有字段必须带中文列注释（MySQL/H2 `COMMENT`）、所有业务表必须具备非空 `created_at`（`DEFAULT CURRENT_TIMESTAMP`）与 `updated_at`（`DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`）且由 `SchemaInitIntegrationTest` 强制门禁**（详见 [ADR-003](docs/design-docs/003-core-database-model.md) 与 [core-beliefs.md](docs/design-docs/core-beliefs.md)）。
 
 ## 5. 核心业务状态机与审批边界
 

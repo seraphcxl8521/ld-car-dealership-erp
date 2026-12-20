@@ -1,5 +1,7 @@
 package com.ld.cardealer.vehicle.domain;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
@@ -17,6 +19,7 @@ public record VehicleTxn(
         String bizType,
         Long bizId,
         String remark,
-        LocalDateTime createdAt
+        @TableField(fill = FieldFill.INSERT) LocalDateTime createdAt,
+        @TableField(fill = FieldFill.INSERT_UPDATE) LocalDateTime updatedAt
 ) {
 }

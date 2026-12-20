@@ -1,5 +1,7 @@
 package com.ld.cardealer.sales.domain;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
@@ -22,7 +24,10 @@ public class SalesOrder {
     private String orderMode;
     private String paymentMethod;
     private Long financeApprovalFileId;
+    @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updatedAt;
     private LocalDateTime deliveredAt;
     private Long leadId;
     private Long sourceChannelId;
@@ -173,4 +178,6 @@ public class SalesOrder {
     public void setSourceCampaignId(Long sourceCampaignId) { this.sourceCampaignId = sourceCampaignId; }
     public Long getReferrerCustomerId() { return referrerCustomerId; }
     public void setReferrerCustomerId(Long referrerCustomerId) { this.referrerCustomerId = referrerCustomerId; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

@@ -26,6 +26,18 @@
 
 文档必须能帮助定位事实、做决策或完成验证。过期内容及时修正或标记替代；不为了形式完整而堆叠重复模板。
 
+## 7. 所有业务表统一具备创建与更新时间戳
+
+全库每一张业务表（含主数据、单据、明细、关联表及不可变流水/审计表，零例外）均必须包含非空 `created_at`（创建时间，`DEFAULT CURRENT_TIMESTAMP`）和 `updated_at`（更新时间，`DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`），并配合 ORM 自动填充与自动化 Schema 门禁测试强校验；新增迁移脚本时自动遵守，详见 [ADR-003](003-core-database-model.md)。
+
+## 8. 迁移基线分界：首次生产发布前可压平回单一 `V1`
+
+**首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**。未上线阶段应将全部历史增量合并为按业务域分节、一步到位的 `V1__init_schema.sql`（不保留 `ALTER TABLE` / 物理外键 / `AUTO_INCREMENT`），demo 种子合并进 `db/seed/demo/demo_seed.sql` 后重新生成 `db/init/demo/V1__demo_init.sql`；生产发布后 `db/migration/common/` 与 `db/migration/mysql/` 只允许新增版本化迁移脚本，禁止改动已发布脚本以保持 Flyway 校验和与生产库结构一致。
+
+## 9. Git 提交与 PR 内容统一使用中文
+
+本仓库的 Git 提交信息（commit message）、Pull Request 标题与正文描述、以及 Release 说明统一使用**简体中文**（提交类型前缀如 `feat(db): `、`fix: `、`docs: ` 以及代码标识符、表名、命令保持原样），便于团队直接阅读评审，减少中英文切换成本。
+
 ## 验证方式
 
 - 新增结论能否指向当前仓库中的事实或已批准文档？
