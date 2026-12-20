@@ -12,7 +12,7 @@ LOG_DIR := $(ROOT)/.run
 BACKEND_LOG := $(LOG_DIR)/backend.log
 FRONTEND_LOG := $(LOG_DIR)/frontend.log
 
-.PHONY: check-env demo-up demo-down demo-reset demo-status verify verify-backend verify-frontend verify-e2e \
+.PHONY: check-env demo-up demo-down demo-reset demo-status demo-verify verify verify-backend verify-frontend verify-e2e \
 	local-up local-down docker-build docker-push generate-db-init generate-db-schema
 
 check-env:
@@ -81,6 +81,11 @@ verify-frontend: check-env
 verify-e2e: check-env
 	@rm -f backend/erp-bootstrap/data/demo.mv.db backend/erp-bootstrap/data/demo.trace.db backend/data/demo.mv.db backend/data/demo.trace.db
 	cd e2e && $(PNPM) install --silent && $(PNPM) exec playwright test
+
+demo-verify: check-env
+	@$(MAKE) demo-down
+	@rm -f backend/erp-bootstrap/data/demo.mv.db backend/erp-bootstrap/data/demo.trace.db backend/data/demo.mv.db backend/data/demo.trace.db
+	cd e2e && $(PNPM) install --silent && $(PNPM) exec playwright test --config=playwright-demo.config.ts
 
 verify: verify-backend verify-frontend
 	@echo "Backend tests and frontend checks passed. E2E: make verify-e2e"
