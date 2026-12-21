@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { PaymentOrder, SalesOrderDetail, VehicleUnit } from '../../api/types'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { useSessionStore } from '../../stores/session'
@@ -223,8 +224,8 @@ onMounted(load)
           <el-divider />
           <div v-if="outstandingCents > 0">
             <el-form label-position="top">
-              <el-form-item label="本次转账金额（分）">
-                <el-input-number v-model="transfer.amountCents" :min="1" :max="outstandingCents" style="width: 100%" />
+              <el-form-item label="本次转账金额">
+                <MoneyInput v-model="transfer.amountCents" :min="1" :max="outstandingCents" :step="10000" style="width: 100%" />
               </el-form-item>
               <el-form-item label="回单说明">
                 <el-input v-model="transfer.voucherNote" type="textarea" :rows="2" />

@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
@@ -217,8 +218,8 @@ onMounted(load)
         <el-form-item label="发票号码"><el-input v-model="inputForm.invoiceNo" /></el-form-item>
         <el-form-item label="销方名称"><el-input v-model="inputForm.sellerName" /></el-form-item>
         <el-form-item label="销方税号"><el-input v-model="inputForm.sellerTaxNo" /></el-form-item>
-        <el-form-item label="不含税金额（分）"><el-input-number v-model="inputForm.amountCents" :min="0" /></el-form-item>
-        <el-form-item label="税额（分）"><el-input-number v-model="inputForm.taxCents" :min="0" /></el-form-item>
+        <el-form-item label="不含税金额"><MoneyInput v-model="inputForm.amountCents" :min="0" /></el-form-item>
+        <el-form-item label="税额"><MoneyInput v-model="inputForm.taxCents" :min="0" /></el-form-item>
         <el-form-item label="归档引用"><el-input v-model="inputForm.archiveRef" /></el-form-item>
       </el-form>
       <template #footer>

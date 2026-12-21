@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { CrmLeadView, Customer, SalesOrder, VehicleUnit } from '../../api/types'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { useSessionStore } from '../../stores/session'
@@ -111,8 +112,8 @@ watch(
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="成交价（分）">
-          <el-input-number v-model="form.salePriceCents" :min="1" :step="10000" />
+        <el-form-item label="成交价">
+          <MoneyInput v-model="form.salePriceCents" :min="1" :step="10000" />
         </el-form-item>
         <el-form-item label="付款方式">
           <el-select v-model="form.paymentMethod" style="width: 160px">

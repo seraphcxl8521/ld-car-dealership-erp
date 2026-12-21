@@ -116,10 +116,27 @@ const drawer = reactive({
   rows: [] as Array<Record<string, unknown>>,
 })
 
+const CENT_KEYS = new Set([
+  'vehicleRevenueCents', 'derivativeRevenueCents', 'revenueCents', 'snapshotCostCents',
+  'snapshotGrossMarginCents', 'dynamicCostCents', 'dynamicGrossMarginCents', 'grossMarginCents',
+  'purchasePriceCents', 'laborRevenueCents', 'partRevenueCents', 'netRevenueCents', 'fifoCostCents',
+  'directMarginCents', 'reversalRefundCents', 'reversalSupplementCents', 'stockCostCents',
+  'amountCents', 'amount_cents', 'net_revenue_cents', 'direct_margin_cents', 'fifo_cost_cents',
+  'labor_revenue_cents', 'part_revenue_cents', 'reversal_refund_cents', 'reversal_supplement_cents',
+])
+
+function isCentColumn(prop: string): boolean {
+  return CENT_KEYS.has(prop) || prop.endsWith('Cents') || prop.endsWith('_cents')
+}
+
 const drawerColumns = computed(() => {
   const first = drawer.rows[0]
-  if (!first) return [] as Array<{ prop: string; label: string }>
-  return Object.keys(first).map((prop) => ({ prop, label: drillColumnLabel(prop) }))
+  if (!first) return [] as Array<{ prop: string; label: string; isMoney: boolean }>
+  return Object.keys(first).map((prop) => ({
+    prop,
+    label: drillColumnLabel(prop),
+    isMoney: isCentColumn(prop),
+  }))
 })
 
 function drillColumnLabel(prop: string): string {
@@ -128,23 +145,23 @@ function drillColumnLabel(prop: string): string {
     salesConsultantId: '销售顾问ID', brandName: '品牌', spuName: '车系', skuName: '车型',
     paymentMethod: '付款方式', orderMode: '订单模式', deliveredAt: '交车时间',
     accountingPeriod: '会计账期', certificateHandedOver: '合格证已移交',
-    vehicleRevenueCents: '整车收入（分）', derivativeRevenueCents: '衍生收入（分）',
-    revenueCents: '成交额（分）', costVisible: '成本可见', snapshotCostCents: '快照成本（分）',
-    snapshotGrossMarginCents: '快照毛利（分）', dynamicCostCents: '动态成本（分）',
-    dynamicGrossMarginCents: '动态毛利（分）', grossMarginCents: '毛利（分）', grossMarginRate: '毛利率',
+    vehicleRevenueCents: '整车收入（元）', derivativeRevenueCents: '衍生收入（元）',
+    revenueCents: '成交额（元）', costVisible: '成本可见', snapshotCostCents: '快照成本（元）',
+    snapshotGrossMarginCents: '快照毛利（元）', dynamicCostCents: '动态成本（元）',
+    dynamicGrossMarginCents: '动态毛利（元）', grossMarginCents: '毛利（元）', grossMarginRate: '毛利率',
     vehicleId: '车辆ID', status: '状态', damageStatus: '质损状态', certStatus: '合格证状态',
     pdiStatus: 'PDI状态', lockedBizType: '锁车业务', lockedBizId: '锁车业务ID',
     lockExpireAt: '锁车到期', inboundAt: '入库时间', ageDays: '库龄(天)', ageWarning: '库龄预警',
-    purchasePriceCents: '采购价（分）', customerNo: '客户编号', customerName: '客户姓名',
+    purchasePriceCents: '采购价（元）', customerNo: '客户编号', customerName: '客户姓名',
     vehicleCount: '保有台数', createdAt: '建档时间', deliveryApprovalId: '放车审批实例ID',
     workOrderId: '工单ID', workOrderNo: '工单号', origWorkOrderId: '原工单ID', repairType: '维修类型',
-    settledAt: '结算时间', closedAt: '离厂时间', laborRevenueCents: '工时收入（分）',
-    partRevenueCents: '配件收入（分）', netRevenueCents: '净产值（分）',
-    fifoCostCents: 'FIFO成本（分）', directMarginCents: '直接毛利（分）',
-    reversalRefundCents: '反结算退款（分）', reversalSupplementCents: '反结算补收（分）',
+    settledAt: '结算时间', closedAt: '离厂时间', laborRevenueCents: '工时收入（元）',
+    partRevenueCents: '配件收入（元）', netRevenueCents: '净产值（元）',
+    fifoCostCents: 'FIFO成本（元）', directMarginCents: '直接毛利（元）',
+    reversalRefundCents: '反结算退款（元）', reversalSupplementCents: '反结算补收（元）',
     stockId: '库存ID', warehouseId: '仓库ID', warehouseName: '仓库', partSkuId: '配件SKU',
     partCode: '配件编码', partName: '配件名称', onHandQty: '在库数量', availableQty: '可用数量',
-    minSafetyQty: '安全库存下限', lastOutboundAt: '最近出库时间', stockCostCents: '库存成本（分）',
+    minSafetyQty: '安全库存下限', lastOutboundAt: '最近出库时间', stockCostCents: '库存成本（元）',
     leadId: '线索ID', leadNo: '线索编号', ownerUserId: '归属顾问', channelId: '渠道ID',
     channelName: '渠道', parentChannelName: '一级渠道', campaignId: '活动ID', campaignName: '活动',
     intentionLevel: '意向级别', convertedOrderId: '成交订单ID', lostReason: '战败原因',
@@ -153,6 +170,11 @@ function drillColumnLabel(prop: string): string {
     soldStoreName: '售出门店名', soldOrderId: '销售订单ID', lastServiceStoreId: '最近维保门店',
     lastServiceStoreName: '最近维保门店名', lastServiceAt: '最近维保时间',
     lastServiceMileageKm: '最近进厂里程', retentionCategory: '留存分类',
+    amountCents: '金额（元）', amount_cents: '金额（元）',
+    net_revenue_cents: '净产值（元）', direct_margin_cents: '直接毛利（元）',
+    fifo_cost_cents: 'FIFO成本（元）', labor_revenue_cents: '工时收入（元）',
+    part_revenue_cents: '配件收入（元）', reversal_refund_cents: '反结算退款（元）',
+    reversal_supplement_cents: '反结算补收（元）',
   }
   return labels[prop] || prop
 }
@@ -968,7 +990,12 @@ onMounted(loadAll)
           :prop="column.prop"
           :label="column.label"
           min-width="140"
-        />
+        >
+          <template #default="{ row }">
+            <MoneyText v-if="column.isMoney" :cents="row[column.prop]" />
+            <span v-else>{{ row[column.prop] }}</span>
+          </template>
+        </el-table-column>
       </el-table>
     </el-drawer>
   </div>

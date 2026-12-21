@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { PurchaseOrder, VehicleSku, VehicleUnit } from '../../api/types'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
@@ -67,8 +68,8 @@ onMounted(load)
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="采购价（分）">
-          <el-input-number v-model="form.purchasePriceCents" :min="1" :step="10000" />
+        <el-form-item label="采购价">
+          <MoneyInput v-model="form.purchasePriceCents" :min="1" :step="10000" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" :disabled="!form.vin" @click="submit">

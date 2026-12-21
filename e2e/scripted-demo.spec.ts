@@ -79,7 +79,7 @@ test('故事 1：核心成交链路', async ({ browser }) => {
   await keeper.page.goto(`${BASE_URL}/purchases`)
   await keeper.page.getByPlaceholder('例如 VIN-LYNKCO-03-003').fill(vin)
   const purchasePrice = keeper.page.locator('.el-form-item').filter({ hasText: '采购价' }).locator('input')
-  await purchasePrice.fill('14500000')
+  await purchasePrice.fill('145000')
   await purchasePrice.blur()
   const purchaseFilled = await shot(keeper.page, dir, '02-purchase-filled', `采购入库表单：VIN ${vin}，车型 领克 03，采购价 145,000.00 元`)
   await keeper.page.getByRole('button', { name: '扫码验收入库' }).click()
@@ -87,7 +87,7 @@ test('故事 1：核心成交链路', async ({ browser }) => {
   const purchaseDone = await shot(keeper.page, dir, '03-purchase-done', '入库成功：采购单状态“已完成”，车辆进入在库台账')
   steps.push({
     title: '库管登录并采购入库',
-    body: `库管在“采购入库”填写 VIN ${vin}，车型 SKU 保持“领克 03 2026 2.0TD 劲Pro / LYNKCO-03-2026”，把采购价改为 14500000 分（默认 18000000 分），点击“扫码验收入库”。`,
+    body: `库管在“采购入库”填写 VIN ${vin}，车型 SKU 保持“领克 03 2026 2.0TD 劲Pro / LYNKCO-03-2026”，把采购价改为 145000 元（默认 180000 元），点击“扫码验收入库”。`,
     shots: [keeperHome, purchaseFilled, purchaseDone],
     callout: 'VIN 是整车唯一锚点；入库后销售只能基于在库 VIN 建单，避免无车销售和重复销售。',
   })
@@ -95,7 +95,7 @@ test('故事 1：核心成交链路', async ({ browser }) => {
   await sales.page.goto(`${BASE_URL}/sales-orders`)
   await sales.page.locator('.el-form-item').filter({ hasText: '现车' }).locator('.el-select').click()
   await sales.page.getByRole('option', { name: vin }).click()
-  await fillFormItem(sales.page, '成交价（分）', '16000000')
+  await fillFormItem(sales.page, '成交价', '160000')
   const orderForm = await shot(sales.page, dir, '04-order-form', `销售建单：客户周先生、现车 ${vin}、成交价 160,000.00 元`)
   await sales.page.getByRole('button', { name: '建单并锁车' }).click()
   await expect(sales.page).toHaveURL(/\/sales-orders\/\d+/)
@@ -115,7 +115,7 @@ test('故事 1：核心成交链路', async ({ browser }) => {
   const transferSubmitted = await shot(sales.page, dir, '06-transfer-submitted', '销售提交线下转账后：收款单进入待出纳复核，已收仍为 0，未收不变')
   steps.push({
     title: '销售发起线下转账',
-    body: '在订单详情“应收与收款”区域保持默认全额 16000000 分，点击“提交线下转账收款单”。',
+    body: '在订单详情“应收与收款”区域保持默认全额 160000 元，点击“提交线下转账收款单”。',
     shots: [transferSubmitted],
     callout: '销售只是制单；未经出纳核对到账，不计实收、不推进订单、不放车。',
   })
@@ -225,7 +225,7 @@ test('故事 2：风控与例外', async ({ browser }) => {
   await admin.page.goto(`${BASE_URL}/sales-orders`)
   await admin.page.locator('.el-form-item').filter({ hasText: '现车' }).locator('.el-select').click()
   await admin.page.getByRole('option', { name: 'VIN-BMW-325-002' }).click()
-  await fillFormItem(admin.page, '成交价（分）', '34000000')
+  await fillFormItem(admin.page, '成交价', '340000')
   await admin.page.getByRole('button', { name: '建单并锁车' }).click()
   await expect(admin.page).toHaveURL(/\/sales-orders\/\d+/)
   const orderUrl = admin.page.url()
@@ -342,7 +342,7 @@ test('故事 2：风控与例外', async ({ browser }) => {
   const financeRisk = await shot(gfinance.page, dir, '16-finance-risk', '财务分析·风控敞口：应收账龄与 SPECIAL_DELIVERY 特批放车敞口')
   steps.push({
     title: '双口径毛利与风控敞口',
-    body: `gfinance-a 打开财务分析，切换 SNAPSHOT / DYNAMIC 与集团合并抵消，再查看风控敞口。单车毛利当前没有页面入口，用接口 GET /api/finance/vehicle-margin/5001?revenueCents=16000000&deliveryPeriod=${period} 展示。`,
+    body: `gfinance-a 打开财务分析，切换 SNAPSHOT / DYNAMIC 与集团合并抵消，再查看风控敞口。单车毛利当前没有页面入口，用接口 GET /api/finance/vehicle-margin/5001?revenueCents=16000000&deliveryPeriod=${period} 展示（接口入参仍为分，页面输入为元）。`,
     shots: [financeProfit, financeDynamic, financeRisk],
     callout: `种子车 5001（VIN-LYNKCO-03-001）按 revenueCents=16000000、deliveryPeriod=${period} 实测：快照毛利 ¥${(Number(marginData.snapshotGrossMarginCents) / 100).toFixed(2)}，动态毛利 ¥${(Number(marginData.dynamicGrossMarginCents) / 100).toFixed(2)}。若返利晚于交车账期入账，快照保持 ¥20,000.00、动态变为 ¥25,000.00，差额即返利贡献额。`,
   })

@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
@@ -140,7 +141,7 @@ onMounted(load)
 
     <el-dialog v-model="payVisible" title="登记对公付款" width="480px">
       <el-form label-width="110px">
-        <el-form-item label="付款金额（分）"><el-input-number v-model="form.amountCents" :min="1" /></el-form-item>
+        <el-form-item label="付款金额"><MoneyInput v-model="form.amountCents" :min="1" /></el-form-item>
         <el-form-item label="回单备注"><el-input v-model="form.voucherNote" /></el-form-item>
         <el-form-item label="回单文件 ID"><el-input v-model="form.voucherFileId" placeholder="可选" /></el-form-item>
       </el-form>

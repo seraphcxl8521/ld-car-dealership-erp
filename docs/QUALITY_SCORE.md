@@ -8,7 +8,7 @@
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing | 后端 94 个测试通过（24 个测试类，含 `SchemaInitIntegrationTest` 6 项覆盖单一 `V1` 基线静态门禁（0 `ALTER TABLE` / 0 物理外键 / 0 `AUTO_INCREMENT` / 84 表精确审计列定义）、全库 84 表审计列门禁、common/demo 表结构 0 差异、demo 仅 1 条 `V1__demo_init.sql` 与 prod 仅 1 条 `V1__init_schema.sql` 及 `ErpMetaObjectHandler` 行为；`Phase3BDataAnalyticsIntegrationTest` 9 项覆盖 AC-1~AC-6、白名单查询、缓存防串权与架构守卫；`Phase3B2AftersalesCrmAnalyticsIntegrationTest` 4 项覆盖售后/CRM 指标口径、成本裁剪、CRM SELF 隔离、下钻、CSV 审计、白名单与汇总重算幂等）；前端 18 个单测；Playwright E2E 22 条（含扩展后的 `analytics.spec.ts` 5 条，已由 `make verify-e2e` 实测通过） |
+| 自动化测试 | Passing | 后端 94 个测试通过（24 个测试类，含 `SchemaInitIntegrationTest` 6 项覆盖单一 `V1` 基线静态门禁（0 `ALTER TABLE` / 0 物理外键 / 0 `AUTO_INCREMENT` / 84 表精确审计列定义）、全库 84 表审计列门禁、common/demo 表结构 0 差异、demo 仅 1 条 `V1__demo_init.sql` 与 prod 仅 1 条 `V1__init_schema.sql` 及 `ErpMetaObjectHandler` 行为；`Phase3BDataAnalyticsIntegrationTest` 9 项覆盖 AC-1~AC-6、白名单查询、缓存防串权与架构守卫；`Phase3B2AftersalesCrmAnalyticsIntegrationTest` 4 项覆盖售后/CRM 指标口径、成本裁剪、CRM SELF 隔离、下钻、CSV 审计、白名单与汇总重算幂等）；前端 21 个单测；Playwright E2E 22 条（含扩展后的 `analytics.spec.ts` 5 条，已由 `make verify-e2e` 实测通过） |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；路由动态 `import()` 与手动 vendor 分包已落地，Vite >500 kB 告警已消除 |
 | 数据与 schema 一致性 | Passing | H2 Flyway 当前在单一 `V1` 基线上通过（84 张业务表，按业务域分节；0 条 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`；全库 84 表 `created_at`/`updated_at` 均 NOT NULL 且默认 `CURRENT_TIMESTAMP`、`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP`；`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`）；`docs/generated/db-schema.md` 已由 84 表基线重生成；MySQL 8.0.46 的 35 表 V1 验证是早先记录，压平后的 84 表单一 `V1` 尚未重跑 MySQL |
 | 安全与隐私 | Baseline | Phase 1B 已落地 JWT/Refresh Token、登出黑名单、`token_version` 秒级踢下线、登录 5 次失败锁定 15 分钟、滑动窗口限流、Redis/内存双模式锁与状态存储、PII AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；已补 8 项安全集成测试。生产 Redis 真实实例压测、AJ-Captcha 与高敏配额未完成 |
@@ -17,6 +17,24 @@
 | 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次更新 AGENTS.md、README.md、README-DEMO.md、docs/RELIABILITY.md、ADR-003 与 core-beliefs（迁移基线分界原则：首次生产发布前可压平回单一 `V1`，发布后严禁修改既有 `V1` 及任何已发布迁移） |
 
 ## 验证记录
+
+```text
+Date: 2026-12-21
+Commit: working tree (money inputs displayed and entered in yuan, stored as integer cents)
+Checks:
+- make verify
+- make demo-verify
+- make verify-e2e
+Result: passed — backend tests and frontend typecheck/build passed; frontend Vitest 21 passed; Playwright demo run reset H2 then passed 5 stories serially; 57 story screenshots and 5 offline Chinese HTML story pages regenerated under e2e/demo-screenshots/<story>/; regression Playwright E2E 22 passed (23.1s)
+Scope:
+- frontend: added MoneyInput.vue and money.spec.ts; migrated 13 amount inputs across purchase inbound, sales order, order detail transfer, catalog, parts purchase, aftersales reversal, CRM campaign, payables, invoices and reconciliation; analytics drilldown money columns now format cents as yuan
+- e2e: scripted demo inputs and copy now use yuan values; analytics regression asserts drilldown shows formatted yuan instead of raw cents
+- docs: updated DESIGN.md, FRONTEND.md, demo-operation-manual.md and demo-playbook.md with yuan input convention and refreshed verification notes
+Unverified / failing:
+- MySQL 8 empty-database migration for the flattened 84-table V1 baseline still not re-run
+- demo-promo/scripts/capture-demo.mjs remains stale and demo-promo.mp4 was not re-rendered
+- Vite client logged non-blocking ResizeObserver warnings during analytics story
+```
 
 ```text
 Date: 2026-12-20

@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import { useSessionStore } from '../../stores/session'
 import type { ReconciliationBatch, ReconciliationDiff } from '../../api/types'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
@@ -128,7 +129,7 @@ onMounted(load)
           </el-select>
         </el-form-item>
         <el-form-item label="通道单号"><el-input v-model="form.channelPayOrderNo" placeholder="可选：通道侧支付单号" style="width: 220px" /></el-form-item>
-        <el-form-item label="通道金额（分）"><el-input-number v-model="form.channelAmountCents" :min="0" /></el-form-item>
+        <el-form-item label="通道金额"><MoneyInput v-model="form.channelAmountCents" :min="0" /></el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="creating" @click="createBatch">生成对账批次</el-button>
         </el-form-item>
