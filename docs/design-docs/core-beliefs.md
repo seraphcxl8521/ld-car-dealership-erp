@@ -26,9 +26,11 @@
 
 文档必须能帮助定位事实、做决策或完成验证。过期内容及时修正或标记替代；不为了形式完整而堆叠重复模板。
 
-## 7. 所有业务表统一具备创建与更新时间戳
+## 7. 所有业务表统一具备创建/更新时间戳与预留扩展字段
 
 全库每一张业务表（含主数据、单据、明细、关联表及不可变流水/审计表，零例外）均必须包含非空 `created_at`（创建时间，`DEFAULT CURRENT_TIMESTAMP`）和 `updated_at`（更新时间，`DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`），并配合 ORM 自动填充与自动化 Schema 门禁测试强校验；新增迁移脚本时自动遵守，详见 [ADR-003](003-core-database-model.md)。
+
+同时，全库每一张业务表均必须包含可空预留扩展列 `extra_json`（`JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）'`，`NULL` 表示未使用）。该列当前仅作为数据库结构预留，无实体、Mapper、API 或前端读写契约；专用 JSON 列（如 `feature_flags_json`、`payload_json`、`spec_json`）继续按原用途使用。新增表必须在 `V2+` 迁移中一并添加该列，并由 `SchemaInitIntegrationTest` 对迁移后的最终 schema 强制校验。
 
 ## 8. 迁移基线分界：首次生产发布前可压平回单一 `V1`
 

@@ -55,7 +55,11 @@ public class PlatformPlanService {
                 request.status() == null ? "ACTIVE" : request.status(), LocalDateTime.now());
         auditService.recordPlatform("PLAN_CREATED", null, "PLT_TENANT_PLAN", id,
                 "Created plan " + request.planCode(), "SUCCESS");
-        return jdbcTemplate.queryForMap("SELECT * FROM plt_tenant_plan WHERE id = ?", id);
+        return jdbcTemplate.queryForMap("""
+                SELECT id, plan_code, plan_name, default_max_stores, default_max_users,
+                       feature_flags_json, status, created_at
+                FROM plt_tenant_plan WHERE id = ?
+                """, id);
     }
 
     @Transactional
@@ -77,7 +81,11 @@ public class PlatformPlanService {
                 planId);
         auditService.recordPlatform("PLAN_UPDATED", null, "PLT_TENANT_PLAN", planId,
                 "Updated plan " + request.planCode(), "SUCCESS");
-        return jdbcTemplate.queryForMap("SELECT * FROM plt_tenant_plan WHERE id = ?", planId);
+        return jdbcTemplate.queryForMap("""
+                SELECT id, plan_code, plan_name, default_max_stores, default_max_users,
+                       feature_flags_json, status, created_at
+                FROM plt_tenant_plan WHERE id = ?
+                """, planId);
     }
 
     private void validate(PlanRequest request) {

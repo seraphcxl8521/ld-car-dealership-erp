@@ -4,11 +4,11 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-20 11:43:43 +08:00
+- 生成时间：2026-12-21 17:30:33 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`b62e023`（工作区 dirty）
+- 来源提交：`9015d7c`（工作区 dirty）
 - 业务表数量：84
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
@@ -16,96 +16,96 @@
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | init schema | `V1__init_schema.sql` | -2018631264 |
+| `1` | init schema | `V1__init_schema.sql` | -1099110594 |
 
 ## 表概览
 
 | 表名 | 中文表备注 | 字段数 | 索引数 |
 | --- | --- | ---: | ---: |
-| `plt_audit_log` | 平台运营审计日志表 | 11 | 3 |
-| `plt_platform_session` | 平台运营会话表 | 5 | 2 |
-| `plt_platform_user` | 平台运营账号表 | 7 | 2 |
-| `plt_support_grant` | 平台限时技术支持授权表 | 11 | 2 |
-| `plt_support_session` | 平台技术支持临时会话表 | 7 | 2 |
-| `plt_tenant` | 租户主表 | 14 | 2 |
-| `plt_tenant_plan` | 租户套餐表 | 9 | 2 |
-| `sys_audit_log` | 全链路审计日志表 | 18 | 2 |
-| `sys_outbox_event` | 事务消息发件箱表 | 13 | 3 |
-| `sys_permission` | 权限项表 | 6 | 2 |
-| `sys_role` | 角色表 | 7 | 2 |
-| `sys_store` | 门店主表 | 7 | 2 |
-| `sys_store_brand` | 门店授权品牌关系表 | 7 | 3 |
-| `sys_user` | 用户账号表 | 10 | 2 |
-| `sys_user_role` | 用户角色关联表 | 7 | 2 |
-| `sys_user_session` | 用户会话表 | 13 | 4 |
-| `mst_brand` | 品牌主表 | 10 | 3 |
-| `mst_customer` | 客户档案表 | 17 | 6 |
-| `mst_customer_vehicle` | 客户车辆档案表 | 19 | 4 |
-| `mst_file_object` | 文件对象表 | 12 | 3 |
-| `mst_part_sku` | 配件SKU主表 | 15 | 5 |
-| `mst_part_spu` | 配件SPU（商品族）主表 | 12 | 4 |
-| `mst_store_sku_price` | 门店SKU限价与自主定价表 | 10 | 3 |
-| `mst_supplier` | 供应商主表 | 7 | 3 |
-| `mst_vehicle_sku` | 整车SKU（可售车型配置）主表 | 16 | 4 |
-| `mst_vehicle_spu` | 整车SPU（车系）主表 | 10 | 3 |
-| `mst_warehouse` | 仓库主表 | 10 | 3 |
-| `apr_instance` | 审批实例表 | 18 | 3 |
-| `apr_rule` | 审批规则表 | 11 | 2 |
-| `apr_task` | 审批任务表 | 12 | 3 |
-| `veh_purchase_order` | 整车采购订单表 | 9 | 3 |
-| `veh_purchase_order_item` | 整车采购订单明细表 | 10 | 3 |
-| `veh_stocktake_order` | 整车库存盲盘单表 | 15 | 3 |
-| `veh_stocktake_order_item` | 整车库存盲盘明细表 | 12 | 3 |
-| `veh_transfer_order` | 整车跨店调拨单表 | 14 | 4 |
-| `veh_transfer_order_item` | 整车跨店调拨单明细表 | 11 | 3 |
-| `veh_vehicle_txn` | 整车库存流水表 | 13 | 2 |
-| `veh_vehicle_unit` | 整车在库单元表/VIN | 18 | 6 |
-| `sal_delivery_record` | 整车交车记录表 | 14 | 3 |
-| `sal_order` | 新车销售订单表 | 22 | 6 |
-| `sal_order_item` | 销售订单明细表 | 10 | 2 |
-| `crm_campaign` | 市场活动表 | 13 | 3 |
-| `crm_care_rule` | 关怀规则表 | 15 | 2 |
-| `crm_care_task` | 关怀任务表 | 18 | 4 |
-| `crm_channel` | 获客渠道表 | 10 | 3 |
-| `crm_lead` | 销售线索表 | 20 | 5 |
-| `crm_lead_follow_up` | 线索跟进记录表 | 10 | 2 |
-| `crm_processed_event` | CRM已处理事件表 | 8 | 2 |
-| `crm_service_appointment` | 维保预约表 | 17 | 3 |
-| `crm_touch_log` | 客户触达记录表 | 15 | 3 |
-| `fin_accounting_period` | 会计期间表 | 11 | 2 |
-| `fin_invoice_record` | 发票记录表 | 27 | 7 |
-| `fin_payable` | 应付单表 | 13 | 4 |
-| `fin_payment_order` | 支付单表 | 17 | 4 |
-| `fin_payment_txn` | 实收实付流水表 | 15 | 5 |
-| `fin_receivable` | 应收单表 | 13 | 3 |
-| `fin_reconciliation_batch` | 日终对账批次表 | 15 | 4 |
-| `fin_reconciliation_diff` | 日终对账差异明细表 | 16 | 3 |
-| `fin_refund_order` | 退款单表 | 20 | 5 |
-| `fin_vehicle_cost_item` | 单车成本明细表 | 15 | 4 |
-| `ext_esign_contract` | 电子签章合同表 | 14 | 4 |
-| `aft_part_purchase_order` | 配件采购订单表 | 18 | 3 |
-| `aft_part_purchase_order_item` | 配件采购单明细表 | 12 | 2 |
-| `aft_part_purchase_receipt` | 配件采购收货单表 | 12 | 3 |
-| `aft_part_purchase_receipt_item` | 配件采购收货单明细表 | 12 | 3 |
-| `aft_part_purchase_return` | 配件采购退货单表 | 12 | 3 |
-| `aft_part_purchase_return_item` | 配件采购退货单明细表 | 13 | 2 |
-| `aft_part_stock` | 配件库存汇总表 | 16 | 4 |
-| `aft_part_stock_batch` | 配件FIFO批次表 | 14 | 3 |
-| `aft_part_stock_txn` | 配件库存流水表 | 19 | 3 |
-| `aft_part_stocktake_item` | 配件盘点明细表 | 12 | 2 |
-| `aft_part_stocktake_order` | 配件盘点单表 | 13 | 3 |
-| `aft_part_transfer_order` | 配件调拨单表 | 12 | 3 |
-| `aft_part_transfer_order_item` | 配件调拨单明细表 | 13 | 2 |
-| `aft_reception` | 售后接车环检表 | 18 | 4 |
-| `aft_work_order` | 售后维保工单表 | 28 | 5 |
-| `aft_work_order_labor` | 工单工时明细表 | 18 | 2 |
-| `aft_work_order_part` | 工单配件明细表 | 20 | 2 |
-| `aft_work_order_reversal` | 售后工单反结算记录表 | 15 | 2 |
-| `ana_daily_aftersales_summary` | 每日售后维保与配件经营汇总表 | 18 | 3 |
-| `ana_daily_crm_funnel_summary` | 每日CRM获客与留存漏斗汇总表 | 21 | 3 |
-| `ana_daily_inventory_snapshot` | 每日整车库存快照表 | 20 | 3 |
-| `ana_daily_sales_summary` | 每日销售经营汇总表 | 19 | 3 |
-| `ana_monthly_finance_summary` | 月度业务财务汇总表 | 24 | 3 |
+| `plt_audit_log` | 平台运营审计日志表 | 12 | 3 |
+| `plt_platform_session` | 平台运营会话表 | 6 | 2 |
+| `plt_platform_user` | 平台运营账号表 | 8 | 2 |
+| `plt_support_grant` | 平台限时技术支持授权表 | 12 | 2 |
+| `plt_support_session` | 平台技术支持临时会话表 | 8 | 2 |
+| `plt_tenant` | 租户主表 | 15 | 2 |
+| `plt_tenant_plan` | 租户套餐表 | 10 | 2 |
+| `sys_audit_log` | 全链路审计日志表 | 19 | 2 |
+| `sys_outbox_event` | 事务消息发件箱表 | 14 | 3 |
+| `sys_permission` | 权限项表 | 7 | 2 |
+| `sys_role` | 角色表 | 8 | 2 |
+| `sys_store` | 门店主表 | 8 | 2 |
+| `sys_store_brand` | 门店授权品牌关系表 | 8 | 3 |
+| `sys_user` | 用户账号表 | 11 | 2 |
+| `sys_user_role` | 用户角色关联表 | 8 | 2 |
+| `sys_user_session` | 用户会话表 | 14 | 4 |
+| `mst_brand` | 品牌主表 | 11 | 3 |
+| `mst_customer` | 客户档案表 | 18 | 6 |
+| `mst_customer_vehicle` | 客户车辆档案表 | 20 | 4 |
+| `mst_file_object` | 文件对象表 | 13 | 3 |
+| `mst_part_sku` | 配件SKU主表 | 16 | 5 |
+| `mst_part_spu` | 配件SPU（商品族）主表 | 13 | 4 |
+| `mst_store_sku_price` | 门店SKU限价与自主定价表 | 11 | 3 |
+| `mst_supplier` | 供应商主表 | 8 | 3 |
+| `mst_vehicle_sku` | 整车SKU（可售车型配置）主表 | 17 | 4 |
+| `mst_vehicle_spu` | 整车SPU（车系）主表 | 11 | 3 |
+| `mst_warehouse` | 仓库主表 | 11 | 3 |
+| `apr_instance` | 审批实例表 | 19 | 3 |
+| `apr_rule` | 审批规则表 | 12 | 2 |
+| `apr_task` | 审批任务表 | 13 | 3 |
+| `veh_purchase_order` | 整车采购订单表 | 10 | 3 |
+| `veh_purchase_order_item` | 整车采购订单明细表 | 11 | 3 |
+| `veh_stocktake_order` | 整车库存盲盘单表 | 16 | 3 |
+| `veh_stocktake_order_item` | 整车库存盲盘明细表 | 13 | 3 |
+| `veh_transfer_order` | 整车跨店调拨单表 | 15 | 4 |
+| `veh_transfer_order_item` | 整车跨店调拨单明细表 | 12 | 3 |
+| `veh_vehicle_txn` | 整车库存流水表 | 14 | 2 |
+| `veh_vehicle_unit` | 整车在库单元表/VIN | 19 | 6 |
+| `sal_delivery_record` | 整车交车记录表 | 15 | 3 |
+| `sal_order` | 新车销售订单表 | 23 | 6 |
+| `sal_order_item` | 销售订单明细表 | 11 | 2 |
+| `crm_campaign` | 市场活动表 | 14 | 3 |
+| `crm_care_rule` | 关怀规则表 | 16 | 2 |
+| `crm_care_task` | 关怀任务表 | 19 | 4 |
+| `crm_channel` | 获客渠道表 | 11 | 3 |
+| `crm_lead` | 销售线索表 | 21 | 5 |
+| `crm_lead_follow_up` | 线索跟进记录表 | 11 | 2 |
+| `crm_processed_event` | CRM已处理事件表 | 9 | 2 |
+| `crm_service_appointment` | 维保预约表 | 18 | 3 |
+| `crm_touch_log` | 客户触达记录表 | 16 | 3 |
+| `fin_accounting_period` | 会计期间表 | 12 | 2 |
+| `fin_invoice_record` | 发票记录表 | 28 | 7 |
+| `fin_payable` | 应付单表 | 14 | 4 |
+| `fin_payment_order` | 支付单表 | 18 | 4 |
+| `fin_payment_txn` | 实收实付流水表 | 16 | 5 |
+| `fin_receivable` | 应收单表 | 14 | 3 |
+| `fin_reconciliation_batch` | 日终对账批次表 | 16 | 4 |
+| `fin_reconciliation_diff` | 日终对账差异明细表 | 17 | 3 |
+| `fin_refund_order` | 退款单表 | 21 | 5 |
+| `fin_vehicle_cost_item` | 单车成本明细表 | 16 | 4 |
+| `ext_esign_contract` | 电子签章合同表 | 15 | 4 |
+| `aft_part_purchase_order` | 配件采购订单表 | 19 | 3 |
+| `aft_part_purchase_order_item` | 配件采购单明细表 | 13 | 2 |
+| `aft_part_purchase_receipt` | 配件采购收货单表 | 13 | 3 |
+| `aft_part_purchase_receipt_item` | 配件采购收货单明细表 | 13 | 3 |
+| `aft_part_purchase_return` | 配件采购退货单表 | 13 | 3 |
+| `aft_part_purchase_return_item` | 配件采购退货单明细表 | 14 | 2 |
+| `aft_part_stock` | 配件库存汇总表 | 17 | 4 |
+| `aft_part_stock_batch` | 配件FIFO批次表 | 15 | 3 |
+| `aft_part_stock_txn` | 配件库存流水表 | 20 | 3 |
+| `aft_part_stocktake_item` | 配件盘点明细表 | 13 | 2 |
+| `aft_part_stocktake_order` | 配件盘点单表 | 14 | 3 |
+| `aft_part_transfer_order` | 配件调拨单表 | 13 | 3 |
+| `aft_part_transfer_order_item` | 配件调拨单明细表 | 14 | 2 |
+| `aft_reception` | 售后接车环检表 | 19 | 4 |
+| `aft_work_order` | 售后维保工单表 | 29 | 5 |
+| `aft_work_order_labor` | 工单工时明细表 | 19 | 2 |
+| `aft_work_order_part` | 工单配件明细表 | 21 | 2 |
+| `aft_work_order_reversal` | 售后工单反结算记录表 | 16 | 2 |
+| `ana_daily_aftersales_summary` | 每日售后维保与配件经营汇总表 | 19 | 3 |
+| `ana_daily_crm_funnel_summary` | 每日CRM获客与留存漏斗汇总表 | 22 | 3 |
+| `ana_daily_inventory_snapshot` | 每日整车库存快照表 | 21 | 3 |
+| `ana_daily_sales_summary` | 每日销售经营汇总表 | 20 | 3 |
+| `ana_monthly_finance_summary` | 月度业务财务汇总表 | 25 | 3 |
 
 ## 表结构
 
@@ -125,6 +125,7 @@
 | `summary` | `VARCHAR(512)` | 是 | - | 可读操作摘要 |
 | `result` | `VARCHAR(16)` | 否 | - | 执行结果（SUCCESS-成功/FAIL-失败） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -145,6 +146,7 @@
 | `platform_user_id` | `BIGINT` | 否 | - | 平台账号ID |
 | `expires_at` | `TIMESTAMP` | 否 | - | 过期时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -166,6 +168,7 @@
 | `real_name` | `VARCHAR(128)` | 否 | - | 平台账号姓名 |
 | `status` | `VARCHAR(16)` | 否 | - | 平台账号状态（ACTIVE-正常/DISABLED-禁用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -191,6 +194,7 @@
 | `expires_at` | `TIMESTAMP` | 否 | - | 授权到期时间 |
 | `revoked_at` | `TIMESTAMP` | 是 | - | 撤销时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -212,6 +216,7 @@
 | `target_tenant_id` | `BIGINT` | 否 | - | 目标租户ID |
 | `expires_at` | `TIMESTAMP` | 否 | - | 过期时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -240,6 +245,7 @@
 | `max_stores` | `INT` | 是 | - | 允许开通门店数上限 |
 | `max_users` | `INT` | 是 | - | 允许开通用户数上限 |
 | `expired_at` | `TIMESTAMP` | 是 | - | 租户服务到期时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -263,6 +269,7 @@
 | `feature_flags_json` | `JSON` | 是 | - | 功能开关配置JSON |
 | `status` | `VARCHAR(16)` | 否 | - | 套餐状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -295,6 +302,7 @@
 | `actor_type` | `VARCHAR(16)` | 否 | `'HUMAN'` | 操作主体类型（HUMAN-人工/AGENT-代理） |
 | `delegated_by_user_id` | `BIGINT` | 是 | - | 委托人工号（Agent 代理操作时记录） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -322,6 +330,7 @@
 | `next_retry_at` | `TIMESTAMP` | 是 | - | 下次重试时间 |
 | `last_error` | `VARCHAR(512)` | 是 | - | 最近一次失败原因 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -343,6 +352,7 @@
 | `perm_code` | `VARCHAR(128)` | 否 | - | 权限编码 |
 | `perm_name` | `VARCHAR(128)` | 否 | - | 权限名称 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -364,6 +374,7 @@
 | `role_name` | `VARCHAR(128)` | 否 | - | 角色名称 |
 | `data_scope` | `VARCHAR(16)` | 否 | - | 数据范围（ALL_TENANT-全集团/REGION-大区/STORE-门店/SELF-仅本人） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -385,6 +396,7 @@
 | `store_name` | `VARCHAR(128)` | 否 | - | 门店名称 |
 | `status` | `VARCHAR(16)` | 否 | - | 门店状态（OPEN-营业/CLOSED-关闭） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -406,6 +418,7 @@
 | `brand_id` | `BIGINT` | 否 | - | 品牌ID（逻辑关联 mst_brand.id） |
 | `status` | `VARCHAR(32)` | 否 | - | 授权状态（ACTIVE-有效/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -431,6 +444,7 @@
 | `status` | `VARCHAR(16)` | 否 | - | 账号状态（ACTIVE-正常/DISABLED-禁用/RESIGNED-离职） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
 | `token_version` | `INT` | 否 | `1` | 令牌版本号（递增后旧令牌立即失效） |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -452,6 +466,7 @@
 | `role_id` | `BIGINT` | 否 | - | 角色ID |
 | `scope_store_id` | `BIGINT` | 否 | - | 角色生效门店ID（0表示全集团） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -479,6 +494,7 @@
 | `refresh_expires_at` | `TIMESTAMP` | 是 | - | Refresh Token 过期时间 |
 | `revoked_at` | `TIMESTAMP` | 是 | - | 会话撤销时间（登出或强制踢下线） |
 | `last_used_at` | `TIMESTAMP` | 是 | - | 会话最近使用时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -505,6 +521,7 @@
 | `sort_order` | `INT` | 否 | `0` | 展示排序号（越小越靠前） |
 | `status` | `VARCHAR(32)` | 否 | - | 品牌状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -537,6 +554,7 @@
 | `do_not_disturb` | `BOOLEAN` | 否 | `FALSE` | 免打扰或退订标记 |
 | `mobile_hash` | `VARCHAR(128)` | 是 | - | 手机号 HMAC-SHA256 盲索引（精确查重） |
 | `id_card_hash` | `VARCHAR(128)` | 是 | - | 身份证号 HMAC-SHA256 盲索引（精确查重） |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -574,6 +592,7 @@
 | `insurance_expire_at` | `DATE` | 是 | - | 保险到期日期 |
 | `first_reg_date` | `DATE` | 是 | - | 首次登记日期 |
 | `avg_daily_km` | `DECIMAL(8, 2)` | 是 | - | 推算日均里程（公里） |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -602,6 +621,7 @@
 | `size_bytes` | `BIGINT` | 否 | - | 文件大小（字节） |
 | `is_bound` | `BOOLEAN` | 否 | `FALSE` | 是否已绑定业务（防孤儿清理） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -632,6 +652,7 @@
 | `approval_status` | `VARCHAR(32)` | 否 | - | 目录审批状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准） |
 | `status` | `VARCHAR(32)` | 否 | - | SKU状态（ACTIVE-在售/STOP_PURCHASE-停止新采购/INACTIVE-停用下架） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -661,6 +682,7 @@
 | `common_spec_json` | `JSON` | 是 | - | SPU共性规格参数JSON（材质/适配说明等） |
 | `status` | `VARCHAR(32)` | 否 | - | SPU状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -687,6 +709,7 @@
 | `status` | `VARCHAR(32)` | 否 | - | 状态（ACTIVE-生效/INACTIVE-停用） |
 | `updated_by` | `BIGINT` | 否 | - | 最后修改人用户ID |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -709,6 +732,7 @@
 | `supplier_name` | `VARCHAR(128)` | 否 | - | 供应商名称 |
 | `status` | `VARCHAR(16)` | 否 | - | 供应商状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -740,6 +764,7 @@
 | `approval_status` | `VARCHAR(32)` | 否 | - | 目录审批状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准） |
 | `status` | `VARCHAR(32)` | 否 | - | SKU状态（ACTIVE-在售/STOP_PURCHASE-停止新采购/INACTIVE-停用下架） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -766,6 +791,7 @@
 | `segment` | `VARCHAR(32)` | 是 | - | 车辆级别（如A/B/C/D级或紧凑型/中型/中大型） |
 | `status` | `VARCHAR(32)` | 否 | - | SPU状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -791,6 +817,7 @@
 | `address` | `VARCHAR(256)` | 是 | - | 仓库地址 |
 | `status` | `VARCHAR(32)` | 否 | - | 状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -822,6 +849,7 @@
 | `status` | `VARCHAR(32)` | 否 | - | 审批状态（PENDING-待审批/APPROVED-已通过/REJECTED-已驳回/CANCELLED-已取消） |
 | `finished_at` | `TIMESTAMP` | 是 | - | 完成时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 | `cancel_reason` | `VARCHAR(512)` | 是 | - | 撤回/取消/驳回原因 |
 | `cancelled_by` | `BIGINT` | 是 | - | 撤回/取消/驳回操作人ID |
@@ -850,6 +878,7 @@
 | `priority` | `INT` | 否 | `0` | 优先级 |
 | `status` | `VARCHAR(32)` | 否 | - | 状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -876,6 +905,7 @@
 | `comment` | `VARCHAR(512)` | 是 | - | 审批意见 |
 | `acted_at` | `TIMESTAMP` | 是 | - | 审批操作时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -900,6 +930,7 @@
 | `total_amount_cents` | `BIGINT` | 否 | - | 采购总金额（分） |
 | `status` | `VARCHAR(32)` | 否 | - | 采购单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/PARTIAL_RECEIVED-部分收货/COMPLETED-已完成/CANCELLED-已取消） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -925,6 +956,7 @@
 | `unit_price_cents` | `BIGINT` | 否 | - | 采购单价（分） |
 | `status` | `VARCHAR(32)` | 否 | - | 明细状态 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -955,6 +987,7 @@
 | `completed_by` | `BIGINT` | 是 | - | 完成人用户ID |
 | `completed_at` | `TIMESTAMP` | 是 | - | 完成时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -982,6 +1015,7 @@
 | `diff_type` | `VARCHAR(32)` | 否 | - | 差异类型（MATCH-一致/LOSS-盘亏/GAIN-盘盈） |
 | `remark` | `VARCHAR(512)` | 是 | - | 备注 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1011,6 +1045,7 @@
 | `received_at` | `TIMESTAMP` | 是 | - | 调入方收车时间 |
 | `created_by` | `BIGINT` | 否 | - | 创建人用户ID |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1038,6 +1073,7 @@
 | `cost_cents` | `BIGINT` | 否 | `0` | 调拨成本（分） |
 | `status` | `VARCHAR(32)` | 否 | - | 明细状态（DRAFT-草稿/SHIPPED-已发车/RECEIVED-已收车/CANCELLED-已取消） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1066,6 +1102,7 @@
 | `biz_id` | `BIGINT` | 是 | - | 业务ID |
 | `remark` | `VARCHAR(512)` | 是 | - | 备注 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1098,6 +1135,7 @@
 | `delivered_at` | `TIMESTAMP` | 是 | - | 交车时间 |
 | `version` | `INT` | 否 | `0` | 乐观锁版本号 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1130,6 +1168,7 @@
 | `certificate_handed_over` | `BOOLEAN` | 否 | `FALSE` | 合格证是否已移交 |
 | `accounting_period` | `VARCHAR(7)` | 是 | - | 财务入账账期（YYYY-MM，交车时从当前开放账期写入） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1167,6 +1206,7 @@
 | `source_campaign_id` | `BIGINT` | 是 | - | 成交归因活动ID |
 | `referrer_customer_id` | `BIGINT` | 是 | - | 转介绍客户ID |
 | `vehicle_sku_id` | `BIGINT` | 是 | - | 整车SKU ID（期货下单时必填，配车后仍保留） |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1195,6 +1235,7 @@
 | `amount_cents` | `BIGINT` | 否 | - | 金额（分） |
 | `is_gift` | `BOOLEAN` | 否 | - | 是否赠送 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1222,6 +1263,7 @@
 | `actual_cost_cents` | `BIGINT` | 否 | `0` | 实际花费（分） |
 | `status` | `VARCHAR(16)` | 否 | - | 活动状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1252,6 +1294,7 @@
 | `freq_limit_days` | `INT` | 否 | `7` | 频控天数 |
 | `status` | `VARCHAR(16)` | 否 | - | 规则状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1284,6 +1327,7 @@
 | `appointment_id` | `BIGINT` | 是 | - | 生成的维保预约单ID |
 | `completed_at` | `TIMESTAMP` | 是 | - | 任务完成时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1310,6 +1354,7 @@
 | `channel_type` | `VARCHAR(32)` | 否 | - | 渠道类型（ONLINE_MEDIA-线上垂媒/SHORT_VIDEO-短视频/WALK_IN-自然进店/REFERRAL-老客转介绍/OFFLINE_EVENT-线下活动/OEM_ASSIGN-厂家下发） |
 | `status` | `VARCHAR(16)` | 否 | - | 渠道状态（ACTIVE-启用/INACTIVE-停用） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1345,6 +1390,7 @@
 | `converted_order_id` | `BIGINT` | 是 | - | 转成交的销售订单ID |
 | `lost_reason` | `VARCHAR(512)` | 是 | - | 战败原因 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1372,6 +1418,7 @@
 | `content` | `VARCHAR(1024)` | 否 | - | 跟进内容 |
 | `next_follow_at` | `TIMESTAMP` | 是 | - | 下次跟进时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1394,6 +1441,7 @@
 | `biz_key` | `VARCHAR(128)` | 否 | - | 业务幂等键 |
 | `processed_at` | `TIMESTAMP` | 否 | - | 处理完成时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1425,6 +1473,7 @@
 | `status` | `VARCHAR(32)` | 否 | - | 预约状态（CONFIRMED-已确认/ARRIVED-已到店/CANCELLED-已取消/NO_SHOW-未到店） |
 | `reception_id` | `BIGINT` | 是 | - | 到店后转接车环检单ID |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1455,6 +1504,7 @@
 | `fail_reason` | `VARCHAR(512)` | 是 | - | 失败或拦截原因 |
 | `sent_at` | `TIMESTAMP` | 是 | - | 发送时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1481,6 +1531,7 @@
 | `reopen_approval_id` | `BIGINT` | 是 | - | 反关账审批实例ID |
 | `reopen_reason` | `VARCHAR(512)` | 是 | - | 反关账原因 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1522,6 +1573,7 @@
 | `action_reason` | `VARCHAR(512)` | 是 | - | 作废或重开原因 |
 | `action_period` | `VARCHAR(7)` | 是 | - | 红冲或作废动作账期（YYYY-MM） |
 | `external_action_no` | `VARCHAR(128)` | 是 | - | 外部红字或作废凭证号 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1554,6 +1606,7 @@
 | `paid_amount_cents` | `BIGINT` | 否 | `0` | 已付款金额（分） |
 | `status` | `VARCHAR(32)` | 否 | - | 应付状态（UNPAID-未付/PARTIAL_PAID-部分付款/PAID-已付清/CLOSED-已关闭） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1587,6 +1640,7 @@
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
 | `payable_id` | `BIGINT` | 是 | - | 关联应付单ID |
 | `voucher_file_id` | `BIGINT` | 是 | - | 线下回单文件ID |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1618,6 +1672,7 @@
 | `accounting_period` | `VARCHAR(7)` | 是 | - | 财务入账账期（YYYY-MM） |
 | `payable_id` | `BIGINT` | 是 | - | 关联应付单ID |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1648,6 +1703,7 @@
 | `received_cents` | `BIGINT` | 否 | - | 已收金额（分） |
 | `status` | `VARCHAR(32)` | 否 | - | 应收状态（UNPAID-未收/PARTIAL_PAID-部分收款/PAID-已结清/REFUNDED-已退款/CLOSED-已关闭） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1678,6 +1734,7 @@
 | `status` | `VARCHAR(32)` | 否 | - | 对账状态（MATCHED-一致/HAS_DIFF-有差异/RESOLVED-差异已处理） |
 | `created_by` | `BIGINT` | 否 | - | 生成人用户ID |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1710,6 +1767,7 @@
 | `handled_by` | `BIGINT` | 是 | - | 处理人用户ID |
 | `handled_at` | `TIMESTAMP` | 是 | - | 处理时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1745,6 +1803,7 @@
 | `biz_id` | `BIGINT` | 否 | `0` | 退款业务单据ID |
 | `pay_channel` | `VARCHAR(32)` | 否 | `'BANK_TRANSFER'` | 退款支付渠道 |
 | `created_by` | `BIGINT` | 否 | `0` | 发起退款申请的用户ID |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1777,6 +1836,7 @@
 | `biz_id` | `BIGINT` | 是 | - | 业务ID |
 | `remark` | `VARCHAR(512)` | 是 | - | 备注 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间（仅落库时间） |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1807,6 +1867,7 @@
 | `signed_file_id` | `BIGINT` | 是 | - | 签署完成文件ID（逻辑引用 mst_file_object.id，不建物理外键） |
 | `signed_at` | `TIMESTAMP` | 是 | - | 签署完成时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1841,6 +1902,7 @@
 | `approval_instance_id` | `BIGINT` | 是 | - | 采购审批实例ID |
 | `created_by` | `BIGINT` | 是 | - | 创建人用户ID |
 | `freight_allocated_cents` | `BIGINT` | 否 | `0` | 已分摊运费（分） |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1868,6 +1930,7 @@
 | `tax_included_price_cents` | `BIGINT` | 否 | - | 含税单价（分） |
 | `tax_excluded_price_cents` | `BIGINT` | 否 | - | 不含税单价（分） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1894,6 +1957,7 @@
 | `received_by` | `BIGINT` | 否 | - | 收货人用户ID |
 | `received_at` | `TIMESTAMP` | 否 | - | 收货时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1921,6 +1985,7 @@
 | `unit_cost_cents` | `BIGINT` | 否 | - | 不含税入库单价含运费分摊（分） |
 | `batch_id` | `BIGINT` | 否 | - | 生成FIFO批次ID |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1948,6 +2013,7 @@
 | `total_payable_reduction_cents` | `BIGINT` | 否 | `0` | 冲减应付金额（分） |
 | `created_by` | `BIGINT` | 否 | - | 操作人用户ID |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -1976,6 +2042,7 @@
 | `freight_per_unit_cents` | `BIGINT` | 否 | `0` | 每单位运费分摊（分） |
 | `payable_reduction_cents` | `BIGINT` | 否 | - | 本行冲减应付金额（分） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2006,6 +2073,7 @@
 | `is_frozen` | `BOOLEAN` | 否 | `FALSE` | 是否盘点冻结 |
 | `version` | `INT` | 否 | `0` | 乐观锁版本号 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2036,6 +2104,7 @@
 | `unit_cost_cents` | `BIGINT` | 否 | - | 不含税入库单价含运费分摊（分） |
 | `received_at` | `TIMESTAMP` | 否 | - | 入库时间（FIFO 排序键） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2070,6 +2139,7 @@
 | `ref_txn_id` | `BIGINT` | 是 | - | 关联原流水ID（退料回冲原领料流水） |
 | `biz_no` | `VARCHAR(64)` | 是 | - | 业务单号 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2097,6 +2167,7 @@
 | `diff_cost_cents` | `BIGINT` | 是 | - | FIFO 核销差异成本（分） |
 | `remark` | `VARCHAR(512)` | 是 | - | 备注 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2124,6 +2195,7 @@
 | `status` | `VARCHAR(32)` | 否 | - | 盘点单状态（IN_PROGRESS-盘点中/PENDING_APPROVAL-待审批/COMPLETED-已完成/CANCELLED-已取消） |
 | `finished_at` | `TIMESTAMP` | 是 | - | 盘点完成时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2151,6 +2223,7 @@
 | `status` | `VARCHAR(32)` | 否 | - | 调拨单状态（DRAFT-草稿/APPROVED-已批准/SHIPPED-已发出/RECEIVED-已收货/CANCELLED-已取消） |
 | `total_cost_cents` | `BIGINT` | 否 | `0` | 调拨总成本（分） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2179,6 +2252,7 @@
 | `total_cost_cents` | `BIGINT` | 否 | `0` | 调拨总成本（分） |
 | `from_batch_id` | `BIGINT` | 是 | - | 调出源批次ID |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2211,6 +2285,7 @@
 | `customer_complaint` | `VARCHAR(512)` | 是 | - | 客户故障/需求描述 |
 | `status` | `VARCHAR(32)` | 否 | - | 接车单状态（DRAFT-草稿/CONVERTED-已转工单/CANCELLED-已取消） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2255,6 +2330,7 @@
 | `settled_at` | `TIMESTAMP` | 是 | - | 结算完成时间 |
 | `closed_at` | `TIMESTAMP` | 是 | - | 工单关闭时间 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2290,6 +2366,7 @@
 | `technician_id` | `BIGINT` | 是 | - | 施工技师用户ID |
 | `status` | `VARCHAR(32)` | 否 | `'PENDING'` | 工时明细状态（PENDING-待施工/COMPLETED-已完工） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2324,6 +2401,7 @@
 | `is_addendum` | `BOOLEAN` | 否 | `FALSE` | 是否增项 |
 | `addendum_confirmed` | `BOOLEAN` | 否 | `TRUE` | 增项是否已确认 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2353,6 +2431,7 @@
 | `invoice_red_flush_note` | `VARCHAR(512)` | 是 | - | 发票红冲/作废凭证说明 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
 | `completed_at` | `TIMESTAMP` | 是 | - | 完成时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2385,6 +2464,7 @@
 | `reversal_supplement_cents` | `BIGINT` | 否 | `0` | 反结算补收金额（分） |
 | `part_outbound_cost_cents` | `BIGINT` | 否 | `0` | 当日配件出库FIFO成本（分） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2421,6 +2501,7 @@
 | `care_appointed_count` | `INT` | 否 | `0` | 当日到期转预约任务数 |
 | `care_appointed_arrived_count` | `INT` | 否 | `0` | 当日到期预约且已到店任务数 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2456,6 +2537,7 @@
 | `cert_pledged_count` | `INT` | 否 | `0` | 合格证质押台数 |
 | `stock_purchase_cost_cents` | `BIGINT` | 否 | `0` | 在库采购成本占用总额（分） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2490,6 +2572,7 @@
 | `delivery_cycle_count` | `INT` | 否 | `0` | 当日交车周期统计台数（分母） |
 | `refund_order_count` | `INT` | 否 | `0` | 当日退订订单数 |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：
@@ -2529,6 +2612,7 @@
 | `invoice_count` | `INT` | 否 | `0` | 当期开票台数 |
 | `invoice_amount_cents` | `BIGINT` | 否 | `0` | 当期开票金额（分） |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
 
 索引与约束：

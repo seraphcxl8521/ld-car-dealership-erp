@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 决策日期：2026-12-17
-- 最近更新：2026-12-20
+- 最近更新：2026-12-21
 - 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-001](001-modular-monolith-and-multi-tenancy.md)、[ADR-002](002-external-integrations-and-outbox.md)、[SECURITY.md](../SECURITY.md)
 - 与生成物的关系：本文是数据库领域模型设计权威文档；Flyway SQL 迁移脚本落地后，物理表结构快照以自动生成的 [db-schema.md](../generated/db-schema.md) 为准。
 
@@ -49,6 +49,12 @@
 - `updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'`
 
 数据库层通过 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 保证直接 SQL 写入与更新时自动维护；应用层通过 MyBatis-Plus `ErpMetaObjectHandler`（`insertFill` 填充 `createdAt` 与 `updatedAt`，`updateFill` 刷新 `updatedAt`）配合实体 `@TableField(fill = FieldFill.INSERT)` / `@TableField(fill = FieldFill.INSERT_UPDATE)` 形成 ORM 兜底。不可变账本/流水/审计表在只追加、无更新时 `created_at` 与 `updated_at` 两值一致。该约束由 `SchemaInitIntegrationTest` 对全库 84 张业务表逐表门禁校验。
+
+**统一预留扩展字段硬约束（全库零例外）**：全库所有业务表（含平台表、主数据、单据、明细、关联表以及不可变流水/审计表）均必须包含可空 `extra_json`（预留扩展JSON），统一列定义如下：
+
+- `extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）'`
+
+该列当前仅作为数据库结构预留，**无实体、Mapper、API 或前端读写契约**；`NULL` 表示未使用，现有 `feature_flags_json`、`payload_json`、`spec_json` 等专用 JSON 列继续按原用途使用，不合并、不替换。未来启用前须先明确业务语义、校验、权限与审计；不可变账本/流水/审计表的 `extra_json` 同样不得通过 `UPDATE` 修改。该约束由 `SchemaInitIntegrationTest` 对全库业务表及新增迁移后的最终 schema 强制门禁校验；当前基线 84 张表均已包含该列，后续新建表必须遵守。
 
 - **A. 可变业务/档案表（支持逻辑删除 + 乐观锁）**：
   - `id BIGINT UNSIGNED PRIMARY KEY`（主键ID，Snowflake/TSID）
@@ -443,7 +449,7 @@ erDiagram
 
 1. **Flyway 初始化基线与迁移基线分界原则**：
    - **首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**。压平只允许发生在未发布阶段，且必须验证压平前后全库表/列/索引结构 100% 等价、demo 种子数据逐行一致。
-   - 当前尚无已部署的 MySQL 存量库，最终模型已压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（84 张业务表按业务域分节，一步到位 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`，0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 84 张表均含 `created_at`/`updated_at` 及中文表/列注释）；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。
+   - 当前尚无已部署的 MySQL 存量库，最终模型已压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（84 张业务表按业务域分节，一步到位 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`，0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 84 张表均含 `created_at`/`updated_at`、可空 `extra_json` 及中文表/列注释）；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。
    - 此前 V2~V20 的售后、租户品牌、平台运营、审批引擎、配件运营/采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与审计时间戳统一迁移已全部压平并入 `V1`，`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`。首次生产发布后的结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`，绝不再修改已发布的 `V1`。
 2. **ADR-007 决策落地（当前基线）**：不保留 V1→V2 升级链，直接固化 O-1 ~ O-6 的最终结构：
    - 目录与品牌：建立 `mst_brand` → `mst_vehicle_spu` → `mst_vehicle_sku` 与 `mst_part_spu` → `mst_part_sku` 单树，并保留 `sys_store_brand` 门店授权关系；旧 `mst_vehicle_model` / `model_id` 不再存在；
