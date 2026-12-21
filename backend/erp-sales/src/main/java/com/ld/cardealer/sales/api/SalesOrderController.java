@@ -6,6 +6,7 @@ import com.ld.cardealer.sales.domain.SalesOrder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,6 +46,12 @@ public class SalesOrderController {
     @PostMapping("/{orderId}/sign")
     public ApiResponse<SalesOrder> sign(@PathVariable long orderId) {
         return ApiResponse.ok(salesOrderService.sign(orderId));
+    }
+
+    @PutMapping("/{orderId}/price")
+    public ApiResponse<SalesOrder> updatePrice(@PathVariable long orderId,
+                                               @RequestBody SalesOrderService.PriceChangeRequest request) {
+        return ApiResponse.ok(salesOrderService.updatePrice(orderId, request));
     }
 
     @PostMapping("/{orderId}/allocate-vehicle")

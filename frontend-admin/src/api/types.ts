@@ -584,3 +584,40 @@ export interface IamUser {
   store_name?: string
   roles: Array<{ role_id: string; role_code: string; role_name: string; scope_store_id: string }>
 }
+
+export interface AuditFieldDiff {
+  field: string
+  label?: string
+  before?: string | null
+  after?: string | null
+}
+
+export interface AuditLogView {
+  id: string
+  tenantId: string
+  storeId: string
+  category: string
+  riskLevel: string
+  operatorId: string
+  operatorName: string
+  action: string
+  targetType?: string
+  targetId?: string
+  bizNo?: string
+  vin?: string
+  summary?: string
+  result: string
+  actorType?: string
+  delegatedByUserId?: string
+  clientIp?: string
+  traceId?: string
+  changedFields: AuditFieldDiff[]
+  createdAt: string
+}
+
+export interface AuditLogPage {
+  items: AuditLogView[]
+  total: number
+  page: number
+  size: number
+}

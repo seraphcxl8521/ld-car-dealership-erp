@@ -3,6 +3,8 @@ package com.ld.cardealer.analytics.application.summary;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.analytics.infrastructure.readmodel.AnalyticsReadModelMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.slf4j.Logger;
@@ -32,12 +34,15 @@ public class AnalyticsSummaryService {
     private final JdbcTemplate jdbcTemplate;
     private final AnalyticsReadModelMapper readModelMapper;
     private final com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache analyticsCache;
+    private final AuditService auditService;
 
     public AnalyticsSummaryService(JdbcTemplate jdbcTemplate, AnalyticsReadModelMapper readModelMapper,
-                                   com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache analyticsCache) {
+                                   com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache analyticsCache,
+                                   AuditService auditService) {
         this.jdbcTemplate = jdbcTemplate;
         this.readModelMapper = readModelMapper;
         this.analyticsCache = analyticsCache;
+        this.auditService = auditService;
     }
 
     @Scheduled(cron = "${erp.analytics.daily-cron:0 30 1 * * *}", zone = "Asia/Shanghai")
@@ -76,6 +81,13 @@ public class AnalyticsSummaryService {
         refreshDailyCrmFunnel(current.tenantId(), effectiveStoreId, date);
         refreshMonthlyFinance(current.tenantId(), effectiveStoreId, accountingPeriod);
         analyticsCache.evictTenant(current.tenantId());
+        auditService.record("WRITE", "ANALYTICS_MANUAL_RECALC", "ANALYTICS_SUMMARY", null,
+                accountingPeriod, null,
+                "Manual analytics recalculation for store " + effectiveStoreId + " date " + date,
+                "SUCCESS", "HIGH",
+                List.of(AuditFieldDiff.of("storeId", "重算门店", effectiveStoreId, effectiveStoreId),
+                        AuditFieldDiff.of("statDate", "统计日期", date, date),
+                        AuditFieldDiff.of("accountingPeriod", "会计期间", accountingPeriod, accountingPeriod)));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tenantId", current.tenantId());
         result.put("storeId", effectiveStoreId);

@@ -15,6 +15,7 @@
 | [006-ecs-oss-docker-production-topology.md](006-ecs-oss-docker-production-topology.md) | Accepted | 双 ECS + OSS 全容器化生产部署拓扑与平滑演进路径 | 2026-12-18 |
 | [007-domain-ontology-and-agent-readiness.md](007-domain-ontology-and-agent-readiness.md) | Accepted | 领域本体模型（含商品目录与品牌六类对象）、模型体检约束与 Agent 语义层基线 | 2026-12-19 |
 | [008-data-analytics-and-read-model.md](008-data-analytics-and-read-model.md) | Accepted | 数据分析模块（`erp-analytics`）只读聚合例外、混合计算与 `ana_*` 轻读模型架构 | 2026-12-20 |
+| [009-hr-org-attendance-and-performance.md](009-hr-org-attendance-and-performance.md) | Accepted | 人力组织、外部考勤同步与员工绩效模块（`erp-hr`）架构与跨模块边界 | 2026-12-21 |
 
 ## 状态约定
 

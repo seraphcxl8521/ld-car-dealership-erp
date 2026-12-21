@@ -1,22 +1,40 @@
 # Quality Score
 
 > 职责：给出可核查的质量基线、验证证据和已知缺口，不用主观打分掩盖未验证状态。
-> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；首次发布前已将全部历史增量压平为单一 `V1` 基线，共 84 张业务表按业务域分节、0 物理外键、0 `AUTO_INCREMENT`、中文表/列注释完整，全库 84 张业务表均统一具备非空 `created_at` 与 `updated_at`（DB 默认值 + `ON UPDATE CURRENT_TIMESTAMP` + ErpMetaObjectHandler 双兜底）及可空预留扩展列 `extra_json`；Phase 3B-1 已新增第 13 个后端模块 `erp-analytics`（3 张 `ana_*` 表、经营/财务分析、事件与定时重算、缓存防串权、CSV 审计导出、白名单查询契约）与 PC 看板；Phase 3B-2 已扩展至 5 张 `ana_*` 表并补齐售后维保/配件 FIFO 分析、CRM 获客/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析及 5 Tab PC 看板；完整 MySQL 业务 E2E 和部分异常场景仍待补（更新日期：2026-12-21）。
+> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；首次发布前已将全部历史增量压平为单一 `V1` 基线，共 94 张业务表按业务域分节、0 物理外键、0 `AUTO_INCREMENT`、中文表/列注释完整，全库 94 张业务表均统一具备非空 `created_at` 与 `updated_at`（DB 默认值 + `ON UPDATE CURRENT_TIMESTAMP` + ErpMetaObjectHandler 双兜底）及可空预留扩展列 `extra_json`；Phase 3B-1 已新增第 13 个后端模块 `erp-analytics`（3 张 `ana_*` 表、经营/财务分析、事件与定时重算、缓存防串权、CSV 审计导出、白名单查询契约）与 PC 看板；Phase 3B-2 已扩展至 5 张 `ana_*` 表并补齐售后维保/配件 FIFO 分析、CRM 获客/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析及 5 Tab PC 看板；`erp-hr` 人力组织、钉钉/企微考勤同步、考勤人工修正防覆盖与月度锁定、混合绩效考核与 `HR_PERFORMANCE` 定档审批已落地（10 张 `hr_*` 表、14 个后端模块）；完整 MySQL 业务 E2E 和部分异常场景仍待补（更新日期：2026-12-21）。
 
 ## 当前基线
 
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing | 后端 99 个测试通过（25 个测试类，含 `SchemaInitIntegrationTest` 6 项覆盖单一 `V1` 基线静态门禁（0 `ALTER TABLE` / 0 物理外键 / 0 `AUTO_INCREMENT` / 84 表精确审计列定义与 `extra_json` 定义）、全库 84 表审计列与 `extra_json` 门禁、common/demo 表结构 0 差异、demo 仅 1 条 `V1__demo_init.sql` 与 prod 仅 1 条 `V1__init_schema.sql` 及 `ErpMetaObjectHandler` 行为；`Phase3BDataAnalyticsIntegrationTest` 9 项覆盖 AC-1~AC-6、白名单查询、缓存防串权与架构守卫；`Phase3B2AftersalesCrmAnalyticsIntegrationTest` 4 项覆盖售后/CRM 指标口径、成本裁剪、CRM SELF 隔离、下钻、CSV 审计、白名单与汇总重算幂等）；前端 21 个单测；Playwright E2E 22 条（含扩展后的 `analytics.spec.ts` 5 条，已由 `make verify-e2e` 实测通过） |
+| 自动化测试 | Passing | 后端 105 个测试通过（26 个测试类，含 `SchemaInitIntegrationTest` 6 项覆盖单一 `V1` 基线静态门禁（0 `ALTER TABLE` / 0 物理外键 / 0 `AUTO_INCREMENT` / 94 表精确审计列定义与 `extra_json` 定义）、全库 94 表审计列与 `extra_json` 门禁、common/demo 表结构 0 差异、demo 仅 1 条 `V1__demo_init.sql` 与 prod 仅 1 条 `V1__init_schema.sql` 及 `ErpMetaObjectHandler` 行为；`HrAttendancePerformanceIntegrationTest` 6 项覆盖 AC-1~AC-5、单元测试与模块依赖边界；`Phase3BDataAnalyticsIntegrationTest` 9 项覆盖 AC-1~AC-6；`Phase3B2AftersalesCrmAnalyticsIntegrationTest` 4 项）；前端 21 个单测；Playwright E2E 22 条（既有回归） |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；路由动态 `import()` 与手动 vendor 分包已落地，Vite >500 kB 告警已消除 |
-| 数据与 schema 一致性 | Passing | H2 Flyway 当前在单一 `V1` 基线上通过（84 张业务表，按业务域分节；0 条 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`；全库 84 表 `created_at`/`updated_at` 均 NOT NULL 且默认 `CURRENT_TIMESTAMP`、`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP`，均含可空 `extra_json JSON` 且注释为预留扩展JSON；`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`）；`docs/generated/db-schema.md` 已由 84 表基线重生成；MySQL 8.0.46 的 35 表 V1 验证是早先记录，压平后的 84 表单一 `V1` 尚未重跑 MySQL |
+| 数据与 schema 一致性 | Passing | H2 Flyway 当前在单一 `V1` 基线上通过（94 张业务表，按业务域分节；0 条 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`；全库 94 表 `created_at`/`updated_at` 均 NOT NULL 且默认 `CURRENT_TIMESTAMP`、`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP`，均含可空 `extra_json JSON` 且注释为预留扩展JSON；`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`）；`docs/generated/db-schema.md` 已由 94 表基线重生成；MySQL 8.0.46 的 35 表 V1 验证是早先记录，压平后的 94 表单一 `V1` 尚未重跑 MySQL |
 | 安全与隐私 | Baseline | Phase 1B 已落地 JWT/Refresh Token、登出黑名单、`token_version` 秒级踢下线、登录 5 次失败锁定 15 分钟、滑动窗口限流、Redis/内存双模式锁与状态存储、PII AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；已补 8 项安全集成测试。生产 Redis 真实实例压测、AJ-Captcha 与高敏配额未完成 |
 | 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
 | 体验与无障碍 | Passing | 2026-12-19 完成明暗主题、1024/720px 响应式、39 组页面/主题自动化文本对比度检查（0 失败）、键盘焦点走查与 axe-core WCAG 2.2 AA 自动化审计（过渡结束后 0 violations）；屏幕阅读器人工走查未做 |
 | 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次更新 AGENTS.md、README.md、README-DEMO.md、docs/RELIABILITY.md、ADR-003 与 core-beliefs（迁移基线分界原则：首次生产发布前可压平回单一 `V1`，发布后严禁修改既有 `V1` 及任何已发布迁移） |
 
 ## 验证记录
+
+```text
+Date: 2026-12-21
+Commit: working tree (erp-hr implementation and 94-table baseline)
+Checks:
+- make verify-backend
+- make verify-frontend
+- bash scripts/generate-db-schema.sh
+Result: passed — backend 26 test classes / 105 tests (0 failures, 0 errors); frontend vue-tsc + vite build passed; db-schema regenerated for 94 tables; HrAttendancePerformanceIntegrationTest 6/6 passed covering AC-1~AC-5 and module dependency boundaries
+Scope:
+- db: added 10 hr_* tables to single V1 baseline, registered in DataTableRegistry, regenerated demo baseline and db-schema, added HR roles/users/permissions/demo data
+- backend: added erp-hr module, PerformanceMetricProvider SPI, EmployeeResignedEvent, IAM resignation listener, HR roles in provisioning, HR performance approval guard/listener
+- frontend: added HR org/attendance/performance pages and role-gated menu
+Unverified / failing:
+- Real DingTalk/WeCom HTTP calls require enterprise credentials (skeleton + Mock adapter verified)
+- MySQL 8 empty-database migration for the collapsed 94-table V1 was not re-run in this pass
+- Playwright browser E2E was not re-run for the new HR pages
+```
 
 ```text
 Date: 2026-12-21

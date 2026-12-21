@@ -6,6 +6,7 @@ import { api } from '../../api/client'
 import type {
   AftLaborCatalogItem,
   AftWorkOrderDetail,
+  AuditLogView,
   PaymentOrder,
 } from '../../api/types'
 import { useSessionStore } from '../../stores/session'
@@ -18,6 +19,7 @@ const router = useRouter()
 const session = useSessionStore()
 const detail = ref<AftWorkOrderDetail | null>(null)
 const laborCatalog = ref<AftLaborCatalogItem[]>([])
+const timeline = ref<AuditLogView[]>([])
 const busy = ref(false)
 const woId = route.params.id as string
 const addendum = reactive({
@@ -54,6 +56,13 @@ const pendingCashier = ref<PaymentOrder | null>(null)
 async function load() {
   detail.value = await api<AftWorkOrderDetail>(`/api/aftersales/work-orders/${woId}`)
   pendingCashier.value = null
+  try {
+    timeline.value = await api<AuditLogView[]>(
+      `/api/audit-logs/target?targetType=WORK_ORDER&targetId=${woId}`,
+    )
+  } catch {
+    timeline.value = []
+  }
 }
 
 async function run(action: () => Promise<unknown>, success: string) {
@@ -558,6 +567,31 @@ onMounted(async () => {
           </el-table>
           <p v-else class="note">暂无反结算记录。</p>
         </el-card>
+
+        <el-card class="section">
+          <template #header>操作时间轴</template>
+          <el-timeline v-if="timeline.length" class="audit-timeline">
+            <el-timeline-item
+              v-for="row in timeline"
+              :key="row.id"
+              :timestamp="row.createdAt"
+              :type="row.result === 'FAIL' || row.riskLevel === 'HIGH' ? 'danger' : 'primary'"
+              placement="top"
+            >
+              <div class="audit-line">
+                <strong>{{ row.action }}</strong>
+                <span>{{ row.operatorName }}</span>
+              </div>
+              <p class="note">{{ row.summary || '-' }}</p>
+              <ul v-if="row.changedFields?.length" class="diff-list">
+                <li v-for="diff in row.changedFields" :key="diff.field">
+                  {{ diff.label || diff.field }}：{{ diff.before ?? '-' }} → {{ diff.after ?? '-' }}
+                </li>
+              </ul>
+            </el-timeline-item>
+          </el-timeline>
+          <p v-else class="note">暂无操作记录。</p>
+        </el-card>
       </el-col>
     </el-row>
   </div>
@@ -639,6 +673,25 @@ h2 {
   gap: var(--space-2);
   margin-top: var(--space-3);
   flex-wrap: wrap;
+}
+.audit-timeline {
+  padding-left: 4px;
+}
+.audit-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--font-size-sm);
+}
+.audit-line span {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+.diff-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 @media (max-width: 1024px) {

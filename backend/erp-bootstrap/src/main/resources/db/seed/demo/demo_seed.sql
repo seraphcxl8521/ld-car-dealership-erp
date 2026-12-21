@@ -657,3 +657,110 @@ VALUES
     (9964, 1001, 1101, DATE '2026-12-10', 8103, 8201, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, TIMESTAMP '2026-12-10 23:00:00', TIMESTAMP '2026-12-10 23:00:00'),
     (9965, 1001, 1101, DATE '2026-12-12', 8103, 8201, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, TIMESTAMP '2026-12-12 23:00:00', TIMESTAMP '2026-12-12 23:00:00'),
     (9966, 1001, 1102, DATE '2026-11-16', 8104, 8291, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, TIMESTAMP '2026-11-16 23:00:00', TIMESTAMP '2026-11-16 23:00:00');
+
+-- ---------------------------------------------------------------------------
+-- HR 人力组织、考勤与绩效演示数据（租户 1001，门店 1101/1102）
+-- ---------------------------------------------------------------------------
+
+INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_at, updated_at) VALUES
+    (2021, 1001, 'HR_ADMIN', '集团人事主管', 'ALL_TENANT', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2022, 1001, 'STORE_HR', '门店人事专员', 'STORE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO sys_permission (id, tenant_id, perm_code, perm_name, created_at, updated_at) VALUES
+    (2921, 1001, 'hr:department:view', '查看部门', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2922, 1001, 'hr:department:manage', '管理部门', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2923, 1001, 'hr:employee:view', '查看员工档案', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2924, 1001, 'hr:employee:manage', '管理员工档案', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2925, 1001, 'hr:sync:view', '查看同步配置与日志', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2926, 1001, 'hr:sync:manage', '配置并触发同步', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2927, 1001, 'hr:attendance:view', '查看考勤', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2928, 1001, 'hr:attendance:adjust', '修正考勤', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2929, 1001, 'hr:attendance:lock', '锁定考勤月度', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2930, 1001, 'hr:attendance:unlock', '解锁考勤月度', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2931, 1001, 'hr:performance:view', '查看绩效', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2932, 1001, 'hr:performance:plan', '管理考核方案', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2933, 1001, 'hr:performance:evaluate', '绩效评分与发起', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2934, 1001, 'hr:performance:approve', '绩效定档审批', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO sys_permission (id, tenant_id, perm_code, perm_name, created_at, updated_at) VALUES
+    (2901, 1001, 'audit:log:view', '查看操作审计日志', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2902, 1002, 'audit:log:view', '查看操作审计日志', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at, updated_at) VALUES
+    (3021, 1001, 'hradmin-a', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '林人事', 1101, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (3022, 1001, 'storehr-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '周人事', 1101, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALUES
+    (3121, 1001, 3021, 2021, 0),
+    (3122, 1001, 3022, 2022, 1101);
+
+INSERT INTO apr_rule (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at, updated_at) VALUES
+    (8020, 1001, 0, 'HR_PERFORMANCE', '绩效定档审批（门店总经理）', NULL,
+     '[{"step":1,"role":"STORE_GM"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_department (id, tenant_id, store_id, parent_id, tree_path, dept_code, dept_name, manager_employee_id, ext_dept_id, sort_order, status, created_at, updated_at) VALUES
+    (20001, 1001, 0, 0, '/20001', 'GROUP_HR', '集团人力资源部', 5201, 'D-GROUP-HR', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20002, 1001, 0, 0, '/20002', 'GROUP_FIN', '集团财务部', NULL, 'D-GROUP-FIN', 2, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20003, 1001, 1101, 0, '/20003', 'A1_SHOWROOM', 'A1 展厅销售部', 5101, 'D-A1-SALES', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20004, 1001, 1101, 0, '/20004', 'A1_AFTERSALES', 'A1 售后车间', 5102, 'D-A1-AFT', 2, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20005, 1001, 1101, 20004, '/20004/20005', 'A1_AFT_TECH', 'A1 维修技师组', 5102, 'D-A1-AFT-TECH', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20006, 1001, 1101, 0, '/20006', 'A1_HR', 'A1 门店人事部', 5202, 'D-A1-HR', 3, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20007, 1001, 1102, 0, '/20007', 'A2_SHOWROOM', 'A2 展厅销售部', NULL, 'D-A2-SALES', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_employee (id, tenant_id, store_id, department_id, user_id, employee_no, employee_name, mobile_masked, mobile_encrypted, job_title, employment_status, hire_date, resign_date, ext_user_id, created_at, updated_at) VALUES
+    (5101, 1001, 1101, 20003, 3002, 'EMP-A1-001', '李销售', '138****2001', NULL, '销售顾问', 'ACTIVE', DATE '2024-03-01', NULL, 'U-A1-SALES', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5102, 1001, 1101, 20004, 3012, 'EMP-A1-002', '吴技师', '138****2002', NULL, '维修技师', 'ACTIVE', DATE '2023-06-15', NULL, 'U-A1-TECH', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5103, 1001, 1101, 20003, NULL, 'EMP-A1-003', '赵技师', '138****2003', NULL, '售后技师（无账号）', 'PROBATION', DATE '2026-10-08', NULL, 'U-A1-TECH2', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5104, 1001, 1101, 20006, 3022, 'EMP-A1-004', '周人事', '138****2004', NULL, '门店人事专员', 'ACTIVE', DATE '2024-01-10', NULL, 'U-A1-HR', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5105, 1001, 1101, 20003, 3018, 'EMP-A1-005', 'A1 展厅经理', '138****2005', NULL, '展厅经理', 'ACTIVE', DATE '2022-05-20', NULL, 'U-A1-MGR', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5106, 1001, 1101, 20003, 3005, 'EMP-A1-006', '张店总', '138****2006', NULL, '门店总经理', 'ACTIVE', DATE '2021-01-05', NULL, 'U-A1-GM', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5107, 1001, 1102, 20007, 3016, 'EMP-A2-001', 'A2 库管', '138****2007', NULL, '库管', 'ACTIVE', DATE '2024-04-01', NULL, 'U-A2-KEEPER', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5201, 1001, 1101, 20001, 3021, 'EMP-G-001', '林人事', '138****2101', NULL, '集团人事主管', 'ACTIVE', DATE '2022-02-01', NULL, 'U-G-HR', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_ext_sync_config (id, tenant_id, provider_type, corp_id, app_key, app_secret_encrypted, sync_enabled, auto_sync_cron, last_sync_at, created_at, updated_at) VALUES
+    (21001, 1001, 'MOCK', 'CORP-A1-DEMO', 'ding-demo-key', NULL, FALSE, '0 2 * * *', TIMESTAMP '2026-12-20 02:00:00', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_ext_sync_log (id, tenant_id, store_id, provider_type, sync_type, start_date, end_date, status, total_count, success_count, failed_count, skipped_adjusted_count, error_summary, triggered_by, triggered_by_user_id, started_at, finished_at, created_at, updated_at) VALUES
+    (22001, 1001, 1101, 'MOCK', 'ATTENDANCE', DATE '2026-12-01', DATE '2026-12-10', 'SUCCESS', 60, 60, 0, 0, NULL, 'DEMO_SEED', 3021, TIMESTAMP '2026-12-20 02:00:00', TIMESTAMP '2026-12-20 02:01:00', TIMESTAMP '2026-12-20 02:00:00', TIMESTAMP '2026-12-20 02:01:00');
+
+INSERT INTO hr_attendance_daily (id, tenant_id, store_id, department_id, employee_id, work_date, attendance_status, late_minutes, early_leave_minutes, leave_type, leave_hours, overtime_hours, work_day_value, source_type, raw_snapshot_json, adjust_status, adjust_reason, adjusted_by, adjusted_at, created_at, updated_at) VALUES
+    (23001, 1001, 1101, 20003, 5101, DATE '2026-12-01', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23002, 1001, 1101, 20003, 5101, DATE '2026-12-02', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23003, 1001, 1101, 20003, 5101, DATE '2026-12-03', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23004, 1001, 1101, 20003, 5101, DATE '2026-12-04', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23005, 1001, 1101, 20003, 5101, DATE '2026-12-05', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23006, 1001, 1101, 20003, 5101, DATE '2026-12-08', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23007, 1001, 1101, 20003, 5101, DATE '2026-12-09', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23008, 1001, 1101, 20003, 5101, DATE '2026-12-10', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23011, 1001, 1101, 20004, 5102, DATE '2026-12-01', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23012, 1001, 1101, 20004, 5102, DATE '2026-12-02', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23013, 1001, 1101, 20004, 5102, DATE '2026-12-03', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23014, 1001, 1101, 20004, 5102, DATE '2026-12-04', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23015, 1001, 1101, 20004, 5102, DATE '2026-12-05', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23016, 1001, 1101, 20004, 5102, DATE '2026-12-08', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23017, 1001, 1101, 20004, 5102, DATE '2026-12-09', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23018, 1001, 1101, 20004, 5102, DATE '2026-12-10', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_perf_plan (id, tenant_id, store_id, department_id, job_title, plan_code, plan_name, period_type, enable_self_eval, grade_rules_json, status, created_by, created_at, updated_at) VALUES
+    (24001, 1001, 1101, NULL, NULL, 'PLAN-A1-SALES-M', 'A1 销售顾问月度绩效', 'MONTHLY', TRUE,
+     '[{"grade":"S","min":95},{"grade":"A","min":85},{"grade":"B","min":75},{"grade":"C","min":60},{"grade":"D","min":0}]',
+     'ACTIVE', 3021, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24002, 1001, 0, NULL, NULL, 'PLAN-GROUP-ALL-Q', '集团通用季度绩效', 'QUARTERLY', FALSE,
+     '[{"grade":"S","min":95},{"grade":"A","min":85},{"grade":"B","min":75},{"grade":"C","min":60},{"grade":"D","min":0}]',
+     'ACTIVE', 3021, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_perf_plan_item (id, tenant_id, store_id, plan_id, item_code, item_name, source_type, scoring_mode, direction, weight, default_target, cap_score, deduction_rule_json, sort_order, created_at, updated_at) VALUES
+    (24101, 1001, 1101, 24001, 'SALES_DELIVERED_COUNT', '交车台数', 'BIZ_AUTO', 'WEIGHTED', 'POSITIVE', 60.00, 10.0000, 120.00, NULL, 1, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24102, 1001, 1101, 24001, 'ATTENDANCE_RATE', '考勤出勤率', 'ATTENDANCE_AUTO', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 100.00, NULL, 2, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24103, 1001, 1101, 24001, 'MANAGER_REVIEW', '主管评分', 'MANUAL', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 100.00, NULL, 3, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24104, 1001, 1101, 24001, 'ATTENDANCE_LATE', '迟到扣分', 'ATTENDANCE_AUTO', 'DEDUCTION', 'NEGATIVE', 0.00, 0.0000, 0.00, '{"per_unit":2,"cap":20}', 4, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24201, 1001, 0, 24002, 'ATTENDANCE_RATE', '季度出勤率', 'ATTENDANCE_AUTO', 'WEIGHTED', 'POSITIVE', 100.00, 100.0000, 100.00, NULL, 1, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_perf_review (id, tenant_id, store_id, department_id, plan_id, period_type, period_key, employee_id, review_no, status, approval_instance_id, self_eval_score, self_eval_comment, system_total_score, system_grade, final_grade, calibration_reason, snapshot_frozen, confirmed_at, confirmed_by, created_at, updated_at) VALUES
+    (25001, 1001, 1101, 20003, 24001, 'MONTHLY', '2026-11', 5101, 'PR-DEMO-202611-5101', 'CONFIRMED', NULL, 90.00, '本月完成重点客户跟进', 86.00, 'A', 'A', NULL, TRUE, TIMESTAMP '2026-12-03 10:00:00', 3005, TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-03 10:00:00');
+
+INSERT INTO hr_perf_review_item (id, tenant_id, store_id, review_id, plan_item_id, item_code, item_name, source_type, scoring_mode, direction, weight, target_value, actual_value, score, cap_score, weighted_score, deduction_score, manual_comment, snapshot_flag, snapshot_value_json, created_at, updated_at) VALUES
+    (25101, 1001, 1101, 25001, 24101, 'SALES_DELIVERED_COUNT', '交车台数', 'BIZ_AUTO', 'WEIGHTED', 'POSITIVE', 60.00, 10.0000, 8.0000, 80.00, 120.00, 48.00, 0.00, NULL, TRUE, '{"actual":8}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00'),
+    (25102, 1001, 1101, 25001, 24102, 'ATTENDANCE_RATE', '考勤出勤率', 'ATTENDANCE_AUTO', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 100.0000, 100.00, 100.00, 20.00, 0.00, NULL, TRUE, '{"actual":100}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00'),
+    (25103, 1001, 1101, 25001, 24103, 'MANAGER_REVIEW', '主管评分', 'MANUAL', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 90.0000, 90.00, 100.00, 18.00, 0.00, '稳定发挥', TRUE, '{"actual":90}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00'),
+    (25104, 1001, 1101, 25001, 24104, 'ATTENDANCE_LATE', '迟到扣分', 'ATTENDANCE_AUTO', 'DEDUCTION', 'NEGATIVE', 0.00, 0.0000, 0.0000, 0.00, 0.00, 0.00, 0.00, NULL, TRUE, '{"actual":0}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00');

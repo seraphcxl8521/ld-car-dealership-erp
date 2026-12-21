@@ -79,7 +79,7 @@ class PlatformIntegrationTest {
         assertThat(created.get("userCount").asLong()).isEqualTo(1L);
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM sys_role WHERE tenant_id = ?", Integer.class, tenantId)).isEqualTo(9);
+                "SELECT COUNT(*) FROM sys_role WHERE tenant_id = ?", Integer.class, tenantId)).isEqualTo(11);
         String adminToken = tenantLogin(tenantId, adminUsername);
         JsonNode me = body(get("/api/auth/me").header("Authorization", "Bearer " + adminToken));
         assertThat(me.get("tenantName").asText()).isEqualTo("新开通集团");

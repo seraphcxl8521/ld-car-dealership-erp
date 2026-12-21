@@ -1,6 +1,7 @@
 package com.ld.cardealer.platform.application;
 
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.infra.audit.AuditSanitizer;
 import com.ld.cardealer.infra.platform.PlatformContext;
 import com.ld.cardealer.infra.platform.PlatformSessionResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,29 +26,35 @@ public class PlatformAuthService implements PlatformSessionResolver {
     }
 
     private final JdbcTemplate jdbcTemplate;
+    private final PlatformAuditService auditService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final SecureRandom random = new SecureRandom();
 
-    public PlatformAuthService(JdbcTemplate jdbcTemplate) {
+    public PlatformAuthService(JdbcTemplate jdbcTemplate, PlatformAuditService auditService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.auditService = auditService;
     }
 
     public String login(LoginRequest request) {
         if (request.username() == null || request.username().isBlank()
                 || request.password() == null || request.password().isBlank()) {
+            recordLoginFailure(request.username(), "Username or password missing");
             throw BizException.badRequest("username and password are required");
         }
+        String username = request.username().trim();
         List<PlatformUserRow> users = jdbcTemplate.query("""
                         SELECT id, username, password_hash, real_name, status
                         FROM plt_platform_user WHERE username = ?
                         """,
-                (rs, rowNum) -> mapUser(rs), request.username().trim());
+                (rs, rowNum) -> mapUser(rs), username);
         if (users.isEmpty()) {
+            recordLoginFailure(username, "Unknown platform username");
             throw BizException.badRequest("Invalid platform username or password");
         }
         PlatformUserRow user = users.getFirst();
         if (!"ACTIVE".equals(user.status())
                 || !encoder.matches(request.password(), normalizeBcrypt(user.passwordHash()))) {
+            recordLoginFailure(username, "Invalid credential or inactive account");
             throw BizException.badRequest("Invalid platform username or password");
         }
         byte[] bytes = new byte[32];
@@ -59,7 +66,31 @@ public class PlatformAuthService implements PlatformSessionResolver {
                         VALUES (?, ?, ?, ?)
                         """,
                 token, user.id(), now.plusHours(12), now);
+        jdbcTemplate.update("""
+                        INSERT INTO plt_audit_log
+                        (id, platform_user_id, platform_user_name, action, target_tenant_id,
+                         target_type, target_id, summary, result, created_at, updated_at)
+                        VALUES (?, ?, ?, 'PLATFORM_LOGIN_SUCCESS', NULL, 'PLATFORM_USER', ?,
+                                ?, 'SUCCESS', ?, ?)
+                        """,
+                com.baomidou.mybatisplus.core.toolkit.IdWorker.getId(), user.id(), user.realName(),
+                user.id(), "Platform user " + user.username() + " logged in successfully", now, now);
         return token;
+    }
+
+    private void recordLoginFailure(String username, String reason) {
+        String safeName = AuditSanitizer.sanitizeSummary(
+                username == null || username.isBlank() ? "UNKNOWN" : username.trim());
+        LocalDateTime now = LocalDateTime.now();
+        jdbcTemplate.update("""
+                        INSERT INTO plt_audit_log
+                        (id, platform_user_id, platform_user_name, action, target_tenant_id,
+                         target_type, target_id, summary, result, created_at, updated_at)
+                        VALUES (?, NULL, ?, 'PLATFORM_LOGIN_FAILED', NULL, 'PLATFORM_USER', NULL,
+                                ?, 'FAIL', ?, ?)
+                        """,
+                com.baomidou.mybatisplus.core.toolkit.IdWorker.getId(), safeName,
+                "Platform login failed for " + safeName + ": " + reason, now, now);
     }
 
     @Override

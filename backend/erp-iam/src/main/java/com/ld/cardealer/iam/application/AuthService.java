@@ -1,6 +1,7 @@
 package com.ld.cardealer.iam.application;
 
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.platform.SupportSessionResolver;
 import com.ld.cardealer.infra.platform.TenantStatusPolicy;
 import com.ld.cardealer.infra.security.JwtTokenProvider;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -48,6 +50,7 @@ public class AuthService {
     private final SupportSessionResolver supportSessionResolver;
     private final JwtTokenProvider jwtTokenProvider;
     private final SecurityStateStore securityStateStore;
+    private final AuditService auditService;
     private final int loginMaxFailures;
     private final long loginLockSeconds;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
@@ -57,6 +60,7 @@ public class AuthService {
                        SupportSessionResolver supportSessionResolver,
                        JwtTokenProvider jwtTokenProvider,
                        SecurityStateStore securityStateStore,
+                       AuditService auditService,
                        @Value("${erp.security.login-max-failures:5}") int loginMaxFailures,
                        @Value("${erp.security.login-lock-seconds:900}") long loginLockSeconds) {
         this.jdbcTemplate = jdbcTemplate;
@@ -65,6 +69,7 @@ public class AuthService {
         this.supportSessionResolver = supportSessionResolver;
         this.jwtTokenProvider = jwtTokenProvider;
         this.securityStateStore = securityStateStore;
+        this.auditService = auditService;
         this.loginMaxFailures = loginMaxFailures;
         this.loginLockSeconds = loginLockSeconds;
     }
@@ -74,16 +79,22 @@ public class AuthService {
         try {
             tenantId = Long.parseLong(request.tenantId() == null ? "" : request.tenantId().trim());
         } catch (NumberFormatException ex) {
+            auditService.recordAuthFailure(0L, request.username(), "AUTH_LOGIN_FAILED",
+                    "Login failed: invalid tenant id");
             throw BizException.badRequest("Tenant id is required");
         }
         String username = request.username() == null ? "" : request.username().trim();
         if (securityStateStore.loginFailureCount(String.valueOf(tenantId), username) >= loginMaxFailures) {
             long retryAfterMinutes = Math.max(1, (securityStateStore
                     .loginLockRemaining(String.valueOf(tenantId), username).toSeconds() + 59) / 60);
+            auditService.recordAuthFailure(tenantId, username, "AUTH_LOGIN_FAILED",
+                    "Login failed: account temporarily locked; retry after " + retryAfterMinutes + " minutes");
             throw BizException.forbidden(
                     "Account is temporarily locked; retry after " + retryAfterMinutes + " minutes");
         }
         if (!tenantStatusPolicy.isUsable(tenantId)) {
+            auditService.recordAuthFailure(tenantId, username, "AUTH_LOGIN_FAILED",
+                    "Login failed: tenant is suspended or expired");
             throw BizException.forbidden("Tenant is suspended or expired");
         }
         List<UserRow> users = jdbcTemplate.query("""
@@ -94,6 +105,8 @@ public class AuthService {
                 (rs, rowNum) -> mapUser(rs), tenantId, username);
         if (users.isEmpty()) {
             recordLoginFailure(tenantId, username);
+            auditService.recordAuthFailure(tenantId, username, "AUTH_LOGIN_FAILED",
+                    "Login failed: invalid tenant, username or password");
             throw BizException.badRequest("Invalid tenant, username or password");
         }
         UserRow user = users.getFirst();
@@ -101,6 +114,8 @@ public class AuthService {
                 || request.password() == null
                 || !encoder.matches(request.password(), normalizeBcrypt(user.passwordHash()))) {
             recordLoginFailure(tenantId, username);
+            auditService.recordAuthFailure(tenantId, username, "AUTH_LOGIN_FAILED",
+                    "Login failed: invalid tenant, username or password");
             throw BizException.badRequest("Invalid tenant, username or password");
         }
         securityStateStore.clearLoginFailure(String.valueOf(tenantId), username);
@@ -135,6 +150,13 @@ public class AuthService {
                 sid, tenantId, user.id(), storeId, refreshExpiresAt, now,
                 accessClaims.jti(), refreshClaims.jti(), sha256Hex(refreshToken),
                 refreshExpiresAt, now);
+        TenantContext.CurrentUser permissionUser = new TenantContext.CurrentUser(
+                tenantId, user.id(), user.realName(), storeId,
+                roles(tenantId, user.id(), storeId), dataScope, "HUMAN", null,
+                storeAccessService.permittedStores(tenantId, user.id(), dataScope), false);
+        auditService.record("AUTH", "AUTH_LOGIN_SUCCESS", "AUTH", user.id(), username, null,
+                "Login succeeded for user " + username + " at store " + storeId,
+                "SUCCESS", "NORMAL", null, permissionUser);
         return new LoginResponse(accessToken, refreshToken, (int) jwtTokenProvider.accessTtlSeconds());
     }
 
@@ -204,6 +226,14 @@ public class AuthService {
         }
         securityStateStore.blacklistToken(claims.jti(),
                 Duration.ofSeconds(Math.max(1, claims.remainingSeconds())));
+        TenantContext.CurrentUser refreshedUser = new TenantContext.CurrentUser(
+                user.tenantId(), user.id(), user.realName(), session.currentStoreId(),
+                roles(user.tenantId(), user.id(), session.currentStoreId()),
+                dataScope(user.tenantId(), user.id(), session.currentStoreId()), "HUMAN", null,
+                storeAccessService.permittedStores(user.tenantId(), user.id(),
+                        dataScope(user.tenantId(), user.id(), session.currentStoreId())), false);
+        auditService.record("AUTH", "AUTH_REFRESH", "AUTH", user.id(), null, null,
+                "Access token refreshed", "SUCCESS", "NORMAL", null, refreshedUser);
         return new LoginResponse(newAccess, newRefresh, (int) jwtTokenProvider.accessTtlSeconds());
     }
 

@@ -61,6 +61,32 @@ const analyticsItems = computed(() => [
   },
 ])
 
+const hrItems = computed(() => [
+  {
+    path: '/hr/org',
+    label: '部门与员工',
+    visible: hasAnyRole('GROUP_ADMIN', 'HR_ADMIN', 'STORE_HR', 'STORE_GM'),
+  },
+  {
+    path: '/hr/attendance',
+    label: '考勤与同步',
+    visible: hasAnyRole('GROUP_ADMIN', 'HR_ADMIN', 'STORE_HR', 'STORE_GM', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'TECHNICIAN', 'WAREHOUSE_KEEPER', 'AFTERSALES_MANAGER', 'SALES_MANAGER'),
+  },
+  {
+    path: '/hr/performance',
+    label: '绩效考核',
+    visible: hasAnyRole('GROUP_ADMIN', 'HR_ADMIN', 'STORE_HR', 'STORE_GM', 'SALES_MANAGER', 'AFTERSALES_MANAGER', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'TECHNICIAN', 'WAREHOUSE_KEEPER'),
+  },
+])
+
+const systemItems = computed(() => [
+  {
+    path: '/system/audit-logs',
+    label: '操作审计日志',
+    visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE'),
+  },
+])
+
 let lastStoreId = session.user?.storeId ?? ''
 watch(
   () => session.user?.storeId,
@@ -114,6 +140,26 @@ async function logout() {
         <el-menu-item-group title="数据分析">
           <el-menu-item
             v-for="item in analyticsItems.filter((entry) => entry.visible)"
+            :key="item.path"
+            :index="item.path"
+            tabindex="0"
+          >
+            {{ item.label }}
+          </el-menu-item>
+        </el-menu-item-group>
+        <el-menu-item-group title="人力与绩效">
+          <el-menu-item
+            v-for="item in hrItems.filter((entry) => entry.visible)"
+            :key="item.path"
+            :index="item.path"
+            tabindex="0"
+          >
+            {{ item.label }}
+          </el-menu-item>
+        </el-menu-item-group>
+        <el-menu-item-group title="系统管理">
+          <el-menu-item
+            v-for="item in systemItems.filter((entry) => entry.visible)"
             :key="item.path"
             :index="item.path"
             tabindex="0"

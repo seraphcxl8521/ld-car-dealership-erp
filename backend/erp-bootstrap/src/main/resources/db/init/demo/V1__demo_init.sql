@@ -225,12 +225,18 @@ CREATE TABLE sys_audit_log (
     result VARCHAR(16) NOT NULL COMMENT '执行结果（SUCCESS-成功/FAIL-失败）',
     actor_type VARCHAR(16) NOT NULL DEFAULT 'HUMAN' COMMENT '操作主体类型（HUMAN-人工/AGENT-代理）',
     delegated_by_user_id BIGINT COMMENT '委托人工号（Agent 代理操作时记录）',
+    client_ip VARCHAR(64) NULL COMMENT '来源客户端IP',
+    trace_id VARCHAR(64) NULL COMMENT '链路追踪ID',
+    changed_fields_json JSON NULL COMMENT '高危变更字段前后对比JSON',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='全链路审计日志表';
 
 CREATE INDEX idx_audit_target ON sys_audit_log (tenant_id, target_type, target_id, created_at);
+CREATE INDEX idx_audit_vin ON sys_audit_log (tenant_id, vin, created_at);
+CREATE INDEX idx_audit_tenant_created ON sys_audit_log (tenant_id, created_at);
+CREATE INDEX idx_audit_store_created ON sys_audit_log (tenant_id, store_id, created_at);
 
 CREATE TABLE sys_outbox_event (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
@@ -527,7 +533,7 @@ CREATE TABLE apr_rule (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID（0表示全集团默认规则）',
-    biz_type VARCHAR(32) NOT NULL COMMENT '业务类型（SALES_DISCOUNT/REFUND/VEHICLE_TRANSFER/PURCHASE/SPECIAL_DELIVERY/AFTER_DISCOUNT/STOCK_ADJUST/SKU_CATALOG_CHANGE）',
+    biz_type VARCHAR(32) NOT NULL COMMENT '业务类型（SALES_DISCOUNT/REFUND/VEHICLE_TRANSFER/PURCHASE/SPECIAL_DELIVERY/AFTER_DISCOUNT/STOCK_ADJUST/SKU_CATALOG_CHANGE/HR_PERFORMANCE）',
     rule_name VARCHAR(128) NOT NULL COMMENT '规则名称',
     condition_json JSON COMMENT '条件JSON（如金额阈值/让利比例）',
     steps_json JSON COMMENT '审批步骤JSON（按序审批角色列表）',
@@ -1807,6 +1813,249 @@ CREATE TABLE ana_daily_crm_funnel_summary (
 CREATE UNIQUE INDEX uk_ana_daily_crm_funnel_grain ON ana_daily_crm_funnel_summary (tenant_id, store_id, stat_date, channel_id, campaign_id);
 CREATE INDEX idx_ana_daily_crm_funnel_store_date ON ana_daily_crm_funnel_summary (tenant_id, store_id, stat_date);
 
+-- ---------------------------------------------------------------------------
+-- 人力组织、考勤同步与绩效域（erp-hr）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE hr_department (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL DEFAULT 0 COMMENT '归属门店ID（0表示集团直属部门）',
+    parent_id BIGINT NOT NULL DEFAULT 0 COMMENT '父部门ID（0表示顶级部门）',
+    tree_path VARCHAR(512) NOT NULL COMMENT '部门树路径（以/分隔的祖先ID路径）',
+    dept_code VARCHAR(64) NOT NULL COMMENT '部门编码',
+    dept_name VARCHAR(128) NOT NULL COMMENT '部门名称',
+    manager_employee_id BIGINT COMMENT '部门负责人员工ID（逻辑关联hr_employee.id）',
+    ext_dept_id VARCHAR(128) COMMENT '外部平台部门ID（钉钉/企微）',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '同级排序号',
+    status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '部门状态（ACTIVE-启用/INACTIVE-停用）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR部门组织表';
+
+CREATE UNIQUE INDEX uk_hr_department_code ON hr_department (tenant_id, dept_code);
+CREATE INDEX idx_hr_department_parent ON hr_department (tenant_id, parent_id);
+CREATE INDEX idx_hr_department_store ON hr_department (tenant_id, store_id, status);
+CREATE INDEX idx_hr_department_ext ON hr_department (tenant_id, ext_dept_id);
+
+CREATE TABLE hr_employee (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '主门店ID',
+    department_id BIGINT NOT NULL COMMENT '主部门ID',
+    user_id BIGINT COMMENT '关联系统账号ID（可空，无登录需求员工为空）',
+    employee_no VARCHAR(64) NOT NULL COMMENT '员工工号（租户内唯一）',
+    employee_name VARCHAR(128) NOT NULL COMMENT '员工姓名',
+    mobile_masked VARCHAR(32) COMMENT '脱敏手机号',
+    mobile_encrypted VARCHAR(512) COMMENT '手机号密文（AES-GCM加密）',
+    job_title VARCHAR(128) COMMENT '岗位/职级',
+    employment_status VARCHAR(16) NOT NULL COMMENT '在职状态（ACTIVE-在职/PROBATION-试用/RESIGNED-离职）',
+    hire_date DATE COMMENT '入职日期',
+    resign_date DATE COMMENT '离职日期',
+    ext_user_id VARCHAR(128) COMMENT '外部平台员工ID（钉钉/企微）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR员工档案表';
+
+CREATE UNIQUE INDEX uk_hr_employee_no ON hr_employee (tenant_id, employee_no);
+CREATE INDEX idx_hr_employee_dept ON hr_employee (tenant_id, department_id, employment_status);
+CREATE INDEX idx_hr_employee_store ON hr_employee (tenant_id, store_id, employment_status);
+CREATE INDEX idx_hr_employee_user ON hr_employee (tenant_id, user_id);
+CREATE INDEX idx_hr_employee_ext ON hr_employee (tenant_id, ext_user_id);
+
+CREATE TABLE hr_ext_sync_config (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    provider_type VARCHAR(16) NOT NULL COMMENT '外部同步供应商类型（DINGTALK-钉钉/WECOM-企业微信/MANUAL-本地手工）',
+    corp_id VARCHAR(128) COMMENT '企业ID/CorpId',
+    app_key VARCHAR(128) COMMENT '应用Key/AgentId',
+    app_secret_encrypted VARCHAR(1024) COMMENT '应用Secret密文（严禁回显明文）',
+    sync_enabled BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否启用自动同步',
+    auto_sync_cron VARCHAR(64) COMMENT '自动同步Cron表达式',
+    last_sync_at TIMESTAMP COMMENT '最近一次同步时间',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR外部同步配置表';
+
+CREATE UNIQUE INDEX uk_hr_ext_sync_config_tenant ON hr_ext_sync_config (tenant_id);
+
+CREATE TABLE hr_ext_sync_log (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL DEFAULT 0 COMMENT '门店ID（0表示全集团）',
+    provider_type VARCHAR(16) NOT NULL COMMENT '外部同步供应商类型（DINGTALK/WECOM/MANUAL）',
+    sync_type VARCHAR(16) NOT NULL COMMENT '同步类型（ORG-组织员工/ATTENDANCE-考勤）',
+    start_date DATE COMMENT '同步开始日期',
+    end_date DATE COMMENT '同步结束日期',
+    status VARCHAR(16) NOT NULL COMMENT '同步状态（RUNNING-执行中/SUCCESS-成功/PARTIAL_SUCCESS-部分成功/FAILED-失败）',
+    total_count INT NOT NULL DEFAULT 0 COMMENT '总记录数',
+    success_count INT NOT NULL DEFAULT 0 COMMENT '成功数',
+    failed_count INT NOT NULL DEFAULT 0 COMMENT '失败数',
+    skipped_adjusted_count INT NOT NULL DEFAULT 0 COMMENT '跳过人工修正记录数',
+    error_summary VARCHAR(1024) COMMENT '错误摘要',
+    triggered_by VARCHAR(128) NOT NULL COMMENT '触发人/触发方式',
+    triggered_by_user_id BIGINT COMMENT '触发人用户ID（定时任务为空）',
+    started_at TIMESTAMP NOT NULL COMMENT '开始时间',
+    finished_at TIMESTAMP COMMENT '结束时间',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR外部同步批次日志表';
+
+CREATE INDEX idx_hr_ext_sync_log_lookup ON hr_ext_sync_log (tenant_id, provider_type, sync_type, started_at);
+
+CREATE TABLE hr_attendance_daily (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '归属门店ID快照',
+    department_id BIGINT NOT NULL COMMENT '归属部门ID快照',
+    employee_id BIGINT NOT NULL COMMENT '员工ID',
+    work_date DATE NOT NULL COMMENT '考勤日期',
+    attendance_status VARCHAR(32) NOT NULL COMMENT '考勤状态（NORMAL-正常/LATE-迟到/EARLY_LEAVE-早退/MISSING_CARD-缺卡/ABSENT-旷工/LEAVE-请假/BUSINESS_TRIP-出差/REST-休息）',
+    late_minutes INT NOT NULL DEFAULT 0 COMMENT '迟到分钟数',
+    early_leave_minutes INT NOT NULL DEFAULT 0 COMMENT '早退分钟数',
+    leave_type VARCHAR(32) COMMENT '请假类型（SICK-病假/PERSONAL-事假/ANNUAL-年假/OTHER-其他）',
+    leave_hours DECIMAL(6, 2) NOT NULL DEFAULT 0 COMMENT '请假小时数',
+    overtime_hours DECIMAL(6, 2) NOT NULL DEFAULT 0 COMMENT '加班小时数',
+    work_day_value DECIMAL(4, 2) NOT NULL DEFAULT 1.00 COMMENT '出勤折算天数',
+    source_type VARCHAR(16) NOT NULL COMMENT '来源类型（DINGTALK/WECOM/MANUAL/IMPORT）',
+    raw_snapshot_json JSON COMMENT '外部原始考勤快照JSON',
+    adjust_status VARCHAR(32) NOT NULL DEFAULT 'ORIGINAL' COMMENT '调整状态（ORIGINAL-原始/MANUALLY_ADJUSTED-人工修正）',
+    adjust_reason VARCHAR(512) COMMENT '人工修正原因',
+    adjusted_by BIGINT COMMENT '修正人用户ID',
+    adjusted_at TIMESTAMP COMMENT '修正时间',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR考勤日结表';
+
+CREATE UNIQUE INDEX uk_hr_attendance_daily_key ON hr_attendance_daily (tenant_id, employee_id, work_date);
+CREATE INDEX idx_hr_attendance_daily_store ON hr_attendance_daily (tenant_id, store_id, work_date);
+CREATE INDEX idx_hr_attendance_daily_dept ON hr_attendance_daily (tenant_id, department_id, work_date);
+
+CREATE TABLE hr_attendance_period_lock (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    year_month VARCHAR(7) NOT NULL COMMENT '考勤月份（YYYY-MM）',
+    lock_status VARCHAR(16) NOT NULL DEFAULT 'OPEN' COMMENT '锁定状态（OPEN-开放/LOCKED-已锁定）',
+    locked_by BIGINT COMMENT '锁定人用户ID',
+    locked_at TIMESTAMP COMMENT '锁定时间',
+    unlock_reason VARCHAR(512) COMMENT '解锁原因',
+    unlocked_by BIGINT COMMENT '解锁人用户ID',
+    unlocked_at TIMESTAMP COMMENT '解锁时间',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR考勤月度锁定表';
+
+CREATE UNIQUE INDEX uk_hr_attendance_lock_key ON hr_attendance_period_lock (tenant_id, store_id, year_month);
+
+CREATE TABLE hr_perf_plan (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL DEFAULT 0 COMMENT '适用门店ID（0表示集团通用）',
+    department_id BIGINT COMMENT '适用部门ID（NULL表示不限）',
+    job_title VARCHAR(128) COMMENT '适用岗位（NULL表示不限）',
+    plan_code VARCHAR(64) NOT NULL COMMENT '考核方案编码',
+    plan_name VARCHAR(128) NOT NULL COMMENT '考核方案名称',
+    period_type VARCHAR(16) NOT NULL COMMENT '考核周期类型（MONTHLY-月度/QUARTERLY-季度）',
+    enable_self_eval BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否开启员工自评',
+    grade_rules_json JSON NOT NULL COMMENT '定档区间JSON（如[{"grade":"S","min":95},...]）',
+    status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '方案状态（ACTIVE-启用/INACTIVE-停用）',
+    created_by BIGINT COMMENT '创建人用户ID',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR绩效考核方案表';
+
+CREATE UNIQUE INDEX uk_hr_perf_plan_code ON hr_perf_plan (tenant_id, plan_code);
+CREATE INDEX idx_hr_perf_plan_scope ON hr_perf_plan (tenant_id, store_id, status);
+
+CREATE TABLE hr_perf_plan_item (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL DEFAULT 0 COMMENT '适用门店ID（0表示集团通用）',
+    plan_id BIGINT NOT NULL COMMENT '考核方案ID',
+    item_code VARCHAR(64) NOT NULL COMMENT '指标编码',
+    item_name VARCHAR(128) NOT NULL COMMENT '指标名称',
+    source_type VARCHAR(32) NOT NULL COMMENT '指标来源（BIZ_AUTO-业务自动/ATTENDANCE_AUTO-考勤自动/MANUAL-人工打分）',
+    scoring_mode VARCHAR(16) NOT NULL DEFAULT 'WEIGHTED' COMMENT '计分模式（WEIGHTED-加权得分/DEDUCTION-扣分项）',
+    direction VARCHAR(16) NOT NULL DEFAULT 'POSITIVE' COMMENT '指标方向（POSITIVE-正向/NEGATIVE-反向）',
+    weight DECIMAL(6, 2) NOT NULL DEFAULT 0 COMMENT '权重百分比（0-100）',
+    default_target DECIMAL(12, 4) COMMENT '默认目标值',
+    cap_score DECIMAL(8, 2) NOT NULL DEFAULT 120.00 COMMENT '封顶分',
+    deduction_rule_json JSON COMMENT '扣分规则JSON（如{"per_unit":2,"cap":20}）',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '排序号',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR绩效考核方案指标项表';
+
+CREATE INDEX idx_hr_perf_plan_item_plan ON hr_perf_plan_item (tenant_id, plan_id);
+
+CREATE TABLE hr_perf_review (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '归属门店ID快照',
+    department_id BIGINT NOT NULL COMMENT '归属部门ID快照',
+    plan_id BIGINT NOT NULL COMMENT '考核方案ID',
+    period_type VARCHAR(16) NOT NULL COMMENT '考核周期类型（MONTHLY/QUARTERLY）',
+    period_key VARCHAR(16) NOT NULL COMMENT '考核周期键（YYYY-MM或YYYY-Qn）',
+    employee_id BIGINT NOT NULL COMMENT '员工ID',
+    review_no VARCHAR(64) NOT NULL COMMENT '考核单号',
+    status VARCHAR(32) NOT NULL DEFAULT 'DRAFT' COMMENT '考核单状态（DRAFT-草稿/SELF_EVAL-待自评/MANAGER_EVAL-主管评分/PENDING_APPROVAL-待审批/CONFIRMED-已确认）',
+    approval_instance_id BIGINT COMMENT '定档审批实例ID（逻辑关联apr_instance.id）',
+    self_eval_score DECIMAL(8, 2) COMMENT '员工自评分数',
+    self_eval_comment VARCHAR(1024) COMMENT '员工自评说明',
+    system_total_score DECIMAL(8, 2) NOT NULL DEFAULT 0 COMMENT '系统计算总分',
+    system_grade VARCHAR(8) COMMENT '系统定档等级',
+    final_grade VARCHAR(8) COMMENT '最终定档等级',
+    calibration_reason VARCHAR(512) COMMENT '校准调整理由',
+    snapshot_frozen BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已固化快照',
+    confirmed_at TIMESTAMP COMMENT '定档确认时间',
+    confirmed_by BIGINT COMMENT '定档确认人用户ID',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR绩效考核单表';
+
+CREATE UNIQUE INDEX uk_hr_perf_review_key ON hr_perf_review (tenant_id, employee_id, plan_id, period_key);
+CREATE UNIQUE INDEX uk_hr_perf_review_no ON hr_perf_review (tenant_id, review_no);
+CREATE INDEX idx_hr_perf_review_store ON hr_perf_review (tenant_id, store_id, period_key, status);
+CREATE INDEX idx_hr_perf_review_employee ON hr_perf_review (tenant_id, employee_id, period_key);
+
+CREATE TABLE hr_perf_review_item (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '归属门店ID快照',
+    review_id BIGINT NOT NULL COMMENT '考核单ID',
+    plan_item_id BIGINT NOT NULL COMMENT '考核方案指标项ID',
+    item_code VARCHAR(64) NOT NULL COMMENT '指标编码快照',
+    item_name VARCHAR(128) NOT NULL COMMENT '指标名称快照',
+    source_type VARCHAR(32) NOT NULL COMMENT '指标来源（BIZ_AUTO/ATTENDANCE_AUTO/MANUAL）',
+    scoring_mode VARCHAR(16) NOT NULL COMMENT '计分模式（WEIGHTED/DEDUCTION）',
+    direction VARCHAR(16) NOT NULL COMMENT '指标方向（POSITIVE/NEGATIVE）',
+    weight DECIMAL(6, 2) NOT NULL DEFAULT 0 COMMENT '权重百分比',
+    target_value DECIMAL(12, 4) COMMENT '目标值（可在考核单覆写）',
+    actual_value DECIMAL(12, 4) COMMENT '实际值',
+    score DECIMAL(8, 2) NOT NULL DEFAULT 0 COMMENT '指标得分',
+    cap_score DECIMAL(8, 2) NOT NULL DEFAULT 120.00 COMMENT '封顶分',
+    weighted_score DECIMAL(8, 2) NOT NULL DEFAULT 0 COMMENT '加权得分',
+    deduction_score DECIMAL(8, 2) NOT NULL DEFAULT 0 COMMENT '扣分分值',
+    manual_comment VARCHAR(1024) COMMENT '主管评价/说明',
+    snapshot_flag BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已固化为快照',
+    snapshot_value_json JSON COMMENT '快照原始数据JSON',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR绩效考核单明细表';
+
+CREATE INDEX idx_hr_perf_review_item_review ON hr_perf_review_item (tenant_id, review_id);
+
 -- Demo-only seed fragment. Included into db/init/demo/V1__demo_init.sql.
 -- Never load this fragment in production.
 -- Flattened demo seed: baseline plus all historical incremental seeds in former execution order.
@@ -2466,3 +2715,110 @@ VALUES
     (9964, 1001, 1101, DATE '2026-12-10', 8103, 8201, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, TIMESTAMP '2026-12-10 23:00:00', TIMESTAMP '2026-12-10 23:00:00'),
     (9965, 1001, 1101, DATE '2026-12-12', 8103, 8201, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, TIMESTAMP '2026-12-12 23:00:00', TIMESTAMP '2026-12-12 23:00:00'),
     (9966, 1001, 1102, DATE '2026-11-16', 8104, 8291, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, TIMESTAMP '2026-11-16 23:00:00', TIMESTAMP '2026-11-16 23:00:00');
+
+-- ---------------------------------------------------------------------------
+-- HR 人力组织、考勤与绩效演示数据（租户 1001，门店 1101/1102）
+-- ---------------------------------------------------------------------------
+
+INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_at, updated_at) VALUES
+    (2021, 1001, 'HR_ADMIN', '集团人事主管', 'ALL_TENANT', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2022, 1001, 'STORE_HR', '门店人事专员', 'STORE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO sys_permission (id, tenant_id, perm_code, perm_name, created_at, updated_at) VALUES
+    (2921, 1001, 'hr:department:view', '查看部门', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2922, 1001, 'hr:department:manage', '管理部门', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2923, 1001, 'hr:employee:view', '查看员工档案', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2924, 1001, 'hr:employee:manage', '管理员工档案', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2925, 1001, 'hr:sync:view', '查看同步配置与日志', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2926, 1001, 'hr:sync:manage', '配置并触发同步', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2927, 1001, 'hr:attendance:view', '查看考勤', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2928, 1001, 'hr:attendance:adjust', '修正考勤', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2929, 1001, 'hr:attendance:lock', '锁定考勤月度', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2930, 1001, 'hr:attendance:unlock', '解锁考勤月度', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2931, 1001, 'hr:performance:view', '查看绩效', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2932, 1001, 'hr:performance:plan', '管理考核方案', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2933, 1001, 'hr:performance:evaluate', '绩效评分与发起', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2934, 1001, 'hr:performance:approve', '绩效定档审批', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO sys_permission (id, tenant_id, perm_code, perm_name, created_at, updated_at) VALUES
+    (2901, 1001, 'audit:log:view', '查看操作审计日志', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (2902, 1002, 'audit:log:view', '查看操作审计日志', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO sys_user (id, tenant_id, username, password_hash, real_name, primary_store_id, status, created_at, updated_at) VALUES
+    (3021, 1001, 'hradmin-a', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '林人事', 1101, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (3022, 1001, 'storehr-a1', '$2a$10$EeSibFCDRCqwdhQvcxq8Oufo/i58vMWnXKHFufk5dDilGyGcKIbsa', '周人事', 1101, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id) VALUES
+    (3121, 1001, 3021, 2021, 0),
+    (3122, 1001, 3022, 2022, 1101);
+
+INSERT INTO apr_rule (id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json, priority, status, created_at, updated_at) VALUES
+    (8020, 1001, 0, 'HR_PERFORMANCE', '绩效定档审批（门店总经理）', NULL,
+     '[{"step":1,"role":"STORE_GM"}]', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_department (id, tenant_id, store_id, parent_id, tree_path, dept_code, dept_name, manager_employee_id, ext_dept_id, sort_order, status, created_at, updated_at) VALUES
+    (20001, 1001, 0, 0, '/20001', 'GROUP_HR', '集团人力资源部', 5201, 'D-GROUP-HR', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20002, 1001, 0, 0, '/20002', 'GROUP_FIN', '集团财务部', NULL, 'D-GROUP-FIN', 2, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20003, 1001, 1101, 0, '/20003', 'A1_SHOWROOM', 'A1 展厅销售部', 5101, 'D-A1-SALES', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20004, 1001, 1101, 0, '/20004', 'A1_AFTERSALES', 'A1 售后车间', 5102, 'D-A1-AFT', 2, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20005, 1001, 1101, 20004, '/20004/20005', 'A1_AFT_TECH', 'A1 维修技师组', 5102, 'D-A1-AFT-TECH', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20006, 1001, 1101, 0, '/20006', 'A1_HR', 'A1 门店人事部', 5202, 'D-A1-HR', 3, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (20007, 1001, 1102, 0, '/20007', 'A2_SHOWROOM', 'A2 展厅销售部', NULL, 'D-A2-SALES', 1, 'ACTIVE', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_employee (id, tenant_id, store_id, department_id, user_id, employee_no, employee_name, mobile_masked, mobile_encrypted, job_title, employment_status, hire_date, resign_date, ext_user_id, created_at, updated_at) VALUES
+    (5101, 1001, 1101, 20003, 3002, 'EMP-A1-001', '李销售', '138****2001', NULL, '销售顾问', 'ACTIVE', DATE '2024-03-01', NULL, 'U-A1-SALES', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5102, 1001, 1101, 20004, 3012, 'EMP-A1-002', '吴技师', '138****2002', NULL, '维修技师', 'ACTIVE', DATE '2023-06-15', NULL, 'U-A1-TECH', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5103, 1001, 1101, 20003, NULL, 'EMP-A1-003', '赵技师', '138****2003', NULL, '售后技师（无账号）', 'PROBATION', DATE '2026-10-08', NULL, 'U-A1-TECH2', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5104, 1001, 1101, 20006, 3022, 'EMP-A1-004', '周人事', '138****2004', NULL, '门店人事专员', 'ACTIVE', DATE '2024-01-10', NULL, 'U-A1-HR', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5105, 1001, 1101, 20003, 3018, 'EMP-A1-005', 'A1 展厅经理', '138****2005', NULL, '展厅经理', 'ACTIVE', DATE '2022-05-20', NULL, 'U-A1-MGR', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5106, 1001, 1101, 20003, 3005, 'EMP-A1-006', '张店总', '138****2006', NULL, '门店总经理', 'ACTIVE', DATE '2021-01-05', NULL, 'U-A1-GM', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5107, 1001, 1102, 20007, 3016, 'EMP-A2-001', 'A2 库管', '138****2007', NULL, '库管', 'ACTIVE', DATE '2024-04-01', NULL, 'U-A2-KEEPER', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (5201, 1001, 1101, 20001, 3021, 'EMP-G-001', '林人事', '138****2101', NULL, '集团人事主管', 'ACTIVE', DATE '2022-02-01', NULL, 'U-G-HR', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_ext_sync_config (id, tenant_id, provider_type, corp_id, app_key, app_secret_encrypted, sync_enabled, auto_sync_cron, last_sync_at, created_at, updated_at) VALUES
+    (21001, 1001, 'MOCK', 'CORP-A1-DEMO', 'ding-demo-key', NULL, FALSE, '0 2 * * *', TIMESTAMP '2026-12-20 02:00:00', TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_ext_sync_log (id, tenant_id, store_id, provider_type, sync_type, start_date, end_date, status, total_count, success_count, failed_count, skipped_adjusted_count, error_summary, triggered_by, triggered_by_user_id, started_at, finished_at, created_at, updated_at) VALUES
+    (22001, 1001, 1101, 'MOCK', 'ATTENDANCE', DATE '2026-12-01', DATE '2026-12-10', 'SUCCESS', 60, 60, 0, 0, NULL, 'DEMO_SEED', 3021, TIMESTAMP '2026-12-20 02:00:00', TIMESTAMP '2026-12-20 02:01:00', TIMESTAMP '2026-12-20 02:00:00', TIMESTAMP '2026-12-20 02:01:00');
+
+INSERT INTO hr_attendance_daily (id, tenant_id, store_id, department_id, employee_id, work_date, attendance_status, late_minutes, early_leave_minutes, leave_type, leave_hours, overtime_hours, work_day_value, source_type, raw_snapshot_json, adjust_status, adjust_reason, adjusted_by, adjusted_at, created_at, updated_at) VALUES
+    (23001, 1001, 1101, 20003, 5101, DATE '2026-12-01', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23002, 1001, 1101, 20003, 5101, DATE '2026-12-02', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23003, 1001, 1101, 20003, 5101, DATE '2026-12-03', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23004, 1001, 1101, 20003, 5101, DATE '2026-12-04', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23005, 1001, 1101, 20003, 5101, DATE '2026-12-05', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23006, 1001, 1101, 20003, 5101, DATE '2026-12-08', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23007, 1001, 1101, 20003, 5101, DATE '2026-12-09', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23008, 1001, 1101, 20003, 5101, DATE '2026-12-10', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23011, 1001, 1101, 20004, 5102, DATE '2026-12-01', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23012, 1001, 1101, 20004, 5102, DATE '2026-12-02', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23013, 1001, 1101, 20004, 5102, DATE '2026-12-03', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23014, 1001, 1101, 20004, 5102, DATE '2026-12-04', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23015, 1001, 1101, 20004, 5102, DATE '2026-12-05', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23016, 1001, 1101, 20004, 5102, DATE '2026-12-08', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23017, 1001, 1101, 20004, 5102, DATE '2026-12-09', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (23018, 1001, 1101, 20004, 5102, DATE '2026-12-10', 'NORMAL', 0, 0, NULL, 0, 0, 1.00, 'MOCK', '{"status":"NORMAL"}', 'ORIGINAL', NULL, NULL, NULL, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_perf_plan (id, tenant_id, store_id, department_id, job_title, plan_code, plan_name, period_type, enable_self_eval, grade_rules_json, status, created_by, created_at, updated_at) VALUES
+    (24001, 1001, 1101, NULL, NULL, 'PLAN-A1-SALES-M', 'A1 销售顾问月度绩效', 'MONTHLY', TRUE,
+     '[{"grade":"S","min":95},{"grade":"A","min":85},{"grade":"B","min":75},{"grade":"C","min":60},{"grade":"D","min":0}]',
+     'ACTIVE', 3021, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24002, 1001, 0, NULL, NULL, 'PLAN-GROUP-ALL-Q', '集团通用季度绩效', 'QUARTERLY', FALSE,
+     '[{"grade":"S","min":95},{"grade":"A","min":85},{"grade":"B","min":75},{"grade":"C","min":60},{"grade":"D","min":0}]',
+     'ACTIVE', 3021, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_perf_plan_item (id, tenant_id, store_id, plan_id, item_code, item_name, source_type, scoring_mode, direction, weight, default_target, cap_score, deduction_rule_json, sort_order, created_at, updated_at) VALUES
+    (24101, 1001, 1101, 24001, 'SALES_DELIVERED_COUNT', '交车台数', 'BIZ_AUTO', 'WEIGHTED', 'POSITIVE', 60.00, 10.0000, 120.00, NULL, 1, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24102, 1001, 1101, 24001, 'ATTENDANCE_RATE', '考勤出勤率', 'ATTENDANCE_AUTO', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 100.00, NULL, 2, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24103, 1001, 1101, 24001, 'MANAGER_REVIEW', '主管评分', 'MANUAL', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 100.00, NULL, 3, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24104, 1001, 1101, 24001, 'ATTENDANCE_LATE', '迟到扣分', 'ATTENDANCE_AUTO', 'DEDUCTION', 'NEGATIVE', 0.00, 0.0000, 0.00, '{"per_unit":2,"cap":20}', 4, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00'),
+    (24201, 1001, 0, 24002, 'ATTENDANCE_RATE', '季度出勤率', 'ATTENDANCE_AUTO', 'WEIGHTED', 'POSITIVE', 100.00, 100.0000, 100.00, NULL, 1, TIMESTAMP '2026-12-21 09:00:00', TIMESTAMP '2026-12-21 09:00:00');
+
+INSERT INTO hr_perf_review (id, tenant_id, store_id, department_id, plan_id, period_type, period_key, employee_id, review_no, status, approval_instance_id, self_eval_score, self_eval_comment, system_total_score, system_grade, final_grade, calibration_reason, snapshot_frozen, confirmed_at, confirmed_by, created_at, updated_at) VALUES
+    (25001, 1001, 1101, 20003, 24001, 'MONTHLY', '2026-11', 5101, 'PR-DEMO-202611-5101', 'CONFIRMED', NULL, 90.00, '本月完成重点客户跟进', 86.00, 'A', 'A', NULL, TRUE, TIMESTAMP '2026-12-03 10:00:00', 3005, TIMESTAMP '2026-12-01 09:00:00', TIMESTAMP '2026-12-03 10:00:00');
+
+INSERT INTO hr_perf_review_item (id, tenant_id, store_id, review_id, plan_item_id, item_code, item_name, source_type, scoring_mode, direction, weight, target_value, actual_value, score, cap_score, weighted_score, deduction_score, manual_comment, snapshot_flag, snapshot_value_json, created_at, updated_at) VALUES
+    (25101, 1001, 1101, 25001, 24101, 'SALES_DELIVERED_COUNT', '交车台数', 'BIZ_AUTO', 'WEIGHTED', 'POSITIVE', 60.00, 10.0000, 8.0000, 80.00, 120.00, 48.00, 0.00, NULL, TRUE, '{"actual":8}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00'),
+    (25102, 1001, 1101, 25001, 24102, 'ATTENDANCE_RATE', '考勤出勤率', 'ATTENDANCE_AUTO', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 100.0000, 100.00, 100.00, 20.00, 0.00, NULL, TRUE, '{"actual":100}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00'),
+    (25103, 1001, 1101, 25001, 24103, 'MANAGER_REVIEW', '主管评分', 'MANUAL', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 90.0000, 90.00, 100.00, 18.00, 0.00, '稳定发挥', TRUE, '{"actual":90}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00'),
+    (25104, 1001, 1101, 25001, 24104, 'ATTENDANCE_LATE', '迟到扣分', 'ATTENDANCE_AUTO', 'DEDUCTION', 'NEGATIVE', 0.00, 0.0000, 0.0000, 0.00, 0.00, 0.00, 0.00, NULL, TRUE, '{"actual":0}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00');

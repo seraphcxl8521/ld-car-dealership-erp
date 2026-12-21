@@ -35,7 +35,7 @@ class DataPermissionClassificationTest {
             }
         }
         assertThat(unclassified).isEmpty();
-        assertThat(tables).hasSize(84);
+        assertThat(tables).hasSize(94);
         assertThat(DataTableRegistry.categoryOf("veh_vehicle_unit"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("mst_customer"))
@@ -117,6 +117,26 @@ class DataPermissionClassificationTest {
         assertThat(DataTableRegistry.categoryOf("ana_daily_aftersales_summary"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("ana_daily_crm_funnel_summary"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("hr_department"))
+                .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
+        assertThat(DataTableRegistry.categoryOf("hr_employee"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("hr_ext_sync_config"))
+                .isEqualTo(DataTableCategory.TENANT_SHARED);
+        assertThat(DataTableRegistry.categoryOf("hr_ext_sync_log"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("hr_attendance_daily"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("hr_attendance_period_lock"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("hr_perf_plan"))
+                .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
+        assertThat(DataTableRegistry.categoryOf("hr_perf_plan_item"))
+                .isEqualTo(DataTableCategory.STORE_COLLABORATIVE);
+        assertThat(DataTableRegistry.categoryOf("hr_perf_review"))
+                .isEqualTo(DataTableCategory.STORE_SINGLE);
+        assertThat(DataTableRegistry.categoryOf("hr_perf_review_item"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
     }
 }

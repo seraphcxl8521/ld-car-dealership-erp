@@ -1,8 +1,8 @@
 # ADR-004: 全链路操作审计与业务追溯体系
 
-- 状态：Accepted
-- 决策日期：2026-12-17
-- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-003](003-core-database-model.md)、[SECURITY.md](../SECURITY.md)、[RELIABILITY.md](../RELIABILITY.md)
+- 状态：Accepted（2026-12-21 对齐一期落库字段与查询查看能力）
+- 决策日期：2026-12-17（修订：2026-12-21）
+- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[GLOSSARY.md](../../GLOSSARY.md)、[全链路操作审计与追溯产品规格](../product-specs/audit-and-traceability.md)、[ADR-003](003-core-database-model.md)、[SECURITY.md](../SECURITY.md)、[RELIABILITY.md](../RELIABILITY.md)
 
 ---
 
@@ -31,12 +31,12 @@
 在 `erp-infra` 中提供统一的 `@AuditLog` 注解 + Spring AOP 切面 + `AuditDiffRecorder` 上下文工具：
 
 1. **注解声明元数据**：在 Controller / Application Service 写入口标注模块、动作码（如 `SALES_ORDER_UPDATE_PRICE`）、目标类型（`SALES_ORDER`）、目标 ID/单据号/VIN 的 SpEL 表达式、风险等级（`HIGH` / `NORMAL` / `SENSITIVE_READ`）。
-2. **字段级前后对比（Field-level Diff）**：
-   - 更新操作在修改前通过 `AuditDiffRecorder.captureBefore(entity)` 捕获核心字段，修改后对比生成：
-     - `changed_fields_json`：仅包含发生变化的字段列表 `[{"field":"vehicleSalePriceCents","label":"裸车成交价","before":"28000000","after":"26500000","beforeText":"280,000.00元","afterText":"265,000.00元"}]`。
-     - `before_json` / `after_json`：核心业务快照（自动经过脱敏序列化器处理）。
-     - `summary`：人类可读的一句话摘要（如“将裸车成交价从 280,000.00 元修改为 265,000.00 元”），直接供前端单据时间轴展示。
-3. **敏感字段自动脱敏**：序列化器强制剔除或掩码 `password`、`secret`、`token`、`id_no`、`bank_account` 等字段；针对“导出”和“查看明文”操作，记录筛选条件、导出行数或查看字段名，不记录明文值本身。
+2. **字段级前后对比与请求上下文（一期实用平衡落库）**：
+   - 在 `sys_audit_log` 中新增 `client_ip`、`trace_id`、`changed_fields_json` 三列：`client_ip` 与 `trace_id` 由请求拦截器自动注入上下文并由 `AuditService` 自动填充，无需各业务方法手传；
+   - 对高风险变更（改价、特批、调岗、考勤修正、角色/权限变更、绩效校准等）记录结构化 `changed_fields_json`：`[{"field":"...","label":"...","before":"...","after":"..."}]`，其余普通写操作保留可读 `summary`；一期不落库整表 `before_json` / `after_json` 以避免日志表膨胀。
+   - 修复 `risk_level` 判定逻辑：支持显式区分 `HIGH` / `NORMAL` / `SENSITIVE_READ`，不再误判为全部 `NORMAL`。
+3. **敏感字段自动脱敏与防底价旁路**：`AuditService` 写入 `changed_fields_json` 与 `summary` 前统一执行脱敏兜底，强制掩码或剔除 `password`、`secret`、`token`、`idNo`、`bankAccount` 与完整手机号；单据时间轴接口（`GET /api/audit-logs/target`）按调用方权限裁剪成本/底价类条目，禁止通过日志旁路反推商业底价。
+4. **独立事务失败审计**：`AuditService` 提供 `recordRequiresNew(...)`（`PROPAGATION_REQUIRES_NEW`），由 `AuthInterceptor`（401/403）与 `GlobalExceptionHandler`（403 越权及被拒绝的写操作）统一落库 `result = FAIL`，确保主业务事务回滚不丢失安全审计证据。
 
 ### 3.2 四维追溯视角
 1. **单据内嵌时间轴**：在销售订单、维保工单、整车调拨单、采购单、退款单详情页直接按 `(tenant_id, target_type, target_id)` 倒序展示可读操作历史与变更 Diff。

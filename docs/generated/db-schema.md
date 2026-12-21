@@ -4,19 +4,19 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-21 17:30:33 +08:00
+- 生成时间：2026-12-21 20:33:08 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`9015d7c`（工作区 dirty）
-- 业务表数量：84
+- 来源提交：`3fb3d4d`（工作区 dirty）
+- 业务表数量：94
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | init schema | `V1__init_schema.sql` | -1099110594 |
+| `1` | init schema | `V1__init_schema.sql` | -416851870 |
 
 ## 表概览
 
@@ -29,7 +29,7 @@
 | `plt_support_session` | 平台技术支持临时会话表 | 8 | 2 |
 | `plt_tenant` | 租户主表 | 15 | 2 |
 | `plt_tenant_plan` | 租户套餐表 | 10 | 2 |
-| `sys_audit_log` | 全链路审计日志表 | 19 | 2 |
+| `sys_audit_log` | 全链路审计日志表 | 22 | 5 |
 | `sys_outbox_event` | 事务消息发件箱表 | 14 | 3 |
 | `sys_permission` | 权限项表 | 7 | 2 |
 | `sys_role` | 角色表 | 8 | 2 |
@@ -106,6 +106,16 @@
 | `ana_daily_inventory_snapshot` | 每日整车库存快照表 | 21 | 3 |
 | `ana_daily_sales_summary` | 每日销售经营汇总表 | 20 | 3 |
 | `ana_monthly_finance_summary` | 月度业务财务汇总表 | 25 | 3 |
+| `hr_attendance_daily` | HR考勤日结表 | 22 | 4 |
+| `hr_attendance_period_lock` | HR考勤月度锁定表 | 13 | 2 |
+| `hr_department` | HR部门组织表 | 14 | 5 |
+| `hr_employee` | HR员工档案表 | 17 | 6 |
+| `hr_ext_sync_config` | HR外部同步配置表 | 12 | 2 |
+| `hr_ext_sync_log` | HR外部同步批次日志表 | 20 | 2 |
+| `hr_perf_plan` | HR绩效考核方案表 | 15 | 3 |
+| `hr_perf_plan_item` | HR绩效考核方案指标项表 | 17 | 2 |
+| `hr_perf_review` | HR绩效考核单表 | 23 | 5 |
+| `hr_perf_review_item` | HR绩效考核单明细表 | 23 | 2 |
 
 ## 表结构
 
@@ -301,6 +311,9 @@
 | `result` | `VARCHAR(16)` | 否 | - | 执行结果（SUCCESS-成功/FAIL-失败） |
 | `actor_type` | `VARCHAR(16)` | 否 | `'HUMAN'` | 操作主体类型（HUMAN-人工/AGENT-代理） |
 | `delegated_by_user_id` | `BIGINT` | 是 | - | 委托人工号（Agent 代理操作时记录） |
+| `client_ip` | `VARCHAR(64)` | 是 | - | 来源客户端IP |
+| `trace_id` | `VARCHAR(64)` | 是 | - | 链路追踪ID |
+| `changed_fields_json` | `JSON` | 是 | - | 高危变更字段前后对比JSON |
 | `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
 | `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
 | `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
@@ -308,7 +321,10 @@
 索引与约束：
 
 - PRIMARY KEY (`id`)
+- INDEX `idx_audit_store_created` (`tenant_id`, `store_id`, `created_at`)
 - INDEX `idx_audit_target` (`tenant_id`, `target_type`, `target_id`, `created_at`)
+- INDEX `idx_audit_tenant_created` (`tenant_id`, `created_at`)
+- INDEX `idx_audit_vin` (`tenant_id`, `vin`, `created_at`)
 
 物理外键：无
 
@@ -871,7 +887,7 @@
 | `id` | `BIGINT` | 否 | - | 主键ID |
 | `tenant_id` | `BIGINT` | 否 | - | 租户ID |
 | `store_id` | `BIGINT` | 否 | - | 门店ID（0表示全集团默认规则） |
-| `biz_type` | `VARCHAR(32)` | 否 | - | 业务类型（SALES_DISCOUNT/REFUND/VEHICLE_TRANSFER/PURCHASE/SPECIAL_DELIVERY/AFTER_DISCOUNT/STOCK_ADJUST/SKU_CATALOG_CHANGE） |
+| `biz_type` | `VARCHAR(32)` | 否 | - | 业务类型（SALES_DISCOUNT/REFUND/VEHICLE_TRANSFER/PURCHASE/SPECIAL_DELIVERY/AFTER_DISCOUNT/STOCK_ADJUST/SKU_CATALOG_CHANGE/HR_PERFORMANCE） |
 | `rule_name` | `VARCHAR(128)` | 否 | - | 规则名称 |
 | `condition_json` | `JSON` | 是 | - | 条件JSON（如金额阈值/让利比例） |
 | `steps_json` | `JSON` | 是 | - | 审批步骤JSON（按序审批角色列表） |
@@ -2620,5 +2636,334 @@
 - PRIMARY KEY (`id`)
 - UNIQUE INDEX `uk_ana_monthly_finance_grain` (`tenant_id`, `store_id`, `accounting_period`, `brand_id`, `is_internal_transfer`)
 - INDEX `idx_ana_monthly_finance_store_period` (`tenant_id`, `store_id`, `accounting_period`)
+
+物理外键：无
+
+### `hr_attendance_daily`
+
+中文表备注：HR考勤日结表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 归属门店ID快照 |
+| `department_id` | `BIGINT` | 否 | - | 归属部门ID快照 |
+| `employee_id` | `BIGINT` | 否 | - | 员工ID |
+| `work_date` | `DATE` | 否 | - | 考勤日期 |
+| `attendance_status` | `VARCHAR(32)` | 否 | - | 考勤状态（NORMAL-正常/LATE-迟到/EARLY_LEAVE-早退/MISSING_CARD-缺卡/ABSENT-旷工/LEAVE-请假/BUSINESS_TRIP-出差/REST-休息） |
+| `late_minutes` | `INT` | 否 | `0` | 迟到分钟数 |
+| `early_leave_minutes` | `INT` | 否 | `0` | 早退分钟数 |
+| `leave_type` | `VARCHAR(32)` | 是 | - | 请假类型（SICK-病假/PERSONAL-事假/ANNUAL-年假/OTHER-其他） |
+| `leave_hours` | `DECIMAL(6, 2)` | 否 | `0` | 请假小时数 |
+| `overtime_hours` | `DECIMAL(6, 2)` | 否 | `0` | 加班小时数 |
+| `work_day_value` | `DECIMAL(4, 2)` | 否 | `1.00` | 出勤折算天数 |
+| `source_type` | `VARCHAR(16)` | 否 | - | 来源类型（DINGTALK/WECOM/MANUAL/IMPORT） |
+| `raw_snapshot_json` | `JSON` | 是 | - | 外部原始考勤快照JSON |
+| `adjust_status` | `VARCHAR(32)` | 否 | `'ORIGINAL'` | 调整状态（ORIGINAL-原始/MANUALLY_ADJUSTED-人工修正） |
+| `adjust_reason` | `VARCHAR(512)` | 是 | - | 人工修正原因 |
+| `adjusted_by` | `BIGINT` | 是 | - | 修正人用户ID |
+| `adjusted_at` | `TIMESTAMP` | 是 | - | 修正时间 |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_hr_attendance_daily_key` (`tenant_id`, `employee_id`, `work_date`)
+- INDEX `idx_hr_attendance_daily_dept` (`tenant_id`, `department_id`, `work_date`)
+- INDEX `idx_hr_attendance_daily_store` (`tenant_id`, `store_id`, `work_date`)
+
+物理外键：无
+
+### `hr_attendance_period_lock`
+
+中文表备注：HR考勤月度锁定表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 门店ID |
+| `year_month` | `VARCHAR(7)` | 否 | - | 考勤月份（YYYY-MM） |
+| `lock_status` | `VARCHAR(16)` | 否 | `'OPEN'` | 锁定状态（OPEN-开放/LOCKED-已锁定） |
+| `locked_by` | `BIGINT` | 是 | - | 锁定人用户ID |
+| `locked_at` | `TIMESTAMP` | 是 | - | 锁定时间 |
+| `unlock_reason` | `VARCHAR(512)` | 是 | - | 解锁原因 |
+| `unlocked_by` | `BIGINT` | 是 | - | 解锁人用户ID |
+| `unlocked_at` | `TIMESTAMP` | 是 | - | 解锁时间 |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_hr_attendance_lock_key` (`tenant_id`, `store_id`, `year_month`)
+
+物理外键：无
+
+### `hr_department`
+
+中文表备注：HR部门组织表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | `0` | 归属门店ID（0表示集团直属部门） |
+| `parent_id` | `BIGINT` | 否 | `0` | 父部门ID（0表示顶级部门） |
+| `tree_path` | `VARCHAR(512)` | 否 | - | 部门树路径（以/分隔的祖先ID路径） |
+| `dept_code` | `VARCHAR(64)` | 否 | - | 部门编码 |
+| `dept_name` | `VARCHAR(128)` | 否 | - | 部门名称 |
+| `manager_employee_id` | `BIGINT` | 是 | - | 部门负责人员工ID（逻辑关联hr_employee.id） |
+| `ext_dept_id` | `VARCHAR(128)` | 是 | - | 外部平台部门ID（钉钉/企微） |
+| `sort_order` | `INT` | 否 | `0` | 同级排序号 |
+| `status` | `VARCHAR(16)` | 否 | `'ACTIVE'` | 部门状态（ACTIVE-启用/INACTIVE-停用） |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_hr_department_code` (`tenant_id`, `dept_code`)
+- INDEX `idx_hr_department_ext` (`tenant_id`, `ext_dept_id`)
+- INDEX `idx_hr_department_parent` (`tenant_id`, `parent_id`)
+- INDEX `idx_hr_department_store` (`tenant_id`, `store_id`, `status`)
+
+物理外键：无
+
+### `hr_employee`
+
+中文表备注：HR员工档案表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 主门店ID |
+| `department_id` | `BIGINT` | 否 | - | 主部门ID |
+| `user_id` | `BIGINT` | 是 | - | 关联系统账号ID（可空，无登录需求员工为空） |
+| `employee_no` | `VARCHAR(64)` | 否 | - | 员工工号（租户内唯一） |
+| `employee_name` | `VARCHAR(128)` | 否 | - | 员工姓名 |
+| `mobile_masked` | `VARCHAR(32)` | 是 | - | 脱敏手机号 |
+| `mobile_encrypted` | `VARCHAR(512)` | 是 | - | 手机号密文（AES-GCM加密） |
+| `job_title` | `VARCHAR(128)` | 是 | - | 岗位/职级 |
+| `employment_status` | `VARCHAR(16)` | 否 | - | 在职状态（ACTIVE-在职/PROBATION-试用/RESIGNED-离职） |
+| `hire_date` | `DATE` | 是 | - | 入职日期 |
+| `resign_date` | `DATE` | 是 | - | 离职日期 |
+| `ext_user_id` | `VARCHAR(128)` | 是 | - | 外部平台员工ID（钉钉/企微） |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_hr_employee_no` (`tenant_id`, `employee_no`)
+- INDEX `idx_hr_employee_dept` (`tenant_id`, `department_id`, `employment_status`)
+- INDEX `idx_hr_employee_ext` (`tenant_id`, `ext_user_id`)
+- INDEX `idx_hr_employee_store` (`tenant_id`, `store_id`, `employment_status`)
+- INDEX `idx_hr_employee_user` (`tenant_id`, `user_id`)
+
+物理外键：无
+
+### `hr_ext_sync_config`
+
+中文表备注：HR外部同步配置表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `provider_type` | `VARCHAR(16)` | 否 | - | 外部同步供应商类型（DINGTALK-钉钉/WECOM-企业微信/MANUAL-本地手工） |
+| `corp_id` | `VARCHAR(128)` | 是 | - | 企业ID/CorpId |
+| `app_key` | `VARCHAR(128)` | 是 | - | 应用Key/AgentId |
+| `app_secret_encrypted` | `VARCHAR(1024)` | 是 | - | 应用Secret密文（严禁回显明文） |
+| `sync_enabled` | `BOOLEAN` | 否 | `FALSE` | 是否启用自动同步 |
+| `auto_sync_cron` | `VARCHAR(64)` | 是 | - | 自动同步Cron表达式 |
+| `last_sync_at` | `TIMESTAMP` | 是 | - | 最近一次同步时间 |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_hr_ext_sync_config_tenant` (`tenant_id`)
+
+物理外键：无
+
+### `hr_ext_sync_log`
+
+中文表备注：HR外部同步批次日志表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | `0` | 门店ID（0表示全集团） |
+| `provider_type` | `VARCHAR(16)` | 否 | - | 外部同步供应商类型（DINGTALK/WECOM/MANUAL） |
+| `sync_type` | `VARCHAR(16)` | 否 | - | 同步类型（ORG-组织员工/ATTENDANCE-考勤） |
+| `start_date` | `DATE` | 是 | - | 同步开始日期 |
+| `end_date` | `DATE` | 是 | - | 同步结束日期 |
+| `status` | `VARCHAR(16)` | 否 | - | 同步状态（RUNNING-执行中/SUCCESS-成功/PARTIAL_SUCCESS-部分成功/FAILED-失败） |
+| `total_count` | `INT` | 否 | `0` | 总记录数 |
+| `success_count` | `INT` | 否 | `0` | 成功数 |
+| `failed_count` | `INT` | 否 | `0` | 失败数 |
+| `skipped_adjusted_count` | `INT` | 否 | `0` | 跳过人工修正记录数 |
+| `error_summary` | `VARCHAR(1024)` | 是 | - | 错误摘要 |
+| `triggered_by` | `VARCHAR(128)` | 否 | - | 触发人/触发方式 |
+| `triggered_by_user_id` | `BIGINT` | 是 | - | 触发人用户ID（定时任务为空） |
+| `started_at` | `TIMESTAMP` | 否 | - | 开始时间 |
+| `finished_at` | `TIMESTAMP` | 是 | - | 结束时间 |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_hr_ext_sync_log_lookup` (`tenant_id`, `provider_type`, `sync_type`, `started_at`)
+
+物理外键：无
+
+### `hr_perf_plan`
+
+中文表备注：HR绩效考核方案表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | `0` | 适用门店ID（0表示集团通用） |
+| `department_id` | `BIGINT` | 是 | - | 适用部门ID（NULL表示不限） |
+| `job_title` | `VARCHAR(128)` | 是 | - | 适用岗位（NULL表示不限） |
+| `plan_code` | `VARCHAR(64)` | 否 | - | 考核方案编码 |
+| `plan_name` | `VARCHAR(128)` | 否 | - | 考核方案名称 |
+| `period_type` | `VARCHAR(16)` | 否 | - | 考核周期类型（MONTHLY-月度/QUARTERLY-季度） |
+| `enable_self_eval` | `BOOLEAN` | 否 | `FALSE` | 是否开启员工自评 |
+| `grade_rules_json` | `JSON` | 否 | - | 定档区间JSON（如[{"grade":"S","min":95},...]） |
+| `status` | `VARCHAR(16)` | 否 | `'ACTIVE'` | 方案状态（ACTIVE-启用/INACTIVE-停用） |
+| `created_by` | `BIGINT` | 是 | - | 创建人用户ID |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_hr_perf_plan_code` (`tenant_id`, `plan_code`)
+- INDEX `idx_hr_perf_plan_scope` (`tenant_id`, `store_id`, `status`)
+
+物理外键：无
+
+### `hr_perf_plan_item`
+
+中文表备注：HR绩效考核方案指标项表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | `0` | 适用门店ID（0表示集团通用） |
+| `plan_id` | `BIGINT` | 否 | - | 考核方案ID |
+| `item_code` | `VARCHAR(64)` | 否 | - | 指标编码 |
+| `item_name` | `VARCHAR(128)` | 否 | - | 指标名称 |
+| `source_type` | `VARCHAR(32)` | 否 | - | 指标来源（BIZ_AUTO-业务自动/ATTENDANCE_AUTO-考勤自动/MANUAL-人工打分） |
+| `scoring_mode` | `VARCHAR(16)` | 否 | `'WEIGHTED'` | 计分模式（WEIGHTED-加权得分/DEDUCTION-扣分项） |
+| `direction` | `VARCHAR(16)` | 否 | `'POSITIVE'` | 指标方向（POSITIVE-正向/NEGATIVE-反向） |
+| `weight` | `DECIMAL(6, 2)` | 否 | `0` | 权重百分比（0-100） |
+| `default_target` | `DECIMAL(12, 4)` | 是 | - | 默认目标值 |
+| `cap_score` | `DECIMAL(8, 2)` | 否 | `120.00` | 封顶分 |
+| `deduction_rule_json` | `JSON` | 是 | - | 扣分规则JSON（如{"per_unit":2,"cap":20}） |
+| `sort_order` | `INT` | 否 | `0` | 排序号 |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_hr_perf_plan_item_plan` (`tenant_id`, `plan_id`)
+
+物理外键：无
+
+### `hr_perf_review`
+
+中文表备注：HR绩效考核单表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 归属门店ID快照 |
+| `department_id` | `BIGINT` | 否 | - | 归属部门ID快照 |
+| `plan_id` | `BIGINT` | 否 | - | 考核方案ID |
+| `period_type` | `VARCHAR(16)` | 否 | - | 考核周期类型（MONTHLY/QUARTERLY） |
+| `period_key` | `VARCHAR(16)` | 否 | - | 考核周期键（YYYY-MM或YYYY-Qn） |
+| `employee_id` | `BIGINT` | 否 | - | 员工ID |
+| `review_no` | `VARCHAR(64)` | 否 | - | 考核单号 |
+| `status` | `VARCHAR(32)` | 否 | `'DRAFT'` | 考核单状态（DRAFT-草稿/SELF_EVAL-待自评/MANAGER_EVAL-主管评分/PENDING_APPROVAL-待审批/CONFIRMED-已确认） |
+| `approval_instance_id` | `BIGINT` | 是 | - | 定档审批实例ID（逻辑关联apr_instance.id） |
+| `self_eval_score` | `DECIMAL(8, 2)` | 是 | - | 员工自评分数 |
+| `self_eval_comment` | `VARCHAR(1024)` | 是 | - | 员工自评说明 |
+| `system_total_score` | `DECIMAL(8, 2)` | 否 | `0` | 系统计算总分 |
+| `system_grade` | `VARCHAR(8)` | 是 | - | 系统定档等级 |
+| `final_grade` | `VARCHAR(8)` | 是 | - | 最终定档等级 |
+| `calibration_reason` | `VARCHAR(512)` | 是 | - | 校准调整理由 |
+| `snapshot_frozen` | `BOOLEAN` | 否 | `FALSE` | 是否已固化快照 |
+| `confirmed_at` | `TIMESTAMP` | 是 | - | 定档确认时间 |
+| `confirmed_by` | `BIGINT` | 是 | - | 定档确认人用户ID |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_hr_perf_review_key` (`tenant_id`, `employee_id`, `plan_id`, `period_key`)
+- UNIQUE INDEX `uk_hr_perf_review_no` (`tenant_id`, `review_no`)
+- INDEX `idx_hr_perf_review_employee` (`tenant_id`, `employee_id`, `period_key`)
+- INDEX `idx_hr_perf_review_store` (`tenant_id`, `store_id`, `period_key`, `status`)
+
+物理外键：无
+
+### `hr_perf_review_item`
+
+中文表备注：HR绩效考核单明细表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `store_id` | `BIGINT` | 否 | - | 归属门店ID快照 |
+| `review_id` | `BIGINT` | 否 | - | 考核单ID |
+| `plan_item_id` | `BIGINT` | 否 | - | 考核方案指标项ID |
+| `item_code` | `VARCHAR(64)` | 否 | - | 指标编码快照 |
+| `item_name` | `VARCHAR(128)` | 否 | - | 指标名称快照 |
+| `source_type` | `VARCHAR(32)` | 否 | - | 指标来源（BIZ_AUTO/ATTENDANCE_AUTO/MANUAL） |
+| `scoring_mode` | `VARCHAR(16)` | 否 | - | 计分模式（WEIGHTED/DEDUCTION） |
+| `direction` | `VARCHAR(16)` | 否 | - | 指标方向（POSITIVE/NEGATIVE） |
+| `weight` | `DECIMAL(6, 2)` | 否 | `0` | 权重百分比 |
+| `target_value` | `DECIMAL(12, 4)` | 是 | - | 目标值（可在考核单覆写） |
+| `actual_value` | `DECIMAL(12, 4)` | 是 | - | 实际值 |
+| `score` | `DECIMAL(8, 2)` | 否 | `0` | 指标得分 |
+| `cap_score` | `DECIMAL(8, 2)` | 否 | `120.00` | 封顶分 |
+| `weighted_score` | `DECIMAL(8, 2)` | 否 | `0` | 加权得分 |
+| `deduction_score` | `DECIMAL(8, 2)` | 否 | `0` | 扣分分值 |
+| `manual_comment` | `VARCHAR(1024)` | 是 | - | 主管评价/说明 |
+| `snapshot_flag` | `BOOLEAN` | 否 | `FALSE` | 是否已固化为快照 |
+| `snapshot_value_json` | `JSON` | 是 | - | 快照原始数据JSON |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_hr_perf_review_item_review` (`tenant_id`, `review_id`)
 
 物理外键：无

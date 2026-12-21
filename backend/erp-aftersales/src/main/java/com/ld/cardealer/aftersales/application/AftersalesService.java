@@ -18,6 +18,7 @@ import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.outbox.OutboxWriter;
 import com.ld.cardealer.infra.port.AppointmentLookup;
@@ -488,8 +489,13 @@ public class AftersalesService {
         if ("PDI_INSTALL".equals(wo.getRepairType())) {
             throw BizException.conflict("PDI_INSTALL work orders are internal and do not require e-sign");
         }
-        return contractFacade.createDemoContract(current.currentStoreId(), "AFTERSALES_AUTH",
+        ContractFacade.ContractView contract = contractFacade.createDemoContract(
+                current.currentStoreId(), "AFTERSALES_AUTH",
                 woId, contractType, wo.getWoNo());
+        auditService.record("WRITE", "AFT_CONTRACT_CREATED", "WORK_ORDER", woId, wo.getWoNo(),
+                wo.getVin(), "Contract created: " + contract.contractNo() + " (" + contractType + ")",
+                "SUCCESS", "NORMAL", null);
+        return contract;
     }
 
     @Transactional
