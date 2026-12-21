@@ -8,13 +8,19 @@
 
 ## 1. 背景、问题与目标用户
 
-全仓已完成核心业务写操作的审计埋点，但现状排查暴露出四类缺口与一处能力空白：
+全仓已完成核心业务写操作的审计埋点，并已完成第一轮加固；以下为最初排查出的四类缺口与一处能力空白（均已落地，见“当前落地状态”）：
 1. **16 个写接口漏记审计**：涵盖 `erp-iam` 认证链路（登录/刷新/登出/切换门店）、`erp-crm`（更新线索、更新关怀规则、维保预约 5 个动作）、`erp-aftersales`（创建合同、实盘录入）、`erp-hr`（组织同步）、`erp-analytics`（手动重算）及 `erp-platform`（平台登录）。
 2. **失败审计几乎空白**：`AuthInterceptor` 与 `GlobalExceptionHandler` 对 401/403 及写操作拒绝未统一落库 `result = FAIL`，且缺少独立事务（`REQUIRES_NEW`）防回滚丢失。
 3. **风险等级与上下文字段缺失**：`AuditService` 误判导致 `risk_level` 全为 `NORMAL`，且缺少来源 IP（`client_ip`）、链路号（`trace_id`）及高危变更的字段级对比（`changed_fields_json`）。
 4. **缺少查看入口**：租户侧无通用操作审计查询接口与 PC 管理页面，也无 VIN 整车追溯与单据内嵌操作时间轴。
 
 **目标用户**：集团管理员（`GROUP_ADMIN`）、集团财务主管（`GROUP_FINANCE`）、大区经理（`REGION_MANAGER`）、门店总经理（`STORE_GM`）、门店财务（`STORE_FINANCE`），以及在单据详情页查阅本人可见单据非敏感时间轴的业务人员。
+
+### 当前落地状态（2026-12-21）
+
+- **核心能力已落地**：`sys_audit_log` 已补齐 16 个写接口埋点、`client_ip`/`trace_id`/`changed_fields_json`、风险分级、独立事务失败审计、全局分页查询、VIN 时间轴、单据内嵌时间轴及 PC 操作审计日志页；`AuditLogQueryService` 已按 `ALL_TENANT`/`REGION`/`STORE` 过滤并对成本动作裁剪。
+- **本次加固项**：`AuditLogQueryService.targetTimeline()` 对未知 `targetType` fail-closed（返回 400），对 `SELF` 数据范围强制校验目标单据归属人（如 `sal_order.sales_consultant_id`、`aft_work_order.service_advisor_id`）等于当前 `userId`，他人单据返回 403；`AuditAspect` 异常分支改为 `auditService.recordRequiresNew(...)`，确保主事务回滚时失败审计仍落库；`ModuleBoundaryArchitectureTest` 静态约束后续新增的 `JdbcTemplate` 查询必须带 `tenant_id` 且不得跨模块直查。
+- **仍待后续**：普通 `GET` 访问日志、ELK/SLS/OSS WORM 归档、`@AuditLog` 全量目标标识与 Diff 统一契约仍按非目标/技术债推进。
 
 ---
 

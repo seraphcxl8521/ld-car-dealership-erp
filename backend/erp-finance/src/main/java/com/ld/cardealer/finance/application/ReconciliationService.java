@@ -7,12 +7,18 @@ import com.ld.cardealer.finance.domain.PaymentOrder;
 import com.ld.cardealer.finance.domain.PaymentTxn;
 import com.ld.cardealer.finance.domain.ReconciliationBatch;
 import com.ld.cardealer.finance.domain.ReconciliationDiff;
+import com.ld.cardealer.finance.domain.Receivable;
+import com.ld.cardealer.finance.api.ReceivablePaidEvent;
 import com.ld.cardealer.finance.infrastructure.PaymentOrderMapper;
 import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
 import com.ld.cardealer.finance.infrastructure.ReconciliationBatchMapper;
 import com.ld.cardealer.finance.infrastructure.ReconciliationDiffMapper;
+import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,15 +49,25 @@ public class ReconciliationService {
     private final PaymentOrderMapper paymentOrderMapper;
     private final PaymentTxnMapper paymentTxnMapper;
     private final AuditService auditService;
+    private final ReceivableMapper receivableMapper;
+    private final JdbcTemplate jdbcTemplate;
+    private final ApplicationEventPublisher eventPublisher;
+    private final FinancePeriodGuard financePeriodGuard;
 
     public ReconciliationService(ReconciliationBatchMapper batchMapper, ReconciliationDiffMapper diffMapper,
                                  PaymentOrderMapper paymentOrderMapper, PaymentTxnMapper paymentTxnMapper,
-                                 AuditService auditService) {
+                                 AuditService auditService, ReceivableMapper receivableMapper,
+                                 JdbcTemplate jdbcTemplate, ApplicationEventPublisher eventPublisher,
+                                 FinancePeriodGuard financePeriodGuard) {
         this.batchMapper = batchMapper;
         this.diffMapper = diffMapper;
         this.paymentOrderMapper = paymentOrderMapper;
         this.paymentTxnMapper = paymentTxnMapper;
         this.auditService = auditService;
+        this.receivableMapper = receivableMapper;
+        this.jdbcTemplate = jdbcTemplate;
+        this.eventPublisher = eventPublisher;
+        this.financePeriodGuard = financePeriodGuard;
     }
 
     public List<BatchView> list(LocalDate billDate, String month) {
@@ -201,7 +217,14 @@ public class ReconciliationService {
         if ("SUPPLEMENT".equals(action) && !"CHANNEL_ONLY".equals(diff.getDiffType())) {
             throw BizException.conflict("Only CHANNEL_ONLY long payment can be supplemented");
         }
+        ReconciliationBatch batch = batchMapper.selectById(diff.getBatchId());
+        if (batch == null || !batch.getTenantId().equals(current.tenantId())) {
+            throw BizException.notFound("Reconciliation batch not found");
+        }
         LocalDateTime now = LocalDateTime.now();
+        if ("SUPPLEMENT".equals(action)) {
+            supplementChannelOnly(current, diff, batch, now, request == null ? null : request.remark());
+        }
         diff.setHandleStatus("CLOSE".equals(action) ? "CLOSED" : "RESOLVED");
         diff.setHandleAction(action);
         diff.setHandleRemark(request == null ? null : request.remark());
@@ -217,13 +240,90 @@ public class ReconciliationService {
 
     public long openDiffCount(long storeId, YearMonth month) {
         TenantContext.CurrentUser current = TenantContext.require();
-        Long count = diffMapper.selectCount(new LambdaQueryWrapper<ReconciliationDiff>()
-                .eq(ReconciliationDiff::getTenantId, current.tenantId())
-                .eq(ReconciliationDiff::getStoreId, storeId)
-                .eq(ReconciliationDiff::getHandleStatus, "OPEN")
-                .ge(ReconciliationDiff::getCreatedAt, month.atDay(1).atStartOfDay())
-                .lt(ReconciliationDiff::getCreatedAt, month.plusMonths(1).atDay(1).atStartOfDay()));
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM fin_reconciliation_diff d
+                JOIN fin_reconciliation_batch b ON b.id = d.batch_id AND b.tenant_id = d.tenant_id
+                WHERE d.tenant_id = ? AND b.store_id = ? AND d.handle_status = 'OPEN'
+                  AND b.bill_date >= ? AND b.bill_date <= ?
+                """, Long.class, current.tenantId(), storeId,
+                month.atDay(1), month.atEndOfMonth());
         return count == null ? 0L : count;
+    }
+
+    private void supplementChannelOnly(TenantContext.CurrentUser current, ReconciliationDiff diff,
+                                       ReconciliationBatch batch, LocalDateTime now, String remark) {
+        financePeriodGuard.requireOpen(diff.getStoreId(), YearMonth.from(now).toString());
+        Long existing = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM fin_payment_order
+                WHERE tenant_id = ? AND pay_order_no = ?
+                """, Long.class, current.tenantId(), diff.getPayOrderNo());
+        if (existing != null && existing > 0) {
+            throw BizException.conflict("Supplement payment order already exists for " + diff.getPayOrderNo());
+        }
+        Long arCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM fin_receivable
+                WHERE tenant_id = ? AND store_id = ? AND biz_type = 'RECONCILIATION_SUPPLEMENT'
+                  AND biz_id = ?
+                """, Long.class, current.tenantId(), diff.getStoreId(), diff.getId());
+        if (arCount != null && arCount > 0) {
+            throw BizException.conflict("Reconciliation diff has already been supplemented");
+        }
+        long amountCents = diff.getChannelAmountCents() == null ? 0L : diff.getChannelAmountCents();
+        if (amountCents <= 0) {
+            throw BizException.conflict("Supplement amount must be positive");
+        }
+        Receivable receivable = new Receivable();
+        receivable.setId(IdWorker.getId());
+        receivable.setStoreId(diff.getStoreId());
+        receivable.setArNo("AR-RECON-" + diff.getId());
+        receivable.setBizType("RECONCILIATION_SUPPLEMENT");
+        receivable.setBizId(diff.getId());
+        receivable.setPayerName("对账长款补单-" + batch.getPayChannel());
+        receivable.setFeeCategory("RECON_SUPPLEMENT");
+        receivable.setReceivableCents(amountCents);
+        receivable.setReceivedCents(amountCents);
+        receivable.setStatus("PAID");
+        receivable.setCreatedAt(now);
+        receivableMapper.insert(receivable);
+
+        PaymentOrder pay = new PaymentOrder();
+        pay.setId(IdWorker.getId());
+        pay.setStoreId(diff.getStoreId());
+        pay.setPayOrderNo(diff.getPayOrderNo());
+        pay.setArId(receivable.getId());
+        pay.setBizType("RECONCILIATION_SUPPLEMENT");
+        pay.setBizId(diff.getId());
+        pay.setPayChannel(batch.getPayChannel());
+        pay.setAmountCents(amountCents);
+        pay.setStatus("SUCCESS");
+        pay.setVoucherNote("RECON_SUPPLEMENT:" + diff.getId()
+                + (remark == null || remark.isBlank() ? "" : " " + remark.trim()));
+        pay.setConfirmedBy(current.userId());
+        pay.setConfirmedAt(now);
+        pay.setCreatedAt(now);
+        paymentOrderMapper.insert(pay);
+
+        PaymentTxn txn = new PaymentTxn();
+        txn.setId(IdWorker.getId());
+        txn.setStoreId(diff.getStoreId());
+        txn.setTxnNo("TXN-RECON-" + diff.getId());
+        txn.setDirection("IN");
+        txn.setPayChannel(batch.getPayChannel());
+        txn.setPayOrderId(pay.getId());
+        txn.setArId(receivable.getId());
+        txn.setAmountCents(amountCents);
+        txn.setOperatorId(current.userId());
+        txn.setOccurredAt(now);
+        txn.setAccountingPeriod(YearMonth.from(now).toString());
+        paymentTxnMapper.insert(txn);
+
+        auditService.record("WRITE", "RECONCILIATION_SUPPLEMENT_CREATED", "PAYMENT_ORDER",
+                pay.getId(), pay.getPayOrderNo(), null,
+                "Channel-only long payment supplemented for diff " + diff.getId(), "SUCCESS");
+        eventPublisher.publishEvent(new ReceivablePaidEvent(
+                current.tenantId(), diff.getStoreId(), "RECONCILIATION_SUPPLEMENT", diff.getId()));
+        eventPublisher.publishEvent(new AnalyticsRecalcRequestedEvent(
+                current.tenantId(), diff.getStoreId(), YearMonth.from(now).toString(), null));
     }
 
     private void insertDiff(ReconciliationBatch batch, String diffType, String payOrderNo,

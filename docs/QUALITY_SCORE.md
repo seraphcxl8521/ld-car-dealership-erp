@@ -1,7 +1,7 @@
 # Quality Score
 
 > 职责：给出可核查的质量基线、验证证据和已知缺口，不用主观打分掩盖未验证状态。
-> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；首次发布前已将全部历史增量压平为单一 `V1` 基线，共 94 张业务表按业务域分节、0 物理外键、0 `AUTO_INCREMENT`、中文表/列注释完整，全库 94 张业务表均统一具备非空 `created_at` 与 `updated_at`（DB 默认值 + `ON UPDATE CURRENT_TIMESTAMP` + ErpMetaObjectHandler 双兜底）及可空预留扩展列 `extra_json`；Phase 3B-1 已新增第 13 个后端模块 `erp-analytics`（3 张 `ana_*` 表、经营/财务分析、事件与定时重算、缓存防串权、CSV 审计导出、白名单查询契约）与 PC 看板；Phase 3B-2 已扩展至 5 张 `ana_*` 表并补齐售后维保/配件 FIFO 分析、CRM 获客/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析及 5 Tab PC 看板；`erp-hr` 人力组织、钉钉/企微考勤同步、考勤人工修正防覆盖与月度锁定、混合绩效考核与 `HR_PERFORMANCE` 定档审批已落地（10 张 `hr_*` 表、14 个后端模块）；完整 MySQL 业务 E2E 和部分异常场景仍待补（更新日期：2026-12-21）。
+> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；首次发布前已将全部历史增量压平为单一 `V1` 基线，共 94 张业务表按业务域分节、0 物理外键、0 `AUTO_INCREMENT`、中文表/列注释完整，全库 94 张业务表均统一具备非空 `created_at` 与 `updated_at`（DB 默认值 + `ON UPDATE CURRENT_TIMESTAMP` + ErpMetaObjectHandler 双兜底）及可空预留扩展列 `extra_json`；Phase 3B-1 已新增第 13 个后端模块 `erp-analytics`（3 张 `ana_*` 表、经营/财务分析、事件与定时重算、缓存防串权、CSV 审计导出、白名单查询契约）与 PC 看板；Phase 3B-2 已扩展至 5 张 `ana_*` 表并补齐售后维保/配件 FIFO 分析、CRM 获客/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析及 5 Tab PC 看板；`erp-hr` 人力组织、钉钉/企微考勤同步、考勤人工修正防覆盖与月度锁定、混合绩效考核与 `HR_PERFORMANCE` 定档审批已落地（10 张 `hr_*` 表、14 个后端模块）；2026-12-21 第一波巡检收敛已修复售后/库管经营分析 403、审计 `SELF` 越权与未知枚举、锁车超时清 VIN、改价同步应收、对账 `SUPPLEMENT` 真补单、配件领退料/盘点账期守卫、凭证按 `accounting_period` 与 BOM、CSV 表头匹配、跨期返利动态毛利、HR 单店锁跳过、`REGION` 全店聚合与多店兼岗，并新增架构守卫静态测试；完整 MySQL 8 / Redis 7 真实环境 E2E 和部分异常场景仍待补（更新日期：2026-12-21）。
 
 ## 当前基线
 
@@ -522,4 +522,30 @@ Unverified / failing:
 Follow-up:
 - Re-run MySQL 8 empty-database migration for V1..V16
 - Split frontend bundle by route
+```
+
+```text
+Date: 2026-12-21
+Commit: working tree (inspection convergence wave 1)
+Checks:
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test
+- cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -pl erp-bootstrap -am test -Dtest=InspectionConvergenceIntegrationTest,ModuleBoundaryArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false
+Result: all passed (backend 27 test classes / 116 tests, 0 failures/errors; frontend vue-tsc passed, 5 test files / 22 tests passed, vite build passed; convergence integration tests 10 + architecture guard tests 2)
+Scope:
+- Operating analytics role tabs: SERVICE_ADVISOR defaults to aftersales only, AFTERSALES_MANAGER/WAREHOUSE_KEEPER get inventory/aftersales, backend allows read-only access with store scope and part/vehicle cost trimming, frontend tab routing driven by role capabilities
+- Audit: AuditLogQueryService.targetTimeline fail-closed on unknown targetType, SELF ownership check for sales/after-sales targets, store mismatch returns 404; AuditAspect failure branch uses recordRequiresNew
+- Vehicle lock expiry publishes VehicleLockExpiredEvent from erp-vehicle; erp-sales listener clears vehicle_unit_id and vin only for unsettled undelivered orders
+- Sales price change only before delivery/settlement, rejects when received > new price with 409, synchronizes receivable via ReceivableFacade.syncOrderTotal
+- Reconciliation SUPPLEMENT creates fin_payment_order(SUCCESS) + fin_payment_txn(IN) + paid supplement receivable idempotently in transaction; openDiffCount joins fin_reconciliation_batch by bill_date
+- Aftersales issue/return and stocktake approval guard closed periods with 409; VoucherExportService filters by accounting_period, aligns KINGDEE/YONYOU scope, writes UTF-8 BOM
+- AnalyticsExportService matches headers for all operating/finance/after-sales/CRM drilldowns; AnalyticsSummaryService refreshes original delivery-period dynamic margin on vehicleUnitId events; HrSyncService skips locked stores and logs without aborting other stores
+- REGION switchToAllStores aggregates only permittedStoreIds; ApprovalFacade ensureVisible/todo support REGION authorized stores; IamManagementService.assignRoles replaces only the target scopeStoreId bindings while keeping other-store roles and last GROUP_ADMIN guard
+- ModuleBoundaryArchitectureTest scans business module JdbcTemplate SQL for cross-module table prefixes (whitelist + erp-analytics read-only exception) and requires tenant_id predicates
+- Docs: archived CRM and parts-procurement plans; aligned module/table counts (14 modules, 94 tables, 5 ana_*); clarified REGION vs hr_department, phase-1 built-in roles vs phase-2 dynamic permissions/sys_org_unit, phase-2 product extensions; updated TD-003/TD-015/TD-016 and added TD-017/TD-018/TD-019
+Unverified / failing:
+- MySQL 8 + Redis 7 real-environment full test/migration run not executed in this pass (H2 + in-memory lock/limiter only)
+- Real external e-sign/payment/OCR/OSS/WeCom/DingTalk integration and frontend-mobile remain roadmap items
+Follow-up:
+- Run backend full suite and V1 migration against MySQL 8 + Redis 7 in test environment; configure CORS origins and JSON structured logging
 ```

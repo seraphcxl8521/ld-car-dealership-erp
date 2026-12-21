@@ -210,7 +210,15 @@ public class CrmAcquisitionService {
         LambdaQueryWrapper<CrmCampaign> query = new LambdaQueryWrapper<CrmCampaign>()
                 .eq(CrmCampaign::getTenantId, current.tenantId())
                 .orderByDesc(CrmCampaign::getId);
-        if (!current.hasAllTenantScope()) {
+        if (current.hasRegionScope()) {
+            List<Long> storeIds = visibleStoreIds(current);
+            if (storeIds.isEmpty()) {
+                query.eq(CrmCampaign::getStoreId, 0L);
+            } else {
+                query.and(wrapper -> wrapper.in(CrmCampaign::getStoreId, storeIds)
+                        .or().eq(CrmCampaign::getStoreId, 0L));
+            }
+        } else if (!current.hasAllTenantScope()) {
             query.in(CrmCampaign::getStoreId, 0L, current.currentStoreId());
         }
         return campaignMapper.selectList(query);
@@ -323,7 +331,14 @@ public class CrmAcquisitionService {
         LambdaQueryWrapper<CrmLead> query = new LambdaQueryWrapper<CrmLead>()
                 .eq(CrmLead::getTenantId, current.tenantId())
                 .orderByDesc(CrmLead::getId);
-        if (!current.hasAllTenantScope()) {
+        if (current.hasRegionScope()) {
+            List<Long> storeIds = visibleStoreIds(current);
+            if (storeIds.isEmpty()) {
+                query.eq(CrmLead::getStoreId, -1L);
+            } else {
+                query.in(CrmLead::getStoreId, storeIds);
+            }
+        } else if (!current.hasAllTenantScope()) {
             query.eq(CrmLead::getStoreId, current.currentStoreId());
         }
         if (current.hasRole("SALES_CONSULTANT") && !current.hasAnyRole("SALES_MANAGER", "STORE_GM", "GROUP_ADMIN")) {
@@ -778,7 +793,11 @@ public class CrmAcquisitionService {
         if (lead == null || !lead.getTenantId().equals(current.tenantId())) {
             throw BizException.notFound("Lead not found");
         }
-        if (!current.hasAllTenantScope() && lead.getStoreId() != current.currentStoreId()) {
+        if (current.hasRegionScope()) {
+            if (!visibleStoreIds(current).contains(lead.getStoreId())) {
+                throw BizException.notFound("Lead not found in the current store");
+            }
+        } else if (!current.hasAllTenantScope() && lead.getStoreId() != current.currentStoreId()) {
             throw BizException.notFound("Lead not found in the current store");
         }
         return lead;
@@ -799,12 +818,12 @@ public class CrmAcquisitionService {
     }
 
     private List<Long> visibleStoreIds(TenantContext.CurrentUser current) {
-        if (current.hasAllTenantScope() || current.hasAllStores()) {
+        if (current.hasAllTenantScope()) {
             return current.permittedStoreIds().isEmpty()
                     ? storeStaffQuery.storeIds(current.tenantId())
                     : current.permittedStoreIds();
         }
-        if (current.hasRegionScope() && !current.permittedStoreIds().isEmpty()) {
+        if (current.hasRegionScope()) {
             return current.permittedStoreIds();
         }
         return List.of(current.currentStoreId());

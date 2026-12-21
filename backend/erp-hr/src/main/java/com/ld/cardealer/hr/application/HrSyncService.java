@@ -19,6 +19,8 @@ import com.ld.cardealer.infra.port.ActiveTenantQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -33,6 +35,8 @@ import java.util.List;
 
 @Service
 public class HrSyncService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(HrSyncService.class);
 
     public record SyncRequest(Long storeId, LocalDate startDate, LocalDate endDate) {
     }
@@ -123,9 +127,11 @@ public class HrSyncService {
                         startDate, endDate, null);
             }
             int skipped = 0;
+            int skippedLocked = 0;
             int success = 0;
             int failed = 0;
             List<String> errors = new ArrayList<>();
+            List<String> lockedStores = new ArrayList<>();
             List<ExternalHrProvider.ExternalAttendance> rowsToApply = externalRows;
             for (ExternalHrProvider.ExternalAttendance row : rowsToApply) {
                 HrEmployee employee = resolveEmployee(current.tenantId(), row, employees);
@@ -138,8 +144,15 @@ public class HrSyncService {
                     continue;
                 }
                 if (attendanceService.isLocked(current.tenantId(), employee.getStoreId(), row.workDate())) {
-                    throw BizException.conflict("Attendance period is locked for store "
-                            + employee.getStoreId() + " in " + java.time.YearMonth.from(row.workDate()));
+                    skippedLocked++;
+                    String lockedKey = employee.getStoreId() + ":"
+                            + java.time.YearMonth.from(row.workDate());
+                    if (!lockedStores.contains(lockedKey)) {
+                        lockedStores.add(lockedKey);
+                        LOGGER.info("Skipping locked attendance period {} for store {} during sync",
+                                java.time.YearMonth.from(row.workDate()), employee.getStoreId());
+                    }
+                    continue;
                 }
                 HrAttendanceDaily existing = attendanceService.find(current.tenantId(), employee.getId(), row.workDate());
                 if (existing != null && "MANUALLY_ADJUSTED".equals(existing.getAdjustStatus())) {
@@ -152,10 +165,15 @@ public class HrSyncService {
             log.setTotalCount(rowsToApply.size());
             log.setSuccessCount(success);
             log.setFailedCount(failed);
-            log.setSkippedAdjustedCount(skipped);
+            log.setSkippedAdjustedCount(skipped + skippedLocked);
             log.setStatus(failed == 0 ? "SUCCESS" : (success > 0 ? "PARTIAL_SUCCESS" : "FAILED"));
-            log.setErrorSummary(errors.isEmpty() ? null : String.join("; ", errors).substring(0,
-                    Math.min(1024, String.join("; ", errors).length())));
+            List<String> summaries = new ArrayList<>(errors);
+            if (skippedLocked > 0) {
+                summaries.add("Skipped locked attendance periods: " + String.join(", ", lockedStores));
+            }
+            String errorSummary = summaries.isEmpty() ? null : String.join("; ", summaries);
+            log.setErrorSummary(errorSummary == null ? null : errorSummary.substring(0,
+                    Math.min(1024, errorSummary.length())));
             log.setFinishedAt(LocalDateTime.now());
             syncLogMapper.updateById(log);
             config.setLastSyncAt(LocalDateTime.now());
@@ -163,7 +181,7 @@ public class HrSyncService {
             auditService.record("WRITE", "HR_ATTENDANCE_SYNC_TRIGGERED", "HR_SYNC_LOG", log.getId(),
                     log.getProviderType(), null,
                     "Attendance sync " + startDate + "~" + endDate + " success=" + success
-                            + " skipped=" + skipped, "SUCCESS");
+                            + " skipped=" + skipped + " skippedLocked=" + skippedLocked, "SUCCESS");
             return log;
         } catch (RuntimeException ex) {
             requiresNewTransaction.executeWithoutResult(status -> {

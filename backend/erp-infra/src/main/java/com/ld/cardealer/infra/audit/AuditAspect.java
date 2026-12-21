@@ -23,7 +23,7 @@ public class AuditAspect {
                     null, null, auditLog.summary(), "SUCCESS");
             return result;
         } catch (Throwable ex) {
-            auditService.record("WRITE", auditLog.action(), auditLog.targetType(), null,
+            auditService.recordRequiresNew("WRITE", auditLog.action(), auditLog.targetType(), null,
                     null, null, auditLog.summary(), "FAIL");
             throw ex;
         }

@@ -10,6 +10,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockBatchMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.finance.application.FinancePeriodGuard;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.security.DistributedLock;
@@ -24,6 +25,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,12 +52,14 @@ public class AftersalesStocktakeService {
     private final ApprovalFacade approvalFacade;
     private final AuditService auditService;
     private final DistributedLock distributedLock;
+    private final FinancePeriodGuard financePeriodGuard;
 
     public AftersalesStocktakeService(JdbcTemplate jdbcTemplate, AftPartStockMapper stockMapper,
                                       AftPartStockBatchMapper batchMapper,
                                       AftPartStockTxnMapper txnMapper,
                                       ApprovalFacade approvalFacade, AuditService auditService,
-                                      DistributedLock distributedLock) {
+                                      DistributedLock distributedLock,
+                                      FinancePeriodGuard financePeriodGuard) {
         this.jdbcTemplate = jdbcTemplate;
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
@@ -63,6 +67,7 @@ public class AftersalesStocktakeService {
         this.approvalFacade = approvalFacade;
         this.auditService = auditService;
         this.distributedLock = distributedLock;
+        this.financePeriodGuard = financePeriodGuard;
     }
 
     public List<Map<String, Object>> list() {

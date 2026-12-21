@@ -13,6 +13,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.finance.application.FinancePeriodGuard;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.security.LockKeys;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,11 +56,13 @@ public class AftersalesInventoryService {
     private final JdbcTemplate jdbcTemplate;
     private final AuditService auditService;
     private final DistributedLock distributedLock;
+    private final FinancePeriodGuard financePeriodGuard;
 
     public AftersalesInventoryService(AftPartStockMapper stockMapper, AftPartStockBatchMapper batchMapper,
                                       AftPartStockTxnMapper txnMapper, AftWorkOrderMapper workOrderMapper,
                                       AftWorkOrderPartMapper partMapper, JdbcTemplate jdbcTemplate,
-                                      AuditService auditService, DistributedLock distributedLock) {
+                                      AuditService auditService, DistributedLock distributedLock,
+                                      FinancePeriodGuard financePeriodGuard) {
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
         this.txnMapper = txnMapper;
@@ -67,6 +71,7 @@ public class AftersalesInventoryService {
         this.jdbcTemplate = jdbcTemplate;
         this.auditService = auditService;
         this.distributedLock = distributedLock;
+        this.financePeriodGuard = financePeriodGuard;
     }
 
     public List<StockView> listStock() {
@@ -132,6 +137,7 @@ public class AftersalesInventoryService {
         if (lines == null || lines.isEmpty()) {
             throw BizException.badRequest("At least one issue line is required");
         }
+        financePeriodGuard.requireOpen(current.currentStoreId(), YearMonth.now().toString());
         AftWorkOrder wo = requireWorkOrder(current, woId);
         if (!List.of("DISPATCHED", "IN_REPAIR").contains(wo.getStatus())) {
             throw BizException.conflict("Parts can only be issued for DISPATCHED or IN_REPAIR work orders");
@@ -255,6 +261,7 @@ public class AftersalesInventoryService {
         if (lines == null || lines.isEmpty()) {
             throw BizException.badRequest("At least one return line is required");
         }
+        financePeriodGuard.requireOpen(current.currentStoreId(), YearMonth.now().toString());
         AftWorkOrder wo = requireWorkOrder(current, woId);
         if (!List.of("DISPATCHED", "IN_REPAIR", "QC_PASSED").contains(wo.getStatus())) {
             throw BizException.conflict("Parts can only be returned before settlement");

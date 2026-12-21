@@ -217,10 +217,11 @@ public class AuthService {
                         UPDATE sys_user_session
                         SET jti = ?, refresh_jti = ?, refresh_token_hash = ?,
                             refresh_expires_at = ?, expires_at = ?, last_used_at = ?
-                        WHERE token = ? AND revoked_at IS NULL AND refresh_jti = ?
+                        WHERE tenant_id = ? AND token = ? AND revoked_at IS NULL AND refresh_jti = ?
                         """,
                 newAccessClaims.jti(), newRefreshClaims.jti(), sha256Hex(newRefresh),
-                newRefreshExpiresAt, newRefreshExpiresAt, now, claims.sid(), claims.jti());
+                newRefreshExpiresAt, newRefreshExpiresAt, now, claims.tenantId(),
+                claims.sid(), claims.jti());
         if (updated == 0) {
             throw BizException.unauthorized("Refresh token has already been used");
         }
@@ -394,7 +395,8 @@ public class AuthService {
                     Long.class, current.tenantId());
         }
         String storeName = allowed.isEmpty() ? "" : jdbcTemplate.queryForList(
-                "SELECT store_name FROM sys_store WHERE id = ?", String.class, current.currentStoreId())
+                "SELECT store_name FROM sys_store WHERE tenant_id = ? AND id = ?",
+                String.class, current.tenantId(), current.currentStoreId())
                 .stream().findFirst().orElse("");
         TenantBrandingView branding = tenantBranding(current.tenantId());
         return new SessionUser(current.tenantId(), current.userId(), current.userName(),
@@ -456,8 +458,8 @@ public class AuthService {
     }
 
     public TenantContext.CurrentUser switchToAllStores(TenantContext.CurrentUser current) {
-        if (!current.hasAllTenantScope()) {
-            throw BizException.forbidden("X-Store-Id: ALL requires ALL_TENANT data scope");
+        if (!current.hasAllTenantScope() && !current.hasRegionScope()) {
+            throw BizException.forbidden("X-Store-Id: ALL requires ALL_TENANT or REGION data scope");
         }
         List<Long> stores = "IMPERSONATED".equals(current.actorType())
                 ? jdbcTemplate.queryForList(

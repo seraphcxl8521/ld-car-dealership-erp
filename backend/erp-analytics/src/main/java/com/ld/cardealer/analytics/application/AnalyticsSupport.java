@@ -55,17 +55,43 @@ public class AnalyticsSupport {
     public TenantContext.CurrentUser requireAnalyticsViewer() {
         TenantContext.CurrentUser current = TenantContext.require();
         if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
-                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "SALES_CONSULTANT")) {
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "SALES_CONSULTANT",
+                "AFTERSALES_MANAGER", "WAREHOUSE_KEEPER", "SERVICE_ADVISOR")) {
             throw BizException.forbidden("Current role cannot view analytics");
+        }
+        return current;
+    }
+
+    public TenantContext.CurrentUser requireOrdersViewer() {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "SALES_CONSULTANT")) {
+            throw BizException.forbidden("Current role cannot view order analytics");
+        }
+        return current;
+    }
+
+    public TenantContext.CurrentUser requireCrmViewer() {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "SALES_CONSULTANT")) {
+            throw BizException.forbidden("Current role cannot view CRM analytics");
         }
         return current;
     }
 
     public void requireInventoryViewer(TenantContext.CurrentUser current) {
         if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
-                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER")) {
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "AFTERSALES_MANAGER",
+                "WAREHOUSE_KEEPER")) {
             throw BizException.forbidden("Current role cannot view inventory analytics");
         }
+    }
+
+    public TenantContext.CurrentUser requireInventoryViewerWithReturn() {
+        TenantContext.CurrentUser current = requireAnalyticsViewer();
+        requireInventoryViewer(current);
+        return current;
     }
 
     public void requireFinanceViewer(TenantContext.CurrentUser current) {
@@ -83,7 +109,8 @@ public class AnalyticsSupport {
 
     public void requireExporter(TenantContext.CurrentUser current) {
         if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
-                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER")) {
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "AFTERSALES_MANAGER",
+                "WAREHOUSE_KEEPER")) {
             throw BizException.forbidden("Current role cannot export analytics");
         }
     }
@@ -113,7 +140,7 @@ public class AnalyticsSupport {
                 "STORE_GM", "STORE_FINANCE", "SALES_MANAGER"))) {
             return "SELF";
         }
-        if (current.hasAllTenantScope() || current.hasAllStores()) {
+        if (current.hasAllTenantScope()) {
             return "ALL_TENANT";
         }
         if (current.hasRegionScope()) {
@@ -133,6 +160,33 @@ public class AnalyticsSupport {
 
     public String aftersalesCostFlag(TenantContext.CurrentUser current) {
         return canViewAftersalesCost(current) ? "PART_COST" : "NO_PART_COST";
+    }
+
+    public List<String> allowedOperatingTabs(TenantContext.CurrentUser current) {
+        List<String> tabs = new ArrayList<>();
+        if (current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "SALES_CONSULTANT")) {
+            tabs.add("orders");
+        }
+        if (current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "AFTERSALES_MANAGER",
+                "WAREHOUSE_KEEPER")) {
+            tabs.add("inventory");
+        }
+        if (current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "SALES_CONSULTANT")) {
+            tabs.add("customers");
+        }
+        if (!isSalesConsultantOnly(current) && current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE",
+                "REGION_MANAGER", "STORE_GM", "STORE_FINANCE", "SALES_MANAGER",
+                "AFTERSALES_MANAGER", "WAREHOUSE_KEEPER", "SERVICE_ADVISOR")) {
+            tabs.add("aftersales");
+        }
+        if (current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE", "REGION_MANAGER",
+                "STORE_GM", "STORE_FINANCE", "SALES_MANAGER", "SALES_CONSULTANT")) {
+            tabs.add("crm");
+        }
+        return tabs;
     }
 
     public DateRange resolveDateRange(AnalyticsModels.AnalyticsFilter filter) {

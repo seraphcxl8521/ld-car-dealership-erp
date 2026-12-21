@@ -140,9 +140,19 @@ public class AuditLogQueryService {
             throw BizException.badRequest("targetType is required");
         }
         String normalizedType = targetType.trim().toUpperCase(Locale.ROOT);
-        Long targetStoreId = resolveTargetStore(current, normalizedType, targetId, storeId);
+        TargetOwner targetOwner = resolveTargetOwner(current, normalizedType, targetId);
+        Long targetStoreId = storeId == null ? targetOwner.storeId() : resolveRequestedStore(current, storeId);
+        if (storeId != null && !targetStoreId.equals(targetOwner.storeId())) {
+            throw BizException.notFound("Audit target not found in the requested store");
+        }
         if (!canAccessStore(current, targetStoreId)) {
             throw BizException.forbidden("Target document belongs to a store outside your data scope");
+        }
+        if (current.hasSelfScope() && !current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE",
+                "REGION_MANAGER", "STORE_GM", "STORE_FINANCE")) {
+            if (targetOwner.ownerUserId() == null || !targetOwner.ownerUserId().equals(current.userId())) {
+                throw BizException.forbidden("Target document is owned by another user");
+            }
         }
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder("""
@@ -154,55 +164,47 @@ public class AuditLogQueryService {
                 """);
         args.add(current.tenantId());
         args.add(normalizedType);
-        args.add(normalizedType.equals("WORK_ORDER") && storeId == null ? targetId : resolveAuditTargetId(normalizedType, targetId));
-        if (storeId != null) {
-            sql.append(" AND store_id = ?");
-            args.add(storeId);
-        }
+        args.add(targetId);
         sql.append(" ORDER BY created_at DESC, id DESC");
         List<AuditLogView> rows = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> mapRow(rs), args.toArray());
         return filterSensitive(rows, current);
     }
 
-    private long resolveAuditTargetId(String targetType, long targetId) {
-        if ("WORK_ORDER".equals(targetType) || "SALES_ORDER".equals(targetType)) {
-            return targetId;
-        }
-        return targetId;
+    private record TargetOwner(long storeId, Long ownerUserId) {
     }
 
-    private Long resolveTargetStore(TenantContext.CurrentUser current, String targetType,
-                                    long targetId, Long requestedStoreId) {
-        if (requestedStoreId != null) {
-            Long exists = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM sys_store WHERE tenant_id = ? AND id = ?",
-                    Long.class, current.tenantId(), requestedStoreId);
-            if (exists == null || exists == 0) {
-                throw BizException.notFound("Store not found");
-            }
-            return requestedStoreId;
+    private Long resolveRequestedStore(TenantContext.CurrentUser current, long requestedStoreId) {
+        Long exists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_store WHERE tenant_id = ? AND id = ?",
+                Long.class, current.tenantId(), requestedStoreId);
+        if (exists == null || exists == 0) {
+            throw BizException.notFound("Store not found");
         }
+        return requestedStoreId;
+    }
+
+    private TargetOwner resolveTargetOwner(TenantContext.CurrentUser current, String targetType,
+                                           long targetId) {
         String sql = switch (targetType) {
-            case "SALES_ORDER" -> "SELECT store_id FROM sal_order WHERE tenant_id = ? AND id = ?";
-            case "WORK_ORDER" -> "SELECT store_id FROM aft_work_order WHERE tenant_id = ? AND id = ?";
-            case "SALES_ORDER_ITEM" -> "SELECT s.store_id FROM sal_order_item i JOIN sal_order s ON s.id = i.order_id AND s.tenant_id = i.tenant_id WHERE i.tenant_id = ? AND i.id = ?";
-            case "REFUND_ORDER" -> "SELECT store_id FROM fin_refund_order WHERE tenant_id = ? AND id = ?";
-            case "PAYMENT_ORDER" -> "SELECT store_id FROM fin_payment_order WHERE tenant_id = ? AND id = ?";
-            case "AFT_RECEPTION" -> "SELECT store_id FROM aft_reception WHERE tenant_id = ? AND id = ?";
-            default -> null;
+            case "SALES_ORDER" -> "SELECT store_id, sales_consultant_id AS owner_user_id FROM sal_order WHERE tenant_id = ? AND id = ?";
+            case "SALES_ORDER_ITEM" -> "SELECT s.store_id, s.sales_consultant_id AS owner_user_id FROM sal_order_item i JOIN sal_order s ON s.id = i.order_id AND s.tenant_id = i.tenant_id WHERE i.tenant_id = ? AND i.id = ?";
+            case "WORK_ORDER" -> "SELECT store_id, service_advisor_id AS owner_user_id FROM aft_work_order WHERE tenant_id = ? AND id = ?";
+            case "AFT_RECEPTION" -> "SELECT store_id, service_advisor_id AS owner_user_id FROM aft_reception WHERE tenant_id = ? AND id = ?";
+            case "REFUND_ORDER" -> "SELECT store_id, created_by AS owner_user_id FROM fin_refund_order WHERE tenant_id = ? AND id = ?";
+            case "PAYMENT_ORDER" -> "SELECT store_id, confirmed_by AS owner_user_id FROM fin_payment_order WHERE tenant_id = ? AND id = ?";
+            default -> throw BizException.badRequest("Unsupported audit targetType: " + targetType);
         };
-        if (sql == null) {
-            return current.currentStoreId();
-        }
-        List<Long> stores = jdbcTemplate.queryForList(sql, Long.class, current.tenantId(), targetId);
-        if (stores.isEmpty()) {
+        List<TargetOwner> owners = jdbcTemplate.query(sql, (rs, rowNum) ->
+                new TargetOwner(rs.getLong("store_id"), rs.getObject("owner_user_id", Long.class)),
+                current.tenantId(), targetId);
+        if (owners.isEmpty()) {
             throw BizException.notFound("Audit target not found");
         }
-        return stores.getFirst();
+        return owners.getFirst();
     }
 
     private boolean canAccessStore(TenantContext.CurrentUser current, long storeId) {
-        if (current.hasAllTenantScope() || current.hasAllStores()) {
+        if (current.hasAllTenantScope()) {
             return true;
         }
         if (current.hasRegionScope()) {
@@ -213,7 +215,7 @@ public class AuditLogQueryService {
 
     private void applyScope(StringBuilder sql, List<Object> args,
                             TenantContext.CurrentUser current, Long storeId) {
-        if (current.hasAllTenantScope() || current.hasAllStores()) {
+        if (current.hasAllTenantScope()) {
             if (storeId != null) {
                 sql.append(" AND store_id = ?");
                 args.add(storeId);

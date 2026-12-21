@@ -205,16 +205,12 @@ class HrAttendancePerformanceIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"attendanceStatus\":\"NORMAL\",\"reason\":\"locked test\"}"))
                 .andExpect(status().isConflict());
-        mockMvc.perform(post("/api/hr/sync/attendance")
-                        .header("Authorization", "Bearer " + hradmin)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeId\":1101,\"startDate\":\"2026-11-01\",\"endDate\":\"2026-11-02\"}"))
-                .andExpect(status().isConflict());
-        assertThat(jdbcTemplate.queryForObject("""
-                SELECT status FROM hr_ext_sync_log
-                WHERE tenant_id = 1001 AND sync_type = 'ATTENDANCE'
-                ORDER BY started_at DESC, id DESC LIMIT 1
-                """, String.class)).isEqualTo("FAILED");
+        JsonNode skippedLockedSync = body(post("/api/hr/sync/attendance")
+                .header("Authorization", "Bearer " + hradmin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"storeId\":1101,\"startDate\":\"2026-11-01\",\"endDate\":\"2026-11-02\"}"));
+        assertThat(skippedLockedSync.get("status").asText()).isEqualTo("SUCCESS");
+        assertThat(skippedLockedSync.get("skippedAdjustedCount").asInt()).isGreaterThan(0);
 
         mockMvc.perform(post("/api/hr/attendance/locks/unlock")
                         .header("Authorization", "Bearer " + storehr)

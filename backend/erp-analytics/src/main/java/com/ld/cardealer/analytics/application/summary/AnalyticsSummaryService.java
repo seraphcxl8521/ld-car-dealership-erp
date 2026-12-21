@@ -114,6 +114,9 @@ public class AnalyticsSummaryService {
                 event.tenantId(), 0L, "SYSTEM", event.storeId(),
                 List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
         try {
+            if (event.vehicleUnitId() != null) {
+                refreshDeliveryPeriodDynamicMargin(event.tenantId(), event.vehicleUnitId());
+            }
             if (event.accountingPeriod() != null && !event.accountingPeriod().isBlank()) {
                 refreshMonthlyFinance(event.tenantId(), event.storeId(), event.accountingPeriod());
             }
@@ -128,6 +131,31 @@ public class AnalyticsSummaryService {
                 TenantContext.set(previous);
             }
         }
+    }
+
+    private void refreshDeliveryPeriodDynamicMargin(long tenantId, long vehicleUnitId) {
+        List<Map<String, Object>> deliveries = jdbcTemplate.queryForList("""
+                SELECT d.store_id, d.accounting_period, d.delivered_at
+                FROM sal_delivery_record d
+                WHERE d.tenant_id = ? AND d.vehicle_unit_id = ?
+                ORDER BY d.delivered_at DESC, d.id DESC
+                LIMIT 1
+                """, tenantId, vehicleUnitId);
+        if (deliveries.isEmpty()) {
+            return;
+        }
+        Map<String, Object> delivery = deliveries.getFirst();
+        long storeId = toLong(delivery.get("store_id"));
+        String period = delivery.get("accounting_period") == null
+                ? null : String.valueOf(delivery.get("accounting_period"));
+        if ((period == null || period.isBlank()) && delivery.get("delivered_at") != null) {
+            LocalDateTime deliveredAt = supportDateTime(delivery.get("delivered_at"));
+            period = deliveredAt == null ? null : YearMonth.from(deliveredAt).toString();
+        }
+        if (storeId <= 0 || period == null || period.isBlank()) {
+            return;
+        }
+        refreshMonthlyFinance(tenantId, storeId, period);
     }
 
     @Transactional
@@ -804,6 +832,25 @@ public class AnalyticsSummaryService {
             return decimal.longValue();
         }
         return ((Number) value).longValue();
+    }
+
+    private LocalDateTime supportDateTime(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        if (value instanceof LocalDateTime dateTime) {
+            return dateTime;
+        }
+        if (value instanceof java.sql.Date date) {
+            return date.toLocalDate().atStartOfDay();
+        }
+        if (value instanceof LocalDate date) {
+            return date.atStartOfDay();
+        }
+        return LocalDateTime.parse(value.toString().replace(' ', 'T'));
     }
 
     private String normalizePeriod(String period) {

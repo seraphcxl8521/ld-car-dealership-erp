@@ -1,7 +1,9 @@
 package com.ld.cardealer.vehicle.application;
 
+import com.ld.cardealer.infra.event.VehicleLockExpiredEvent;
 import com.ld.cardealer.infra.payment.PendingPaymentPolicy;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -15,11 +17,14 @@ public class VehicleLockScheduler {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectProvider<PendingPaymentPolicy> pendingPaymentPolicyProvider;
+    private final ApplicationEventPublisher eventPublisher;
 
     public VehicleLockScheduler(JdbcTemplate jdbcTemplate,
-                                ObjectProvider<PendingPaymentPolicy> pendingPaymentPolicyProvider) {
+                                ObjectProvider<PendingPaymentPolicy> pendingPaymentPolicyProvider,
+                                ApplicationEventPublisher eventPublisher) {
         this.jdbcTemplate = jdbcTemplate;
         this.pendingPaymentPolicyProvider = pendingPaymentPolicyProvider;
+        this.eventPublisher = eventPublisher;
     }
 
     @Scheduled(fixedDelayString = "${demo.lock-scan-delay-ms:60000}")
@@ -63,6 +68,8 @@ public class VehicleLockScheduler {
                                 """,
                         com.baomidou.mybatisplus.core.toolkit.IdWorker.getId(), tenantId, storeId,
                         vehicleId, String.valueOf(row.get("vin")), lockedOrderId, LocalDateTime.now());
+                eventPublisher.publishEvent(new VehicleLockExpiredEvent(
+                        tenantId, storeId, vehicleId, lockedOrderId, String.valueOf(row.get("vin"))));
             }
         }
     }
