@@ -2,6 +2,7 @@ package com.ld.cardealer.iam.application;
 
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class IamManagementService {
@@ -83,6 +85,7 @@ public class IamManagementService {
         if (userId == current.userId() && "DISABLED".equals(status)) {
             throw BizException.conflict("Cannot disable the current user");
         }
+        String beforeStatus = String.valueOf(user.get("status"));
         jdbcTemplate.update("""
                 UPDATE sys_user SET status = ? WHERE tenant_id = ? AND id = ?
                 """, status, current.tenantId(), userId);
@@ -90,8 +93,9 @@ public class IamManagementService {
             authService.revokeUserTokens(current.tenantId(), userId);
         }
         auditService.record("WRITE", "IAM_USER_STATUS_" + status, "USER", userId,
-                String.valueOf(user.get("username")), null,
-                "User status changed to " + status, "SUCCESS");
+                String.valueOf(user.get("username")), null, "User status changed to " + status,
+                "SUCCESS", "HIGH",
+                List.of(AuditFieldDiff.of("status", "账号状态", beforeStatus, status)));
         return requireUser(current, userId);
     }
 
@@ -99,7 +103,7 @@ public class IamManagementService {
     public Map<String, Object> assignRoles(long userId, List<Long> roleIds, Long scopeStoreId) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireAdmin(current);
-        requireUser(current, userId);
+        Map<String, Object> beforeUser = requireUser(current, userId);
         if (roleIds == null || roleIds.isEmpty()) {
             throw BizException.badRequest("At least one role is required");
         }
@@ -125,6 +129,11 @@ public class IamManagementService {
                 throw BizException.badRequest("Role not found: " + roleId);
             }
         }
+        List<String> beforeRoles = jdbcTemplate.queryForList("""
+                SELECT r.role_code FROM sys_user_role ur
+                JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
+                WHERE ur.tenant_id = ? AND ur.user_id = ? ORDER BY r.role_code
+                """, String.class, current.tenantId(), userId);
         jdbcTemplate.update("DELETE FROM sys_user_role WHERE tenant_id = ? AND user_id = ?",
                 current.tenantId(), userId);
         for (Long roleId : roleIds) {
@@ -135,8 +144,16 @@ public class IamManagementService {
                     current.tenantId(), userId, roleId, scope);
         }
         long tokenVersion = authService.revokeUserTokens(current.tenantId(), userId);
+        List<String> afterRoles = jdbcTemplate.queryForList("""
+                SELECT r.role_code FROM sys_user_role ur
+                JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
+                WHERE ur.tenant_id = ? AND ur.user_id = ? ORDER BY r.role_code
+                """, String.class, current.tenantId(), userId);
         auditService.record("WRITE", "IAM_USER_ROLES_UPDATED", "USER", userId,
-                null, null, "User roles updated; token_version " + tokenVersion, "SUCCESS");
+                String.valueOf(beforeUser.get("username")), null,
+                "User roles updated; token_version " + tokenVersion, "SUCCESS", "HIGH",
+                List.of(AuditFieldDiff.of("roles", "角色集合", beforeRoles, afterRoles),
+                        AuditFieldDiff.of("scopeStoreId", "角色生效门店", scope, scope)));
         return Map.of("userId", userId, "tokenVersion", tokenVersion);
     }
 
@@ -144,10 +161,11 @@ public class IamManagementService {
     public Map<String, Object> kickOut(long userId) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireAdmin(current);
-        requireUser(current, userId);
+        Map<String, Object> beforeUser = requireUser(current, userId);
         long tokenVersion = authService.revokeUserTokens(current.tenantId(), userId);
         auditService.record("WRITE", "IAM_USER_KICKED_OUT", "USER", userId,
-                null, null, "User sessions revoked; token_version " + tokenVersion, "SUCCESS");
+                String.valueOf(beforeUser.get("username")), null,
+                "User sessions revoked; token_version " + tokenVersion, "SUCCESS", "HIGH", null);
         return Map.of("userId", userId, "tokenVersion", tokenVersion);
     }
 

@@ -2,6 +2,7 @@ package com.ld.cardealer.iam.api;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.iam.application.DefaultRoleTemplates;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,18 +27,6 @@ public class IamProvisioningFacade {
 
     public record TenantUsage(long stores, long users) {
     }
-
-    private static final List<String[]> ROLE_TEMPLATES = List.of(
-            new String[]{"GROUP_ADMIN", "集团管理员", "ALL_TENANT"},
-            new String[]{"GROUP_FINANCE", "集团财务主管", "ALL_TENANT"},
-            new String[]{"REGION_MANAGER", "大区/品牌经理", "REGION"},
-            new String[]{"STORE_GM", "门店总经理", "STORE"},
-            new String[]{"SALES_MANAGER", "展厅经理", "STORE"},
-            new String[]{"SALES_CONSULTANT", "销售顾问", "SELF"},
-            new String[]{"SERVICE_ADVISOR", "服务顾问", "STORE"},
-            new String[]{"WAREHOUSE_KEEPER", "整车/配件库管", "STORE"},
-            new String[]{"STORE_FINANCE", "门店财务/出纳", "STORE"}
-    );
 
     private final JdbcTemplate jdbcTemplate;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
@@ -66,7 +55,7 @@ public class IamProvisioningFacade {
                 request.firstStoreName().trim(), now);
 
         long groupAdminRoleId = 0L;
-        for (String[] template : ROLE_TEMPLATES) {
+        for (String[] template : DefaultRoleTemplates.ROLES) {
             long roleId = IdWorker.getId();
             jdbcTemplate.update("""
                             INSERT INTO sys_role (id, tenant_id, role_code, role_name, data_scope, created_at)
@@ -76,6 +65,13 @@ public class IamProvisioningFacade {
             if ("GROUP_ADMIN".equals(template[0])) {
                 groupAdminRoleId = roleId;
             }
+        }
+        for (String[] permission : DefaultRoleTemplates.PERMISSIONS) {
+            jdbcTemplate.update("""
+                            INSERT INTO sys_permission (id, tenant_id, perm_code, perm_name, created_at, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """,
+                    IdWorker.getId(), request.tenantId(), permission[0], permission[1], now, now);
         }
 
         long adminUserId = IdWorker.getId();

@@ -12,6 +12,7 @@ import com.ld.cardealer.crm.infrastructure.CrmChannelMapper;
 import com.ld.cardealer.crm.infrastructure.CrmLeadFollowUpMapper;
 import com.ld.cardealer.crm.infrastructure.CrmLeadMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.security.LockKeys;
 import com.ld.cardealer.infra.security.LockSupport;
@@ -497,6 +498,10 @@ public class CrmAcquisitionService {
         }
         lead.setUpdatedAt(LocalDateTime.now());
         leadMapper.updateById(lead);
+        auditService.record("WRITE", "CRM_LEAD_UPDATED", "CRM_LEAD", leadId,
+                lead.getLeadNo(), null,
+                "Lead updated: channel=" + lead.getChannelId() + ", campaign=" + lead.getCampaignId(),
+                "SUCCESS", "NORMAL", null);
         return new LeadView(lead, PiiMasking.maskMobile(lead.getMobile()),
                 duplicateCandidates(lead.getTenantId(), lead.getStoreId(), lead.getMobile()),
                 followUps(lead.getId()));

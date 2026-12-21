@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
-import type { PaymentOrder, SalesOrderDetail, VehicleUnit } from '../../api/types'
+import type { AuditLogView, PaymentOrder, SalesOrderDetail, VehicleUnit } from '../../api/types'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
@@ -18,6 +18,7 @@ const canMarkPdi = computed(() => {
 })
 const detail = ref<SalesOrderDetail | null>(null)
 const vehicle = ref<VehicleUnit | null>(null)
+const timeline = ref<AuditLogView[]>([])
 const transfer = reactive({ amountCents: 0, voucherNote: '银行回单已上传（演示）' })
 const creating = ref(false)
 const pdiLoading = ref(false)
@@ -58,6 +59,13 @@ const canDeliver = computed(() =>
 async function load() {
   detail.value = await api<SalesOrderDetail>(`/api/sales-orders/${orderId}`)
   vehicle.value = detail.value.vehicle ?? null
+  try {
+    timeline.value = await api<AuditLogView[]>(
+      `/api/audit-logs/target?targetType=SALES_ORDER&targetId=${orderId}`,
+    )
+  } catch {
+    timeline.value = []
+  }
   if (outstandingCents.value > 0) {
     transfer.amountCents = outstandingCents.value
   }
@@ -202,6 +210,30 @@ onMounted(load)
               <template #default="{ row }">{{ row.gift ? '是' : '否' }}</template>
             </el-table-column>
           </el-table>
+        </el-card>
+        <el-card class="items-card">
+          <template #header>操作时间轴</template>
+          <el-timeline v-if="timeline.length" class="audit-timeline">
+            <el-timeline-item
+              v-for="row in timeline"
+              :key="row.id"
+              :timestamp="row.createdAt"
+              :type="row.result === 'FAIL' || row.riskLevel === 'HIGH' ? 'danger' : 'primary'"
+              placement="top"
+            >
+              <div class="audit-line">
+                <strong>{{ row.action }}</strong>
+                <span>{{ row.operatorName }}</span>
+              </div>
+              <p class="note">{{ row.summary || '-' }}</p>
+              <ul v-if="row.changedFields?.length" class="diff-list">
+                <li v-for="diff in row.changedFields" :key="diff.field">
+                  {{ diff.label || diff.field }}：{{ diff.before ?? '-' }} → {{ diff.after ?? '-' }}
+                </li>
+              </ul>
+            </el-timeline-item>
+          </el-timeline>
+          <p v-else class="note">暂无操作记录。</p>
         </el-card>
       </el-col>
       <el-col :xs="24" :md="9">
@@ -375,6 +407,25 @@ h2,
   margin-top: 10px;
 }
 .approval-hint {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+.audit-timeline {
+  padding-left: 4px;
+}
+.audit-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--font-size-sm);
+}
+.audit-line span {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+.diff-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
 }

@@ -12,6 +12,7 @@ import com.ld.cardealer.crm.infrastructure.CrmCareTaskMapper;
 import com.ld.cardealer.crm.infrastructure.CrmServiceAppointmentMapper;
 import com.ld.cardealer.crm.infrastructure.CrmTouchLogMapper;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.port.CrmReferenceQuery;
 import com.ld.cardealer.infra.port.StoreStaffQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -180,6 +181,11 @@ public class CrmCareService {
                 || (!current.hasRole("GROUP_ADMIN") && rule.getStoreId() != current.currentStoreId())) {
             throw BizException.forbidden("Cannot update this rule");
         }
+        String beforeStatus = rule.getStatus();
+        Integer beforeTriggerMonths = rule.getTriggerMonths();
+        Integer beforeTriggerKm = rule.getTriggerKm();
+        Integer beforeAdvanceDays = rule.getAdvanceDays();
+        Integer beforeFreqLimitDays = rule.getFreqLimitDays();
         if (request.triggerMonths() != null) {
             rule.setTriggerMonths(request.triggerMonths());
         }
@@ -209,6 +215,13 @@ public class CrmCareService {
         }
         rule.setUpdatedAt(LocalDateTime.now());
         ruleMapper.updateById(rule);
+        auditService.record("WRITE", "CRM_CARE_RULE_UPDATED", "CRM_CARE_RULE", id,
+                null, null, "Care rule updated: " + rule.getCareType(), "SUCCESS", "NORMAL",
+                List.of(AuditFieldDiff.of("status", "状态", beforeStatus, rule.getStatus()),
+                        AuditFieldDiff.of("triggerMonths", "触发月数", beforeTriggerMonths, rule.getTriggerMonths()),
+                        AuditFieldDiff.of("triggerKm", "触发里程", beforeTriggerKm, rule.getTriggerKm()),
+                        AuditFieldDiff.of("advanceDays", "提前天数", beforeAdvanceDays, rule.getAdvanceDays()),
+                        AuditFieldDiff.of("freqLimitDays", "频次限制天数", beforeFreqLimitDays, rule.getFreqLimitDays())));
         return rule;
     }
 
@@ -621,6 +634,9 @@ public class CrmCareService {
         appointment.setCreatedAt(LocalDateTime.now());
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.insert(appointment);
+        auditService.record("WRITE", "CRM_APPOINTMENT_CREATED", "CRM_APPOINTMENT", appointment.getId(),
+                appointment.getApptNo(), appointment.getVin(),
+                "Appointment created for " + appointment.getApptTime(), "SUCCESS");
         return appointment;
     }
 
@@ -654,6 +670,9 @@ public class CrmCareService {
         appointment.setCreatedAt(LocalDateTime.now());
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.insert(appointment);
+        auditService.record("WRITE", "CRM_APPOINTMENT_CREATED", "CRM_APPOINTMENT", appointment.getId(),
+                appointment.getApptNo(), appointment.getVin(),
+                "Appointment created for " + appointment.getApptTime(), "SUCCESS");
         return appointment;
     }
 
@@ -683,9 +702,15 @@ public class CrmCareService {
         if (request.apptTime() == null || request.apptTime().isBefore(LocalDateTime.now())) {
             throw BizException.badRequest("apptTime must not be in the past");
         }
+        LocalDateTime previousTime = appointment.getApptTime();
         appointment.setApptTime(request.apptTime());
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.updateById(appointment);
+        auditService.record("WRITE", "CRM_APPOINTMENT_RESCHEDULED", "CRM_APPOINTMENT", id,
+                appointment.getApptNo(), appointment.getVin(),
+                "Appointment rescheduled from " + previousTime + " to " + appointment.getApptTime(),
+                "SUCCESS", "NORMAL",
+                List.of(AuditFieldDiff.of("apptTime", "预约时间", previousTime, appointment.getApptTime())));
         return appointment;
     }
 
@@ -700,6 +725,9 @@ public class CrmCareService {
         appointment.setStatus("CANCELLED");
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.updateById(appointment);
+        auditService.record("WRITE", "CRM_APPOINTMENT_CANCELLED", "CRM_APPOINTMENT", id,
+                appointment.getApptNo(), appointment.getVin(), "Appointment cancelled", "SUCCESS",
+                "NORMAL", List.of(AuditFieldDiff.of("status", "状态", "CONFIRMED", "CANCELLED")));
         return appointment;
     }
 
@@ -714,6 +742,9 @@ public class CrmCareService {
         appointment.setStatus("ARRIVED");
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.updateById(appointment);
+        auditService.record("WRITE", "CRM_APPOINTMENT_ARRIVED", "CRM_APPOINTMENT", id,
+                appointment.getApptNo(), appointment.getVin(), "Appointment marked arrived", "SUCCESS",
+                "NORMAL", List.of(AuditFieldDiff.of("status", "状态", "CONFIRMED", "ARRIVED")));
         return appointment;
     }
 
@@ -728,6 +759,9 @@ public class CrmCareService {
         appointment.setStatus("NO_SHOW");
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.updateById(appointment);
+        auditService.record("WRITE", "CRM_APPOINTMENT_NO_SHOW", "CRM_APPOINTMENT", id,
+                appointment.getApptNo(), appointment.getVin(), "Appointment marked no-show", "SUCCESS",
+                "NORMAL", List.of(AuditFieldDiff.of("status", "状态", "CONFIRMED", "NO_SHOW")));
         return appointment;
     }
 

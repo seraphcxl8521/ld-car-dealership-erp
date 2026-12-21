@@ -11,6 +11,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.security.LockKeys;
 import com.ld.cardealer.infra.security.LockSupport;
@@ -23,6 +24,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -163,6 +165,7 @@ public class AftersalesStocktakeService {
         if (request.items() == null || request.items().isEmpty()) {
             throw BizException.badRequest("At least one counted item is required");
         }
+        List<AuditFieldDiff> changes = new ArrayList<>();
         for (CountLine line : request.items()) {
             if (line.countedQty() < 0) {
                 throw BizException.badRequest("countedQty cannot be negative");
@@ -174,6 +177,10 @@ public class AftersalesStocktakeService {
             int bookQty = ((Number) item.get("book_qty")).intValue();
             int diffQty = line.countedQty() - bookQty;
             long diffCost = estimateDiffCost(current, order, item, diffQty);
+            changes.add(AuditFieldDiff.of("item." + line.itemId() + ".countedQty",
+                    "盘点项 " + line.itemId() + " 实盘数量", item.get("counted_qty"), line.countedQty()));
+            changes.add(AuditFieldDiff.of("item." + line.itemId() + ".diffQty",
+                    "盘点项 " + line.itemId() + " 差异数量", item.get("diff_qty"), diffQty));
             jdbcTemplate.update("""
                             UPDATE aft_part_stocktake_item
                             SET counted_qty = ?, diff_qty = ?, diff_cost_cents = ?, remark = ?
@@ -182,6 +189,9 @@ public class AftersalesStocktakeService {
                     line.countedQty(), diffQty, diffCost, line.remark(), current.tenantId(),
                     line.itemId());
         }
+        auditService.record("WRITE", "AFT_STOCKTAKE_COUNTED", "AFT_STOCKTAKE", id,
+                String.valueOf(order.get("stocktake_no")), null,
+                "Stocktake counted: " + request.items().size() + " item(s)", "SUCCESS", "HIGH", changes);
         return detail(id);
     }
 

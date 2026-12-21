@@ -17,6 +17,8 @@
 | [iam-and-permissions.md](iam-and-permissions.md) | Approved | 组织架构、多租户与权限体系（五重防护、声明式数据权限与协作单据继承、门店品牌授权与组织树解耦、字段级底价/PII裁剪、跨店兼岗、企微同步与SaaS限时支持授权） | 2026-12-18 |
 | [catalog-and-inventory.md](catalog-and-inventory.md) | Approved | 商品目录与库存管理（Brand→SPU→SKU 三级目录与门店品牌授权、SKU 上下架集团审批、门店限价定价、套餐BOM展开、扫码盲盘核销与库龄/安全库存/呆滞预警） | 2026-12-18 |
 | [data-analytics.md](data-analytics.md) | Approved | 数据分析（经营分析：订单/库存/客户；财务分析：双口径毛利、现金流、应收账龄与特批风控、关账合规；下钻、导出审计与二期售后/CRM 扩展槽位） | 2026-12-20 |
+| [hr-attendance-and-performance.md](hr-attendance-and-performance.md) | Approved | 员工部门、考勤同步与绩效考核（门店/集团部门树、员工与系统账号解耦、钉钉/企微考勤日结同步与人工修正防覆盖、考勤月度锁定、混合绩效考核与审批定档） | 2026-12-21 |
+| [audit-and-traceability.md](audit-and-traceability.md) | Approved | 全链路操作审计与追溯（16 处写接口与认证链路补齐、`REQUIRES_NEW` 失败审计、`risk_level` 修复、`client_ip`/`trace_id`/`changed_fields_json`、全局审计中心、VIN 追溯与单据内嵌时间轴） | 2026-12-21 |
 | [new-user-onboarding.md](new-user-onboarding.md) | Draft（占位，未批准） | 新用户首次进入与引导流程 | 2026-12-17 |
 
 ## 状态约定

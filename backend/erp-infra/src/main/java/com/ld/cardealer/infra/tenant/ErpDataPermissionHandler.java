@@ -42,6 +42,20 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
         if (current.hasSelfScope()) {
             return selfCondition(tableName, category, alias, current);
         }
+        if ("hr_department".equals(tableName)) {
+            return or(or(storeCondition(alias + ".store_id", 0L),
+                            storeCondition(alias + ".store_id", storeId)),
+                    existsParent("hr_employee", "department_id", alias + ".id",
+                            "p.user_id = " + current.userId()));
+        }
+        if ("hr_perf_plan".equals(tableName) || "hr_perf_plan_item".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L),
+                    storeCondition(alias + ".store_id", storeId));
+        }
+        if ("hr_ext_sync_log".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L),
+                    storeCondition(alias + ".store_id", storeId));
+        }
         return switch (category) {
             case STORE_SINGLE -> storeCondition(alias + ".store_id", storeId);
             case STORE_ITEM_INHERITED -> inheritedCondition(tableName, alias, storeId);
@@ -58,24 +72,58 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
         return switch (category) {
             case STORE_SINGLE -> storeIn(alias + ".store_id", current.permittedStoreIds());
             case STORE_ITEM_INHERITED -> inheritedRegionCondition(tableName, alias, current.permittedStoreIds());
-            case STORE_COLLABORATIVE -> collaborativeRegionCondition(tableName, alias, current.permittedStoreIds());
+            case STORE_COLLABORATIVE -> hrOrCollaborativeRegion(tableName, alias, current.permittedStoreIds());
             default -> throw new IllegalStateException("Unsupported data table category for " + tableName);
         };
     }
 
     private Expression selfCondition(String tableName, DataTableCategory category, String alias,
                                      TenantContext.CurrentUser current) {
+        if ("hr_ext_sync_log".equals(tableName) || "hr_attendance_period_lock".equals(tableName)) {
+            return new EqualsTo(new LongValue(1), new LongValue(0));
+        }
         String ownerColumn = switch (tableName) {
             case "sal_order" -> "sales_consultant_id";
             case "sal_order_item" -> null;
             case "crm_lead" -> "owner_user_id";
             case "crm_care_task" -> "assignee_user_id";
             case "crm_service_appointment" -> "service_advisor_id";
+            case "hr_employee" -> "user_id";
+            case "hr_attendance_daily" -> "employee_id";
+            case "hr_perf_review" -> "employee_id";
+            case "hr_perf_review_item" -> "review_id";
             default -> null;
         };
         if ("sal_order_item".equals(tableName)) {
             return existsParent("sal_order", "id", alias + ".order_id",
                     "p.sales_consultant_id = " + current.userId());
+        }
+        if ("hr_attendance_daily".equals(tableName)) {
+            return existsParent("hr_employee", "id", alias + ".employee_id",
+                    "p.user_id = " + current.userId());
+        }
+        if ("hr_perf_review".equals(tableName)) {
+            return existsParent("hr_employee", "id", alias + ".employee_id",
+                    "p.user_id = " + current.userId());
+        }
+        if ("hr_perf_review_item".equals(tableName)) {
+            return existsParent("hr_perf_review", "id", alias + ".review_id",
+                    "EXISTS (SELECT 1 FROM hr_employee e WHERE e.id = p.employee_id AND e.user_id = "
+                            + current.userId() + ")");
+        }
+        if ("hr_department".equals(tableName)) {
+            return or(or(storeCondition(alias + ".store_id", 0L),
+                            storeCondition(alias + ".store_id", current.currentStoreId())),
+                    existsParent("hr_employee", "department_id", alias + ".id",
+                            "p.user_id = " + current.userId()));
+        }
+        if ("hr_perf_plan".equals(tableName) || "hr_perf_plan_item".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L),
+                    storeCondition(alias + ".store_id", current.currentStoreId()));
+        }
+        if ("hr_ext_sync_log".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L),
+                    storeCondition(alias + ".store_id", current.currentStoreId()));
         }
         if (ownerColumn != null) {
             return new EqualsTo(new Column(alias + "." + ownerColumn), new LongValue(current.userId()));
@@ -117,6 +165,17 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
     }
 
     private Expression collaborativeRegionCondition(String tableName, String alias, List<Long> stores) {
+        if ("hr_ext_sync_log".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L), storeIn(alias + ".store_id", stores));
+        }
+        if ("hr_department".equals(tableName)) {
+            return or(or(storeCondition(alias + ".store_id", 0L), storeIn(alias + ".store_id", stores)),
+                    existsParent("hr_employee", "department_id", alias + ".id",
+                            "p.user_id = " + TenantContext.require().userId()));
+        }
+        if ("hr_perf_plan".equals(tableName) || "hr_perf_plan_item".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L), storeIn(alias + ".store_id", stores));
+        }
         if ("aft_part_purchase_order".equals(tableName)) {
             return or(storeIn(alias + ".store_id", stores),
                     storeIn(alias + ".target_store_id", stores));
@@ -148,6 +207,21 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
         return stores.stream().map(String::valueOf).reduce((a, b) -> a + "," + b).orElse("-1");
     }
 
+    private Expression hrOrCollaborativeRegion(String tableName, String alias, List<Long> stores) {
+        if ("hr_ext_sync_log".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L), storeIn(alias + ".store_id", stores));
+        }
+        if ("hr_department".equals(tableName)) {
+            return or(or(storeCondition(alias + ".store_id", 0L), storeIn(alias + ".store_id", stores)),
+                    existsParent("hr_employee", "department_id", alias + ".id",
+                            "p.user_id = " + TenantContext.require().userId()));
+        }
+        if ("hr_perf_plan".equals(tableName) || "hr_perf_plan_item".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L), storeIn(alias + ".store_id", stores));
+        }
+        return collaborativeRegionCondition(tableName, alias, stores);
+    }
+
     private Expression inheritedCondition(String tableName, String alias, long storeId) {
         return switch (tableName) {
             case "veh_purchase_order_item" -> existsParent("veh_purchase_order", "id", alias + ".po_id",
@@ -173,6 +247,20 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
     }
 
     private Expression collaborativeCondition(String tableName, String alias, long storeId) {
+        if ("hr_ext_sync_log".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L),
+                    storeCondition(alias + ".store_id", storeId));
+        }
+        if ("hr_department".equals(tableName)) {
+            return or(or(storeCondition(alias + ".store_id", 0L),
+                            storeCondition(alias + ".store_id", storeId)),
+                    existsParent("hr_employee", "department_id", alias + ".id",
+                            "p.user_id = " + TenantContext.require().userId()));
+        }
+        if ("hr_perf_plan".equals(tableName) || "hr_perf_plan_item".equals(tableName)) {
+            return or(storeCondition(alias + ".store_id", 0L),
+                    storeCondition(alias + ".store_id", storeId));
+        }
         if ("aft_part_purchase_order".equals(tableName)) {
             return or(storeCondition(alias + ".store_id", storeId),
                     storeCondition(alias + ".target_store_id", storeId));

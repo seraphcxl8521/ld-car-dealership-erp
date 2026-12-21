@@ -223,12 +223,18 @@ CREATE TABLE sys_audit_log (
     result VARCHAR(16) NOT NULL COMMENT '执行结果（SUCCESS-成功/FAIL-失败）',
     actor_type VARCHAR(16) NOT NULL DEFAULT 'HUMAN' COMMENT '操作主体类型（HUMAN-人工/AGENT-代理）',
     delegated_by_user_id BIGINT COMMENT '委托人工号（Agent 代理操作时记录）',
+    client_ip VARCHAR(64) NULL COMMENT '来源客户端IP',
+    trace_id VARCHAR(64) NULL COMMENT '链路追踪ID',
+    changed_fields_json JSON NULL COMMENT '高危变更字段前后对比JSON',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='全链路审计日志表';
 
 CREATE INDEX idx_audit_target ON sys_audit_log (tenant_id, target_type, target_id, created_at);
+CREATE INDEX idx_audit_vin ON sys_audit_log (tenant_id, vin, created_at);
+CREATE INDEX idx_audit_tenant_created ON sys_audit_log (tenant_id, created_at);
+CREATE INDEX idx_audit_store_created ON sys_audit_log (tenant_id, store_id, created_at);
 
 CREATE TABLE sys_outbox_event (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
@@ -525,7 +531,7 @@ CREATE TABLE apr_rule (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID（0表示全集团默认规则）',
-    biz_type VARCHAR(32) NOT NULL COMMENT '业务类型（SALES_DISCOUNT/REFUND/VEHICLE_TRANSFER/PURCHASE/SPECIAL_DELIVERY/AFTER_DISCOUNT/STOCK_ADJUST/SKU_CATALOG_CHANGE）',
+    biz_type VARCHAR(32) NOT NULL COMMENT '业务类型（SALES_DISCOUNT/REFUND/VEHICLE_TRANSFER/PURCHASE/SPECIAL_DELIVERY/AFTER_DISCOUNT/STOCK_ADJUST/SKU_CATALOG_CHANGE/HR_PERFORMANCE）',
     rule_name VARCHAR(128) NOT NULL COMMENT '规则名称',
     condition_json JSON COMMENT '条件JSON（如金额阈值/让利比例）',
     steps_json JSON COMMENT '审批步骤JSON（按序审批角色列表）',
@@ -1804,3 +1810,246 @@ CREATE TABLE ana_daily_crm_funnel_summary (
 
 CREATE UNIQUE INDEX uk_ana_daily_crm_funnel_grain ON ana_daily_crm_funnel_summary (tenant_id, store_id, stat_date, channel_id, campaign_id);
 CREATE INDEX idx_ana_daily_crm_funnel_store_date ON ana_daily_crm_funnel_summary (tenant_id, store_id, stat_date);
+
+-- ---------------------------------------------------------------------------
+-- 人力组织、考勤同步与绩效域（erp-hr）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE hr_department (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL DEFAULT 0 COMMENT '归属门店ID（0表示集团直属部门）',
+    parent_id BIGINT NOT NULL DEFAULT 0 COMMENT '父部门ID（0表示顶级部门）',
+    tree_path VARCHAR(512) NOT NULL COMMENT '部门树路径（以/分隔的祖先ID路径）',
+    dept_code VARCHAR(64) NOT NULL COMMENT '部门编码',
+    dept_name VARCHAR(128) NOT NULL COMMENT '部门名称',
+    manager_employee_id BIGINT COMMENT '部门负责人员工ID（逻辑关联hr_employee.id）',
+    ext_dept_id VARCHAR(128) COMMENT '外部平台部门ID（钉钉/企微）',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '同级排序号',
+    status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '部门状态（ACTIVE-启用/INACTIVE-停用）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR部门组织表';
+
+CREATE UNIQUE INDEX uk_hr_department_code ON hr_department (tenant_id, dept_code);
+CREATE INDEX idx_hr_department_parent ON hr_department (tenant_id, parent_id);
+CREATE INDEX idx_hr_department_store ON hr_department (tenant_id, store_id, status);
+CREATE INDEX idx_hr_department_ext ON hr_department (tenant_id, ext_dept_id);
+
+CREATE TABLE hr_employee (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '主门店ID',
+    department_id BIGINT NOT NULL COMMENT '主部门ID',
+    user_id BIGINT COMMENT '关联系统账号ID（可空，无登录需求员工为空）',
+    employee_no VARCHAR(64) NOT NULL COMMENT '员工工号（租户内唯一）',
+    employee_name VARCHAR(128) NOT NULL COMMENT '员工姓名',
+    mobile_masked VARCHAR(32) COMMENT '脱敏手机号',
+    mobile_encrypted VARCHAR(512) COMMENT '手机号密文（AES-GCM加密）',
+    job_title VARCHAR(128) COMMENT '岗位/职级',
+    employment_status VARCHAR(16) NOT NULL COMMENT '在职状态（ACTIVE-在职/PROBATION-试用/RESIGNED-离职）',
+    hire_date DATE COMMENT '入职日期',
+    resign_date DATE COMMENT '离职日期',
+    ext_user_id VARCHAR(128) COMMENT '外部平台员工ID（钉钉/企微）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR员工档案表';
+
+CREATE UNIQUE INDEX uk_hr_employee_no ON hr_employee (tenant_id, employee_no);
+CREATE INDEX idx_hr_employee_dept ON hr_employee (tenant_id, department_id, employment_status);
+CREATE INDEX idx_hr_employee_store ON hr_employee (tenant_id, store_id, employment_status);
+CREATE INDEX idx_hr_employee_user ON hr_employee (tenant_id, user_id);
+CREATE INDEX idx_hr_employee_ext ON hr_employee (tenant_id, ext_user_id);
+
+CREATE TABLE hr_ext_sync_config (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    provider_type VARCHAR(16) NOT NULL COMMENT '外部同步供应商类型（DINGTALK-钉钉/WECOM-企业微信/MANUAL-本地手工）',
+    corp_id VARCHAR(128) COMMENT '企业ID/CorpId',
+    app_key VARCHAR(128) COMMENT '应用Key/AgentId',
+    app_secret_encrypted VARCHAR(1024) COMMENT '应用Secret密文（严禁回显明文）',
+    sync_enabled BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否启用自动同步',
+    auto_sync_cron VARCHAR(64) COMMENT '自动同步Cron表达式',
+    last_sync_at TIMESTAMP COMMENT '最近一次同步时间',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR外部同步配置表';
+
+CREATE UNIQUE INDEX uk_hr_ext_sync_config_tenant ON hr_ext_sync_config (tenant_id);
+
+CREATE TABLE hr_ext_sync_log (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL DEFAULT 0 COMMENT '门店ID（0表示全集团）',
+    provider_type VARCHAR(16) NOT NULL COMMENT '外部同步供应商类型（DINGTALK/WECOM/MANUAL）',
+    sync_type VARCHAR(16) NOT NULL COMMENT '同步类型（ORG-组织员工/ATTENDANCE-考勤）',
+    start_date DATE COMMENT '同步开始日期',
+    end_date DATE COMMENT '同步结束日期',
+    status VARCHAR(16) NOT NULL COMMENT '同步状态（RUNNING-执行中/SUCCESS-成功/PARTIAL_SUCCESS-部分成功/FAILED-失败）',
+    total_count INT NOT NULL DEFAULT 0 COMMENT '总记录数',
+    success_count INT NOT NULL DEFAULT 0 COMMENT '成功数',
+    failed_count INT NOT NULL DEFAULT 0 COMMENT '失败数',
+    skipped_adjusted_count INT NOT NULL DEFAULT 0 COMMENT '跳过人工修正记录数',
+    error_summary VARCHAR(1024) COMMENT '错误摘要',
+    triggered_by VARCHAR(128) NOT NULL COMMENT '触发人/触发方式',
+    triggered_by_user_id BIGINT COMMENT '触发人用户ID（定时任务为空）',
+    started_at TIMESTAMP NOT NULL COMMENT '开始时间',
+    finished_at TIMESTAMP COMMENT '结束时间',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR外部同步批次日志表';
+
+CREATE INDEX idx_hr_ext_sync_log_lookup ON hr_ext_sync_log (tenant_id, provider_type, sync_type, started_at);
+
+CREATE TABLE hr_attendance_daily (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '归属门店ID快照',
+    department_id BIGINT NOT NULL COMMENT '归属部门ID快照',
+    employee_id BIGINT NOT NULL COMMENT '员工ID',
+    work_date DATE NOT NULL COMMENT '考勤日期',
+    attendance_status VARCHAR(32) NOT NULL COMMENT '考勤状态（NORMAL-正常/LATE-迟到/EARLY_LEAVE-早退/MISSING_CARD-缺卡/ABSENT-旷工/LEAVE-请假/BUSINESS_TRIP-出差/REST-休息）',
+    late_minutes INT NOT NULL DEFAULT 0 COMMENT '迟到分钟数',
+    early_leave_minutes INT NOT NULL DEFAULT 0 COMMENT '早退分钟数',
+    leave_type VARCHAR(32) COMMENT '请假类型（SICK-病假/PERSONAL-事假/ANNUAL-年假/OTHER-其他）',
+    leave_hours DECIMAL(6, 2) NOT NULL DEFAULT 0 COMMENT '请假小时数',
+    overtime_hours DECIMAL(6, 2) NOT NULL DEFAULT 0 COMMENT '加班小时数',
+    work_day_value DECIMAL(4, 2) NOT NULL DEFAULT 1.00 COMMENT '出勤折算天数',
+    source_type VARCHAR(16) NOT NULL COMMENT '来源类型（DINGTALK/WECOM/MANUAL/IMPORT）',
+    raw_snapshot_json JSON COMMENT '外部原始考勤快照JSON',
+    adjust_status VARCHAR(32) NOT NULL DEFAULT 'ORIGINAL' COMMENT '调整状态（ORIGINAL-原始/MANUALLY_ADJUSTED-人工修正）',
+    adjust_reason VARCHAR(512) COMMENT '人工修正原因',
+    adjusted_by BIGINT COMMENT '修正人用户ID',
+    adjusted_at TIMESTAMP COMMENT '修正时间',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR考勤日结表';
+
+CREATE UNIQUE INDEX uk_hr_attendance_daily_key ON hr_attendance_daily (tenant_id, employee_id, work_date);
+CREATE INDEX idx_hr_attendance_daily_store ON hr_attendance_daily (tenant_id, store_id, work_date);
+CREATE INDEX idx_hr_attendance_daily_dept ON hr_attendance_daily (tenant_id, department_id, work_date);
+
+CREATE TABLE hr_attendance_period_lock (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    year_month VARCHAR(7) NOT NULL COMMENT '考勤月份（YYYY-MM）',
+    lock_status VARCHAR(16) NOT NULL DEFAULT 'OPEN' COMMENT '锁定状态（OPEN-开放/LOCKED-已锁定）',
+    locked_by BIGINT COMMENT '锁定人用户ID',
+    locked_at TIMESTAMP COMMENT '锁定时间',
+    unlock_reason VARCHAR(512) COMMENT '解锁原因',
+    unlocked_by BIGINT COMMENT '解锁人用户ID',
+    unlocked_at TIMESTAMP COMMENT '解锁时间',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR考勤月度锁定表';
+
+CREATE UNIQUE INDEX uk_hr_attendance_lock_key ON hr_attendance_period_lock (tenant_id, store_id, year_month);
+
+CREATE TABLE hr_perf_plan (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL DEFAULT 0 COMMENT '适用门店ID（0表示集团通用）',
+    department_id BIGINT COMMENT '适用部门ID（NULL表示不限）',
+    job_title VARCHAR(128) COMMENT '适用岗位（NULL表示不限）',
+    plan_code VARCHAR(64) NOT NULL COMMENT '考核方案编码',
+    plan_name VARCHAR(128) NOT NULL COMMENT '考核方案名称',
+    period_type VARCHAR(16) NOT NULL COMMENT '考核周期类型（MONTHLY-月度/QUARTERLY-季度）',
+    enable_self_eval BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否开启员工自评',
+    grade_rules_json JSON NOT NULL COMMENT '定档区间JSON（如[{"grade":"S","min":95},...]）',
+    status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '方案状态（ACTIVE-启用/INACTIVE-停用）',
+    created_by BIGINT COMMENT '创建人用户ID',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR绩效考核方案表';
+
+CREATE UNIQUE INDEX uk_hr_perf_plan_code ON hr_perf_plan (tenant_id, plan_code);
+CREATE INDEX idx_hr_perf_plan_scope ON hr_perf_plan (tenant_id, store_id, status);
+
+CREATE TABLE hr_perf_plan_item (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL DEFAULT 0 COMMENT '适用门店ID（0表示集团通用）',
+    plan_id BIGINT NOT NULL COMMENT '考核方案ID',
+    item_code VARCHAR(64) NOT NULL COMMENT '指标编码',
+    item_name VARCHAR(128) NOT NULL COMMENT '指标名称',
+    source_type VARCHAR(32) NOT NULL COMMENT '指标来源（BIZ_AUTO-业务自动/ATTENDANCE_AUTO-考勤自动/MANUAL-人工打分）',
+    scoring_mode VARCHAR(16) NOT NULL DEFAULT 'WEIGHTED' COMMENT '计分模式（WEIGHTED-加权得分/DEDUCTION-扣分项）',
+    direction VARCHAR(16) NOT NULL DEFAULT 'POSITIVE' COMMENT '指标方向（POSITIVE-正向/NEGATIVE-反向）',
+    weight DECIMAL(6, 2) NOT NULL DEFAULT 0 COMMENT '权重百分比（0-100）',
+    default_target DECIMAL(12, 4) COMMENT '默认目标值',
+    cap_score DECIMAL(8, 2) NOT NULL DEFAULT 120.00 COMMENT '封顶分',
+    deduction_rule_json JSON COMMENT '扣分规则JSON（如{"per_unit":2,"cap":20}）',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '排序号',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR绩效考核方案指标项表';
+
+CREATE INDEX idx_hr_perf_plan_item_plan ON hr_perf_plan_item (tenant_id, plan_id);
+
+CREATE TABLE hr_perf_review (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '归属门店ID快照',
+    department_id BIGINT NOT NULL COMMENT '归属部门ID快照',
+    plan_id BIGINT NOT NULL COMMENT '考核方案ID',
+    period_type VARCHAR(16) NOT NULL COMMENT '考核周期类型（MONTHLY/QUARTERLY）',
+    period_key VARCHAR(16) NOT NULL COMMENT '考核周期键（YYYY-MM或YYYY-Qn）',
+    employee_id BIGINT NOT NULL COMMENT '员工ID',
+    review_no VARCHAR(64) NOT NULL COMMENT '考核单号',
+    status VARCHAR(32) NOT NULL DEFAULT 'DRAFT' COMMENT '考核单状态（DRAFT-草稿/SELF_EVAL-待自评/MANAGER_EVAL-主管评分/PENDING_APPROVAL-待审批/CONFIRMED-已确认）',
+    approval_instance_id BIGINT COMMENT '定档审批实例ID（逻辑关联apr_instance.id）',
+    self_eval_score DECIMAL(8, 2) COMMENT '员工自评分数',
+    self_eval_comment VARCHAR(1024) COMMENT '员工自评说明',
+    system_total_score DECIMAL(8, 2) NOT NULL DEFAULT 0 COMMENT '系统计算总分',
+    system_grade VARCHAR(8) COMMENT '系统定档等级',
+    final_grade VARCHAR(8) COMMENT '最终定档等级',
+    calibration_reason VARCHAR(512) COMMENT '校准调整理由',
+    snapshot_frozen BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已固化快照',
+    confirmed_at TIMESTAMP COMMENT '定档确认时间',
+    confirmed_by BIGINT COMMENT '定档确认人用户ID',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR绩效考核单表';
+
+CREATE UNIQUE INDEX uk_hr_perf_review_key ON hr_perf_review (tenant_id, employee_id, plan_id, period_key);
+CREATE UNIQUE INDEX uk_hr_perf_review_no ON hr_perf_review (tenant_id, review_no);
+CREATE INDEX idx_hr_perf_review_store ON hr_perf_review (tenant_id, store_id, period_key, status);
+CREATE INDEX idx_hr_perf_review_employee ON hr_perf_review (tenant_id, employee_id, period_key);
+
+CREATE TABLE hr_perf_review_item (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    store_id BIGINT NOT NULL COMMENT '归属门店ID快照',
+    review_id BIGINT NOT NULL COMMENT '考核单ID',
+    plan_item_id BIGINT NOT NULL COMMENT '考核方案指标项ID',
+    item_code VARCHAR(64) NOT NULL COMMENT '指标编码快照',
+    item_name VARCHAR(128) NOT NULL COMMENT '指标名称快照',
+    source_type VARCHAR(32) NOT NULL COMMENT '指标来源（BIZ_AUTO/ATTENDANCE_AUTO/MANUAL）',
+    scoring_mode VARCHAR(16) NOT NULL COMMENT '计分模式（WEIGHTED/DEDUCTION）',
+    direction VARCHAR(16) NOT NULL COMMENT '指标方向（POSITIVE/NEGATIVE）',
+    weight DECIMAL(6, 2) NOT NULL DEFAULT 0 COMMENT '权重百分比',
+    target_value DECIMAL(12, 4) COMMENT '目标值（可在考核单覆写）',
+    actual_value DECIMAL(12, 4) COMMENT '实际值',
+    score DECIMAL(8, 2) NOT NULL DEFAULT 0 COMMENT '指标得分',
+    cap_score DECIMAL(8, 2) NOT NULL DEFAULT 120.00 COMMENT '封顶分',
+    weighted_score DECIMAL(8, 2) NOT NULL DEFAULT 0 COMMENT '加权得分',
+    deduction_score DECIMAL(8, 2) NOT NULL DEFAULT 0 COMMENT '扣分分值',
+    manual_comment VARCHAR(1024) COMMENT '主管评价/说明',
+    snapshot_flag BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已固化为快照',
+    snapshot_value_json JSON COMMENT '快照原始数据JSON',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='HR绩效考核单明细表';
+
+CREATE INDEX idx_hr_perf_review_item_review ON hr_perf_review_item (tenant_id, review_id);

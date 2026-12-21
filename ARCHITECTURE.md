@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 84 张业务表统一增加可空预留扩展字段 `extra_json`）。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 84 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -85,8 +85,9 @@ flowchart TB
 | --- | --- | --- | --- |
 | `erp-common` | 共享内核 | 通用异常、统一响应、基础枚举、Tenant/Store 上下文、脱敏与工具类 | 任何具体业务逻辑或表实体 |
 | `erp-infra` | 基础设施 | MyBatis-Plus 租户/数据权限拦截器、账期横切守卫（`@PeriodGuard` 注解/AOP 与 `PeriodPolicy` SPI）、Redis 分布式锁与防机器人滑动窗口限流/人机风控、OSS/MinIO 客户端、Outbox 调度器、审计切面 | 业务规则判断 |
-| `erp-platform` | 平台运营域（Demo 已实现） | SaaS 租户开通（初始化首店、9 个内置角色与集团管理员，通过 `erp-iam` 的 `IamProvisioningFacade`）、套餐/配额、租户暂停/恢复、限时技术支持授权与只读 `IMPERSONATED` 代登、平台审计 `plt_audit_log` | 租户内部业务单据；平台端默认零业务可见 |
-| `erp-iam` | 组织与权限域 | 集团/大区/门店/部门组织树、门店授权品牌关系（`sys_store_brand`）、员工账号、RBAC（菜单/按钮/API）、数据权限规则、企微/钉钉登录与组织同步 | 业务审批单细节 |
+| `erp-platform` | 平台运营域（Demo 已实现） | SaaS 租户开通（初始化首店、11 个内置角色与集团管理员，通过 `erp-iam` 的 `IamProvisioningFacade`）、套餐/配额、租户暂停/恢复、限时技术支持授权与只读 `IMPERSONATED` 代登、平台审计 `plt_audit_log` | 租户内部业务单据；平台端默认零业务可见 |
+| `erp-iam` | 组织与权限域 | 门店主表（`sys_store`）、门店授权品牌关系（`sys_store_brand`）、系统登录账号（`sys_user`）、RBAC（菜单/按钮/API）、数据权限规则、扫码登录与离职秒级踢下线 | 业务审批单细节；人事部门树、无账号一线员工档案、考勤与绩效（归 `erp-hr`） |
+| `erp-hr` | 人力组织与绩效域（Demo 已实现） | 集团/门店多级部门树（`hr_department`）、员工人事档案（`hr_employee`，可选关联 `sys_user`）、钉钉/企业微信组织与考勤日结同步、考勤人工修正防覆盖与月度锁定、混合绩效考核方案与考核单（定档复用 `erp-approval`） | 系统登录鉴权与 RBAC 角色管理（归 `erp-iam`）、复杂班次排班引擎、薪酬发薪与个税核算 |
 | `erp-master` | 主数据域 | 品牌、整车 SPU/SKU、配件 SPU/SKU、仓库/库位、供应商、**集团共享客户档案与车辆档案（VIN 车籍/维保履历）**、文件对象与 `FileObjectFacade` | 库存数量变更与资金流水 |
 | `erp-approval` | 审批引擎域（Demo 已实现） | 轻量可配置多级审批规则（声明式条件、按角色/门店/金额阈值，含 `SPECIAL_DELIVERY`、`AFTER_DISCOUNT`、`PERIOD_REOPEN`、`AFTER_TRANSFER`、`AFTER_STOCKTAKE`、`AFTER_REVERSAL`）、通用待办/我发起/审批中心、审批结果事件回调 | 具体业务单据的状态落库 |
 | `erp-vehicle` | 整车进销存域 | 整车采购订单、入库（VIN 扫码）、在库状态机、PDI 检查、库龄统计、**跨门店调拨单** | 客户销售报价与收款 |
@@ -161,6 +162,7 @@ flowchart TD
 5. **CRM 当前实现边界**：`erp-sales` 通过 `CrmLeadFacade` 单向调用 `erp-crm` 固化成交归因；`erp-crm` 暂通过内部 `CrmMessageProvider` SPI 发送消息，不新增 `erp-integration` 模块。交车与离厂事实先写 `sys_outbox_event`，由 `erp-crm` 幂等消费；整车合格证移交通过 `CertificateHandedOverEvent` 领域事件回填 `sal_delivery_record`，`erp-vehicle` 不反向写销售表。
 6. **CRM 跨模块端口**：`erp-aftersales` 不依赖 `erp-crm`，预约校验与到店回填通过 `erp-infra` 的 `AppointmentLookup` 端口，由 `erp-crm` 实现；CRM 派发/分配顾问时通过 `erp-infra` 的 `StoreStaffQuery` 端口读取 IAM 提供的门店活跃员工与门店列表；CRM 的撞单已成交判断与 ROI 成交汇总通过 `erp-infra` 的 `SalesDealQuery` 端口读取销售事实；CRM 读取整车动力类型/品牌通过 `CrmReferenceQuery` 端口由 `erp-master` 实现；定时扫描活跃租户通过 `ActiveTenantQuery` 端口由 `erp-platform` 实现。`erp-crm` 不直接查 IAM/销售/主数据/平台表，也不在 Maven 中新增对 `erp-iam`/`erp-sales`/`erp-platform` 的依赖。
 7. **数据分析只读例外条款（ADR-008）**：`erp-analytics` 是独立的 CQRS 只读分析模块，**只依赖 `erp-common` 与 `erp-infra`**，不依赖任何业务写模块，任何业务模块也不得反向依赖 `erp-analytics`。作为显式架构例外，`erp-analytics` 的只读查询可通过 `AnalyticsQueryExecutor` / Mapper 对业务表执行只读 `SELECT` 聚合与下钻，但必须满足：① 非 `ana_*` 表禁止任何 `INSERT/UPDATE/DELETE`（架构守卫测试强制）；② 所有查询显式绑定 `TenantContext` 与声明式数据权限范围，禁止 `@InterceptorIgnore(tenantId = true)`；③ 仅允许对自身 `ana_*` 轻汇总表写入，用于定时汇总与事件增量重算；④ 业务表字段变更须同步回归 `Phase3BDataAnalyticsIntegrationTest`。缓存 Key 必须包含 `ana:{tenantId}:{scopeType}:{scopeHash}:{costFlag}:{metricCode}:{queryHash}`，底价/毛利字段按 `vehicle:cost:view` 角色裁剪，销售顾问经营分析强制 `SELF`。
+8. **人力组织与绩效边界（ADR-009）**：`erp-hr` 仅依赖 `erp-common`、`erp-infra` 与 `erp-approval`，禁止直连 `erp-sales`、`erp-aftersales`、`erp-crm`、`erp-iam` 数据库表或产生循环依赖。员工绩效的业务量化自动取数通过 `erp-infra` 的 `PerformanceMetricProvider` 只读 SPI 端口由各业务域各自实现；员工离职通过 `EmployeeResignedEvent` 通知 `erp-iam` 禁用关联账号并秒级踢下线，绝不覆盖本地业务角色。
 
 ## 4. 数据归属、多租户隔离与一致性
 
@@ -213,7 +215,7 @@ flowchart TD
 
 | 外部系统 | 一期场景 | 关键架构约束 |
 | --- | --- | --- |
-| 企业微信 / 钉钉 | 扫码登录、部门与员工定时/事件增量同步 | 外部组织通过映射表绑定本地 `tenant_id` 与门店，保留本地账号回退能力 |
+| 企业微信 / 钉钉 | 扫码登录（`erp-iam`）、部门/员工与每日考勤日结单向同步（`erp-hr`） | 单租户二选一（钉钉/企微/本地手工），密钥加密存储；外部组织绑定本地 `tenant_id` 与门店，保留本地账号回退能力；考勤人工修正受保护不被自动同步覆盖 |
 | 电子签章 | 购车合同、补充协议、售后维保委托书在线签署与归档 | 通用电子签章合同归 `erp-integration`（`ext_esign_contract`），负责签章流程、回调与文件归档；销售/售后保留业务状态机并通过 Facade/领域事件联动；异步回调必须验签 + 幂等；签署完成的 PDF 经 `FileObjectFacade` 登记到 `mst_file_object` 并转存私有 OSS 桶归档 |
 | 聚合支付 / POS | 定金、尾款、售后结算收款与原路退款、日终对账 | 统一支付单号（防重复支付）；回调验签 + 幂等锁；定时拉取对账单核对长短款 |
 | 行驶证 / VIN OCR | 售后接车识别车牌/VIN/车主、整车入库扫码识别 | 客户端先直传 OSS 或通过受限代理识别；超时严格熔断，支持人工手动录入降级 |
@@ -263,6 +265,7 @@ ld-car-dealership-erp/
   - [ADR-006: 双 ECS + OSS 全容器化生产部署拓扑与演进路径](docs/design-docs/006-ecs-oss-docker-production-topology.md)
   - [ADR-007: 领域本体模型（Domain Ontology）与 AI Agent 语义层演进基线](docs/design-docs/007-domain-ontology-and-agent-readiness.md)
   - [ADR-008: 数据分析模块（`erp-analytics`）与轻读模型架构](docs/design-docs/008-data-analytics-and-read-model.md)
+  - [ADR-009: 人力组织、外部考勤同步与员工绩效模块（`erp-hr`）架构](docs/design-docs/009-hr-org-attendance-and-performance.md)
 
 ## 更新规则
 

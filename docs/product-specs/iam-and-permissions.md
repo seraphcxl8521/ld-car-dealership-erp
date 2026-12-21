@@ -66,6 +66,8 @@
 | `SERVICE_ADVISOR` | 服务顾问（SA） | `STORE` / `SELF` | **不可见(null)** | 仅经手客户可看明文 | 移动端 OCR 接车环检、开维保工单、发起增项确认、维保预约 |
 | `WAREHOUSE_KEEPER` | 整车/配件库管 | `STORE` | 配件入库成本(可配) | **不可见** | 整车扫码验车入库/质损登记、配件分批验收、FIFO 领退料、跨店调拨 |
 | `STORE_FINANCE` | 门店财务/出纳 | `STORE` | 可见 | 可查看(记审计) | 线下转账复核到账、收付款核销、日终对账与补单、开票、月结关账 |
+| `HR_ADMIN` | 集团人事主管 | `ALL_TENANT` | **不可见(null)** | 脱敏（本人/员工档案受控查看） | 全集团部门/员工档案、钉钉/企微同步配置、考勤修正与解锁、考核方案与定档校准（详见 [hr-attendance-and-performance.md](hr-attendance-and-performance.md)） |
+| `STORE_HR` | 门店人事专员 | `STORE` | **不可见(null)** | 脱敏 | 本店部门/员工维护、本店考勤核对/修正/月度锁定、本店考核单发起与进度跟踪 |
 
 ### 3.3 跨门店兼岗与门店视角动态切换
 - 员工可在 `sys_user_role` 中同时拥有**全集团角色**（`scope_store_id = 0`）与**指定门店专属角色**（`scope_store_id = store_id`）。
@@ -75,9 +77,9 @@
   3. 具备 `ALL_TENANT` 或 `REGION` 权限的角色在集团报表/跨店查库场景可传 `X-Store-Id: ALL` 进入多门店聚合只读视图。
 
 ### 3.4 企微 / 钉钉组织同步与离职秒级踢下线
-- **职责分离**：组织部门树（`sys_org_unit`）、员工基础信息与在职/离职状态以企微/钉钉为权威源；ERP 业务角色（`sys_user_role`）与门店数据权限在 ERP 后台本地自治维护。
-- **同步不覆盖原则**：定时增量/全量同步或企微回调事件触发时，**严禁覆盖或清空老员工在 ERP 中已配置的业务角色**；仅对首次同步进来的新员工，按“企微部门 → 默认初始角色”映射规则赋初始最小角色。
-- **离职立即熔断**：同步检测到员工在企微/钉钉离职或被禁用时，在同一事务内将 `sys_user.status` 置为 `RESIGNED/DISABLED`、递增 `token_version` 并清除其在 Redis 中的所有 PC/移动端 Refresh Token，实现**秒级强制下线**，同时记录 `sys_audit_log`。
+- **职责分离（与 [ADR-009](../design-docs/009-hr-org-attendance-and-performance.md) 对齐）**：部门树（`hr_department`）、员工人事档案（`hr_employee`）、考勤日结及企微/钉钉单向组织同步归属 `erp-hr`；ERP 系统登录账号（`sys_user`）、业务角色（`sys_user_role`）与门店数据权限在 `erp-iam` 本地自治维护，两者通过可空 `hr_employee.user_id` 逻辑关联。
+- **同步不覆盖原则**：定时增量/全量同步或外部回调触发时，**严禁覆盖或清空老员工在 ERP 中已配置的业务角色**；仅对首次开通账号的新员工按默认最小角色赋权。
+- **离职立即熔断**：`erp-hr` 同步或手工检测到员工离职时，发布 `EmployeeResignedEvent`；`erp-iam` 订阅后将关联 `sys_user.status` 置为 `RESIGNED`、递增 `token_version` 并清除其在 Redis 中的所有 PC/移动端 Refresh Token，实现**秒级强制下线**，同时记录 `sys_audit_log`。
 
 ### 3.5 SaaS 平台端严格隔离与限时技术支持授权
 - **默认零可见**：`erp-platform` 平台运营账号无权访问任何业务域 API，也无法直接构造租户 Token 查看车行数据。

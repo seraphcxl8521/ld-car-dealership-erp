@@ -49,7 +49,7 @@ class SchemaInitIntegrationTest {
                 """, String.class);
 
         assertThat(tables)
-                .hasSize(84)
+                .hasSize(94)
                 .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
                         "mst_part_spu", "mst_part_sku", "sys_store_brand",
                         "mst_supplier", "fin_payable", "aft_part_purchase_receipt",
@@ -72,13 +72,16 @@ class SchemaInitIntegrationTest {
                         "ana_daily_sales_summary", "ana_daily_inventory_snapshot",
                         "ana_monthly_finance_summary", "ana_daily_aftersales_summary",
                         "ana_daily_crm_funnel_summary")
+                .contains("hr_department", "hr_employee", "hr_ext_sync_config", "hr_ext_sync_log",
+                        "hr_attendance_daily", "hr_attendance_period_lock",
+                        "hr_perf_plan", "hr_perf_plan_item", "hr_perf_review", "hr_perf_review_item")
                 .doesNotContain("mst_vehicle_model");
 
         List<Map<String, Object>> tableRemarks = jdbcTemplate.queryForList("""
                 SELECT table_name, remarks FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 """);
-        assertThat(tableRemarks).hasSize(84).allSatisfy(row ->
+        assertThat(tableRemarks).hasSize(94).allSatisfy(row ->
                 assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
 
         List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
@@ -103,7 +106,7 @@ class SchemaInitIntegrationTest {
                   AND t.table_name <> 'flyway_schema_history'
                   AND c.column_name IN ('created_at', 'updated_at')
                 """);
-        assertThat(auditColumns).hasSize(84 * 2).allSatisfy(row -> {
+        assertThat(auditColumns).hasSize(94 * 2).allSatisfy(row -> {
             assertThat(row.get("is_nullable")).as("NOT NULL for %s.%s",
                     row.get("table_name"), row.get("column_name")).isEqualTo("NO");
             assertThat(row.get("column_default")).as("CURRENT_TIMESTAMP default for %s.%s",
@@ -125,7 +128,7 @@ class SchemaInitIntegrationTest {
                 GROUP BY table_name
                 ORDER BY table_name
                 """);
-        assertThat(auditConsistency).hasSize(84).allSatisfy(row -> {
+        assertThat(auditConsistency).hasSize(94).allSatisfy(row -> {
             assertThat(row.get("created_count")).as("created_at on %s", row.get("table_name")).isEqualTo(1L);
             assertThat(row.get("updated_count")).as("updated_at on %s", row.get("table_name")).isEqualTo(1L);
             assertThat(String.valueOf(row.get("created_default")))
@@ -148,7 +151,7 @@ class SchemaInitIntegrationTest {
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                   AND column_name = 'updated_at'
                   AND column_on_update = 'CURRENT_TIMESTAMP'
-        """, Integer.class)).isEqualTo(84);
+        """, Integer.class)).isEqualTo(94);
 
         List<Map<String, Object>> extraColumns = jdbcTemplate.queryForList("""
                 SELECT table_name, column_name, data_type, is_nullable, column_default, remarks
@@ -157,7 +160,7 @@ class SchemaInitIntegrationTest {
                   AND column_name = 'extra_json'
                 ORDER BY table_name
                 """);
-        assertThat(extraColumns).hasSize(84).allSatisfy(row -> {
+        assertThat(extraColumns).hasSize(94).allSatisfy(row -> {
             assertThat(row.get("data_type")).as("JSON type for %s.extra_json", row.get("table_name"))
                     .isEqualTo("json");
             assertThat(row.get("is_nullable")).as("nullable for %s.extra_json", row.get("table_name"))
@@ -316,7 +319,7 @@ class SchemaInitIntegrationTest {
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 ORDER BY table_name
                 """, String.class);
-        assertThat(tables).hasSize(84);
+        assertThat(tables).hasSize(94);
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT table_name, column_name, is_nullable, column_default, remarks
@@ -428,7 +431,7 @@ class SchemaInitIntegrationTest {
         assertThat(upper).doesNotContain("AUTO_INCREMENT");
         assertThat(upper).doesNotContain("FOREIGN KEY");
         String[] tableBlocks = schema.split("(?m)^CREATE TABLE ");
-        assertThat(tableBlocks).hasSize(85);
+        assertThat(tableBlocks).hasSize(95);
         String createdAtPrefix = "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间";
         String updatedAtLine = "updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'";
         String extraJsonLine = "    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',";

@@ -16,7 +16,8 @@ public final class DataTableRegistry {
             "sys_audit_log", "mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
             "mst_part_spu", "mst_part_sku", "mst_customer", "mst_customer_vehicle",
             "mst_file_object", "mst_supplier", "sys_store_brand", "ext_esign_contract",
-            "apr_rule", "sys_outbox_event", "crm_channel", "crm_processed_event"
+            "apr_rule", "sys_outbox_event", "crm_channel", "crm_processed_event",
+            "hr_ext_sync_config"
     );
     private static final Set<String> STORE_SINGLE_TABLES = Set.of(
             "veh_vehicle_unit", "veh_vehicle_txn", "veh_purchase_order",
@@ -35,7 +36,9 @@ public final class DataTableRegistry {
             "crm_service_appointment",
             "ana_daily_sales_summary", "ana_daily_inventory_snapshot",
             "ana_monthly_finance_summary", "ana_daily_aftersales_summary",
-            "ana_daily_crm_funnel_summary"
+            "ana_daily_crm_funnel_summary",
+            "hr_employee", "hr_ext_sync_log", "hr_attendance_daily",
+            "hr_attendance_period_lock", "hr_perf_review", "hr_perf_review_item"
     );
     private static final Set<String> STORE_ITEM_INHERITED_TABLES = Set.of(
             "veh_purchase_order_item", "aft_part_purchase_order_item", "veh_transfer_order_item",
@@ -46,7 +49,8 @@ public final class DataTableRegistry {
     private static final Set<String> COLLABORATIVE_TABLES = Set.of(
             "veh_transfer_order", "aft_part_transfer_order", "aft_part_purchase_order",
             "aft_part_purchase_receipt", "aft_part_purchase_return",
-            "crm_campaign", "crm_care_rule"
+            "crm_campaign", "crm_care_rule",
+            "hr_department", "hr_perf_plan", "hr_perf_plan_item"
     );
 
     static {

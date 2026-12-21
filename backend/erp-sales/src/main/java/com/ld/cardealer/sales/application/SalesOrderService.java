@@ -15,6 +15,7 @@ import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.crm.api.CrmLeadFacade;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.outbox.OutboxWriter;
@@ -62,6 +63,9 @@ public class SalesOrderService {
     }
 
     public record CancelRequest(long penaltyCents, String reason) {
+    }
+
+    public record PriceChangeRequest(long newSalePriceCents, String reason) {
     }
 
     public record OrderView(SalesOrder order, List<SalesOrderItem> items, List<Receivable> receivables) {
@@ -292,6 +296,48 @@ public class SalesOrderService {
         salesOrderMapper.updateById(order);
         auditService.record("WRITE", "SALES_ORDER_SIGNED", "SALES_ORDER", orderId,
                 order.getOrderNo(), order.getVin(), "Sales order signed", "SUCCESS");
+        return order;
+    }
+
+    @Transactional
+    public SalesOrder updatePrice(long orderId, PriceChangeRequest request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "STORE_GM", "SALES_MANAGER")) {
+            throw BizException.forbidden("Current role cannot change sales order price");
+        }
+        if (request == null) {
+            throw BizException.badRequest("newSalePriceCents and reason are required");
+        }
+        Money.requirePositive(request.newSalePriceCents(), "newSalePriceCents");
+        if (request.reason() == null || request.reason().isBlank()) {
+            throw BizException.badRequest("reason is required for price change");
+        }
+        SalesOrder order = requireOrder(current, orderId);
+        if (List.of("DELIVERED", "CANCELLED", "REFUNDING").contains(order.getStatus())) {
+            throw BizException.conflict("Sales order cannot change price in " + order.getStatus());
+        }
+        long beforePrice = order.getVehicleSalePriceCents() == null ? 0L
+                : order.getVehicleSalePriceCents();
+        if (beforePrice == request.newSalePriceCents()) {
+            throw BizException.conflict("New sale price must differ from the current price");
+        }
+        order.setVehicleSalePriceCents(request.newSalePriceCents());
+        salesOrderMapper.updateById(order);
+        for (SalesOrderItem item : salesOrderItemMapper.selectList(
+                new LambdaQueryWrapper<SalesOrderItem>().eq(SalesOrderItem::getOrderId, orderId))) {
+            if ("VEHICLE".equals(item.getItemType())) {
+                item.setAmountCents(request.newSalePriceCents());
+                salesOrderItemMapper.updateById(item);
+            }
+        }
+        auditService.record("WRITE", "SALES_ORDER_UPDATE_PRICE", "SALES_ORDER", orderId,
+                order.getOrderNo(), order.getVin(),
+                "Sale price changed from " + Money.yuan(beforePrice) + " to "
+                        + Money.yuan(request.newSalePriceCents()) + "; reason=" + request.reason().trim(),
+                "SUCCESS", "HIGH",
+                List.of(AuditFieldDiff.of("vehicleSalePriceCents", "整车成交价（分）",
+                                beforePrice, request.newSalePriceCents()),
+                        AuditFieldDiff.of("reason", "改价原因", null, request.reason().trim())));
         return order;
     }
 
