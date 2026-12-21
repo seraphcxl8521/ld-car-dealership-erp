@@ -150,6 +150,37 @@ class SchemaInitIntegrationTest {
                   AND column_on_update = 'CURRENT_TIMESTAMP'
         """, Integer.class)).isEqualTo(84);
 
+        List<Map<String, Object>> extraColumns = jdbcTemplate.queryForList("""
+                SELECT table_name, column_name, data_type, is_nullable, column_default, remarks
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                  AND column_name = 'extra_json'
+                ORDER BY table_name
+                """);
+        assertThat(extraColumns).hasSize(84).allSatisfy(row -> {
+            assertThat(row.get("data_type")).as("JSON type for %s.extra_json", row.get("table_name"))
+                    .isEqualTo("json");
+            assertThat(row.get("is_nullable")).as("nullable for %s.extra_json", row.get("table_name"))
+                    .isEqualTo("YES");
+            assertThat(row.get("column_default")).as("no default for %s.extra_json", row.get("table_name"))
+                    .isNull();
+            assertChineseRemark("column " + row.get("table_name") + ".extra_json",
+                    (String) row.get("remarks"));
+            assertThat(String.valueOf(row.get("remarks")))
+                    .as("reserved extension comment for %s.extra_json", row.get("table_name"))
+                    .contains("预留扩展JSON")
+                    .contains("NULL表示未使用");
+        });
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                  AND table_name NOT IN (
+                    SELECT table_name FROM information_schema.columns
+                    WHERE table_schema = 'public' AND column_name = 'extra_json'
+                  )
+                ORDER BY table_name
+                """, String.class)).isEmpty();
+
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM mst_brand
                 WHERE id IN (3501, 3502, 3503, 3504, 3505, 3511)
@@ -400,6 +431,7 @@ class SchemaInitIntegrationTest {
         assertThat(tableBlocks).hasSize(85);
         String createdAtPrefix = "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间";
         String updatedAtLine = "updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'";
+        String extraJsonLine = "    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',";
         for (int i = 1; i < tableBlocks.length; i++) {
             String block = tableBlocks[i].substring(0, tableBlocks[i].indexOf(") COMMENT="));
             assertThat(block).as("audit columns on table block %d", i)
@@ -407,6 +439,7 @@ class SchemaInitIntegrationTest {
             assertThat(block.split("created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP", -1))
                     .as("single created_at on table block %d", i).hasSize(2);
             assertThat(block.split(updatedAtLine, -1)).as("single updated_at on table block %d", i).hasSize(2);
+            assertThat(block.split(extraJsonLine, -1)).as("single extra_json on table block %d", i).hasSize(2);
         }
     }
 

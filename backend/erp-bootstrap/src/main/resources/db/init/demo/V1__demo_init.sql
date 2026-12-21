@@ -23,6 +23,7 @@ CREATE TABLE plt_tenant (
     max_stores INT COMMENT '允许开通门店数上限',
     max_users INT COMMENT '允许开通用户数上限',
     expired_at TIMESTAMP COMMENT '租户服务到期时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='租户主表';
 
@@ -37,6 +38,7 @@ CREATE TABLE plt_tenant_plan (
     feature_flags_json JSON COMMENT '功能开关配置JSON',
     status VARCHAR(16) NOT NULL COMMENT '套餐状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='租户套餐表';
 
@@ -49,6 +51,7 @@ CREATE TABLE plt_platform_user (
     real_name VARCHAR(128) NOT NULL COMMENT '平台账号姓名',
     status VARCHAR(16) NOT NULL COMMENT '平台账号状态（ACTIVE-正常/DISABLED-禁用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='平台运营账号表';
 
@@ -59,6 +62,7 @@ CREATE TABLE plt_platform_session (
     platform_user_id BIGINT NOT NULL COMMENT '平台账号ID',
     expires_at TIMESTAMP NOT NULL COMMENT '过期时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='平台运营会话表';
 
@@ -75,6 +79,7 @@ CREATE TABLE plt_support_grant (
     expires_at TIMESTAMP NOT NULL COMMENT '授权到期时间',
     revoked_at TIMESTAMP COMMENT '撤销时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='平台限时技术支持授权表';
 
@@ -87,6 +92,7 @@ CREATE TABLE plt_support_session (
     target_tenant_id BIGINT NOT NULL COMMENT '目标租户ID',
     expires_at TIMESTAMP NOT NULL COMMENT '过期时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='平台技术支持临时会话表';
 
@@ -103,6 +109,7 @@ CREATE TABLE plt_audit_log (
     summary VARCHAR(512) COMMENT '可读操作摘要',
     result VARCHAR(16) NOT NULL COMMENT '执行结果（SUCCESS-成功/FAIL-失败）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='平台运营审计日志表';
 
@@ -120,6 +127,7 @@ CREATE TABLE sys_store (
     store_name VARCHAR(128) NOT NULL COMMENT '门店名称',
     status VARCHAR(16) NOT NULL COMMENT '门店状态（OPEN-营业/CLOSED-关闭）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='门店主表';
 
@@ -132,6 +140,7 @@ CREATE TABLE sys_role (
     role_name VARCHAR(128) NOT NULL COMMENT '角色名称',
     data_scope VARCHAR(16) NOT NULL COMMENT '数据范围（ALL_TENANT-全集团/REGION-大区/STORE-门店/SELF-仅本人）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='角色表';
 
@@ -143,6 +152,7 @@ CREATE TABLE sys_permission (
     perm_code VARCHAR(128) NOT NULL COMMENT '权限编码',
     perm_name VARCHAR(128) NOT NULL COMMENT '权限名称',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='权限项表';
 
@@ -158,6 +168,7 @@ CREATE TABLE sys_user (
     status VARCHAR(16) NOT NULL COMMENT '账号状态（ACTIVE-正常/DISABLED-禁用/RESIGNED-离职）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     token_version INT NOT NULL DEFAULT 1 COMMENT '令牌版本号（递增后旧令牌立即失效）',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='用户账号表';
 
@@ -170,6 +181,7 @@ CREATE TABLE sys_user_role (
     role_id BIGINT NOT NULL COMMENT '角色ID',
     scope_store_id BIGINT NOT NULL COMMENT '角色生效门店ID（0表示全集团）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='用户角色关联表';
 
@@ -188,6 +200,7 @@ CREATE TABLE sys_user_session (
     refresh_expires_at TIMESTAMP COMMENT 'Refresh Token 过期时间',
     revoked_at TIMESTAMP COMMENT '会话撤销时间（登出或强制踢下线）',
     last_used_at TIMESTAMP COMMENT '会话最近使用时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='用户会话表';
 
@@ -213,6 +226,7 @@ CREATE TABLE sys_audit_log (
     actor_type VARCHAR(16) NOT NULL DEFAULT 'HUMAN' COMMENT '操作主体类型（HUMAN-人工/AGENT-代理）',
     delegated_by_user_id BIGINT COMMENT '委托人工号（Agent 代理操作时记录）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='全链路审计日志表';
 
@@ -231,6 +245,7 @@ CREATE TABLE sys_outbox_event (
     next_retry_at TIMESTAMP COMMENT '下次重试时间',
     last_error VARCHAR(512) COMMENT '最近一次失败原因',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='事务消息发件箱表';
 
@@ -251,6 +266,7 @@ CREATE TABLE mst_brand (
     sort_order INT NOT NULL DEFAULT 0 COMMENT '展示排序号（越小越靠前）',
     status VARCHAR(32) NOT NULL COMMENT '品牌状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='品牌主表';
 
@@ -267,6 +283,7 @@ CREATE TABLE mst_vehicle_spu (
     segment VARCHAR(32) COMMENT '车辆级别（如A/B/C/D级或紧凑型/中型/中大型）',
     status VARCHAR(32) NOT NULL COMMENT 'SPU状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车SPU（车系）主表';
 
@@ -289,6 +306,7 @@ CREATE TABLE mst_vehicle_sku (
     approval_status VARCHAR(32) NOT NULL COMMENT '目录审批状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准）',
     status VARCHAR(32) NOT NULL COMMENT 'SKU状态（ACTIVE-在售/STOP_PURCHASE-停止新采购/INACTIVE-停用下架）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车SKU（可售车型配置）主表';
 
@@ -308,6 +326,7 @@ CREATE TABLE mst_part_spu (
     common_spec_json JSON COMMENT 'SPU共性规格参数JSON（材质/适配说明等）',
     status VARCHAR(32) NOT NULL COMMENT 'SPU状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件SPU（商品族）主表';
 
@@ -330,6 +349,7 @@ CREATE TABLE mst_part_sku (
     approval_status VARCHAR(32) NOT NULL COMMENT '目录审批状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准）',
     status VARCHAR(32) NOT NULL COMMENT 'SKU状态（ACTIVE-在售/STOP_PURCHASE-停止新采购/INACTIVE-停用下架）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件SKU主表';
 
@@ -348,6 +368,7 @@ CREATE TABLE mst_warehouse (
     address VARCHAR(256) COMMENT '仓库地址',
     status VARCHAR(32) NOT NULL COMMENT '状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='仓库主表';
 
@@ -361,6 +382,7 @@ CREATE TABLE mst_supplier (
     supplier_name VARCHAR(128) NOT NULL COMMENT '供应商名称',
     status VARCHAR(16) NOT NULL COMMENT '供应商状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='供应商主表';
 
@@ -377,6 +399,7 @@ CREATE TABLE mst_store_sku_price (
     status VARCHAR(32) NOT NULL COMMENT '状态（ACTIVE-生效/INACTIVE-停用）',
     updated_by BIGINT NOT NULL COMMENT '最后修改人用户ID',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='门店SKU限价与自主定价表';
 
@@ -400,6 +423,7 @@ CREATE TABLE mst_customer (
     do_not_disturb BOOLEAN NOT NULL DEFAULT FALSE COMMENT '免打扰或退订标记',
     mobile_hash VARCHAR(128) COMMENT '手机号 HMAC-SHA256 盲索引（精确查重）',
     id_card_hash VARCHAR(128) COMMENT '身份证号 HMAC-SHA256 盲索引（精确查重）',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='客户档案表';
 
@@ -428,6 +452,7 @@ CREATE TABLE mst_customer_vehicle (
     insurance_expire_at DATE COMMENT '保险到期日期',
     first_reg_date DATE COMMENT '首次登记日期',
     avg_daily_km DECIMAL(8, 2) COMMENT '推算日均里程（公里）',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='客户车辆档案表';
 
@@ -442,6 +467,7 @@ CREATE TABLE sys_store_brand (
     brand_id BIGINT NOT NULL COMMENT '品牌ID（逻辑关联 mst_brand.id）',
     status VARCHAR(32) NOT NULL COMMENT '授权状态（ACTIVE-有效/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='门店授权品牌关系表';
 
@@ -460,6 +486,7 @@ CREATE TABLE mst_file_object (
     size_bytes BIGINT NOT NULL COMMENT '文件大小（字节）',
     is_bound BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已绑定业务（防孤儿清理）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='文件对象表';
 
@@ -484,6 +511,7 @@ CREATE TABLE ext_esign_contract (
     signed_file_id BIGINT COMMENT '签署完成文件ID（逻辑引用 mst_file_object.id，不建物理外键）',
     signed_at TIMESTAMP COMMENT '签署完成时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='电子签章合同表';
 
@@ -506,6 +534,7 @@ CREATE TABLE apr_rule (
     priority INT NOT NULL DEFAULT 0 COMMENT '优先级',
     status VARCHAR(32) NOT NULL COMMENT '状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='审批规则表';
 
@@ -527,6 +556,7 @@ CREATE TABLE apr_instance (
     status VARCHAR(32) NOT NULL COMMENT '审批状态（PENDING-待审批/APPROVED-已通过/REJECTED-已驳回/CANCELLED-已取消）',
     finished_at TIMESTAMP COMMENT '完成时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     cancel_reason VARCHAR(512) COMMENT '撤回/取消/驳回原因',
     cancelled_by BIGINT COMMENT '撤回/取消/驳回操作人ID'
@@ -547,6 +577,7 @@ CREATE TABLE apr_task (
     comment VARCHAR(512) COMMENT '审批意见',
     acted_at TIMESTAMP COMMENT '审批操作时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='审批任务表';
 
@@ -566,6 +597,7 @@ CREATE TABLE veh_purchase_order (
     total_amount_cents BIGINT NOT NULL COMMENT '采购总金额（分）',
     status VARCHAR(32) NOT NULL COMMENT '采购单状态（DRAFT-草稿/PENDING_APPROVAL-待审批/APPROVED-已批准/PARTIAL_RECEIVED-部分收货/COMPLETED-已完成/CANCELLED-已取消）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车采购订单表';
 
@@ -582,6 +614,7 @@ CREATE TABLE veh_purchase_order_item (
     unit_price_cents BIGINT NOT NULL COMMENT '采购单价（分）',
     status VARCHAR(32) NOT NULL COMMENT '明细状态',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车采购订单明细表';
 
@@ -606,6 +639,7 @@ CREATE TABLE veh_vehicle_unit (
     delivered_at TIMESTAMP COMMENT '交车时间',
     version INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车在库单元表/VIN';
 
@@ -628,6 +662,7 @@ CREATE TABLE veh_vehicle_txn (
     biz_id BIGINT COMMENT '业务ID',
     remark VARCHAR(512) COMMENT '备注',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车库存流水表';
 
@@ -647,6 +682,7 @@ CREATE TABLE veh_transfer_order (
     received_at TIMESTAMP COMMENT '调入方收车时间',
     created_by BIGINT NOT NULL COMMENT '创建人用户ID',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车跨店调拨单表';
 
@@ -665,6 +701,7 @@ CREATE TABLE veh_transfer_order_item (
     cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '调拨成本（分）',
     status VARCHAR(32) NOT NULL COMMENT '明细状态（DRAFT-草稿/SHIPPED-已发车/RECEIVED-已收车/CANCELLED-已取消）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车跨店调拨单明细表';
 
@@ -686,6 +723,7 @@ CREATE TABLE veh_stocktake_order (
     completed_by BIGINT COMMENT '完成人用户ID',
     completed_at TIMESTAMP COMMENT '完成时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车库存盲盘单表';
 
@@ -704,6 +742,7 @@ CREATE TABLE veh_stocktake_order_item (
     diff_type VARCHAR(32) NOT NULL COMMENT '差异类型（MATCH-一致/LOSS-盘亏/GAIN-盘盈）',
     remark VARCHAR(512) COMMENT '备注',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车库存盲盘明细表';
 
@@ -736,6 +775,7 @@ CREATE TABLE sal_order (
     source_campaign_id BIGINT COMMENT '成交归因活动ID',
     referrer_customer_id BIGINT COMMENT '转介绍客户ID',
     vehicle_sku_id BIGINT COMMENT '整车SKU ID（期货下单时必填，配车后仍保留）',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='新车销售订单表';
 
@@ -755,6 +795,7 @@ CREATE TABLE sal_order_item (
     amount_cents BIGINT NOT NULL COMMENT '金额（分）',
     is_gift BOOLEAN NOT NULL COMMENT '是否赠送',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='销售订单明细表';
 
@@ -774,6 +815,7 @@ CREATE TABLE sal_delivery_record (
     certificate_handed_over BOOLEAN NOT NULL DEFAULT FALSE COMMENT '合格证是否已移交',
     accounting_period VARCHAR(7) COMMENT '财务入账账期（YYYY-MM，交车时从当前开放账期写入）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='整车交车记录表';
 
@@ -802,6 +844,7 @@ CREATE TABLE aft_reception (
     customer_complaint VARCHAR(512) COMMENT '客户故障/需求描述',
     status VARCHAR(32) NOT NULL COMMENT '接车单状态（DRAFT-草稿/CONVERTED-已转工单/CANCELLED-已取消）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='售后接车环检表';
 
@@ -837,6 +880,7 @@ CREATE TABLE aft_work_order (
     settled_at TIMESTAMP COMMENT '结算完成时间',
     closed_at TIMESTAMP COMMENT '工单关闭时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='售后维保工单表';
 
@@ -863,6 +907,7 @@ CREATE TABLE aft_work_order_labor (
     technician_id BIGINT COMMENT '施工技师用户ID',
     status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT '工时明细状态（PENDING-待施工/COMPLETED-已完工）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='工单工时明细表';
 
@@ -888,6 +933,7 @@ CREATE TABLE aft_work_order_part (
     is_addendum BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否增项',
     addendum_confirmed BOOLEAN NOT NULL DEFAULT TRUE COMMENT '增项是否已确认',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='工单配件明细表';
 
@@ -908,6 +954,7 @@ CREATE TABLE aft_work_order_reversal (
     invoice_red_flush_note VARCHAR(512) COMMENT '发票红冲/作废凭证说明',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     completed_at TIMESTAMP COMMENT '完成时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='售后工单反结算记录表';
 
@@ -929,6 +976,7 @@ CREATE TABLE aft_part_stock (
     is_frozen BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否盘点冻结',
     version INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件库存汇总表';
 
@@ -950,6 +998,7 @@ CREATE TABLE aft_part_stock_batch (
     unit_cost_cents BIGINT NOT NULL COMMENT '不含税入库单价含运费分摊（分）',
     received_at TIMESTAMP NOT NULL COMMENT '入库时间（FIFO 排序键）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件FIFO批次表';
 
@@ -975,6 +1024,7 @@ CREATE TABLE aft_part_stock_txn (
     ref_txn_id BIGINT COMMENT '关联原流水ID（退料回冲原领料流水）',
     biz_no VARCHAR(64) COMMENT '业务单号',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件库存流水表';
 
@@ -994,6 +1044,7 @@ CREATE TABLE aft_part_stocktake_order (
     status VARCHAR(32) NOT NULL COMMENT '盘点单状态（IN_PROGRESS-盘点中/PENDING_APPROVAL-待审批/COMPLETED-已完成/CANCELLED-已取消）',
     finished_at TIMESTAMP COMMENT '盘点完成时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件盘点单表';
 
@@ -1012,6 +1063,7 @@ CREATE TABLE aft_part_stocktake_item (
     diff_cost_cents BIGINT COMMENT 'FIFO 核销差异成本（分）',
     remark VARCHAR(512) COMMENT '备注',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件盘点明细表';
 
@@ -1029,6 +1081,7 @@ CREATE TABLE aft_part_transfer_order (
     status VARCHAR(32) NOT NULL COMMENT '调拨单状态（DRAFT-草稿/APPROVED-已批准/SHIPPED-已发出/RECEIVED-已收货/CANCELLED-已取消）',
     total_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '调拨总成本（分）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件调拨单表';
 
@@ -1048,6 +1101,7 @@ CREATE TABLE aft_part_transfer_order_item (
     total_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '调拨总成本（分）',
     from_batch_id BIGINT COMMENT '调出源批次ID',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件调拨单明细表';
 
@@ -1071,6 +1125,7 @@ CREATE TABLE aft_part_purchase_order (
     approval_instance_id BIGINT COMMENT '采购审批实例ID',
     created_by BIGINT COMMENT '创建人用户ID',
     freight_allocated_cents BIGINT NOT NULL DEFAULT 0 COMMENT '已分摊运费（分）',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件采购订单表';
 
@@ -1089,6 +1144,7 @@ CREATE TABLE aft_part_purchase_order_item (
     tax_included_price_cents BIGINT NOT NULL COMMENT '含税单价（分）',
     tax_excluded_price_cents BIGINT NOT NULL COMMENT '不含税单价（分）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件采购单明细表';
 
@@ -1106,6 +1162,7 @@ CREATE TABLE aft_part_purchase_receipt (
     received_by BIGINT NOT NULL COMMENT '收货人用户ID',
     received_at TIMESTAMP NOT NULL COMMENT '收货时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件采购收货单表';
 
@@ -1124,6 +1181,7 @@ CREATE TABLE aft_part_purchase_receipt_item (
     unit_cost_cents BIGINT NOT NULL COMMENT '不含税入库单价含运费分摊（分）',
     batch_id BIGINT NOT NULL COMMENT '生成FIFO批次ID',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件采购收货单明细表';
 
@@ -1142,6 +1200,7 @@ CREATE TABLE aft_part_purchase_return (
     total_payable_reduction_cents BIGINT NOT NULL DEFAULT 0 COMMENT '冲减应付金额（分）',
     created_by BIGINT NOT NULL COMMENT '操作人用户ID',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件采购退货单表';
 
@@ -1161,6 +1220,7 @@ CREATE TABLE aft_part_purchase_return_item (
     freight_per_unit_cents BIGINT NOT NULL DEFAULT 0 COMMENT '每单位运费分摊（分）',
     payable_reduction_cents BIGINT NOT NULL COMMENT '本行冲减应付金额（分）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='配件采购退货单明细表';
 
@@ -1183,6 +1243,7 @@ CREATE TABLE fin_receivable (
     received_cents BIGINT NOT NULL COMMENT '已收金额（分）',
     status VARCHAR(32) NOT NULL COMMENT '应收状态（UNPAID-未收/PARTIAL_PAID-部分收款/PAID-已结清/REFUNDED-已退款/CLOSED-已关闭）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='应收单表';
 
@@ -1206,6 +1267,7 @@ CREATE TABLE fin_payment_order (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     payable_id BIGINT COMMENT '关联应付单ID',
     voucher_file_id BIGINT COMMENT '线下回单文件ID',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='支付单表';
 
@@ -1228,6 +1290,7 @@ CREATE TABLE fin_payment_txn (
     accounting_period VARCHAR(7) COMMENT '财务入账账期（YYYY-MM）',
     payable_id BIGINT COMMENT '关联应付单ID',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='实收实付流水表';
 
@@ -1249,6 +1312,7 @@ CREATE TABLE fin_payable (
     paid_amount_cents BIGINT NOT NULL DEFAULT 0 COMMENT '已付款金额（分）',
     status VARCHAR(32) NOT NULL COMMENT '应付状态（UNPAID-未付/PARTIAL_PAID-部分付款/PAID-已付清/CLOSED-已关闭）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='应付单表';
 
@@ -1276,6 +1340,7 @@ CREATE TABLE fin_refund_order (
     biz_id BIGINT NOT NULL DEFAULT 0 COMMENT '退款业务单据ID',
     pay_channel VARCHAR(32) NOT NULL DEFAULT 'BANK_TRANSFER' COMMENT '退款支付渠道',
     created_by BIGINT NOT NULL DEFAULT 0 COMMENT '发起退款申请的用户ID',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='退款单表';
 
@@ -1311,6 +1376,7 @@ CREATE TABLE fin_invoice_record (
     action_reason VARCHAR(512) COMMENT '作废或重开原因',
     action_period VARCHAR(7) COMMENT '红冲或作废动作账期（YYYY-MM）',
     external_action_no VARCHAR(128) COMMENT '外部红字或作废凭证号',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='发票记录表';
 
@@ -1336,6 +1402,7 @@ CREATE TABLE fin_vehicle_cost_item (
     biz_id BIGINT COMMENT '业务ID',
     remark VARCHAR(512) COMMENT '备注',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间（仅落库时间）',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='单车成本明细表';
 
@@ -1354,6 +1421,7 @@ CREATE TABLE fin_accounting_period (
     reopen_approval_id BIGINT COMMENT '反关账审批实例ID',
     reopen_reason VARCHAR(512) COMMENT '反关账原因',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='会计期间表';
 
@@ -1374,6 +1442,7 @@ CREATE TABLE fin_reconciliation_batch (
     status VARCHAR(32) NOT NULL COMMENT '对账状态（MATCHED-一致/HAS_DIFF-有差异/RESOLVED-差异已处理）',
     created_by BIGINT NOT NULL COMMENT '生成人用户ID',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='日终对账批次表';
 
@@ -1397,6 +1466,7 @@ CREATE TABLE fin_reconciliation_diff (
     handled_by BIGINT COMMENT '处理人用户ID',
     handled_at TIMESTAMP COMMENT '处理时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='日终对账差异明细表';
 
@@ -1415,6 +1485,7 @@ CREATE TABLE crm_processed_event (
     biz_key VARCHAR(128) NOT NULL COMMENT '业务幂等键',
     processed_at TIMESTAMP NOT NULL COMMENT '处理完成时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='CRM已处理事件表';
 
@@ -1430,6 +1501,7 @@ CREATE TABLE crm_channel (
     channel_type VARCHAR(32) NOT NULL COMMENT '渠道类型（ONLINE_MEDIA-线上垂媒/SHORT_VIDEO-短视频/WALK_IN-自然进店/REFERRAL-老客转介绍/OFFLINE_EVENT-线下活动/OEM_ASSIGN-厂家下发）',
     status VARCHAR(16) NOT NULL COMMENT '渠道状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='获客渠道表';
 
@@ -1449,6 +1521,7 @@ CREATE TABLE crm_campaign (
     actual_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '实际花费（分）',
     status VARCHAR(16) NOT NULL COMMENT '活动状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='市场活动表';
 
@@ -1475,6 +1548,7 @@ CREATE TABLE crm_lead (
     converted_order_id BIGINT COMMENT '转成交的销售订单ID',
     lost_reason VARCHAR(512) COMMENT '战败原因',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='销售线索表';
 
@@ -1493,6 +1567,7 @@ CREATE TABLE crm_lead_follow_up (
     content VARCHAR(1024) NOT NULL COMMENT '跟进内容',
     next_follow_at TIMESTAMP COMMENT '下次跟进时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='线索跟进记录表';
 
@@ -1513,6 +1588,7 @@ CREATE TABLE crm_care_rule (
     freq_limit_days INT NOT NULL DEFAULT 7 COMMENT '频控天数',
     status VARCHAR(16) NOT NULL COMMENT '规则状态（ACTIVE-启用/INACTIVE-停用）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='关怀规则表';
 
@@ -1536,6 +1612,7 @@ CREATE TABLE crm_care_task (
     appointment_id BIGINT COMMENT '生成的维保预约单ID',
     completed_at TIMESTAMP COMMENT '任务完成时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='关怀任务表';
 
@@ -1558,6 +1635,7 @@ CREATE TABLE crm_touch_log (
     fail_reason VARCHAR(512) COMMENT '失败或拦截原因',
     sent_at TIMESTAMP COMMENT '发送时间',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='客户触达记录表';
 
@@ -1581,6 +1659,7 @@ CREATE TABLE crm_service_appointment (
     status VARCHAR(32) NOT NULL COMMENT '预约状态（CONFIRMED-已确认/ARRIVED-已到店/CANCELLED-已取消/NO_SHOW-未到店）',
     reception_id BIGINT COMMENT '到店后转接车环检单ID',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='维保预约表';
 
@@ -1610,6 +1689,7 @@ CREATE TABLE ana_daily_sales_summary (
     delivery_cycle_count INT NOT NULL DEFAULT 0 COMMENT '当日交车周期统计台数（分母）',
     refund_order_count INT NOT NULL DEFAULT 0 COMMENT '当日退订订单数',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='每日销售经营汇总表';
 
@@ -1636,6 +1716,7 @@ CREATE TABLE ana_daily_inventory_snapshot (
     cert_pledged_count INT NOT NULL DEFAULT 0 COMMENT '合格证质押台数',
     stock_purchase_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '在库采购成本占用总额（分）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='每日整车库存快照表';
 
@@ -1666,6 +1747,7 @@ CREATE TABLE ana_monthly_finance_summary (
     invoice_count INT NOT NULL DEFAULT 0 COMMENT '当期开票台数',
     invoice_amount_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当期开票金额（分）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='月度业务财务汇总表';
 
@@ -1690,6 +1772,7 @@ CREATE TABLE ana_daily_aftersales_summary (
     reversal_supplement_cents BIGINT NOT NULL DEFAULT 0 COMMENT '反结算补收金额（分）',
     part_outbound_cost_cents BIGINT NOT NULL DEFAULT 0 COMMENT '当日配件出库FIFO成本（分）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='每日售后维保与配件经营汇总表';
 
@@ -1717,6 +1800,7 @@ CREATE TABLE ana_daily_crm_funnel_summary (
     care_appointed_count INT NOT NULL DEFAULT 0 COMMENT '当日到期转预约任务数',
     care_appointed_arrived_count INT NOT NULL DEFAULT 0 COMMENT '当日到期预约且已到店任务数',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='每日CRM获客与留存漏斗汇总表';
 

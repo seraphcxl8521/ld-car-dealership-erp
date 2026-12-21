@@ -212,6 +212,8 @@ class PlatformIntegrationTest {
         assertThat(updated.get("default_max_stores")).satisfiesAnyOf(
                 v -> assertThat(v).isEqualTo(4),
                 v -> assertThat(String.valueOf(v)).isEqualTo("4"));
+        assertThat(plan.has("extra_json")).isFalse();
+        assertThat(updated.has("extra_json")).isFalse();
         JsonNode tenants = body(get("/api/platform/tenants")
                 .header("Authorization", "Bearer " + platform));
         assertThat(tenants.size()).isGreaterThanOrEqualTo(2);
