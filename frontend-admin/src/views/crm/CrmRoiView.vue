@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { CrmCampaign, CrmChannel, CrmRoiRow } from '../../api/types'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import { formatConversionRate } from '../../utils/crm'
 
@@ -215,11 +216,11 @@ onMounted(load)
             <el-option v-for="c in channels" :key="c.id" :label="c.channelName" :value="c.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="预算（分）">
-          <el-input-number v-model="campaignForm.budgetCents" :min="0" />
+        <el-form-item label="预算">
+          <MoneyInput v-model="campaignForm.budgetCents" :min="0" :step="10000" />
         </el-form-item>
         <el-form-item label="实际花费">
-          <el-input-number v-model="campaignForm.actualCostCents" :min="0" />
+          <MoneyInput v-model="campaignForm.actualCostCents" :min="0" :step="10000" />
         </el-form-item>
       </el-form>
       <template #footer>

@@ -9,6 +9,7 @@ import type {
   PaymentOrder,
 } from '../../api/types'
 import { useSessionStore } from '../../stores/session'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
@@ -495,7 +496,9 @@ onMounted(async () => {
               放行离厂
             </el-button>
             <template v-if="['SETTLED', 'CLOSED'].includes(wo.status) && (can('SERVICE_ADVISOR') || can('AFTERSALES_MANAGER'))">
-              <el-input-number v-model="reversal.newDiscountCents" :min="0" />
+              <el-form-item label="反结算折让" class="reversal-input">
+                <MoneyInput v-model="reversal.newDiscountCents" :min="0" :step="1000" />
+              </el-form-item>
               <el-button type="warning" :loading="busy" @click="requestReversal">
                 申请反结算
               </el-button>
@@ -596,6 +599,9 @@ h2 {
 }
 .actions.vertical .el-button {
   margin-left: 0;
+}
+.reversal-input {
+  margin-bottom: 0;
 }
 .contract-row {
   display: flex;

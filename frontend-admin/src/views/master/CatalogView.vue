@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
@@ -230,8 +231,8 @@ onMounted(load)
           </el-select>
         </el-form-item>
         <el-form-item label="SKU ID"><el-input v-model="form.skuId" /></el-form-item>
-        <el-form-item label="门店零售价（分）">
-          <el-input-number v-model="form.storeRetailPriceCents" :min="1" />
+        <el-form-item label="门店零售价">
+          <MoneyInput v-model="form.storeRetailPriceCents" :min="1" :step="10000" />
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="form.status" style="width: 200px">

@@ -71,6 +71,8 @@ test('admin navigates operating analytics, switches caliber, and opens drilldown
   await expect(page.locator('.el-drawer')).toBeVisible()
   await expect(page.locator('.el-drawer')).toContainText('订单号')
   await expect(page.locator('.el-drawer')).toContainText(seeded.vin)
+  await expect(page.locator('.el-drawer')).toContainText('¥160,000.00')
+  await expect(page.locator('.el-drawer')).not.toContainText('16000000')
   await page.keyboard.press('Escape')
 
   await page.getByText('库存分析', { exact: true }).click()

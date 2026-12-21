@@ -91,10 +91,27 @@ const drawer = reactive({
   rows: [] as Array<Record<string, unknown>>,
 })
 
+const CENT_KEYS = new Set([
+  'revenueCents', 'snapshotCostCents', 'snapshotGrossMarginCents', 'dynamicCostCents',
+  'dynamicGrossMarginCents', 'rebateDeductionCents', 'grossMarginCents', 'receivableCents',
+  'receivedCents', 'outstandingCents', 'loanOutstandingCents', 'channelAmountCents',
+  'localAmountCents', 'diffCents', 'amountCents', 'totalCents', 'paidCents',
+  'amount_cents', 'receivable_cents', 'received_cents', 'outstanding_cents',
+  'channel_amount_cents', 'local_amount_cents', 'diff_cents', 'total_cents', 'paid_cents',
+])
+
+function isCentColumn(prop: string): boolean {
+  return CENT_KEYS.has(prop) || prop.endsWith('Cents') || prop.endsWith('_cents')
+}
+
 const drawerColumns = computed(() => {
   const first = drawer.rows[0]
-  if (!first) return [] as Array<{ prop: string; label: string }>
-  return Object.keys(first).map((prop) => ({ prop, label: drillColumnLabel(prop) }))
+  if (!first) return [] as Array<{ prop: string; label: string; isMoney: boolean }>
+  return Object.keys(first).map((prop) => ({
+    prop,
+    label: drillColumnLabel(prop),
+    isMoney: isCentColumn(prop),
+  }))
 })
 
 function drillColumnLabel(prop: string): string {
@@ -103,20 +120,25 @@ function drillColumnLabel(prop: string): string {
     storeName: '门店', vehicleId: '车辆ID', vin: 'VIN', deliveredAt: '交车时间',
     accountingPeriod: '会计账期', deliveryApprovalId: '放车审批实例ID',
     certificateHandedOver: '合格证已移交', brandName: '品牌', spuName: '车系', skuName: '车型',
-    revenueCents: '收入（分）', snapshotCostCents: '快照成本（分）',
-    snapshotGrossMarginCents: '快照毛利（分）', dynamicCostCents: '动态成本（分）',
-    dynamicGrossMarginCents: '动态毛利（分）', rebateDeductionCents: '返利冲减（分）',
-    grossMarginCents: '毛利（分）', grossMarginRate: '毛利率', marginCaliber: '毛利口径',
+    revenueCents: '收入（元）', snapshotCostCents: '快照成本（元）',
+    snapshotGrossMarginCents: '快照毛利（元）', dynamicCostCents: '动态成本（元）',
+    dynamicGrossMarginCents: '动态毛利（元）', rebateDeductionCents: '返利冲减（元）',
+    grossMarginCents: '毛利（元）', grossMarginRate: '毛利率', marginCaliber: '毛利口径',
     negativeMargin: '负毛利', lowMargin: '低毛利预警', costVisible: '成本可见',
     receivableId: '应收ID', arNo: '应收单号', bizType: '业务类型', bizId: '业务ID',
-    payerName: '付款方', feeCategory: '费用类别', receivableCents: '应收金额（分）',
-    receivedCents: '已收金额（分）', outstandingCents: '未收金额（分）', status: '状态',
-    createdAt: '创建时间', loanOutstandingCents: '按揭尾款未结（分）',
+    payerName: '付款方', feeCategory: '费用类别', receivableCents: '应收金额（元）',
+    receivedCents: '已收金额（元）', outstandingCents: '未收金额（元）', status: '状态',
+    createdAt: '创建时间', loanOutstandingCents: '按揭尾款未结（元）',
     approvalInstanceId: '审批实例ID', diffType: '差异类型', payOrderNo: '支付单号',
-    extTradeNo: '通道单号', channelAmountCents: '通道金额（分）', localAmountCents: '本地金额（分）',
-    diffCents: '差异金额（分）', handleStatus: '处理状态', handleAction: '处理动作',
+    extTradeNo: '通道单号', channelAmountCents: '通道金额（元）', localAmountCents: '本地金额（元）',
+    diffCents: '差异金额（元）', handleStatus: '处理状态', handleAction: '处理动作',
     handleRemark: '处理说明', handledBy: '处理人', handledAt: '处理时间', billDate: '账单日期',
     batchNo: '批次号',
+    amountCents: '金额（元）', totalCents: '金额（元）', paidCents: '已付（元）',
+    amount_cents: '金额（元）', receivable_cents: '应收金额（元）', received_cents: '已收金额（元）',
+    outstanding_cents: '未收金额（元）', channel_amount_cents: '通道金额（元）',
+    local_amount_cents: '本地金额（元）', diff_cents: '差异金额（元）',
+    total_cents: '金额（元）', paid_cents: '已付（元）',
   }
   return labels[prop] || prop
 }
@@ -611,7 +633,12 @@ onMounted(loadAll)
           :prop="column.prop"
           :label="column.label"
           min-width="140"
-        />
+        >
+          <template #default="{ row }">
+            <MoneyText v-if="column.isMoney" :cents="row[column.prop]" />
+            <span v-else>{{ row[column.prop] }}</span>
+          </template>
+        </el-table-column>
       </el-table>
     </el-drawer>
   </div>

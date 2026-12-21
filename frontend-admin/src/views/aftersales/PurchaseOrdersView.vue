@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
+import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 
@@ -262,9 +263,9 @@ onMounted(load)
         <el-form-item label="入库仓"><el-input v-model="form.warehouseId" style="width: 100px" /></el-form-item>
         <el-form-item label="SKU"><el-input v-model="form.partSkuId" style="width: 100px" /></el-form-item>
         <el-form-item label="数量"><el-input-number v-model="form.qty" :min="1" /></el-form-item>
-        <el-form-item label="含税单价（分）"><el-input-number v-model="form.taxIncludedPriceCents" :min="1" /></el-form-item>
-        <el-form-item label="不含税单价（分）"><el-input-number v-model="form.taxExcludedPriceCents" :min="1" /></el-form-item>
-        <el-form-item label="运费（分）"><el-input-number v-model="form.freightCents" :min="0" /></el-form-item>
+        <el-form-item label="含税单价"><MoneyInput v-model="form.taxIncludedPriceCents" :min="1" :step="100" /></el-form-item>
+        <el-form-item label="不含税单价"><MoneyInput v-model="form.taxExcludedPriceCents" :min="1" :step="100" /></el-form-item>
+        <el-form-item label="运费"><MoneyInput v-model="form.freightCents" :min="0" :step="100" /></el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="creating" @click="create">创建采购单</el-button>
         </el-form-item>
