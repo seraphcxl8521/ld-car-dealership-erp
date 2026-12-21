@@ -179,8 +179,12 @@ _Avoid_: 用户, 账号, 成员
 _Avoid_: 员工
 
 **部门 (Department)**:
-归属于租户的树形组织单元，可挂在单一门店下（门店部门）或直属集团（集团职能部门），与独立核算的门店主体分离。
+归属于租户的树形人事组织单元（`hr_department`），可挂在单一门店下（门店部门）或直属集团（集团职能部门），与独立核算的门店主体分离；仅归 `erp-hr` 人事组织使用，**不参与登录权限与数据范围核算**。
 _Avoid_: 门店, 组织机构
+
+**大区数据范围 (RegionScope)**:
+`REGION` 数据范围由 `erp-iam` 的授权门店集合核算（`sys_user_role.scope_store_id` 指向的门店集合，由 `StoreAccessService.permittedStores` 汇总）；`REGION_MANAGER` 仅能查看和审批其授权门店集合内的数据，可在集团报表场景传 `X-Store-Id: ALL` 聚合其授权门店，不能越权到未授权门店。它不等同于 `hr_department` 部门树，也不依赖 `sys_org_unit`。
+_Avoid_: 部门范围, 组织树范围
 
 **考勤日结 (AttendanceDailyRecord)**:
 从钉钉或企业微信同步（或本地手工导入）的**员工**单日考勤结果快照，记录出勤、迟到、早退、缺卡、请假与加班等状态，不承担复杂排班引擎职责。

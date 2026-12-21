@@ -84,11 +84,13 @@ public class AnalyticsQueryService {
         if (!DOMAINS.contains(domain)) {
             throw BizException.badRequest("Unsupported analytics domain: " + spec.domain());
         }
-        TenantContext.CurrentUser current = domain.equals("AFTERSALES")
-                ? support.requireAftersalesViewer()
-                : support.requireAnalyticsViewer();
-        if (domain.equals("FINANCE")) {
-            support.requireFinanceViewer(current);
+        TenantContext.CurrentUser current;
+        if (domain.equals("AFTERSALES")) {
+            current = support.requireAftersalesViewer();
+        } else if (domain.equals("FINANCE")) {
+            current = support.requireFinanceViewerWithReturn();
+        } else {
+            current = support.requireAnalyticsViewer();
         }
         if (domain.equals("CRM") && support.isSalesConsultantOnly(current)
                 && spec.metricCodes() != null && spec.metricCodes().stream()

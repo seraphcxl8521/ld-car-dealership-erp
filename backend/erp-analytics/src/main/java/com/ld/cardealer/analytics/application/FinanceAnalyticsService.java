@@ -724,9 +724,23 @@ public class FinanceAnalyticsService {
                 + " ORDER BY d.created_at DESC, d.id DESC";
         for (Map<String, Object> source : query.query(sql, current.tenantId(),
                 range.start().toString(), range.end().toString())) {
-            Map<String, Object> row = new LinkedHashMap<>(source);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", source.get("id"));
+            row.put("storeId", source.get("store_id"));
+            row.put("batchId", source.get("batch_id"));
+            row.put("diffType", source.get("diff_type"));
+            row.put("payOrderNo", source.get("pay_order_no"));
+            row.put("extTradeNo", source.get("ext_trade_no"));
             row.put("channelAmountCents", support.toLong(source.get("channel_amount_cents")));
             row.put("localAmountCents", support.toLong(source.get("local_amount_cents")));
+            row.put("handleStatus", source.get("handle_status"));
+            row.put("handleAction", source.get("handle_action"));
+            row.put("handleRemark", source.get("handle_remark"));
+            row.put("handledBy", source.get("handled_by"));
+            row.put("handledAt", source.get("handled_at"));
+            row.put("createdAt", source.get("created_at"));
+            row.put("billDate", source.get("bill_date"));
+            row.put("batchNo", source.get("batch_no"));
             row.put("diffCents", support.toLong(source.get("channel_amount_cents"))
                     - support.toLong(source.get("local_amount_cents")));
             rows.add(row);

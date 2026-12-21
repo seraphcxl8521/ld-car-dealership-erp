@@ -10,7 +10,23 @@
 | `docs/exec-plans/completed/` | 已完成并验证过的计划，保留结果与证据 |
 | `docs/exec-plans/tech-debt-tracker.md` | 已知但暂缓处理的技术债 |
 
-当前进行中的执行计划：`active/2026-12-19-parts-procurement-and-tax-invoice.md`、`active/2026-12-19-crm.md`；`completed/` 已归档 `2026-12-18-demo-v1-vertical-slice.md`、`2026-12-20-demo-playbook.md`、`2026-12-19-aftersales-vertical-slice.md`、`2026-12-19-apple-design-system.md`、`2026-12-19-platform-ops.md`、`2026-12-19-tenant-branding.md`、`2026-12-19-frontend-theme-responsive.md`、`2026-12-19-approval-engine-and-aftersales-parts-ops.md`。
+当前无进行中的执行计划（`active/` 仅保留 `.gitkeep`）。`completed/` 已归档：
+
+- `2026-12-18-demo-v1-vertical-slice.md`
+- `2026-12-19-aftersales-vertical-slice.md`
+- `2026-12-19-apple-design-system.md`
+- `2026-12-19-approval-engine-and-aftersales-parts-ops.md`
+- `2026-12-19-baseline-convergence-1a.md`
+- `2026-12-19-crm.md`（已补齐结果、偏差与遗留项）
+- `2026-12-19-frontend-theme-responsive.md`
+- `2026-12-19-parts-procurement-and-tax-invoice.md`（已补齐结果、偏差与遗留项）
+- `2026-12-19-phase-1b-security-infra.md`
+- `2026-12-19-phase-2-core-closure.md`
+- `2026-12-19-platform-ops.md`
+- `2026-12-19-tenant-branding.md`
+- `2026-12-20-demo-playbook.md`
+- `2026-12-20-phase-3b-data-analytics.md`
+- `2026-12-20-phase-3b2-aftersales-crm-analytics.md`
 
 ## 命名与流转
 

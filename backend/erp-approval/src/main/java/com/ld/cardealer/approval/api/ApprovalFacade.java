@@ -280,10 +280,10 @@ public class ApprovalFacade {
         jdbcTemplate.update("""
                         UPDATE apr_task SET action = ?, comment = ?, assignee_user_id = ?,
                                acted_at = ?, updated_at = ?
-                        WHERE id = ?
+                        WHERE tenant_id = ? AND id = ?
                         """,
                 approve ? "APPROVE" : "REJECT", comment, current.userId(), now, now,
-                ((Number) task.get("id")).longValue());
+                current.tenantId(), ((Number) task.get("id")).longValue());
         int totalSteps = ((Number) instance.get("total_steps")).intValue();
         boolean finished = !approve || nextStep >= totalSteps;
         String status = approve ? (finished ? "APPROVED" : "PENDING") : "REJECTED";
@@ -291,11 +291,11 @@ public class ApprovalFacade {
                         UPDATE apr_instance
                         SET current_step = ?, status = ?, finished_at = ?, cancel_reason = ?,
                             cancelled_by = ?, updated_at = ?
-                        WHERE id = ?
+                        WHERE tenant_id = ? AND id = ?
                         """,
                 nextStep, status, finished ? now : null,
                 approve ? null : "REJECTED",
-                approve ? null : current.userId(), now, instanceId);
+                approve ? null : current.userId(), now, current.tenantId(), instanceId);
         long bizId = ((Number) instance.get("biz_id")).longValue();
         String bizNo = text(instance.get("biz_no"));
         String bizType = text(instance.get("biz_type"));
@@ -364,9 +364,9 @@ public class ApprovalFacade {
                         UPDATE apr_instance
                         SET status = 'CANCELLED', cancel_reason = ?, cancelled_by = ?,
                             finished_at = ?, updated_at = ?
-                        WHERE id = ?
+                        WHERE tenant_id = ? AND id = ?
                         """, reasonCode + (reason == null || reason.isBlank() ? "" : ":" + reason),
-                current.userId(), now, now, instanceId);
+                current.userId(), now, now, current.tenantId(), instanceId);
         auditService.record("APPROVAL", auditAction, "APR_INSTANCE", instanceId,
                 text(instance.get("biz_no")), summaryText(text(instance.get("summary_json")), "vin"),
                 "Approval " + reasonCode.toLowerCase() + " by " + current.userName(), "SUCCESS");
@@ -441,7 +441,7 @@ public class ApprovalFacade {
         Map<Long, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
         for (Map<String, Object> row : rows) {
             long instanceStore = ((Number) row.get("store_id")).longValue();
-            if (!current.hasAllTenantScope() && current.currentStoreId() != instanceStore) {
+            if (!canAccessStore(current, instanceStore)) {
                 continue;
             }
             Long assigneeRoleId = row.get("assignee_role_id") == null ? null
@@ -481,7 +481,7 @@ public class ApprovalFacade {
         List<ApprovalInstanceView> views = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             long storeId = ((Number) row.get("store_id")).longValue();
-            if (!current.hasAllTenantScope() && storeId != current.currentStoreId()) {
+            if (!canAccessStore(current, storeId)) {
                 continue;
             }
             long id = ((Number) row.get("id")).longValue();
@@ -557,9 +557,19 @@ public class ApprovalFacade {
 
     private void ensureVisible(TenantContext.CurrentUser current, Map<String, Object> instance) {
         long instanceStoreId = ((Number) instance.get("store_id")).longValue();
-        if (!current.hasAllTenantScope() && instanceStoreId != current.currentStoreId()) {
+        if (!canAccessStore(current, instanceStoreId)) {
             throw BizException.notFound("Approval instance is not in the current store");
         }
+    }
+
+    private boolean canAccessStore(TenantContext.CurrentUser current, long storeId) {
+        if (current.hasAllTenantScope()) {
+            return true;
+        }
+        if (current.hasRegionScope()) {
+            return current.permittedStoreIds().contains(storeId);
+        }
+        return storeId == current.currentStoreId();
     }
 
     private List<ApprovalTaskView> tasksInternal(long instanceId) {

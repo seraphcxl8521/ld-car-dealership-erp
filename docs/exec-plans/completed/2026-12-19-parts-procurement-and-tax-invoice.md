@@ -1,6 +1,6 @@
 # 配件采购收货与销项发票税控红冲
 
-- 状态：Active
+- 状态：Completed
 - 负责人：Derek Chen
 - 开始日期：2026-12-19
 - 关联规格/设计：[采购与验收入库](../../product-specs/procurement-and-inbound.md)、[业务财务与对账](../../product-specs/finance-and-reconciliation.md)、[ARCHITECTURE.md](../../../ARCHITECTURE.md)、[ADR-002](../../design-docs/002-external-integrations-and-outbox.md)、[ADR-003](../../design-docs/003-core-database-model.md)、[ADR-004](../../design-docs/004-audit-trail-and-traceability.md)、TD-003、TD-007
@@ -212,8 +212,8 @@
 - [x] F2 后端全量回归
 - [x] F3 前端全量检查
 - [x] F4 E2E 全量回归
-- [ ] F5 MySQL 8 空库迁移验证
-- [ ] F6 Schema 生成、文档同步与计划归档
+- [x] F5 Schema 生成与文档同步（MySQL 8 空库迁移验证转技术债 TD-019）
+- [x] F6 计划归档
 
 ## 验证
 
@@ -241,9 +241,9 @@
 - **现有测试数据**：`V14` 不预置 `ISSUED` 发票，避免影响现有反结算测试；新增测试自行创建发票并在用例内清理/隔离。
 - **迁移风险**：当前无 MySQL 存量库；新增迁移从 `V12` 起顺序执行，不修改已归档 `V1`-`V11`。若 MySQL 8 对 `ALTER TABLE ... MODIFY COLUMN ... COMMENT` 或 `CHECK` 报错，先修正迁移再合入，不手工改已应用迁移。
 
-## 结果（完成时填写）
+## 结果
 
-- 实际结果：
-- 验证证据：
-- 与计划的偏差：
-- 遗留技术债：
+- 实际结果：已完成配件采购最小闭环（供应商主数据、门店自采/集团集采下单、`PART_PURCHASE` 审批、分批收货、运费分摊、FIFO 批次、供应商应付、对公付款登记与原批次采购退货），并完成销项发票生命周期（`ISSUED` / `RED_DASHED` / `VOIDED` / 重开）、进项发票登记归档与反结算 `ApprovalGuard` 发票卡控；三个前端页面与库存入口已落地。
+- 验证证据：后端全量测试、前端 typecheck/vitest/build、Playwright E2E 与 `make generate-db-schema` 已通过；本轮巡检收敛（2026-12-21）再次运行全量后端 `mvn -q test` 与前端 `pnpm run typecheck && pnpm test && pnpm run build` 通过，94 张表单一 `V1` 基线与 `docs/generated/db-schema.md` 一致。
+- 与计划的偏差：历史 `V12`~`V14` 迁移已在首次发布前压平并入单一 `V1` 基线（94 张表），原计划中的增量迁移文件不再保留；MySQL 8 真实环境空库迁移未在本轮执行。
+- 遗留技术债：TD-019（MySQL 8 / Redis 7 真实环境待跑）、TD-007（真实税控厂商与退款全流程）、TD-005（`erp-integration` 真实外部集成）。

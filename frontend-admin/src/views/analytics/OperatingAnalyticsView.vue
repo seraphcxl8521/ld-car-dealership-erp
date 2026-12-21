@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { EChartsOption } from 'echarts'
 import { api } from '../../api/client'
@@ -7,6 +8,7 @@ import AnalyticsChart from '../../components/AnalyticsChart.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import { useSessionStore } from '../../stores/session'
 import { formatCents } from '../../utils/money'
+import { allowedOperatingTabs, type OperatingTab } from '../../utils/access'
 
 interface MetricValue {
   code: string
@@ -35,6 +37,7 @@ interface OrdersResponse {
   brandRanking: Array<Record<string, unknown>>
   storeRanking: Array<Record<string, unknown>>
   orders: Array<Record<string, unknown>>
+  allowedTabs?: string[]
 }
 
 interface InventoryResponse {
@@ -84,14 +87,28 @@ interface DrilldownResponse {
 }
 
 const session = useSessionStore()
+const route = useRoute()
+const router = useRouter()
 const roles = computed(() => session.user?.roles ?? [])
 const isSalesConsultant = computed(() => roles.value.includes('SALES_CONSULTANT')
   && !roles.value.some((role) => ['GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER'].includes(role)))
 const isServiceAdvisor = computed(() => roles.value.includes('SERVICE_ADVISOR')
   && !roles.value.some((role) => ['GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER'].includes(role)))
-const canViewAftersales = computed(() => !isSalesConsultant.value)
+const allowedTabs = computed<OperatingTab[]>(() => allowedOperatingTabs(roles.value))
+const defaultTab = computed<OperatingTab>(() => allowedTabs.value.includes('orders')
+  ? 'orders'
+  : allowedTabs.value[0] ?? 'orders')
+const queryTab = typeof route.query.tab === 'string' && allowedTabs.value.includes(route.query.tab as OperatingTab)
+  ? route.query.tab as OperatingTab
+  : null
+const activeTab = ref<OperatingTab>(queryTab ?? defaultTab.value)
+const tabsInitialized = ref(false)
+const canViewOrders = computed(() => allowedTabs.value.includes('orders'))
+const canViewInventory = computed(() => allowedTabs.value.includes('inventory'))
+const canViewCustomers = computed(() => allowedTabs.value.includes('customers'))
+const canViewAftersales = computed(() => allowedTabs.value.includes('aftersales'))
+const canViewCrm = computed(() => allowedTabs.value.includes('crm'))
 const canExport = computed(() => !isSalesConsultant.value && !isServiceAdvisor.value)
-const activeTab = ref<'orders' | 'inventory' | 'customers' | 'aftersales' | 'crm'>('orders')
 const loading = ref(false)
 const exporting = ref(false)
 
@@ -192,17 +209,19 @@ function queryString(extra: Record<string, string> = {}) {
 }
 
 async function loadOrders() {
+  if (!canViewOrders.value) return
   orders.value = await api<OrdersResponse>(
     `/api/analytics/operating/orders?${queryString({ timeCaliber: filter.timeCaliber })}`,
   )
 }
 
 async function loadInventory() {
-  if (isSalesConsultant.value) return
+  if (!canViewInventory.value) return
   inventory.value = await api<InventoryResponse>(`/api/analytics/operating/inventory?${queryString()}`)
 }
 
 async function loadCustomers() {
+  if (!canViewCustomers.value) return
   customers.value = await api<CustomersResponse>(`/api/analytics/operating/customers?${queryString()}`)
 }
 
@@ -212,6 +231,7 @@ async function loadAftersales() {
 }
 
 async function loadCrm() {
+  if (!canViewCrm.value) return
   crm.value = await api<CrmResponse>(`/api/analytics/operating/crm?${queryString()}`)
 }
 
@@ -529,15 +549,25 @@ async function exportCsv() {
 }
 
 watch(activeTab, (tab) => {
-  if (tab === 'inventory' && isSalesConsultant.value) {
-    activeTab.value = 'orders'
+  if (!allowedTabs.value.includes(tab)) {
+    activeTab.value = defaultTab.value
     return
   }
-  if (tab === 'aftersales' && !canViewAftersales.value) {
-    activeTab.value = 'orders'
-    return
+  tabsInitialized.value = true
+  if (route.query.tab !== tab) {
+    router.replace({ path: route.path, query: { ...route.query, tab } })
   }
   loadAll()
+})
+watch(allowedTabs, (tabs) => {
+  if (!tabsInitialized.value && tabs.length > 0 && queryTab === null) {
+    activeTab.value = defaultTab.value
+  }
+})
+watch(() => route.query.tab, (tab) => {
+  if (typeof tab === 'string' && allowedTabs.value.includes(tab as OperatingTab)) {
+    activeTab.value = tab as OperatingTab
+  }
 })
 watch(() => [filter.period, filter.timeCaliber, filter.brandId, filter.storeId, filter.salesConsultantId], loadAll)
 watch(() => session.user?.storeId, loadAll)
@@ -581,7 +611,7 @@ onMounted(loadAll)
     </el-card>
 
     <el-tabs v-model="activeTab" class="tabs">
-      <el-tab-pane label="订单分析" name="orders">
+      <el-tab-pane v-if="canViewOrders" label="订单分析" name="orders">
         <template v-if="orders">
           <div class="metric-grid">
             <el-card v-for="metric in orders.metrics" :key="metric.code" class="metric-card">
@@ -628,7 +658,7 @@ onMounted(loadAll)
         </template>
       </el-tab-pane>
 
-      <el-tab-pane v-if="!isSalesConsultant" label="库存分析" name="inventory">
+      <el-tab-pane v-if="canViewInventory" label="库存分析" name="inventory">
         <template v-if="inventory">
           <div class="metric-grid">
             <el-card v-for="metric in inventory.metrics" :key="metric.code" class="metric-card">
@@ -689,7 +719,7 @@ onMounted(loadAll)
         </template>
       </el-tab-pane>
 
-      <el-tab-pane label="客户分析" name="customers">
+      <el-tab-pane v-if="canViewCustomers" label="客户分析" name="customers">
         <template v-if="customers">
           <div class="metric-grid">
             <el-card v-for="metric in customers.metrics" :key="metric.code" class="metric-card">
@@ -834,7 +864,7 @@ onMounted(loadAll)
         </template>
       </el-tab-pane>
 
-      <el-tab-pane label="CRM 获客与留存" name="crm">
+      <el-tab-pane v-if="canViewCrm" label="CRM 获客与留存" name="crm">
         <template v-if="crm">
           <el-alert
             v-if="crm.selfOnly"

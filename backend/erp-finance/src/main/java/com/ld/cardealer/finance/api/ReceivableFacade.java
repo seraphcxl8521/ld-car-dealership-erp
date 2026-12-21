@@ -80,6 +80,42 @@ public class ReceivableFacade {
                 .orderByAsc(Receivable::getId));
     }
 
+    public List<Receivable> syncOrderTotal(long tenantId, long storeId, long orderId,
+                                           long newTotalCents) {
+        if (newTotalCents <= 0) {
+            throw BizException.badRequest("newTotalCents must be positive");
+        }
+        List<Receivable> receivables = listForOrder(tenantId, storeId, orderId);
+        if (receivables.isEmpty()) {
+            throw BizException.conflict("Sales order has no receivable to adjust");
+        }
+        long receivedTotal = receivables.stream().mapToLong(Receivable::getReceivedCents).sum();
+        if (receivedTotal > newTotalCents) {
+            throw BizException.conflict("Received amount exceeds the new sale price");
+        }
+        long currentTotal = receivables.stream().mapToLong(Receivable::getReceivableCents).sum();
+        long delta = newTotalCents - currentTotal;
+        if (delta == 0) {
+            return receivables;
+        }
+        Receivable target = receivables.stream()
+                .filter(receivable -> "BALANCE".equals(receivable.getFeeCategory()))
+                .findFirst()
+                .orElseGet(() -> receivables.stream()
+                        .filter(receivable -> "LOAN_BALANCE".equals(receivable.getFeeCategory()))
+                        .findFirst()
+                        .orElse(receivables.getFirst()));
+        long adjusted = target.getReceivableCents() + delta;
+        if (adjusted < target.getReceivedCents()) {
+            throw BizException.conflict("Received amount exceeds the new sale price");
+        }
+        target.setReceivableCents(adjusted);
+        target.setStatus(adjusted == target.getReceivedCents() ? "PAID"
+                : target.getReceivedCents() > 0 ? "PARTIAL_PAID" : "UNPAID");
+        receivableMapper.updateById(target);
+        return listForOrder(tenantId, storeId, orderId);
+    }
+
     public List<Receivable> listByBiz(long tenantId, long storeId, String bizType, long bizId) {
         return receivableMapper.selectList(new LambdaQueryWrapper<Receivable>()
                 .eq(Receivable::getBizType, bizType)

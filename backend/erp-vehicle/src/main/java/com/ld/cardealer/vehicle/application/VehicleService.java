@@ -46,9 +46,13 @@ public class VehicleService {
         TenantContext.CurrentUser current = TenantContext.require();
         LambdaQueryWrapper<VehicleUnit> query = new LambdaQueryWrapper<VehicleUnit>()
                 .orderByAsc(VehicleUnit::getId);
-        if (current.hasAllStores() && !current.permittedStoreIds().isEmpty()) {
-            query.in(VehicleUnit::getStoreId, current.permittedStoreIds());
-        } else if (!current.hasAllStores()) {
+        if (current.hasAllStores()) {
+            if (!current.permittedStoreIds().isEmpty()) {
+                query.in(VehicleUnit::getStoreId, current.permittedStoreIds());
+            } else if (!current.hasAllTenantScope()) {
+                query.eq(VehicleUnit::getStoreId, -1L);
+            }
+        } else {
             query.eq(VehicleUnit::getStoreId, current.currentStoreId());
         }
         List<VehicleUnit> units = vehicleMapper.selectList(query);

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useRoute } from 'vue-router'
 import { useSessionStore } from '../stores/session'
 import ThemeToggle from '../components/ThemeToggle.vue'
+import { allowedOperatingTabs, type OperatingTab } from '../utils/access'
 
 const session = useSessionStore()
 const router = useRouter()
@@ -20,6 +21,18 @@ const roleSet = computed(() => new Set(session.user?.roles ?? []))
 const hasAnyRole = (...roles: string[]) => roles.some((role) => roleSet.value.has(role))
 const isSalesConsultantOnly = computed(() => hasAnyRole('SALES_CONSULTANT')
   && !hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER'))
+const operatingTabs = computed(() => allowedOperatingTabs(session.user?.roles ?? []))
+const canViewOperatingAnalytics = computed(() => operatingTabs.value.length > 0)
+const analyticsMenuPath = computed(() => operatingTabs.value.includes('orders') || operatingTabs.value.length === 0
+  ? '/analytics/operating'
+  : `/analytics/operating?tab=${operatingTabs.value[0]}`)
+const activeAnalyticsPath = computed(() => {
+  if (route.path === '/analytics/operating' && typeof route.query.tab === 'string'
+    && operatingTabs.value.includes(route.query.tab as OperatingTab)) {
+    return `/analytics/operating?tab=${route.query.tab}`
+  }
+  return route.path
+})
 const menuItems = computed(() => [
   { path: '/dashboard', label: '工作台', visible: true },
   { path: '/vehicles', label: '整车库存', visible: true },
@@ -50,9 +63,9 @@ const menuItems = computed(() => [
 
 const analyticsItems = computed(() => [
   {
-    path: '/analytics/operating',
+    path: analyticsMenuPath.value,
     label: '经营分析',
-    visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER'),
+    visible: canViewOperatingAnalytics.value,
   },
   {
     path: '/analytics/finance',
@@ -123,7 +136,7 @@ async function logout() {
         <span class="brand-name">{{ session.user?.tenantName || 'LD Car Dealer' }}</span>
       </div>
       <el-menu
-        :default-active="$route.path"
+        :default-active="activeAnalyticsPath"
         router
         background-color="transparent"
         text-color="var(--color-text-primary)"

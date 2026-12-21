@@ -136,12 +136,13 @@ class AuditTrailIntegrationTest {
                 """, Integer.class)).isGreaterThanOrEqualTo(3);
 
         String advisor = login(1001, "sa-a1");
-        long woId = jdbcTemplate.queryForObject("""
-                SELECT id FROM aft_work_order WHERE tenant_id = 1001 AND store_id = 1101 ORDER BY id LIMIT 1
-                """, Long.class);
+        long woId = 7001L;
+        String originalStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM aft_work_order WHERE id = ?", String.class, woId);
         jdbcTemplate.update("UPDATE aft_work_order SET status = 'ESTIMATED' WHERE id = ?", woId);
         rawBody(post("/api/aftersales/work-orders/" + woId + "/contracts")
                 .header("Authorization", "Bearer " + advisor));
+        jdbcTemplate.update("UPDATE aft_work_order SET status = ? WHERE id = ?", originalStatus, woId);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_log
                 WHERE tenant_id = 1001 AND action = 'AFT_CONTRACT_CREATED'

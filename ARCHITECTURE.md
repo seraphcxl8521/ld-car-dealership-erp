@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 84 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)）。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -95,7 +95,7 @@ flowchart TB
 | `erp-crm` | 用户运营域 | 二级获客渠道与市场活动归因、轻量线索池与撞单提示、购车后全周期维保提醒/续保/年检/关怀规则引擎、双轨触达与维保预约闭环 | 销售成交单据与工单施工执行（通过领域事件订阅联动） |
 | `erp-aftersales` | 售后与配件域 | 接车环检（OCR+拍照）、维保工单、工时项目、配件采购/入库/盘点/跨店调拨、工单领料/退料、完工质检 | 最终资金实收（调用 `erp-finance`） |
 | `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、**会计期间管理与 `PeriodPolicy` 实现**、单车成本与双口径毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
-| `erp-analytics` | 只读数据分析域（CQRS 轻读侧，第 13 个后端模块） | 经营分析（订单/库存/客户）、财务分析（双口径毛利/现金流/风控敞口/关账合规/集团合并抵消）、`ana_*` 轻汇总表定时与事件增量重算、双模式短缓存、流式 UTF-8 BOM CSV 审计导出、白名单只读查询契约 `POST /api/analytics/query`；仅依赖 `erp-common` 与 `erp-infra` | 任何业务域写操作、审批状态机、AI 自由 SQL 查询、售后/CRM 二期分析 |
+| `erp-analytics` | 只读数据分析域（CQRS 轻读侧，第 13 个后端模块） | 经营分析 5 个 Tab（订单/库存/客户/售后维保/CRM 获客与留存）、财务分析 4 个 Tab（双口径毛利/现金流/风控敞口/关账合规与集团合并抵消）、`ana_*` 轻汇总表定时与事件增量重算、双模式短缓存、流式 UTF-8 BOM CSV 审计导出、白名单只读查询契约 `POST /api/analytics/query`；仅依赖 `erp-common` 与 `erp-infra` | 任何业务域写操作、审批状态机、AI 自由 SQL 查询、二期预测/预算分析 |
 | `erp-integration` | 外部集成域（规划中，尚未建 Maven 模块） | 目标职责：统一外部适配层（企微/钉钉、通用电子签章合同 `ext_esign_contract`、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关、经 `FileObjectFacade` 登记/读取签章 PDF；当前 Demo 仅由 `erp-infra` 提供模拟电子签章与支付单能力 | 业务状态机决策（销售与售后各自保留业务状态机） |
 | `erp-bootstrap` | 启动装配层 | Spring Boot 启动入口、全局配置、Flyway 迁移脚本聚合、OpenAPI 文档 | 业务逻辑 |
 
@@ -113,7 +113,10 @@ flowchart TD
     Boot --> Finance["erp-finance"]
     Boot --> Vehicle["erp-vehicle"]
     Boot --> Analytics["erp-analytics"]
+    Boot --> HR["erp-hr"]
     Analytics --> Infra
+    HR --> Infra
+    HR --> Approval
 
     Sales --> Vehicle
     Sales --> Finance
@@ -163,6 +166,7 @@ flowchart TD
 6. **CRM 跨模块端口**：`erp-aftersales` 不依赖 `erp-crm`，预约校验与到店回填通过 `erp-infra` 的 `AppointmentLookup` 端口，由 `erp-crm` 实现；CRM 派发/分配顾问时通过 `erp-infra` 的 `StoreStaffQuery` 端口读取 IAM 提供的门店活跃员工与门店列表；CRM 的撞单已成交判断与 ROI 成交汇总通过 `erp-infra` 的 `SalesDealQuery` 端口读取销售事实；CRM 读取整车动力类型/品牌通过 `CrmReferenceQuery` 端口由 `erp-master` 实现；定时扫描活跃租户通过 `ActiveTenantQuery` 端口由 `erp-platform` 实现。`erp-crm` 不直接查 IAM/销售/主数据/平台表，也不在 Maven 中新增对 `erp-iam`/`erp-sales`/`erp-platform` 的依赖。
 7. **数据分析只读例外条款（ADR-008）**：`erp-analytics` 是独立的 CQRS 只读分析模块，**只依赖 `erp-common` 与 `erp-infra`**，不依赖任何业务写模块，任何业务模块也不得反向依赖 `erp-analytics`。作为显式架构例外，`erp-analytics` 的只读查询可通过 `AnalyticsQueryExecutor` / Mapper 对业务表执行只读 `SELECT` 聚合与下钻，但必须满足：① 非 `ana_*` 表禁止任何 `INSERT/UPDATE/DELETE`（架构守卫测试强制）；② 所有查询显式绑定 `TenantContext` 与声明式数据权限范围，禁止 `@InterceptorIgnore(tenantId = true)`；③ 仅允许对自身 `ana_*` 轻汇总表写入，用于定时汇总与事件增量重算；④ 业务表字段变更须同步回归 `Phase3BDataAnalyticsIntegrationTest`。缓存 Key 必须包含 `ana:{tenantId}:{scopeType}:{scopeHash}:{costFlag}:{metricCode}:{queryHash}`，底价/毛利字段按 `vehicle:cost:view` 角色裁剪，销售顾问经营分析强制 `SELF`。
 8. **人力组织与绩效边界（ADR-009）**：`erp-hr` 仅依赖 `erp-common`、`erp-infra` 与 `erp-approval`，禁止直连 `erp-sales`、`erp-aftersales`、`erp-crm`、`erp-iam` 数据库表或产生循环依赖。员工绩效的业务量化自动取数通过 `erp-infra` 的 `PerformanceMetricProvider` 只读 SPI 端口由各业务域各自实现；员工离职通过 `EmployeeResignedEvent` 通知 `erp-iam` 禁用关联账号并秒级踢下线，绝不覆盖本地业务角色。
+9. **权限与组织边界（一期口径）**：一期以内置角色模板（`sys_role` + `sys_user_role`）为主，`REGION` 大区数据范围由 `erp-iam` 的授权门店集合（`sys_user_role.scope_store_id` → `StoreAccessService.permittedStores`）核算；`hr_department` 仅归 `erp-hr` 人事组织，不参与权限核算。`sys_role_permission` 动态权限码与重型 `sys_org_unit` 组织树归入二期。历史 `JdbcTemplate` 遗留查询受 `ModuleBoundaryArchitectureTest` 架构守卫静态测试约束，业务模块不得新增对非本模块表前缀的直接 SQL，且涉及租户表的查询必须显式带 `tenant_id` 约束。
 
 ## 4. 数据归属、多租户隔离与一致性
 
@@ -239,6 +243,7 @@ ld-car-dealership-erp/
 │   ├── erp-aftersales/
 │   ├── erp-finance/
 │   ├── erp-analytics/           # 只读分析域：经营/财务分析、ana_* 汇总、CSV 审计导出
+│   ├── erp-hr/                  # 人力组织域：hr_department 部门树、员工档案、考勤同步与绩效
 │   ├── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
 ├── frontend-admin/              # Vue 3 + TS + Element Plus (PC 租户后台 + 平台运营端)
 ├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (移动端 H5 / 小程序)

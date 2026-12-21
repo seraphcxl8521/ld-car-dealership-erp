@@ -126,8 +126,9 @@ public class AftersalesReversalService {
                         Map.of("amount_cents", newTotal, "store_id", current.currentStoreId()),
                         "REJECT_PENDING", current.currentStoreId()));
         jdbcTemplate.update("""
-                UPDATE aft_work_order_reversal SET approval_instance_id = ? WHERE id = ?
-                """, approval.instanceId(), reversalId);
+                UPDATE aft_work_order_reversal SET approval_instance_id = ?
+                WHERE tenant_id = ? AND id = ?
+                """, approval.instanceId(), current.tenantId(), reversalId);
         auditService.record("WRITE", "AFT_REVERSAL_REQUESTED", "WORK_ORDER", woId, wo.getWoNo(),
                 wo.getVin(), "Reversal requested: " + request.reason(), "SUCCESS");
         return new ReversalView(findReversal(current.tenantId(), reversalId),

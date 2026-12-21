@@ -1,7 +1,7 @@
 # 组织架构、多租户与权限体系产品规格（IAM & Permissions）
 
 - 状态：Approved
-- 最近更新：2026-12-18
+- 最近更新：2026-12-21
 - 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[SECURITY.md](../SECURITY.md)、[ADR-001 多租户隔离](../design-docs/001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)
 
 ---
@@ -36,10 +36,10 @@
    - 支持手机号+密码（强哈希）与企业微信/钉钉扫码登录；无公开自注册。
    - PC 端与移动端分别签发独立 Access Token + Refresh Token（Redis 存会话态）；`sys_user.token_version` 变更（离职/禁用/强制下线）立即使旧 Token 失效。
 3. **RBAC 功能权限（默认拒绝）**：
-   - 覆盖 `MENU`（菜单）、`BUTTON`（按钮）与 `API`（后端接口权限码，如 `vehicle:cost:view`、`sales:order:approve`、`finance:period:close`）。
-   - 前端仅作视图显隐，所有写/敏感读接口在服务端强制校验权限码。
+   - 一期以内置角色模板（`sys_role` + `sys_user_role`）为主，后端按角色码与数据范围校验；前端仅作视图显隐。
+   - `sys_role_permission` 动态权限码（覆盖 `MENU` / `BUTTON` / `API` 的细粒度授权）与重型 `sys_org_unit` 组织树归入二期；当前不使用 `sys_role_permission` 做细粒度接口鉴权。
 4. **组织与门店数据权限（Data Scope）**：
-   - 依托通用组织树 `sys_org_unit.tree_path` 与 `DataPermissionInterceptor` 自动注入范围过滤：`ALL_TENANT`（全集团） / `REGION`（所属大区或品牌事业部下属门店） / `STORE`（所属门店） / `SELF`（仅本人负责单据/线索）。
+   - 一期由 `DataPermissionInterceptor` 按 `sys_user_role.scope_store_id` 核算的授权门店集合注入范围过滤：`ALL_TENANT`（全集团） / `REGION`（授权门店集合） / `STORE`（所属门店） / `SELF`（仅本人负责单据/线索）；不依赖 `sys_org_unit` 组织树，也不使用 `hr_department` 人事部门树。
    - **声明式数据权限元数据**：`DataPermissionInterceptor` 按表级元数据生成过滤条件：
      - 单店单据按 `store_id` 过滤；
      - 整车/配件调拨单按 `from_store_id` / `to_store_id` 放行；
@@ -74,7 +74,9 @@
 - 前端请求头携带当前视图门店 `X-Store-Id`：
   1. 服务端首先校验目标 `store_id` 属于当前 `tenant_id` 且在用户被授权的门店集合内（否则返回 `403 Forbidden` 并写失败审计）；
   2. 服务端动态合并该用户的**全集团角色 + 当前 `store_id` 专属角色**计算本次请求的生效权限码与数据范围；
-  3. 具备 `ALL_TENANT` 或 `REGION` 权限的角色在集团报表/跨店查库场景可传 `X-Store-Id: ALL` 进入多门店聚合只读视图。
+3. 具备 `ALL_TENANT` 或 `REGION` 权限的角色在集团报表/跨店查库场景可传 `X-Store-Id: ALL` 进入多门店聚合只读视图；`REGION` 仅聚合其 `allowedStoreIds` 授权门店集合，不可越权到未授权门店。
+4. 多店兼岗的 `assignRoles(userId, roleIds, scopeStoreId)` 仅替换传入 `scopeStoreId` 下的角色绑定，保留该用户在其他门店的兼岗角色；最后一个活跃 `GROUP_ADMIN` 的保护逻辑继续生效。
+5. `hr_department` 仅归 `erp-hr` 人事组织，不参与 IAM 权限核算；部门与员工关联通过 `hr_employee.user_id` 逻辑关联 `sys_user`。
 
 ### 3.4 企微 / 钉钉组织同步与离职秒级踢下线
 - **职责分离（与 [ADR-009](../design-docs/009-hr-org-attendance-and-performance.md) 对齐）**：部门树（`hr_department`）、员工人事档案（`hr_employee`）、考勤日结及企微/钉钉单向组织同步归属 `erp-hr`；ERP 系统登录账号（`sys_user`）、业务角色（`sys_user_role`）与门店数据权限在 `erp-iam` 本地自治维护，两者通过可空 `hr_employee.user_id` 逻辑关联。

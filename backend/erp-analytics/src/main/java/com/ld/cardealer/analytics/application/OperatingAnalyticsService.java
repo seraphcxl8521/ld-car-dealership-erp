@@ -43,7 +43,7 @@ public class OperatingAnalyticsService {
     }
 
     public AnalyticsModels.OperatingOrdersResponse orders(AnalyticsModels.AnalyticsFilter filter) {
-        TenantContext.CurrentUser current = support.requireAnalyticsViewer();
+        TenantContext.CurrentUser current = support.requireOrdersViewer();
         AnalyticsSupport.Scope scope = support.resolveScope(current, filter, false);
         AnalyticsSupport.DateRange range = support.resolveDateRange(filter);
         String timeCaliber = support.normalizedTimeCaliber(filter == null ? null : filter.timeCaliber());
@@ -200,7 +200,7 @@ public class OperatingAnalyticsService {
                 ? deliveryDrillRows(current, scope, range, brandId, spuId, skuId)
                 : orderDrillRows(current, scope, range, brandId, spuId, skuId);
         return new AnalyticsModels.OperatingOrdersResponse(timeCaliber, scopeType, metrics, trend,
-                funnel, brandRanking, storeRanking, orders);
+                funnel, brandRanking, storeRanking, orders, support.allowedOperatingTabs(current));
     }
 
     public AnalyticsModels.OperatingInventoryResponse inventory(AnalyticsModels.AnalyticsFilter filter) {
@@ -221,7 +221,7 @@ public class OperatingAnalyticsService {
     }
 
     public AnalyticsModels.OperatingCustomersResponse customers(AnalyticsModels.AnalyticsFilter filter) {
-        TenantContext.CurrentUser current = support.requireAnalyticsViewer();
+        TenantContext.CurrentUser current = support.requireOrdersViewer();
         AnalyticsSupport.Scope scope = support.resolveScope(current, filter, false);
         AnalyticsSupport.DateRange range = support.resolveDateRange(filter);
         Map<String, Object> fingerprint = new LinkedHashMap<>();
@@ -249,7 +249,7 @@ public class OperatingAnalyticsService {
     }
 
     public AnalyticsModels.OperatingCrmResponse crm(AnalyticsModels.AnalyticsFilter filter) {
-        TenantContext.CurrentUser current = support.requireAnalyticsViewer();
+        TenantContext.CurrentUser current = support.requireCrmViewer();
         AnalyticsSupport.Scope scope = support.resolveScope(current, filter, false);
         AnalyticsSupport.DateRange range = support.resolveDateRange(filter);
         Map<String, Object> fingerprint = new LinkedHashMap<>();
@@ -268,9 +268,17 @@ public class OperatingAnalyticsService {
             throw BizException.badRequest("drillType is required");
         }
         String type = drillType.trim().toUpperCase();
-        TenantContext.CurrentUser current = type.startsWith("AFTERSALES_")
-                ? support.requireAftersalesViewer()
-                : support.requireAnalyticsViewer();
+        TenantContext.CurrentUser current;
+        if (type.startsWith("AFTERSALES_")) {
+            current = support.requireAftersalesViewer();
+        } else if (type.startsWith("CRM_")) {
+            current = support.requireCrmViewer();
+        } else if (type.contains("INVENTORY") || type.contains("OVER_AGE") || type.contains("DAMAGE")
+                || type.contains("LOCK")) {
+            current = support.requireInventoryViewerWithReturn();
+        } else {
+            current = support.requireOrdersViewer();
+        }
         if (type.contains("INVENTORY") || type.contains("OVER_AGE") || type.contains("DAMAGE")
                 || type.contains("LOCK")) {
             support.requireInventoryViewer(current);
@@ -1389,7 +1397,8 @@ public class OperatingAnalyticsService {
                                                           AnalyticsSupport.Scope scope,
                                                           AnalyticsSupport.DateRange range) {
         String scopeSql = support.storePredicate(scope, "t.store_id");
-        return query.query("""
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> source : query.query("""
                 SELECT t.id, t.store_id, t.task_no, t.care_type, t.customer_id, t.customer_vehicle_id,
                        t.vin, t.due_date, t.assignee_user_id, t.status, t.follow_result,
                        t.appointment_id, t.completed_at, t.created_at
@@ -1397,7 +1406,25 @@ public class OperatingAnalyticsService {
                 WHERE t.tenant_id = ? AND t.due_date >= ? AND t.due_date <= ?
                   AND t.status NOT IN ('COMPLETED', 'CLOSED', 'SKIPPED')
                   AND t.due_date < ? AND""" + scopeSql + " ORDER BY t.due_date ASC, t.id ASC",
-                current.tenantId(), range.start(), range.end(), range.end());
+                current.tenantId(), range.start(), range.end(), range.end())) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", source.get("id"));
+            row.put("storeId", source.get("store_id"));
+            row.put("taskNo", source.get("task_no"));
+            row.put("careType", source.get("care_type"));
+            row.put("customerId", source.get("customer_id"));
+            row.put("customerVehicleId", source.get("customer_vehicle_id"));
+            row.put("vin", source.get("vin"));
+            row.put("dueDate", source.get("due_date"));
+            row.put("assigneeUserId", source.get("assignee_user_id"));
+            row.put("status", source.get("status"));
+            row.put("followResult", source.get("follow_result"));
+            row.put("appointmentId", source.get("appointment_id"));
+            row.put("completedAt", source.get("completed_at"));
+            row.put("createdAt", source.get("created_at"));
+            rows.add(row);
+        }
+        return rows;
     }
 
     private List<Map<String, Object>> retentionVehicleRows(TenantContext.CurrentUser current,

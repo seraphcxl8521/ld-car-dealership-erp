@@ -111,7 +111,14 @@ public class CrmCareService {
                 .eq(CrmCareRule::getTenantId, current.tenantId())
                 .orderByAsc(CrmCareRule::getStoreId)
                 .orderByAsc(CrmCareRule::getId);
-        if (!current.hasAllTenantScope()) {
+        if (current.hasRegionScope()) {
+            List<Long> storeIds = current.permittedStoreIds();
+            if (storeIds.isEmpty()) {
+                query.eq(CrmCareRule::getStoreId, 0L);
+            } else {
+                query.and(w -> w.in(CrmCareRule::getStoreId, storeIds).or().eq(CrmCareRule::getStoreId, 0L));
+            }
+        } else if (!current.hasAllTenantScope()) {
             query.in(CrmCareRule::getStoreId, 0L, current.currentStoreId());
         }
         return ruleMapper.selectList(query);
@@ -233,7 +240,16 @@ public class CrmCareService {
                 .eq(CrmCareTask::getTenantId, current.tenantId())
                 .orderByAsc(CrmCareTask::getDueDate)
                 .orderByDesc(CrmCareTask::getId);
-        if (!current.hasAllTenantScope()) {
+        if (current.hasRegionScope()) {
+            List<Long> storeIds = current.permittedStoreIds();
+            if (storeIds.isEmpty()) {
+                query.eq(CrmCareTask::getStoreId, -1L);
+            } else if (storeId != null) {
+                query.eq(CrmCareTask::getStoreId, storeIds.contains(storeId) ? storeId : -1L);
+            } else {
+                query.in(CrmCareTask::getStoreId, storeIds);
+            }
+        } else if (!current.hasAllTenantScope()) {
             query.eq(CrmCareTask::getStoreId, current.currentStoreId());
         } else if (storeId != null) {
             query.eq(CrmCareTask::getStoreId, storeId);
@@ -481,7 +497,14 @@ public class CrmCareService {
         LambdaQueryWrapper<CrmTouchLog> query = new LambdaQueryWrapper<CrmTouchLog>()
                 .eq(CrmTouchLog::getTenantId, current.tenantId())
                 .orderByDesc(CrmTouchLog::getId);
-        if (!current.hasAllTenantScope()) {
+        if (current.hasRegionScope()) {
+            List<Long> storeIds = current.permittedStoreIds();
+            if (storeIds.isEmpty()) {
+                query.eq(CrmTouchLog::getStoreId, -1L);
+            } else {
+                query.in(CrmTouchLog::getStoreId, storeIds);
+            }
+        } else if (!current.hasAllTenantScope()) {
             query.eq(CrmTouchLog::getStoreId, current.currentStoreId());
         }
         if (customerId != null) {
@@ -576,7 +599,14 @@ public class CrmCareService {
                 .eq(CrmServiceAppointment::getTenantId, current.tenantId())
                 .orderByAsc(CrmServiceAppointment::getApptTime)
                 .orderByDesc(CrmServiceAppointment::getId);
-        if (!current.hasAllTenantScope()) {
+        if (current.hasRegionScope()) {
+            List<Long> storeIds = current.permittedStoreIds();
+            if (storeIds.isEmpty()) {
+                query.eq(CrmServiceAppointment::getStoreId, -1L);
+            } else {
+                query.in(CrmServiceAppointment::getStoreId, storeIds);
+            }
+        } else if (!current.hasAllTenantScope()) {
             query.eq(CrmServiceAppointment::getStoreId, current.currentStoreId());
         }
         if (current.hasRole("SALES_CONSULTANT")
@@ -792,7 +822,11 @@ public class CrmCareService {
         if (task == null || !task.getTenantId().equals(current.tenantId())) {
             throw BizException.notFound("Care task not found");
         }
-        if (!current.hasAllTenantScope() && task.getStoreId() != current.currentStoreId()) {
+        if (current.hasRegionScope()) {
+            if (!current.permittedStoreIds().contains(task.getStoreId())) {
+                throw BizException.notFound("Care task not found in the current store");
+            }
+        } else if (!current.hasAllTenantScope() && task.getStoreId() != current.currentStoreId()) {
             throw BizException.notFound("Care task not found in the current store");
         }
         return task;
@@ -803,7 +837,11 @@ public class CrmCareService {
         if (appointment == null || !appointment.getTenantId().equals(current.tenantId())) {
             throw BizException.notFound("Appointment not found");
         }
-        if (!current.hasAllTenantScope() && appointment.getStoreId() != current.currentStoreId()) {
+        if (current.hasRegionScope()) {
+            if (!current.permittedStoreIds().contains(appointment.getStoreId())) {
+                throw BizException.notFound("Appointment not found in the current store");
+            }
+        } else if (!current.hasAllTenantScope() && appointment.getStoreId() != current.currentStoreId()) {
             throw BizException.notFound("Appointment not found in the current store");
         }
         return appointment;

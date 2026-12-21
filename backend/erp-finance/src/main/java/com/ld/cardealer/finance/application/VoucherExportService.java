@@ -40,20 +40,23 @@ public class VoucherExportService {
         }
         LambdaQueryWrapper<PaymentTxn> query = new LambdaQueryWrapper<PaymentTxn>()
                 .eq(PaymentTxn::getTenantId, current.tenantId())
+                .eq(PaymentTxn::getAccountingPeriod, month.toString())
                 .orderByAsc(PaymentTxn::getOccurredAt)
                 .orderByAsc(PaymentTxn::getId);
-        if ("KINGDEE".equals(normalizedTemplate)) {
-            if (!current.hasAllTenantScope()) {
+        boolean tenantWide = current.hasAllTenantScope();
+        if (!tenantWide) {
+            if (current.hasRegionScope()) {
+                if (current.permittedStoreIds().isEmpty()) {
+                    query.eq(PaymentTxn::getStoreId, -1L);
+                } else {
+                    query.in(PaymentTxn::getStoreId, current.permittedStoreIds());
+                }
+            } else {
                 query.eq(PaymentTxn::getStoreId, current.currentStoreId());
             }
-        } else {
-            query.eq(PaymentTxn::getStoreId, current.currentStoreId());
         }
-        List<PaymentTxn> txns = paymentTxnMapper.selectList(query).stream()
-                .filter(txn -> txn.getOccurredAt() != null
-                        && YearMonth.from(txn.getOccurredAt()).equals(month))
-                .toList();
-        StringBuilder csv = new StringBuilder();
+        List<PaymentTxn> txns = paymentTxnMapper.selectList(query);
+        StringBuilder csv = new StringBuilder("\uFEFF");
         if ("KINGDEE".equals(normalizedTemplate)) {
             csv.append("FDate,FVoucherGroupID,FExplanation,FAccountID,FAccountName,FDebit,FCredit,FCurrencyID,FExchangeRate\n");
             long group = 1;

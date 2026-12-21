@@ -31,9 +31,6 @@ public class ErpDataPermissionHandler implements MultiDataPermissionHandler {
         if (current.hasAllTenantScope()) {
             return null;
         }
-        if (current.hasAllStores()) {
-            return null;
-        }
         long storeId = current.currentStoreId();
         String alias = table.getAlias() != null ? table.getAlias().getName() : tableName;
         if (current.hasRegionScope()) {

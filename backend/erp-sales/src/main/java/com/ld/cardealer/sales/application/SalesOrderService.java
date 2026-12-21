@@ -17,6 +17,7 @@ import com.ld.cardealer.crm.api.CrmLeadFacade;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
+import com.ld.cardealer.infra.event.VehicleLockExpiredEvent;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.outbox.OutboxWriter;
 import com.ld.cardealer.infra.period.PeriodGuard;
@@ -38,6 +39,7 @@ import com.ld.cardealer.vehicle.api.VehicleFacade;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -100,6 +102,7 @@ public class SalesOrderService {
     private final DistributedLock distributedLock;
     private final RefundFacade refundFacade;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final JdbcTemplate jdbcTemplate;
 
     public SalesOrderService(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper,
                              CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
@@ -113,7 +116,8 @@ public class SalesOrderService {
                              @Value("${demo.lock-minutes:1440}") int lockMinutes,
                              DistributedLock distributedLock,
                              RefundFacade refundFacade,
-                             org.springframework.context.ApplicationEventPublisher eventPublisher) {
+                             org.springframework.context.ApplicationEventPublisher eventPublisher,
+                             JdbcTemplate jdbcTemplate) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
         this.customerFacade = customerFacade;
@@ -134,6 +138,7 @@ public class SalesOrderService {
         this.distributedLock = distributedLock;
         this.refundFacade = refundFacade;
         this.eventPublisher = eventPublisher;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Transactional
@@ -313,13 +318,25 @@ public class SalesOrderService {
             throw BizException.badRequest("reason is required for price change");
         }
         SalesOrder order = requireOrder(current, orderId);
-        if (List.of("DELIVERED", "CANCELLED", "REFUNDING").contains(order.getStatus())) {
+        if (List.of("DELIVERED", "CANCELLED", "REFUNDING").contains(order.getStatus())
+                || order.getDeliveredAt() != null) {
             throw BizException.conflict("Sales order cannot change price in " + order.getStatus());
         }
         long beforePrice = order.getVehicleSalePriceCents() == null ? 0L
                 : order.getVehicleSalePriceCents();
         if (beforePrice == request.newSalePriceCents()) {
             throw BizException.conflict("New sale price must differ from the current price");
+        }
+        List<Receivable> receivables = receivableFacade.listForOrder(
+                current.tenantId(), current.currentStoreId(), orderId);
+        long received = receivables.stream().mapToLong(Receivable::getReceivedCents).sum();
+        if (received > request.newSalePriceCents()) {
+            throw BizException.conflict("Received amount exceeds the new sale price");
+        }
+        boolean fullySettled = !receivables.isEmpty() && receivables.stream()
+                .allMatch(receivable -> "PAID".equals(receivable.getStatus()));
+        if (fullySettled && received >= beforePrice) {
+            throw BizException.conflict("Sales order receivable is already settled");
         }
         order.setVehicleSalePriceCents(request.newSalePriceCents());
         salesOrderMapper.updateById(order);
@@ -330,6 +347,17 @@ public class SalesOrderService {
                 salesOrderItemMapper.updateById(item);
             }
         }
+        receivableFacade.syncOrderTotal(current.tenantId(), current.currentStoreId(), orderId,
+                request.newSalePriceCents());
+        long paidAfter = receivableFacade.listForOrder(current.tenantId(), current.currentStoreId(), orderId)
+                .stream().mapToLong(Receivable::getReceivedCents).sum();
+        order.setPaidAmountCents(paidAfter);
+        if ("FULL_PAID".equals(order.getStatus()) && paidAfter < request.newSalePriceCents()) {
+            order.setStatus(paidAfter > 0 ? "DEPOSIT_PAID" : "SIGNED");
+        } else if ("FULL_PAID".equals(order.getStatus()) && paidAfter == request.newSalePriceCents()) {
+            order.setStatus("FULL_PAID");
+        }
+        salesOrderMapper.updateById(order);
         auditService.record("WRITE", "SALES_ORDER_UPDATE_PRICE", "SALES_ORDER", orderId,
                 order.getOrderNo(), order.getVin(),
                 "Sale price changed from " + Money.yuan(beforePrice) + " to "
@@ -575,6 +603,65 @@ public class SalesOrderService {
     @org.springframework.context.event.EventListener
     public void onCertificateHandedOver(com.ld.cardealer.infra.event.CertificateHandedOverEvent event) {
         deliveryMapper.markCertificateHandedOver(event.tenantId(), event.vehicleUnitId());
+    }
+
+    @org.springframework.context.event.EventListener
+    public void onVehicleLockExpired(VehicleLockExpiredEvent event) {
+        TenantContext.CurrentUser previous = TenantContext.peek();
+        if (previous == null) {
+            TenantContext.set(new TenantContext.CurrentUser(
+                    event.tenantId(), 0L, "SYSTEM", event.storeId(),
+                    List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
+        }
+        try {
+            unlinkExpiredVehicleLock(event);
+        } finally {
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.set(previous);
+            }
+        }
+    }
+
+    private void unlinkExpiredVehicleLock(VehicleLockExpiredEvent event) {
+        if (event.salesOrderId() == null) {
+            return;
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT id, status, vehicle_unit_id, vin, paid_amount_cents
+                FROM sal_order WHERE tenant_id = ? AND id = ? AND store_id = ?
+                """, event.tenantId(), event.salesOrderId(), event.storeId());
+        if (rows.isEmpty()) {
+            return;
+        }
+        Map<String, Object> row = rows.getFirst();
+        String status = String.valueOf(row.get("status"));
+        if (!List.of("DRAFT", "SIGNED", "DEPOSIT_PAID").contains(status)) {
+            return;
+        }
+        Long vehicleUnitId = row.get("vehicle_unit_id") == null ? null
+                : ((Number) row.get("vehicle_unit_id")).longValue();
+        if (vehicleUnitId != null && !vehicleUnitId.equals(event.vehicleUnitId())) {
+            return;
+        }
+        long paid = row.get("paid_amount_cents") == null ? 0L
+                : ((Number) row.get("paid_amount_cents")).longValue();
+        List<Receivable> receivables = receivableFacade.listForOrder(
+                event.tenantId(), event.storeId(), event.salesOrderId());
+        boolean allSettled = !receivables.isEmpty() && receivables.stream().allMatch(receivable ->
+                List.of("PAID", "CLOSED", "REFUNDED").contains(receivable.getStatus())
+                        || receivable.getReceivedCents() > 0);
+        if (paid > 0 || allSettled) {
+            return;
+        }
+        jdbcTemplate.update("""
+                UPDATE sal_order SET vehicle_unit_id = NULL, vin = NULL, updated_at = ?
+                WHERE tenant_id = ? AND id = ? AND store_id = ?
+                """, LocalDateTime.now(), event.tenantId(), event.salesOrderId(), event.storeId());
+        auditService.record("WRITE", "SALES_ORDER_VEHICLE_UNLINKED", "SALES_ORDER", event.salesOrderId(),
+                null, event.vin(),
+                "Vehicle lock expired and VIN was cleared from the sales order", "SUCCESS");
     }
 
     private SalesOrder requireOrder(TenantContext.CurrentUser current, long orderId) {

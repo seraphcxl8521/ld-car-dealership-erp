@@ -116,8 +116,18 @@ public class IamManagementService {
                 throw BizException.badRequest("scopeStoreId is not in the current tenant");
             }
         }
+        List<Long> otherStoreRoleIds = jdbcTemplate.queryForList("""
+                SELECT ur.role_id FROM sys_user_role ur
+                WHERE ur.tenant_id = ? AND ur.user_id = ? AND ur.scope_store_id <> ?
+                """, Long.class, current.tenantId(), userId, scope);
+        List<Long> effectiveRoleIds = new ArrayList<>(otherStoreRoleIds);
+        for (Long roleId : roleIds) {
+            if (!effectiveRoleIds.contains(roleId)) {
+                effectiveRoleIds.add(roleId);
+            }
+        }
         boolean wouldRemainGroupAdmin = isLastActiveGroupAdmin(current.tenantId(), userId)
-                && !containsGroupAdmin(current.tenantId(), roleIds);
+                && !containsGroupAdmin(current.tenantId(), effectiveRoleIds);
         if (wouldRemainGroupAdmin) {
             throw BizException.conflict("Cannot remove GROUP_ADMIN from the last active GROUP_ADMIN");
         }
@@ -134,8 +144,10 @@ public class IamManagementService {
                 JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
                 WHERE ur.tenant_id = ? AND ur.user_id = ? ORDER BY r.role_code
                 """, String.class, current.tenantId(), userId);
-        jdbcTemplate.update("DELETE FROM sys_user_role WHERE tenant_id = ? AND user_id = ?",
-                current.tenantId(), userId);
+        jdbcTemplate.update("""
+                DELETE FROM sys_user_role
+                WHERE tenant_id = ? AND user_id = ? AND scope_store_id = ?
+                """, current.tenantId(), userId, scope);
         for (Long roleId : roleIds) {
             jdbcTemplate.update("""
                     INSERT INTO sys_user_role (id, tenant_id, user_id, role_id, scope_store_id)

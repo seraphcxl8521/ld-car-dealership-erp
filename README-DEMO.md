@@ -114,7 +114,7 @@ make demo-verify
 ## 目录
 
 ```text
-backend/             13 个 Maven 模块，只包含本切片实际使用的模块
+backend/             14 个 Maven 模块，只包含本切片实际使用的模块
 frontend-admin/      Vue 3 + TypeScript + Element Plus
 frontend-mobile/     仅保留移动端边界说明
 e2e/                 Playwright 回归测试、演示脚本、截图与 HTML 演示页

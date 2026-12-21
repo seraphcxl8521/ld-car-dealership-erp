@@ -44,7 +44,17 @@ public final class AnalyticsModels {
                                          List<Map<String, Object>> funnel,
                                          List<Map<String, Object>> brandRanking,
                                          List<Map<String, Object>> storeRanking,
-                                         List<Map<String, Object>> orders) {
+                                         List<Map<String, Object>> orders,
+                                         List<String> allowedTabs) {
+        public OperatingOrdersResponse(String timeCaliber, String scopeType,
+                                       List<MetricValue> metrics, List<TimeSeriesPoint> trend,
+                                       List<Map<String, Object>> funnel,
+                                       List<Map<String, Object>> brandRanking,
+                                       List<Map<String, Object>> storeRanking,
+                                       List<Map<String, Object>> orders) {
+            this(timeCaliber, scopeType, metrics, trend, funnel, brandRanking, storeRanking, orders,
+                    List.of());
+        }
     }
 
     public record OperatingInventoryResponse(boolean costVisible, List<MetricValue> metrics,
