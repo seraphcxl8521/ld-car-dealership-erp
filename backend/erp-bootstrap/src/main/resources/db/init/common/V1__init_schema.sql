@@ -1938,7 +1938,7 @@ CREATE TABLE hr_attendance_period_lock (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     store_id BIGINT NOT NULL COMMENT '门店ID',
-    year_month VARCHAR(7) NOT NULL COMMENT '考勤月份（YYYY-MM）',
+    period_month VARCHAR(7) NOT NULL COMMENT '考勤月份（YYYY-MM）',
     lock_status VARCHAR(16) NOT NULL DEFAULT 'OPEN' COMMENT '锁定状态（OPEN-开放/LOCKED-已锁定）',
     locked_by BIGINT COMMENT '锁定人用户ID',
     locked_at TIMESTAMP COMMENT '锁定时间',
@@ -1950,7 +1950,7 @@ CREATE TABLE hr_attendance_period_lock (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) COMMENT='HR考勤月度锁定表';
 
-CREATE UNIQUE INDEX uk_hr_attendance_lock_key ON hr_attendance_period_lock (tenant_id, store_id, year_month);
+CREATE UNIQUE INDEX uk_hr_attendance_lock_key ON hr_attendance_period_lock (tenant_id, store_id, period_month);
 
 CREATE TABLE hr_perf_plan (
     id BIGINT PRIMARY KEY COMMENT '主键ID',

@@ -2686,7 +2686,7 @@
 | `id` | `BIGINT` | 否 | - | 主键ID |
 | `tenant_id` | `BIGINT` | 否 | - | 租户ID |
 | `store_id` | `BIGINT` | 否 | - | 门店ID |
-| `year_month` | `VARCHAR(7)` | 否 | - | 考勤月份（YYYY-MM） |
+| `period_month` | `VARCHAR(7)` | 否 | - | 考勤月份（YYYY-MM） |
 | `lock_status` | `VARCHAR(16)` | 否 | `'OPEN'` | 锁定状态（OPEN-开放/LOCKED-已锁定） |
 | `locked_by` | `BIGINT` | 是 | - | 锁定人用户ID |
 | `locked_at` | `TIMESTAMP` | 是 | - | 锁定时间 |
@@ -2700,7 +2700,7 @@
 索引与约束：
 
 - PRIMARY KEY (`id`)
-- UNIQUE INDEX `uk_hr_attendance_lock_key` (`tenant_id`, `store_id`, `year_month`)
+- UNIQUE INDEX `uk_hr_attendance_lock_key` (`tenant_id`, `store_id`, `period_month`)
 
 物理外键：无
 

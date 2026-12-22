@@ -11,6 +11,7 @@ public class HrAttendancePeriodLock {
     private Long id;
     private Long tenantId;
     private Long storeId;
+    @TableField("period_month")
     private String yearMonth;
     private String lockStatus;
     private Long lockedBy;
