@@ -12,9 +12,9 @@ import com.ld.cardealer.finance.domain.PaymentTxn;
 import com.ld.cardealer.finance.infrastructure.PayableMapper;
 import com.ld.cardealer.finance.infrastructure.PaymentOrderMapper;
 import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
+import com.ld.cardealer.finance.infrastructure.FinanceQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.tenant.TenantContext;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,21 +36,21 @@ public class PayableService {
     private final PayableFacade payableFacade;
     private final PaymentOrderMapper paymentOrderMapper;
     private final PaymentTxnMapper paymentTxnMapper;
-    private final JdbcTemplate jdbcTemplate;
+    private final FinanceQueryMapper queryMapper;
     private final AuditService auditService;
     private final FinancePeriodGuard financePeriodGuard;
     private final PayableReferenceResolver referenceResolver;
 
     public PayableService(PayableMapper payableMapper, PayableFacade payableFacade,
                           PaymentOrderMapper paymentOrderMapper, PaymentTxnMapper paymentTxnMapper,
-                          JdbcTemplate jdbcTemplate, AuditService auditService,
+                          FinanceQueryMapper queryMapper, AuditService auditService,
                           FinancePeriodGuard financePeriodGuard,
                           PayableReferenceResolver referenceResolver) {
         this.payableMapper = payableMapper;
         this.payableFacade = payableFacade;
         this.paymentOrderMapper = paymentOrderMapper;
         this.paymentTxnMapper = paymentTxnMapper;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
         this.auditService = auditService;
         this.financePeriodGuard = financePeriodGuard;
         this.referenceResolver = referenceResolver;
@@ -75,13 +75,7 @@ public class PayableService {
         boolean groupFinance = current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE");
         Payable payable = payableFacade.requireById(current.tenantId(), current.currentStoreId(), id, groupFinance);
         Map<String, Object> result = enrich(current.tenantId(), List.of(payable)).getFirst();
-        result.put("payments", jdbcTemplate.queryForList("""
-                SELECT id, pay_order_no, amount_cents, status, voucher_note, voucher_file_id,
-                       confirmed_by, confirmed_at, created_at
-                FROM fin_payment_order
-                WHERE tenant_id = ? AND payable_id = ?
-                ORDER BY created_at DESC, id DESC
-                """, current.tenantId(), payable.getId()));
+        result.put("payments", queryMapper.listPayablePaymentOrders(current.tenantId(), payable.getId()));
         return result;
     }
 

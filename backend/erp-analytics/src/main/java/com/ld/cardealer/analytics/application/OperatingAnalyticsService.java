@@ -2,7 +2,8 @@ package com.ld.cardealer.analytics.application;
 
 import com.ld.cardealer.analytics.api.AnalyticsModels;
 import com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache;
-import com.ld.cardealer.analytics.infrastructure.query.AnalyticsQueryExecutor;
+import com.ld.cardealer.analytics.infrastructure.query.OperatingAnalyticsQueries;
+import com.ld.cardealer.analytics.infrastructure.query.SqlCondition;
 import com.ld.cardealer.analytics.infrastructure.readmodel.AnalyticsReadModelMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -26,14 +27,14 @@ public class OperatingAnalyticsService {
     }
 
     private final AnalyticsSupport support;
-    private final AnalyticsQueryExecutor query;
+    private final OperatingAnalyticsQueries queries;
     private final AnalyticsCache cache;
     private final AnalyticsReadModelMapper readModelMapper;
 
-    public OperatingAnalyticsService(AnalyticsSupport support, AnalyticsQueryExecutor query,
+    public OperatingAnalyticsService(AnalyticsSupport support, OperatingAnalyticsQueries queries,
                                      AnalyticsCache cache, AnalyticsReadModelMapper readModelMapper) {
         this.support = support;
-        this.query = query;
+        this.queries = queries;
         this.cache = cache;
         this.readModelMapper = readModelMapper;
     }
@@ -124,9 +125,8 @@ public class OperatingAnalyticsService {
         List<AnalyticsModels.TimeSeriesPoint> trend = new ArrayList<>();
         boolean trendFromSummary = false;
         if (!scope.isSelf() && !scope.storeIds().isEmpty() && spuId == null && skuId == null) {
-            String storeIds = scope.storeIds().stream().map(String::valueOf).reduce((a, b) -> a + "," + b).orElse("-1");
             List<Map<String, Object>> dailyRows = readModelMapper.dailySalesByDate(
-                    current.tenantId(), range.start().toString(), range.end().toString(), storeIds);
+                    current.tenantId(), range.start().toString(), range.end().toString(), scope.storeIds());
             if (!dailyRows.isEmpty()) {
                 Map<String, List<Map<String, Object>>> dailyByPeriod = new LinkedHashMap<>();
                 for (Map<String, Object> row : dailyRows) {
@@ -326,20 +326,13 @@ public class OperatingAnalyticsService {
 
     private List<Map<String, Object>> buildFunnel(AnalyticsSupport.Scope scope, AnalyticsSupport.DateRange range,
                                                    String brandId, String spuId, String skuId) {
-        String scopeSql = scope.isSelf()
-                ? " s.sales_consultant_id = " + scope.selfConsultantId()
-                : support.storePredicate(scope, "s.store_id");
-        String sql = """
-                SELECT s.status AS status, COUNT(*) AS cnt,
-                       COALESCE(SUM(s.vehicle_sale_price_cents), 0) AS amount_cents
-                FROM sal_order s
-                LEFT JOIN veh_vehicle_unit u ON u.id = s.vehicle_unit_id AND u.tenant_id = s.tenant_id
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = COALESCE(u.vehicle_sku_id, s.vehicle_sku_id) AND sku.tenant_id = s.tenant_id
-                WHERE s.tenant_id = ? AND s.created_at >= ? AND s.created_at < ? AND""" + scopeSql + filterSql(brandId, spuId, skuId, "sku");
-        sql += " GROUP BY s.status";
+        SqlCondition scopeCondition = scope.isSelf()
+                ? support.selfCondition(scope, "s.sales_consultant_id")
+                : support.storeCondition(scope, "s.store_id");
         Map<String, Long> counts = new LinkedHashMap<>();
         Map<String, Long> amounts = new LinkedHashMap<>();
-        for (Map<String, Object> row : query.query(sql, baseArgs(scope, range, brandId, spuId, skuId))) {
+        for (Map<String, Object> row : queries.funnel(currentTenant(), range.startAt(), range.endExclusive(),
+                scopeCondition, parseId(brandId), parseId(spuId), parseId(skuId))) {
             counts.put(String.valueOf(row.get("status")), support.toLong(row.get("cnt")));
             amounts.put(String.valueOf(row.get("status")), support.toLong(row.get("amount_cents")));
         }
@@ -380,43 +373,16 @@ public class OperatingAnalyticsService {
     private List<Map<String, Object>> buildOrderBrandRanking(AnalyticsSupport.Scope scope,
                                                               AnalyticsSupport.DateRange range,
                                                               String timeCaliber, String brandId) {
-        String scopeSql = scope.isSelf()
-                ? " s.sales_consultant_id = " + scope.selfConsultantId()
-                : support.storePredicate(scope, "s.store_id");
-        String sql;
+        SqlCondition scopeCondition = scope.isSelf()
+                ? support.selfCondition(scope, "s.sales_consultant_id")
+                : support.storeCondition(scope, "s.store_id");
+        Long parsedBrandId = parseId(brandId);
         if ("DELIVERY".equals(timeCaliber)) {
-            sql = """
-                    SELECT COALESCE(b.id, 0) AS brand_id, COALESCE(b.brand_name, '未分品牌') AS brand_name,
-                           COUNT(*) AS cnt, COALESCE(SUM(s.vehicle_sale_price_cents), 0) AS revenue_cents
-                    FROM sal_delivery_record d
-                    JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                    LEFT JOIN veh_vehicle_unit u ON u.id = d.vehicle_unit_id AND u.tenant_id = d.tenant_id
-                    LEFT JOIN mst_vehicle_sku sku ON sku.id = u.vehicle_sku_id AND sku.tenant_id = d.tenant_id
-                    LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = d.tenant_id
-                    LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = d.tenant_id
-                    WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ? AND""" + scopeSql;
-            if (brandId != null) {
-                sql += " AND COALESCE(b.id, 0) = " + Long.parseLong(brandId);
-            }
-            sql += " GROUP BY COALESCE(b.id, 0), COALESCE(b.brand_name, '未分品牌') ORDER BY cnt DESC, revenue_cents DESC";
-            return query.query(sql, scope.isSelf() ? new Object[]{currentTenant(), range.startAt(), range.endExclusive()}
-                    : scopeArgs(scope, range, brandId));
+            return queries.brandRankingDelivery(currentTenant(), range.startAt(), range.endExclusive(),
+                    scopeCondition, parsedBrandId);
         }
-        sql = """
-                SELECT COALESCE(b.id, 0) AS brand_id, COALESCE(b.brand_name, '未分品牌') AS brand_name,
-                       COUNT(*) AS cnt, COALESCE(SUM(s.vehicle_sale_price_cents), 0) AS revenue_cents
-                FROM sal_order s
-                LEFT JOIN veh_vehicle_unit u ON u.id = s.vehicle_unit_id AND u.tenant_id = s.tenant_id
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = COALESCE(u.vehicle_sku_id, s.vehicle_sku_id) AND sku.tenant_id = s.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = s.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = s.tenant_id
-                WHERE s.tenant_id = ? AND s.created_at >= ? AND s.created_at < ? AND s.status <> 'DRAFT' AND""" + scopeSql;
-        if (brandId != null) {
-            sql += " AND COALESCE(b.id, 0) = " + Long.parseLong(brandId);
-        }
-        sql += " GROUP BY COALESCE(b.id, 0), COALESCE(b.brand_name, '未分品牌') ORDER BY cnt DESC, revenue_cents DESC";
-        return query.query(sql, scope.isSelf() ? new Object[]{currentTenant(), range.startAt(), range.endExclusive()}
-                : scopeArgs(scope, range, brandId));
+        return queries.brandRankingOrder(currentTenant(), range.startAt(), range.endExclusive(),
+                scopeCondition, parsedBrandId);
     }
 
     private List<Map<String, Object>> buildOrderStoreRanking(TenantContext.CurrentUser current,
@@ -426,28 +392,17 @@ public class OperatingAnalyticsService {
         if (scope.isSelf() || "STORE".equals(scope.type())) {
             return List.of();
         }
-        String storeFilter = support.storePredicate(scope, "s.store_id");
-        String timeColumn = "DELIVERY".equals(timeCaliber) ? "d.delivered_at" : "s.created_at";
-        String sql = "DELIVERY".equals(timeCaliber)
-                ? """
-                  SELECT s.store_id, st.store_name, COUNT(*) AS cnt,
-                         COALESCE(SUM(s.vehicle_sale_price_cents), 0) AS revenue_cents
-                  FROM sal_delivery_record d
-                  JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                  JOIN sys_store st ON st.id = s.store_id AND st.tenant_id = s.tenant_id
-                  WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ? AND""" + storeFilter + """
-                  GROUP BY s.store_id, st.store_name ORDER BY revenue_cents DESC, cnt DESC
-                  """
-                : """
-                  SELECT s.store_id, st.store_name, COUNT(*) AS cnt,
-                         COALESCE(SUM(s.vehicle_sale_price_cents), 0) AS revenue_cents
-                  FROM sal_order s
-                  JOIN sys_store st ON st.id = s.store_id AND st.tenant_id = s.tenant_id
-                  WHERE s.tenant_id = ? AND s.created_at >= ? AND s.created_at < ? AND s.status <> 'DRAFT' AND""" + storeFilter + """
-                  GROUP BY s.store_id, st.store_name ORDER BY revenue_cents DESC, cnt DESC
-                  """;
+        SqlCondition storeFilter = support.storeCondition(scope, "s.store_id");
+        List<Map<String, Object>> rows;
+        if ("DELIVERY".equals(timeCaliber)) {
+            rows = queries.storeRankingDelivery(current.tenantId(), range.startAt(), range.endExclusive(),
+                    storeFilter);
+        } else {
+            rows = queries.storeRankingOrder(current.tenantId(), range.startAt(), range.endExclusive(),
+                    storeFilter);
+        }
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Map<String, Object> row : query.query(sql, current.tenantId(), range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> row : rows) {
             Map<String, Object> mapped = new LinkedHashMap<>();
             mapped.put("storeId", row.get("store_id"));
             mapped.put("storeName", row.get("store_name"));
@@ -460,82 +415,28 @@ public class OperatingAnalyticsService {
 
     private List<Map<String, Object>> deliveryFacts(AnalyticsSupport.Scope scope, AnalyticsSupport.DateRange range,
                                                      String brandId, String spuId, String skuId) {
-        String scopeSql = scope.isSelf()
-                ? " s.sales_consultant_id = " + scope.selfConsultantId()
-                : support.storePredicate(scope, "d.store_id");
-        String sql = """
-                SELECT d.id, d.order_id, d.store_id, d.vehicle_unit_id, d.vin, d.delivered_at,
-                       d.accounting_period, d.delivery_approval_id, d.certificate_handed_over,
-                       s.order_no, s.vehicle_sale_price_cents, s.payment_method, s.order_mode,
-                       s.order_no AS order_no_alias, s.created_at AS order_created_at,
-                       s.customer_id, s.sales_consultant_id,
-                       COALESCE(b.brand_name, '未分品牌') AS brand_name,
-                       COALESCE(spu.spu_name, '未分车系') AS spu_name,
-                       COALESCE(sku.sku_name, '未分配车型') AS sku_name,
-                       (SELECT COALESCE(SUM(i.amount_cents), 0) FROM sal_order_item i
-                         WHERE i.order_id = s.id AND i.is_gift = FALSE AND i.item_type <> 'VEHICLE') AS derivative_revenue_cents
-                FROM sal_delivery_record d
-                JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                LEFT JOIN veh_vehicle_unit u ON u.id = d.vehicle_unit_id AND u.tenant_id = d.tenant_id
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = u.vehicle_sku_id AND sku.tenant_id = d.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = d.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = d.tenant_id
-                WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ? AND""" + scopeSql
-                + filterSql(brandId, spuId, skuId, "sku") + " ORDER BY d.delivered_at DESC, d.id DESC";
-        return query.query(sql, baseArgs(scope, range, brandId, spuId, skuId));
+        SqlCondition scopeCondition = scope.isSelf()
+                ? support.selfCondition(scope, "s.sales_consultant_id")
+                : support.storeCondition(scope, "d.store_id");
+        return queries.deliveryFacts(currentTenant(), range.startAt(), range.endExclusive(), scopeCondition,
+                parseId(brandId), parseId(spuId), parseId(skuId));
     }
 
     private List<Map<String, Object>> orderFacts(AnalyticsSupport.Scope scope, AnalyticsSupport.DateRange range,
                                                   String brandId, String spuId, String skuId) {
-        String scopeSql = scope.isSelf()
-                ? " s.sales_consultant_id = " + scope.selfConsultantId()
-                : support.storePredicate(scope, "s.store_id");
-        String sql = """
-                SELECT s.id, s.order_no, s.store_id, s.customer_id, s.sales_consultant_id,
-                       s.vehicle_unit_id, s.vin, s.vehicle_sale_price_cents, s.status,
-                       s.order_mode, s.payment_method, s.created_at, s.delivered_at,
-                       COALESCE(b.brand_name, '未分品牌') AS brand_name,
-                       COALESCE(spu.spu_name, '未分车系') AS spu_name,
-                       COALESCE(sku.sku_name, '未分配车型') AS sku_name
-                FROM sal_order s
-                LEFT JOIN veh_vehicle_unit u ON u.id = s.vehicle_unit_id AND u.tenant_id = s.tenant_id
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = COALESCE(u.vehicle_sku_id, s.vehicle_sku_id) AND sku.tenant_id = s.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = s.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = s.tenant_id
-                WHERE s.tenant_id = ? AND s.created_at >= ? AND s.created_at < ? AND s.status <> 'DRAFT' AND""" + scopeSql
-                + filterSql(brandId, spuId, skuId, "sku") + " ORDER BY s.created_at DESC, s.id DESC";
-        return query.query(sql, baseArgs(scope, range, brandId, spuId, skuId));
-    }
-
-    private String filterSql(String brandId, String spuId, String skuId, String skuAlias) {
-        StringBuilder sql = new StringBuilder();
-        if (brandId != null) {
-            sql.append(" AND b.id = ").append(Long.parseLong(brandId));
-        }
-        if (spuId != null) {
-            sql.append(" AND spu.id = ").append(Long.parseLong(spuId));
-        }
-        if (skuId != null) {
-            sql.append(" AND ").append(skuAlias).append(".id = ").append(Long.parseLong(skuId));
-        }
-        return sql.toString();
-    }
-
-    private Object[] baseArgs(AnalyticsSupport.Scope scope, AnalyticsSupport.DateRange range,
-                              String brandId, String spuId, String skuId) {
-        List<Object> args = new ArrayList<>();
-        args.add(currentTenant());
-        args.add(range.startAt());
-        args.add(range.endExclusive());
-        return args.toArray();
-    }
-
-    private Object[] scopeArgs(AnalyticsSupport.Scope scope, AnalyticsSupport.DateRange range, String brandId) {
-        return baseArgs(scope, range, brandId, null, null);
+        SqlCondition scopeCondition = scope.isSelf()
+                ? support.selfCondition(scope, "s.sales_consultant_id")
+                : support.storeCondition(scope, "s.store_id");
+        return queries.orderFacts(currentTenant(), range.startAt(), range.endExclusive(), scopeCondition,
+                parseId(brandId), parseId(spuId), parseId(skuId));
     }
 
     private long currentTenant() {
         return TenantContext.tenantId();
+    }
+
+    private Long parseId(String value) {
+        return value == null ? null : Long.parseLong(value);
     }
 
     private AnalyticsModels.MetricValue metric(String code, String label, String unit, Long cents,
@@ -683,12 +584,10 @@ public class OperatingAnalyticsService {
         metrics.add(metric("AGE_OVER_90_COUNT", "超90天库存", "台", null, null, age90Plus, "CURRENT"));
         metrics.add(metric("LOCK_TIMEOUT_RISK", "锁车超时风险", "台", null, null, timeoutLocks, "CURRENT"));
         long deliveryCount = 0;
-        String scopeSql = support.storePredicate(scope, "d.store_id");
+        SqlCondition scopeCondition = support.storeCondition(scope, "d.store_id");
         if (!scope.isSelf() && !scope.storeIds().isEmpty()) {
-            Long deliveryValue = query.queryLong("""
-                    SELECT COUNT(*) FROM sal_delivery_record d
-                    WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ? AND""" + scopeSql,
-                    current.tenantId(), range.startAt(), range.endExclusive());
+            Long deliveryValue = queries.countDeliveries(current.tenantId(), range.startAt(),
+                    range.endExclusive(), scopeCondition);
             deliveryCount = deliveryValue == null ? 0L : deliveryValue;
         }
         Double dio = deliveryCount == 0 ? null : round((total * (double) range.days()) / deliveryCount, 2);
@@ -731,37 +630,12 @@ public class OperatingAnalyticsService {
                                                            AnalyticsModels.AnalyticsFilter filter,
                                                            String drillType) {
         boolean costVisible = current.canViewVehicleCost();
-        String scopeSql = support.storePredicate(scope, "u.store_id");
-        StringBuilder sql = new StringBuilder("""
-                SELECT u.id, u.store_id, u.vin, u.vehicle_sku_id, u.purchase_price_cents, u.cert_status,
-                       u.status, u.damage_status, u.pdi_status, u.locked_biz_type, u.locked_biz_id,
-                       u.lock_expire_at, u.inbound_at,
-                       COALESCE(b.brand_name, '未分品牌') AS brand_name,
-                       COALESCE(spu.spu_name, '未分车系') AS spu_name,
-                       COALESCE(sku.sku_name, '未分配车型') AS sku_name
-                FROM veh_vehicle_unit u
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = u.vehicle_sku_id AND sku.tenant_id = u.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = u.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = u.tenant_id
-                WHERE u.tenant_id = ? AND u.status <> 'DELIVERED' AND""" + scopeSql);
-        List<Object> args = new ArrayList<>();
-        args.add(current.tenantId());
-        if (filter != null && filter.brandId() != null) {
-            sql.append(" AND b.id = ?");
-            args.add(filter.brandId());
-        }
-        if (filter != null && filter.spuId() != null) {
-            sql.append(" AND spu.id = ?");
-            args.add(filter.spuId());
-        }
-        if (filter != null && filter.skuId() != null) {
-            sql.append(" AND sku.id = ?");
-            args.add(filter.skuId());
-        }
-        sql.append(" ORDER BY u.inbound_at ASC, u.id ASC");
+        SqlCondition scopeCondition = support.storeCondition(scope, "u.store_id");
         List<Map<String, Object>> rows = new ArrayList<>();
         LocalDate today = LocalDate.now();
-        for (Map<String, Object> source : query.query(sql.toString(), args.toArray())) {
+        for (Map<String, Object> source : queries.inventoryVehicleRows(current.tenantId(), scopeCondition,
+                filter == null ? null : filter.brandId(), filter == null ? null : filter.spuId(),
+                filter == null ? null : filter.skuId())) {
             LocalDateTime inboundAt = support.toDateTime(source.get("inbound_at"));
             long ageDays = inboundAt == null ? 0L : Math.max(0L,
                     ChronoUnit.DAYS.between(inboundAt.toLocalDate(), today));
@@ -807,35 +681,12 @@ public class OperatingAnalyticsService {
         if (scope.isSelf() || scope.storeIds().isEmpty()) {
             return List.of();
         }
-        String storeFilter = support.storePredicate(scope, "u.store_id");
-        String deliveryFilter = support.storePredicate(scope, "d.store_id");
-        String sql = """
-                SELECT COALESCE(stb.brand_id, 0) AS brand_id, COALESCE(b.brand_name, '未分品牌') AS brand_name,
-                       (SELECT COUNT(*) FROM veh_vehicle_unit u
-                         WHERE u.tenant_id = ? AND u.status <> 'DELIVERED'
-                           AND COALESCE((SELECT spu.brand_id FROM mst_vehicle_sku sku
-                                          JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id
-                                         WHERE sku.id = u.vehicle_sku_id), 0) = COALESCE(stb.brand_id, 0)
-                           AND""" + storeFilter + """
-                       ) AS stock_count,
-                       (SELECT COUNT(*) FROM sal_delivery_record d
-                          JOIN veh_vehicle_unit du ON du.id = d.vehicle_unit_id
-                          LEFT JOIN mst_vehicle_sku dsku ON dsku.id = du.vehicle_sku_id
-                          LEFT JOIN mst_vehicle_spu dspu ON dspu.id = dsku.spu_id
-                         WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ?
-                           AND COALESCE(dspu.brand_id, 0) = COALESCE(stb.brand_id, 0)
-                           AND""" + deliveryFilter + """
-                       ) AS delivery_count
-                FROM sys_store_brand stb
-                JOIN mst_brand b ON b.id = stb.brand_id AND b.tenant_id = stb.tenant_id
-                WHERE stb.tenant_id = ? AND stb.status = 'ACTIVE'
-                  AND""" + support.storePredicate(scope, "stb.store_id") + """
-                GROUP BY stb.brand_id, b.brand_name
-                ORDER BY stock_count DESC
-                """;
+        SqlCondition storeFilter = support.storeCondition(scope, "u.store_id");
+        SqlCondition deliveryFilter = support.storeCondition(scope, "d.store_id");
+        SqlCondition storeBrandFilter = support.storeCondition(scope, "stb.store_id");
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Map<String, Object> row : query.query(sql, current.tenantId(), current.tenantId(),
-                range.startAt(), range.endExclusive(), current.tenantId())) {
+        for (Map<String, Object> row : queries.brandSellThrough(current.tenantId(), range.startAt(),
+                range.endExclusive(), storeFilter, deliveryFilter, storeBrandFilter)) {
             Map<String, Object> mapped = new LinkedHashMap<>();
             long stock = support.toLong(row.get("stock_count"));
             long delivery = support.toLong(row.get("delivery_count"));
@@ -878,14 +729,9 @@ public class OperatingAnalyticsService {
         List<Map<String, Object>> sourceDistribution = new ArrayList<>();
         List<Map<String, Object>> brandDistribution = new ArrayList<>();
         if (!scope.isSelf() && !scope.storeIds().isEmpty()) {
-            String storeFilter = support.storePredicate(scope, "cv.sold_store_id");
-            Long totalVehicles = query.queryLong("""
-                    SELECT COUNT(*) FROM mst_customer_vehicle cv
-                    WHERE cv.tenant_id = ? AND""" + storeFilter, current.tenantId());
-            List<Map<String, Object>> sourceRows = query.query("""
-                    SELECT cv.source_type, COUNT(*) AS cnt FROM mst_customer_vehicle cv
-                    WHERE cv.tenant_id = ? AND""" + storeFilter + " GROUP BY cv.source_type",
-                    current.tenantId());
+            SqlCondition storeFilter = support.storeCondition(scope, "cv.sold_store_id");
+            Long totalVehicles = queries.countCustomerVehicles(current.tenantId(), storeFilter);
+            List<Map<String, Object>> sourceRows = queries.customerVehicleSources(current.tenantId(), storeFilter);
             for (Map<String, Object> row : sourceRows) {
                 long cnt = support.toLong(row.get("cnt"));
                 Map<String, Object> mapped = new LinkedHashMap<>();
@@ -894,28 +740,18 @@ public class OperatingAnalyticsService {
                 mapped.put("ratio", support.ratio(cnt, totalVehicles == null ? 0L : totalVehicles));
                 sourceDistribution.add(mapped);
             }
-            List<Map<String, Object>> brandRows = query.query("""
-                    SELECT COALESCE(cv.brand_name, '未分品牌') AS brand_name, COUNT(*) AS cnt
-                    FROM mst_customer_vehicle cv
-                    WHERE cv.tenant_id = ? AND""" + storeFilter + " GROUP BY COALESCE(cv.brand_name, '未分品牌') ORDER BY cnt DESC",
-                    current.tenantId());
+            List<Map<String, Object>> brandRows = queries.customerVehicleBrands(current.tenantId(), storeFilter);
             for (Map<String, Object> row : brandRows) {
                 Map<String, Object> mapped = new LinkedHashMap<>();
                 mapped.put("brandName", row.get("brand_name"));
                 mapped.put("count", support.toLong(row.get("cnt")));
                 brandDistribution.add(mapped);
             }
-            multiVehicleCustomers = queryLong("""
-                    SELECT COUNT(*) FROM (
-                        SELECT cv.customer_id FROM mst_customer_vehicle cv
-                        WHERE cv.tenant_id = ? AND""" + storeFilter + """
-                        GROUP BY cv.customer_id HAVING COUNT(*) >= 2
-                    ) multi
-                    """, current.tenantId());
-            repeatCustomers = queryLong("""
-                    SELECT COUNT(DISTINCT s.customer_id) FROM sal_order s
-                    WHERE s.tenant_id = ? AND s.status = 'DELIVERED' AND""" + support.storePredicate(scope, "s.store_id"),
-                    current.tenantId());
+            Long multi = queries.countMultiVehicleCustomers(current.tenantId(), storeFilter);
+            multiVehicleCustomers = multi == null ? 0L : multi;
+            SqlCondition repeatCondition = support.storeCondition(scope, "s.store_id");
+            Long repeat = queries.countRepeatCustomers(current.tenantId(), repeatCondition);
+            repeatCustomers = repeat == null ? 0L : repeat;
         }
         metrics.add(metric("MULTI_VEHICLE_COUNT", "多车保有客户", "人", null, null, multiVehicleCustomers, "CURRENT"));
         metrics.add(metric("MULTI_VEHICLE_RATE", "复购/多车保有率", "%", null,
@@ -930,61 +766,20 @@ public class OperatingAnalyticsService {
                                                    AnalyticsModels.AnalyticsFilter filter) {
         Long tenantId = TenantContext.tenantId();
         if (scope.isSelf()) {
-            String sql = """
-                    SELECT DISTINCT c.id, c.customer_no, c.customer_name, c.created_at,
-                           (SELECT COUNT(*) FROM mst_customer_vehicle cv WHERE cv.tenant_id = c.tenant_id AND cv.customer_id = c.id) AS vehicle_count
-                    FROM sal_order s
-                    JOIN mst_customer c ON c.id = s.customer_id AND c.tenant_id = s.tenant_id
-                    WHERE s.tenant_id = ? AND s.sales_consultant_id = ? AND s.status <> 'DRAFT'
-                    ORDER BY c.id
-                    """;
-            return mapCustomerRows(query.query(sql, tenantId, scope.selfConsultantId()));
+            return mapCustomerRows(queries.customerRowsForSelf(tenantId, scope.selfConsultantId()));
         }
-        StringBuilder sql = new StringBuilder("""
-                SELECT c.id, c.customer_no, c.customer_name, c.created_at,
-                       (SELECT COUNT(*) FROM mst_customer_vehicle cv
-                         WHERE cv.tenant_id = c.tenant_id AND cv.customer_id = c.id) AS vehicle_count
-                FROM mst_customer c
-                WHERE c.tenant_id = ? AND c.created_at >= ? AND c.created_at < ?
-                """);
-        List<Object> args = new ArrayList<>();
-        args.add(tenantId);
-        args.add(range.startAt());
-        args.add(range.endExclusive());
-        if (filter != null && filter.brandId() != null) {
-            sql.append(" AND EXISTS (SELECT 1 FROM mst_customer_vehicle cv WHERE cv.tenant_id = c.tenant_id AND cv.customer_id = c.id AND cv.brand_name = (SELECT brand_name FROM mst_brand WHERE id = ?))");
-            args.add(filter.brandId());
-        }
-        sql.append(" ORDER BY c.created_at DESC, c.id DESC");
-        return mapCustomerRows(query.query(sql.toString(), args.toArray()));
+        return mapCustomerRows(queries.customerRows(tenantId, range.startAt(), range.endExclusive(),
+                filter == null ? null : filter.brandId()));
     }
 
     private List<Map<String, Object>> settledWorkOrders(TenantContext.CurrentUser current,
                                                          AnalyticsSupport.Scope scope,
                                                          AnalyticsSupport.DateRange range) {
         boolean costVisible = support.canViewAftersalesCost(current);
-        String scopeSql = support.storePredicate(scope, "wo.store_id");
-        String sql = """
-                SELECT wo.id, wo.store_id, wo.wo_no, wo.orig_wo_id, wo.customer_id,
-                       wo.customer_vehicle_id, wo.vin, wo.repair_type, wo.service_advisor_id,
-                       wo.labor_total_cents, wo.part_total_cents, wo.discount_cents,
-                       wo.receivable_total_cents, wo.status, wo.settled_at, wo.closed_at,
-                       COALESCE(wo.closed_at, wo.settled_at) AS confirmed_at,
-                       COALESCE((SELECT SUM(p.fifo_cost_total_cents) FROM aft_work_order_part p
-                                  WHERE p.tenant_id = wo.tenant_id AND p.wo_id = wo.id), 0) AS fifo_cost_cents,
-                       COALESCE((SELECT SUM(r.refund_cents) FROM aft_work_order_reversal r
-                                  WHERE r.tenant_id = wo.tenant_id AND r.wo_id = wo.id
-                                    AND r.status = 'COMPLETED'), 0) AS reversal_refund_cents,
-                       COALESCE((SELECT SUM(r.supplement_cents) FROM aft_work_order_reversal r
-                                  WHERE r.tenant_id = wo.tenant_id AND r.wo_id = wo.id
-                                    AND r.status = 'COMPLETED'), 0) AS reversal_supplement_cents
-                FROM aft_work_order wo
-                WHERE wo.tenant_id = ? AND wo.status IN ('SETTLED', 'CLOSED')
-                  AND COALESCE(wo.closed_at, wo.settled_at) >= ?
-                  AND COALESCE(wo.closed_at, wo.settled_at) < ?
-                  AND""" + scopeSql + " ORDER BY COALESCE(wo.closed_at, wo.settled_at) DESC, wo.id DESC";
+        SqlCondition scopeCondition = support.storeCondition(scope, "wo.store_id");
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> source : query.query(sql, current.tenantId(), range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> source : queries.settledWorkOrders(current.tenantId(), range.startAt(),
+                range.endExclusive(), scopeCondition)) {
             Map<String, Object> row = new LinkedHashMap<>(source);
             long net = support.toLong(source.get("receivable_total_cents"));
             long fifo = support.toLong(source.get("fifo_cost_cents"));
@@ -1008,45 +803,15 @@ public class OperatingAnalyticsService {
                                                        AnalyticsSupport.Scope scope,
                                                        AnalyticsSupport.DateRange range,
                                                        String repairType) {
-        String scopeSql = support.storePredicate(scope, "r.store_id");
-        StringBuilder sql = new StringBuilder("""
-                SELECT r.id, r.store_id, r.wo_id, r.status, r.refund_cents, r.supplement_cents,
-                       r.original_receivable_cents, r.new_receivable_cents, r.completed_at, r.created_at,
-                       wo.repair_type
-                FROM aft_work_order_reversal r
-                LEFT JOIN aft_work_order wo ON wo.id = r.wo_id AND wo.tenant_id = r.tenant_id
-                WHERE r.tenant_id = ? AND r.status = 'COMPLETED'
-                  AND COALESCE(r.completed_at, r.created_at) >= ?
-                  AND COALESCE(r.completed_at, r.created_at) < ?
-                  AND""" + scopeSql);
-        List<Object> args = new ArrayList<>();
-        args.add(current.tenantId());
-        args.add(range.startAt());
-        args.add(range.endExclusive());
-        if (repairType != null) {
-            sql.append(" AND wo.repair_type = ?");
-            args.add(repairType);
-        }
-        sql.append(" ORDER BY r.completed_at DESC, r.id DESC");
-        return query.query(sql.toString(), args.toArray());
+        SqlCondition scopeCondition = support.storeCondition(scope, "r.store_id");
+        return queries.reversals(current.tenantId(), range.startAt(), range.endExclusive(),
+                scopeCondition, repairType);
     }
 
     private List<Map<String, Object>> partStockRows(TenantContext.CurrentUser current,
                                                     AnalyticsSupport.Scope scope) {
-        String scopeSql = support.storePredicate(scope, "st.store_id");
-        return query.query("""
-                SELECT st.id, st.store_id, st.warehouse_id, st.part_sku_id, st.on_hand_qty,
-                       st.reserved_qty, st.available_qty, st.total_cost_cents, st.min_safety_qty,
-                       st.max_safety_qty, st.last_outbound_at, st.created_at,
-                       COALESCE(sku.sku_code, '') AS part_code,
-                       COALESCE(sku.sku_name, '未分配配件') AS part_name,
-                       w.warehouse_name
-                FROM aft_part_stock st
-                LEFT JOIN mst_part_sku sku ON sku.id = st.part_sku_id AND sku.tenant_id = st.tenant_id
-                LEFT JOIN mst_warehouse w ON w.id = st.warehouse_id AND w.tenant_id = st.tenant_id
-                WHERE st.tenant_id = ? AND st.on_hand_qty > 0 AND""" + scopeSql
-                + " ORDER BY st.last_outbound_at ASC, st.id ASC",
-                current.tenantId());
+        SqlCondition scopeCondition = support.storeCondition(scope, "st.store_id");
+        return queries.partStockRows(current.tenantId(), scopeCondition);
     }
 
     private List<Map<String, Object>> slowMovingPartRows(TenantContext.CurrentUser current,
@@ -1068,21 +833,8 @@ public class OperatingAnalyticsService {
                                                         AnalyticsSupport.Scope scope) {
         boolean costVisible = support.canViewAftersalesCost(current);
         List<Map<String, Object>> rows = new ArrayList<>();
-        String scopeSql = support.storePredicate(scope, "st.store_id");
-        for (Map<String, Object> source : query.query("""
-                SELECT st.id, st.store_id, st.warehouse_id, st.part_sku_id, st.on_hand_qty,
-                       st.reserved_qty, st.available_qty, st.total_cost_cents, st.min_safety_qty,
-                       st.max_safety_qty, st.last_outbound_at, st.created_at,
-                       COALESCE(sku.sku_code, '') AS part_code,
-                       COALESCE(sku.sku_name, '未分配配件') AS part_name,
-                       w.warehouse_name
-                FROM aft_part_stock st
-                LEFT JOIN mst_part_sku sku ON sku.id = st.part_sku_id AND sku.tenant_id = st.tenant_id
-                LEFT JOIN mst_warehouse w ON w.id = st.warehouse_id AND w.tenant_id = st.tenant_id
-                WHERE st.tenant_id = ? AND st.min_safety_qty > 0
-                  AND st.available_qty < st.min_safety_qty AND""" + scopeSql
-                + " ORDER BY st.available_qty - st.min_safety_qty ASC, st.id ASC",
-                current.tenantId())) {
+        SqlCondition scopeCondition = support.storeCondition(scope, "st.store_id");
+        for (Map<String, Object> source : queries.lowStockPartRows(current.tenantId(), scopeCondition)) {
             rows.add(mapPartStockRow(source, referenceOutboundTime(source), costVisible));
         }
         return rows;
@@ -1152,15 +904,9 @@ public class OperatingAnalyticsService {
     private List<Map<String, Object>> partOutboundRows(TenantContext.CurrentUser current,
                                                        AnalyticsSupport.Scope scope,
                                                        AnalyticsSupport.DateRange range) {
-        String scopeSql = support.storePredicate(scope, "t.store_id");
-        return query.query("""
-                SELECT t.store_id, t.part_sku_id, t.direction, t.qty, t.total_cost_cents, t.created_at
-                FROM aft_part_stock_txn t
-                WHERE t.tenant_id = ? AND t.created_at >= ? AND t.created_at < ?
-                  AND t.txn_type IN ('WO_ISSUE', 'WO_RETURN', 'TRANSFER_OUT', 'TRANSFER_IN',
-                                     'PURCHASE_RETURN', 'STOCK_ADJUST')
-                  AND""" + scopeSql,
-                current.tenantId(), range.startAt(), range.endExclusive());
+        SqlCondition scopeCondition = support.storeCondition(scope, "t.store_id");
+        return queries.partOutboundRows(current.tenantId(), range.startAt(), range.endExclusive(),
+                scopeCondition);
     }
 
     private AnalyticsModels.OperatingAftersalesResponse buildAftersales(TenantContext.CurrentUser current,
@@ -1344,32 +1090,13 @@ public class OperatingAnalyticsService {
                                                    AnalyticsSupport.DateRange range,
                                                    AnalyticsModels.AnalyticsFilter filter) {
         boolean selfOnly = support.isSalesConsultantOnly(current);
-        String scopeSql = selfOnly
-                ? " l.owner_user_id = " + current.userId()
-                : support.storePredicate(scope, "l.store_id");
-        StringBuilder sql = new StringBuilder("""
-                SELECT l.id, l.store_id, l.lead_no, l.customer_id, l.customer_name, l.mobile,
-                       l.channel_id, l.campaign_id, l.owner_user_id, l.status, l.intention_level,
-                       l.converted_order_id, l.lost_reason, l.created_at, l.updated_at,
-                       COALESCE(c.channel_name, '未分渠道') AS channel_name,
-                       COALESCE(p.channel_name, '未分渠道') AS parent_channel_name,
-                       COALESCE(cp.campaign_name, '无活动') AS campaign_name
-                FROM crm_lead l
-                LEFT JOIN crm_channel c ON c.id = l.channel_id AND c.tenant_id = l.tenant_id
-                LEFT JOIN crm_channel p ON p.id = c.parent_id AND p.tenant_id = c.tenant_id
-                LEFT JOIN crm_campaign cp ON cp.id = l.campaign_id AND cp.tenant_id = l.tenant_id
-                WHERE l.tenant_id = ? AND l.created_at >= ? AND l.created_at < ? AND""" + scopeSql);
-        List<Object> args = new ArrayList<>();
-        args.add(current.tenantId());
-        args.add(range.startAt());
-        args.add(range.endExclusive());
-        if (!selfOnly && filter != null && filter.salesConsultantId() != null) {
-            sql.append(" AND l.owner_user_id = ?");
-            args.add(filter.salesConsultantId());
-        }
-        sql.append(" ORDER BY l.created_at DESC, l.id DESC");
+        SqlCondition scopeCondition = selfOnly
+                ? support.userCondition(current.userId(), "l.owner_user_id")
+                : support.storeCondition(scope, "l.store_id");
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> source : query.query(sql.toString(), args.toArray())) {
+        for (Map<String, Object> source : queries.crmLeads(current.tenantId(), range.startAt(),
+                range.endExclusive(), scopeCondition,
+                selfOnly || filter == null ? null : filter.salesConsultantId())) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("leadId", source.get("id"));
             row.put("storeId", source.get("store_id"));
@@ -1396,17 +1123,10 @@ public class OperatingAnalyticsService {
     private List<Map<String, Object>> crmOverdueCareRows(TenantContext.CurrentUser current,
                                                           AnalyticsSupport.Scope scope,
                                                           AnalyticsSupport.DateRange range) {
-        String scopeSql = support.storePredicate(scope, "t.store_id");
+        SqlCondition scopeCondition = support.storeCondition(scope, "t.store_id");
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> source : query.query("""
-                SELECT t.id, t.store_id, t.task_no, t.care_type, t.customer_id, t.customer_vehicle_id,
-                       t.vin, t.due_date, t.assignee_user_id, t.status, t.follow_result,
-                       t.appointment_id, t.completed_at, t.created_at
-                FROM crm_care_task t
-                WHERE t.tenant_id = ? AND t.due_date >= ? AND t.due_date <= ?
-                  AND t.status NOT IN ('COMPLETED', 'CLOSED', 'SKIPPED')
-                  AND t.due_date < ? AND""" + scopeSql + " ORDER BY t.due_date ASC, t.id ASC",
-                current.tenantId(), range.start(), range.end(), range.end())) {
+        for (Map<String, Object> source : queries.crmOverdueCare(current.tenantId(), range.start(),
+                range.end(), scopeCondition)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", source.get("id"));
             row.put("storeId", source.get("store_id"));
@@ -1430,18 +1150,8 @@ public class OperatingAnalyticsService {
     private List<Map<String, Object>> retentionVehicleRows(TenantContext.CurrentUser current,
                                                             AnalyticsSupport.Scope scope,
                                                             String mode) {
-        String scopeSql = support.storePredicate(scope, "cv.sold_store_id");
-        List<Map<String, Object>> source = query.query("""
-                SELECT cv.id, cv.vin, cv.customer_id, cv.brand_name, cv.model_name, cv.sold_store_id,
-                       cv.sold_order_id, cv.delivered_at, cv.last_service_store_id,
-                       cv.last_service_at, cv.last_service_mileage_km,
-                       s.store_name AS sold_store_name, ls.store_name AS last_service_store_name
-                FROM mst_customer_vehicle cv
-                LEFT JOIN sys_store s ON s.id = cv.sold_store_id AND s.tenant_id = cv.tenant_id
-                LEFT JOIN sys_store ls ON ls.id = cv.last_service_store_id AND ls.tenant_id = cv.tenant_id
-                WHERE cv.tenant_id = ? AND cv.source_type = 'SELF_SOLD' AND""" + scopeSql
-                + " ORDER BY cv.delivered_at ASC, cv.id ASC",
-                current.tenantId());
+        SqlCondition scopeCondition = support.storeCondition(scope, "cv.sold_store_id");
+        List<Map<String, Object>> source = queries.retentionVehicles(current.tenantId(), scopeCondition);
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Map<String, Object> item : source) {
             String category = classifyRetention(item);
@@ -1630,13 +1340,8 @@ public class OperatingAnalyticsService {
                 bucket.put("lostCount", support.toLong(bucket.get("lostCount")) + 1);
             }
         }
-        for (Map<String, Object> campaign : query.query("""
-                SELECT cp.id, cp.store_id, cp.channel_id, cp.campaign_name, cp.actual_cost_cents
-                FROM crm_campaign cp
-                WHERE cp.tenant_id = ? AND cp.actual_cost_cents > 0
-                  AND (cp.start_at IS NULL OR cp.start_at < ?)
-                  AND (cp.end_at IS NULL OR cp.end_at >= ?)
-                """, current.tenantId(), range.endExclusive(), range.startAt())) {
+        for (Map<String, Object> campaign : queries.campaignsInRange(current.tenantId(),
+                range.endExclusive(), range.startAt())) {
             long channelId = support.toLong(campaign.get("channel_id"));
             long campaignId = support.toLong(campaign.get("id"));
             String key = channelId + ":" + campaignId;
@@ -1686,16 +1391,8 @@ public class OperatingAnalyticsService {
                                        AnalyticsSupport.Scope scope,
                                        AnalyticsSupport.DateRange range,
                                        long leadId, boolean costVisible, Map<String, Object> bucket) {
-        List<Map<String, Object>> deals = query.query("""
-                SELECT d.id, d.vehicle_unit_id, d.delivered_at, d.accounting_period, s.vehicle_sale_price_cents,
-                       COALESCE((SELECT SUM(i.amount_cents) FROM sal_order_item i
-                                  WHERE i.order_id = s.id AND i.is_gift = FALSE
-                                    AND i.item_type <> 'VEHICLE'), 0) AS derivative_cents
-                FROM crm_lead l
-                JOIN sal_delivery_record d ON d.order_id = l.converted_order_id AND d.tenant_id = l.tenant_id
-                JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                WHERE l.tenant_id = ? AND l.id = ? AND d.delivered_at >= ? AND d.delivered_at < ?
-                """, current.tenantId(), leadId, range.startAt(), range.endExclusive());
+        List<Map<String, Object>> deals = queries.attributedDeals(current.tenantId(), leadId,
+                range.startAt(), range.endExclusive());
         for (Map<String, Object> deal : deals) {
             long revenue = support.toLong(deal.get("vehicle_sale_price_cents"))
                     + support.toLong(deal.get("derivative_cents"));
@@ -1705,11 +1402,8 @@ public class OperatingAnalyticsService {
                 String period = deal.get("accounting_period") == null
                         ? YearMonth.from(deliveredAt == null ? range.end().atStartOfDay() : deliveredAt).toString()
                         : String.valueOf(deal.get("accounting_period"));
-                Long cost = query.queryLong("""
-                        SELECT COALESCE(SUM(CASE WHEN direction = 'DEDUCT' THEN -amount_cents ELSE amount_cents END), 0)
-                        FROM fin_vehicle_cost_item
-                        WHERE tenant_id = ? AND vehicle_unit_id = ? AND accounting_period <= ?
-                        """, current.tenantId(), support.toLong(deal.get("vehicle_unit_id")), period);
+                Long cost = queries.snapshotCost(current.tenantId(),
+                        support.toLong(deal.get("vehicle_unit_id")), period);
                 long snapshotCost = cost == null ? 0L : cost;
                 bucket.put("dealGrossMarginCents", support.toLong(bucket.get("dealGrossMarginCents"))
                         + revenue - snapshotCost);
@@ -1720,14 +1414,9 @@ public class OperatingAnalyticsService {
     private List<Map<String, Object>> buildCareStats(TenantContext.CurrentUser current,
                                                      AnalyticsSupport.Scope scope,
                                                      AnalyticsSupport.DateRange range) {
-        String scopeSql = support.storePredicate(scope, "t.store_id");
-        List<Map<String, Object>> tasks = query.query("""
-                SELECT t.id, t.store_id, t.due_date, t.status, t.appointment_id,
-                       a.status AS appointment_status
-                FROM crm_care_task t
-                LEFT JOIN crm_service_appointment a ON a.id = t.appointment_id AND a.tenant_id = t.tenant_id
-                WHERE t.tenant_id = ? AND t.due_date >= ? AND t.due_date <= ? AND""" + scopeSql,
-                current.tenantId(), range.start(), range.end());
+        SqlCondition scopeCondition = support.storeCondition(scope, "t.store_id");
+        List<Map<String, Object>> tasks = queries.careTasks(current.tenantId(), range.start(),
+                range.end(), scopeCondition);
         Map<Long, long[]> byStore = new LinkedHashMap<>();
         long[] total = new long[5];
         LocalDate today = LocalDate.now();
@@ -1786,13 +1475,9 @@ public class OperatingAnalyticsService {
 
     private List<Map<String, Object>> buildRetention(TenantContext.CurrentUser current,
                                                      AnalyticsSupport.Scope scope) {
-        String scopeSql = support.storePredicate(scope, "cv.sold_store_id");
-        List<Map<String, Object>> vehicles = query.query("""
-                SELECT cv.id, cv.source_type, cv.sold_store_id, cv.delivered_at,
-                       cv.last_service_store_id, cv.last_service_at
-                FROM mst_customer_vehicle cv
-                WHERE cv.tenant_id = ? AND cv.source_type = 'SELF_SOLD' AND""" + scopeSql,
-                current.tenantId());
+        SqlCondition scopeCondition = support.storeCondition(scope, "cv.sold_store_id");
+        List<Map<String, Object>> vehicles = queries.retentionSummaryVehicles(current.tenantId(),
+                scopeCondition);
         long selfRetained = 0;
         long crossStore = 0;
         long dormant = 0;
@@ -1837,12 +1522,7 @@ public class OperatingAnalyticsService {
     private void appendVehicleMargin(Map<String, Object> row, long tenantId,
                                      long vehicleUnitId, String deliveryPeriod,
                                      String marginCaliber) {
-        Map<String, Object> cost = query.queryForMap("""
-                SELECT COALESCE(SUM(CASE WHEN direction = 'DEDUCT' THEN -amount_cents ELSE amount_cents END), 0) AS dynamic_cost,
-                       COALESCE(SUM(CASE WHEN accounting_period <= ? AND direction = 'DEDUCT' THEN -amount_cents
-                                         WHEN accounting_period <= ? THEN amount_cents ELSE 0 END), 0) AS snapshot_cost
-                FROM fin_vehicle_cost_item WHERE tenant_id = ? AND vehicle_unit_id = ?
-                """, deliveryPeriod, deliveryPeriod, tenantId, vehicleUnitId);
+        Map<String, Object> cost = queries.vehicleMarginCost(deliveryPeriod, tenantId, vehicleUnitId);
         long revenue = support.toLong(row.get("revenueCents"));
         long snapshotCost = support.toLong(cost.get("snapshot_cost"));
         long dynamicCost = support.toLong(cost.get("dynamic_cost"));
@@ -1857,11 +1537,6 @@ public class OperatingAnalyticsService {
         row.put("grossMarginRate", revenue == 0 ? null : round(
                 ("DYNAMIC".equals(marginCaliber) ? dynamicMargin : snapshotMargin)
                         / (double) revenue, 6));
-    }
-
-    private long queryLong(String sql, Object... args) {
-        Long value = query.queryLong(sql, args);
-        return value == null ? 0L : value;
     }
 
     private Map<String, Object> stageRow(String status, long count, long total) {

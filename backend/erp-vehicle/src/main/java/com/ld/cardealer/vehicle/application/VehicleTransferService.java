@@ -22,7 +22,6 @@ import com.ld.cardealer.vehicle.infrastructure.TransferOrderItemMapper;
 import com.ld.cardealer.vehicle.infrastructure.TransferOrderMapper;
 import com.ld.cardealer.vehicle.infrastructure.VehicleMapper;
 import org.springframework.stereotype.Service;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -33,6 +32,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 @Service
 public class VehicleTransferService {
@@ -53,15 +53,13 @@ public class VehicleTransferService {
     private final AuditService auditService;
     private final DistributedLock distributedLock;
     private final VehicleFacade vehicleFacade;
-    private final JdbcTemplate jdbcTemplate;
 
     public VehicleTransferService(TransferOrderMapper transferOrderMapper,
                                   TransferOrderItemMapper transferItemMapper,
                                   VehicleMapper vehicleMapper, VehicleCatalogFacade vehicleCatalogFacade,
                                   ApprovalFacade approvalFacade, ReceivableFacade receivableFacade,
                                   PayableFacade payableFacade, AuditService auditService,
-                                  DistributedLock distributedLock, VehicleFacade vehicleFacade,
-                                  JdbcTemplate jdbcTemplate) {
+                                  DistributedLock distributedLock, VehicleFacade vehicleFacade) {
         this.transferOrderMapper = transferOrderMapper;
         this.transferItemMapper = transferItemMapper;
         this.vehicleMapper = vehicleMapper;
@@ -72,7 +70,6 @@ public class VehicleTransferService {
         this.auditService = auditService;
         this.distributedLock = distributedLock;
         this.vehicleFacade = vehicleFacade;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
     public List<TransferOrder> list() {
@@ -251,54 +248,7 @@ public class VehicleTransferService {
         for (TransferOrderItem item : items) {
             vehicleCatalogFacade.requireAuthorizedSku(current.tenantId(), current.currentStoreId(),
                     item.getVehicleSkuId());
-            List<VehicleUnit> lockedUnits = jdbcTemplate.query("""
-                    SELECT * FROM veh_vehicle_unit
-                    WHERE tenant_id = ? AND id = ? AND status = 'TRANSFER_LOCKED'
-                      AND locked_biz_type = 'TRANSFER' AND locked_biz_id = ?
-                    """, (rs, rowNum) -> {
-                VehicleUnit unit = new VehicleUnit();
-                unit.setId(rs.getLong("id"));
-                unit.setTenantId(rs.getLong("tenant_id"));
-                unit.setStoreId(rs.getLong("store_id"));
-                unit.setVin(rs.getString("vin"));
-                unit.setVehicleSkuId(rs.getLong("vehicle_sku_id"));
-                unit.setPurchasePriceCents(rs.getLong("purchase_price_cents"));
-                unit.setStatus(rs.getString("status"));
-                unit.setLockedBizType(rs.getString("locked_biz_type"));
-                unit.setLockedBizId(rs.getObject("locked_biz_id", Long.class));
-                unit.setVersion(rs.getInt("version"));
-                return unit;
-            }, current.tenantId(), item.getVehicleUnitId(), transferId);
-            if (lockedUnits.isEmpty()) {
-                VehicleUnit existing = vehicleMapper.selectById(item.getVehicleUnitId());
-                if (existing != null && !"TRANSFER_LOCKED".equals(existing.getStatus())) {
-                    throw BizException.conflict("Vehicle is not transfer-locked: " + item.getVin());
-                }
-                throw BizException.conflict("Vehicle is not transfer-locked: " + item.getVin());
-            }
-            VehicleUnit unit = lockedUnits.getFirst();
-            if (unit.getPurchasePriceCents() != null
-                    && !unit.getPurchasePriceCents().equals(item.getCostCents())) {
-                throw BizException.conflict("Transfer cost does not match vehicle cost");
-            }
-            int updated = jdbcTemplate.update("""
-                    UPDATE veh_vehicle_unit
-                    SET store_id = ?, status = 'IN_STOCK', locked_biz_type = NULL,
-                        locked_biz_id = NULL, lock_expire_at = NULL, version = version + 1
-                    WHERE tenant_id = ? AND id = ? AND status = 'TRANSFER_LOCKED'
-                      AND locked_biz_type = 'TRANSFER' AND locked_biz_id = ?
-                    """, order.getToStoreId(), current.tenantId(), unit.getId(), transferId);
-            if (updated == 0) {
-                throw BizException.conflict("Vehicle was changed by another session; refresh and retry");
-            }
-            jdbcTemplate.update("""
-                    INSERT INTO veh_vehicle_txn
-                    (id, tenant_id, store_id, vehicle_unit_id, vin, txn_type, from_status, to_status,
-                     biz_type, biz_id, remark, created_at)
-                    VALUES (?, ?, ?, ?, ?, 'TRANSFER_IN', 'TRANSFER_LOCKED', 'IN_STOCK',
-                            'VEHICLE_TRANSFER', ?, 'Vehicle received from transfer', ?)
-                    """, IdWorker.getId(), current.tenantId(), order.getToStoreId(),
-                    unit.getId(), unit.getVin(), transferId, LocalDateTime.now());
+            receiveVehicleForTransfer(current, order, item, transferId);
             item.setStatus("RECEIVED");
             transferItemMapper.updateById(item);
         }
@@ -315,6 +265,47 @@ public class VehicleTransferService {
         auditService.record("WRITE", "VEHICLE_TRANSFER_RECEIVED", "VEHICLE_TRANSFER", transferId,
                 order.getTransferNo(), null, "Vehicle transfer received", "SUCCESS");
         return detail(transferId);
+    }
+
+    private void receiveVehicleForTransfer(TenantContext.CurrentUser current, TransferOrder order,
+                                           TransferOrderItem item, long transferId) {
+        withAllTenantScope(current, () -> {
+            VehicleUnit unit = vehicleMapper.findTransferLocked(current.tenantId(),
+                    item.getVehicleUnitId(), transferId);
+            if (unit == null) {
+                VehicleUnit existing = vehicleMapper.selectById(item.getVehicleUnitId());
+                if (existing != null && !"TRANSFER_LOCKED".equals(existing.getStatus())) {
+                    throw BizException.conflict("Vehicle is not transfer-locked: " + item.getVin());
+                }
+                throw BizException.conflict("Vehicle is not transfer-locked: " + item.getVin());
+            }
+            if (unit.getPurchasePriceCents() != null
+                    && !unit.getPurchasePriceCents().equals(item.getCostCents())) {
+                throw BizException.conflict("Transfer cost does not match vehicle cost");
+            }
+            int updated = vehicleMapper.receiveTransferUnit(current.tenantId(),
+                    order.getToStoreId(), unit.getId(), transferId);
+            if (updated == 0) {
+                throw BizException.conflict("Vehicle was changed by another session; refresh and retry");
+            }
+            vehicleMapper.insertTxn(IdWorker.getId(), current.tenantId(), order.getToStoreId(),
+                    unit.getId(), unit.getVin(), "TRANSFER_IN", "TRANSFER_LOCKED", "IN_STOCK",
+                    "VEHICLE_TRANSFER", transferId, "Vehicle received from transfer",
+                    LocalDateTime.now());
+            return null;
+        });
+    }
+
+    private <T> T withAllTenantScope(TenantContext.CurrentUser current, Supplier<T> action) {
+        TenantContext.set(new TenantContext.CurrentUser(
+                current.tenantId(), current.userId(), current.userName(), current.currentStoreId(),
+                current.roleCodes(), "ALL_TENANT", current.actorType(), current.delegatedByUserId(),
+                current.permittedStoreIds(), current.hasAllStores()));
+        try {
+            return action.get();
+        } finally {
+            TenantContext.set(current);
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

@@ -1,7 +1,8 @@
 package com.ld.cardealer.analytics.application;
 
 import com.ld.cardealer.analytics.api.AnalyticsModels;
-import com.ld.cardealer.analytics.infrastructure.query.AnalyticsQueryExecutor;
+import com.ld.cardealer.analytics.infrastructure.query.AnalyticsStoreQueries;
+import com.ld.cardealer.analytics.infrastructure.query.SqlCondition;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.stereotype.Component;
@@ -24,10 +25,10 @@ public class AnalyticsSupport {
     public static final String DEFAULT_BRAND = "未分品牌";
     public static final String DEFAULT_STORE = "全集团";
 
-    private final AnalyticsQueryExecutor query;
+    private final AnalyticsStoreQueries storeQueries;
 
-    public AnalyticsSupport(AnalyticsQueryExecutor query) {
-        this.query = query;
+    public AnalyticsSupport(AnalyticsStoreQueries storeQueries) {
+        this.storeQueries = storeQueries;
     }
 
     public record DateRange(LocalDate start, LocalDate end, String period) {
@@ -241,18 +242,13 @@ public class AnalyticsSupport {
         }
         if ("ALL_TENANT".equals(scopeType)) {
             if (requestedStoreId != null) {
-                Long storeCount = query.queryLong("""
-                        SELECT COUNT(*) FROM sys_store
-                        WHERE tenant_id = ? AND id = ? AND status = 'OPEN'
-                        """, current.tenantId(), requestedStoreId);
+                Long storeCount = storeQueries.countOpenStore(current.tenantId(), requestedStoreId);
                 if (storeCount == null || storeCount == 0) {
                     throw BizException.forbidden("Store is outside the current tenant");
                 }
                 return new Scope("STORE", requestedStoreId, List.of(requestedStoreId), null);
             }
-            List<Long> storeIds = query.query("""
-                    SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id
-                    """, Long.class, current.tenantId());
+            List<Long> storeIds = storeQueries.listOpenStoreIds(current.tenantId());
             return new Scope("ALL_TENANT", null, storeIds, null);
         }
         if ("REGION".equals(scopeType)) {
@@ -285,12 +281,20 @@ public class AnalyticsSupport {
         }
     }
 
-    public String storePredicate(Scope scope, String column) {
+    public SqlCondition storeCondition(Scope scope, String column) {
         if (scope.isSelf() || scope.storeIds().isEmpty()) {
-            return "1 = 0";
+            return new SqlCondition(" AND 1 = 0", List.of());
         }
-        String ids = scope.storeIds().stream().map(String::valueOf).reduce((a, b) -> a + "," + b).orElse("-1");
-        return " " + column + " IN (" + ids + ")";
+        String placeholders = String.join(", ", java.util.Collections.nCopies(scope.storeIds().size(), "?"));
+        return new SqlCondition(" AND " + column + " IN (" + placeholders + ")", new ArrayList<>(scope.storeIds()));
+    }
+
+    public SqlCondition selfCondition(Scope scope, String column) {
+        return new SqlCondition(" AND " + column + " = ?", List.of(scope.selfConsultantId()));
+    }
+
+    public SqlCondition userCondition(long userId, String column) {
+        return new SqlCondition(" AND " + column + " = ?", List.of(userId));
     }
 
     public String normalizedTimeCaliber(String value) {

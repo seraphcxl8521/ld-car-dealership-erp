@@ -16,11 +16,11 @@ import com.ld.cardealer.hr.infrastructure.HrPerfPlanItemMapper;
 import com.ld.cardealer.hr.infrastructure.HrPerfPlanMapper;
 import com.ld.cardealer.hr.infrastructure.HrPerfReviewItemMapper;
 import com.ld.cardealer.hr.infrastructure.HrPerfReviewMapper;
+import com.ld.cardealer.hr.infrastructure.HrQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.port.PerformanceMetricProvider;
 import com.ld.cardealer.infra.tenant.TenantContext;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,7 +85,7 @@ public class HrPerformanceService {
     private final ApprovalFacade approvalFacade;
     private final AuditService auditService;
     private final HrAccessSupport accessSupport;
-    private final JdbcTemplate jdbcTemplate;
+    private final HrQueryMapper queryMapper;
 
     public HrPerformanceService(HrPerfPlanMapper planMapper, HrPerfPlanItemMapper planItemMapper,
                                 HrPerfReviewMapper reviewMapper, HrPerfReviewItemMapper reviewItemMapper,
@@ -93,7 +93,7 @@ public class HrPerformanceService {
                                 HrAttendanceService attendanceService,
                                 List<PerformanceMetricProvider> metricProviders,
                                 ApprovalFacade approvalFacade, AuditService auditService,
-                                HrAccessSupport accessSupport, JdbcTemplate jdbcTemplate) {
+                                HrAccessSupport accessSupport, HrQueryMapper queryMapper) {
         this.planMapper = planMapper;
         this.planItemMapper = planItemMapper;
         this.reviewMapper = reviewMapper;
@@ -104,7 +104,7 @@ public class HrPerformanceService {
         this.approvalFacade = approvalFacade;
         this.auditService = auditService;
         this.accessSupport = accessSupport;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
     }
 
     public List<PlanView> listPlans() {
@@ -897,12 +897,11 @@ public class HrPerformanceService {
     }
 
     private HrPerfReview requireReview(TenantContext.CurrentUser current, long reviewId) {
-        HrPerfReview review = reviewMapper.selectById(reviewId);
+        HrPerfReview review = accessSupport.withAllTenantScope(current,
+                () -> reviewMapper.selectById(reviewId));
         if (review == null) {
             if (accessSupport.isEmployeeSelf(current)
-                    && jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM hr_perf_review WHERE tenant_id = ? AND id = ?
-                    """, Long.class, current.tenantId(), reviewId) > 0) {
+                    && queryMapper.countPerfReview(current.tenantId(), reviewId) > 0) {
                 auditService.record("SENSITIVE_READ", "HR_ACCESS_DENIED", "HR_PERF_REVIEW", reviewId,
                         null, null, "Employee attempted to read another employee performance review", "FAIL");
             }

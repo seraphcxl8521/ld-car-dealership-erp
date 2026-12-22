@@ -7,6 +7,7 @@ import com.ld.cardealer.hr.domain.HrDepartment;
 import com.ld.cardealer.hr.domain.HrEmployee;
 import com.ld.cardealer.hr.infrastructure.HrDepartmentMapper;
 import com.ld.cardealer.hr.infrastructure.HrEmployeeMapper;
+import com.ld.cardealer.hr.infrastructure.HrQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.event.EmployeeResignedEvent;
@@ -15,7 +16,6 @@ import com.ld.cardealer.infra.privacy.PiiCryptoService;
 import com.ld.cardealer.infra.privacy.PiiMasking;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,12 +45,12 @@ public class HrEmployeeService {
     private final AuditService auditService;
     private final HrAccessSupport accessSupport;
     private final ApplicationEventPublisher eventPublisher;
-    private final JdbcTemplate jdbcTemplate;
+    private final HrQueryMapper queryMapper;
 
     public HrEmployeeService(HrEmployeeMapper employeeMapper, HrDepartmentMapper departmentMapper,
                              HrIamLookup iamLookup, PiiCryptoService piiCryptoService,
                              AuditService auditService, HrAccessSupport accessSupport,
-                             ApplicationEventPublisher eventPublisher, JdbcTemplate jdbcTemplate) {
+                             ApplicationEventPublisher eventPublisher, HrQueryMapper queryMapper) {
         this.employeeMapper = employeeMapper;
         this.departmentMapper = departmentMapper;
         this.iamLookup = iamLookup;
@@ -58,7 +58,7 @@ public class HrEmployeeService {
         this.auditService = auditService;
         this.accessSupport = accessSupport;
         this.eventPublisher = eventPublisher;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
     }
 
     public List<HrEmployee> list(Long departmentId, Long storeId, String status) {
@@ -316,12 +316,11 @@ public class HrEmployeeService {
     }
 
     private HrEmployee requireVisibleEmployee(TenantContext.CurrentUser current, long id) {
-        HrEmployee employee = employeeMapper.selectById(id);
+        HrEmployee employee = accessSupport.withAllTenantScope(current,
+                () -> employeeMapper.selectById(id));
         if (employee == null) {
             if (accessSupport.isEmployeeSelf(current)
-                    && jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM hr_employee WHERE tenant_id = ? AND id = ?
-                    """, Long.class, current.tenantId(), id) > 0) {
+                    && queryMapper.countEmployee(current.tenantId(), id) > 0) {
                 auditService.record("SENSITIVE_READ", "HR_ACCESS_DENIED", "HR_EMPLOYEE", id,
                         null, null, "Employee attempted to read another employee profile", "FAIL");
             }

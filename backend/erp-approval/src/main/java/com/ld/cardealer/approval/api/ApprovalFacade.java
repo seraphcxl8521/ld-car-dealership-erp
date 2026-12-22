@@ -5,11 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.approval.application.ApprovalConditionEvaluator;
 import com.ld.cardealer.approval.domain.AprRule;
+import com.ld.cardealer.approval.infrastructure.AprInstanceMapper;
+import com.ld.cardealer.approval.infrastructure.AprRuleMapper;
+import com.ld.cardealer.approval.infrastructure.AprTaskMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.port.IamApprovalReferenceQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,17 +64,25 @@ public class ApprovalFacade {
     public record PageResult<T>(List<T> items, long total, int page, int size) {
     }
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AprInstanceMapper instanceMapper;
+    private final AprTaskMapper taskMapper;
+    private final AprRuleMapper ruleMapper;
+    private final IamApprovalReferenceQuery iamReferenceQuery;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final ApprovalConditionEvaluator conditionEvaluator;
     private final Map<String, ApprovalGuard> guards;
 
-    public ApprovalFacade(JdbcTemplate jdbcTemplate, AuditService auditService,
+    public ApprovalFacade(AprInstanceMapper instanceMapper, AprTaskMapper taskMapper,
+                          AprRuleMapper ruleMapper, IamApprovalReferenceQuery iamReferenceQuery,
+                          AuditService auditService,
                           ApplicationEventPublisher eventPublisher,
                           ApprovalConditionEvaluator conditionEvaluator,
                           List<ApprovalGuard> approvalGuards) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.instanceMapper = instanceMapper;
+        this.taskMapper = taskMapper;
+        this.ruleMapper = ruleMapper;
+        this.iamReferenceQuery = iamReferenceQuery;
         this.auditService = auditService;
         this.eventPublisher = eventPublisher;
         this.conditionEvaluator = conditionEvaluator;
@@ -162,15 +173,10 @@ public class ApprovalFacade {
         validator.accept(steps);
 
         String policy = request.duplicatePolicy() == null ? "REJECT_PENDING" : request.duplicatePolicy();
-        List<Map<String, Object>> existing = jdbcTemplate.queryForList("""
-                SELECT id, status
-                FROM apr_instance
-                WHERE tenant_id = ? AND store_id = ? AND biz_type = ? AND biz_id = ?
-                ORDER BY created_at DESC, id DESC
-                LIMIT 1
-                """, current.tenantId(), storeId, request.bizType(), request.bizId());
-        if (!existing.isEmpty()) {
-            String status = text(existing.getFirst().get("status"));
+        Map<String, Object> existing = instanceMapper.findLatestByBiz(
+                current.tenantId(), storeId, request.bizType(), request.bizId());
+        if (existing != null) {
+            String status = text(existing.get("status"));
             if ("PENDING".equals(status) && !"ALLOW".equals(policy)) {
                 throw BizException.conflict(request.bizType() + " approval is already pending");
             }
@@ -183,15 +189,9 @@ public class ApprovalFacade {
         String title = request.title() == null || request.title().isBlank()
                 ? request.bizType() + " " + (request.bizNo() == null ? "" : request.bizNo()) : request.title();
         LocalDateTime now = LocalDateTime.now();
-        jdbcTemplate.update("""
-                        INSERT INTO apr_instance
-                        (id, tenant_id, store_id, biz_type, biz_id, biz_no, rule_id, applicant_id,
-                         title, summary_json, current_step, total_steps, status, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'PENDING', ?, ?)
-                        """,
-                instanceId, current.tenantId(), storeId, request.bizType(), request.bizId(),
-                request.bizNo(), rule.id(), current.userId(), title, summaryJson, steps.size(),
-                now, now);
+        instanceMapper.insert(instanceId, current.tenantId(), storeId, request.bizType(),
+                request.bizId(), request.bizNo(), rule.id(), current.userId(), title, summaryJson,
+                steps.size(), now);
         for (Step step : steps) {
             Long roleId = null;
             Long targetUserId = null;
@@ -202,14 +202,8 @@ public class ApprovalFacade {
             } else {
                 throw BizException.conflict("Approval step requires role or user_id");
             }
-            jdbcTemplate.update("""
-                            INSERT INTO apr_task
-                            (id, tenant_id, store_id, instance_id, step_no, assignee_role_id,
-                             assignee_user_id, action, created_at, updated_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
-                            """,
-                    IdWorker.getId(), current.tenantId(), storeId, instanceId, step.step(),
-                    roleId, targetUserId, now, now);
+            taskMapper.insert(IdWorker.getId(), current.tenantId(), storeId, instanceId,
+                    step.step(), roleId, targetUserId, now);
         }
         auditService.record("APPROVAL", "APPROVAL_REQUESTED", "APR_INSTANCE", instanceId,
                 request.bizNo(), summaryText(summaryJson, "vin"),
@@ -239,13 +233,8 @@ public class ApprovalFacade {
         }
         int currentStep = ((Number) instance.get("current_step")).intValue();
         int nextStep = currentStep + 1;
-        List<Map<String, Object>> tasks = jdbcTemplate.queryForList("""
-                SELECT t.id, t.step_no, t.assignee_role_id, t.assignee_user_id, r.role_code
-                FROM apr_task t
-                LEFT JOIN sys_role r ON r.id = t.assignee_role_id AND r.tenant_id = t.tenant_id
-                WHERE t.tenant_id = ? AND t.instance_id = ? AND t.step_no = ?
-                  AND t.action = 'PENDING'
-                """, current.tenantId(), instanceId, nextStep);
+        List<Map<String, Object>> tasks = taskMapper.findPendingStep(
+                current.tenantId(), instanceId, nextStep);
         if (tasks.isEmpty()) {
             throw BizException.conflict("Approval task is not pending");
         }
@@ -256,7 +245,9 @@ public class ApprovalFacade {
                 : ((Number) task.get("assignee_user_id")).longValue();
         long instanceStoreId = ((Number) instance.get("store_id")).longValue();
         if (assigneeRoleId != null) {
-            String requiredRole = text(task.get("role_code"));
+            IamApprovalReferenceQuery.RoleInfo role = iamReferenceQuery.role(
+                    current.tenantId(), assigneeRoleId);
+            String requiredRole = role == null ? null : role.roleCode();
             if (requiredRole == null || requiredRole.isBlank()) {
                 throw BizException.conflict("Approval task has no configured role");
             }
@@ -277,25 +268,14 @@ public class ApprovalFacade {
             }
         }
         LocalDateTime now = LocalDateTime.now();
-        jdbcTemplate.update("""
-                        UPDATE apr_task SET action = ?, comment = ?, assignee_user_id = ?,
-                               acted_at = ?, updated_at = ?
-                        WHERE tenant_id = ? AND id = ?
-                        """,
-                approve ? "APPROVE" : "REJECT", comment, current.userId(), now, now,
-                current.tenantId(), ((Number) task.get("id")).longValue());
+        taskMapper.updateAction(current.tenantId(), ((Number) task.get("id")).longValue(),
+                approve ? "APPROVE" : "REJECT", comment, current.userId(), now);
         int totalSteps = ((Number) instance.get("total_steps")).intValue();
         boolean finished = !approve || nextStep >= totalSteps;
         String status = approve ? (finished ? "APPROVED" : "PENDING") : "REJECTED";
-        jdbcTemplate.update("""
-                        UPDATE apr_instance
-                        SET current_step = ?, status = ?, finished_at = ?, cancel_reason = ?,
-                            cancelled_by = ?, updated_at = ?
-                        WHERE tenant_id = ? AND id = ?
-                        """,
-                nextStep, status, finished ? now : null,
-                approve ? null : "REJECTED",
-                approve ? null : current.userId(), now, current.tenantId(), instanceId);
+        instanceMapper.updateAfterAction(current.tenantId(), instanceId, nextStep, status,
+                finished ? now : null, approve ? null : "REJECTED",
+                approve ? null : current.userId(), now);
         long bizId = ((Number) instance.get("biz_id")).longValue();
         String bizNo = text(instance.get("biz_no"));
         String bizType = text(instance.get("biz_type"));
@@ -347,26 +327,16 @@ public class ApprovalFacade {
             throw BizException.conflict("Approval instance is not pending");
         }
         if (requireNoAction) {
-            Long approvedCount = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM apr_task
-                    WHERE tenant_id = ? AND instance_id = ? AND action IN ('APPROVE', 'REJECT')
-                    """, Long.class, current.tenantId(), instanceId);
+            Long approvedCount = taskMapper.countActed(current.tenantId(), instanceId);
             if (approvedCount != null && approvedCount > 0) {
                 throw BizException.conflict("Approval has already started and cannot be withdrawn");
             }
         }
         LocalDateTime now = LocalDateTime.now();
-        jdbcTemplate.update("""
-                        UPDATE apr_task SET action = 'CANCELLED', updated_at = ?
-                        WHERE tenant_id = ? AND instance_id = ? AND action = 'PENDING'
-                        """, now, current.tenantId(), instanceId);
-        jdbcTemplate.update("""
-                        UPDATE apr_instance
-                        SET status = 'CANCELLED', cancel_reason = ?, cancelled_by = ?,
-                            finished_at = ?, updated_at = ?
-                        WHERE tenant_id = ? AND id = ?
-                        """, reasonCode + (reason == null || reason.isBlank() ? "" : ":" + reason),
-                current.userId(), now, now, current.tenantId(), instanceId);
+        taskMapper.cancelPending(current.tenantId(), instanceId, now);
+        instanceMapper.cancel(current.tenantId(), instanceId,
+                reasonCode + (reason == null || reason.isBlank() ? "" : ":" + reason),
+                current.userId(), now);
         auditService.record("APPROVAL", auditAction, "APR_INSTANCE", instanceId,
                 text(instance.get("biz_no")), summaryText(text(instance.get("summary_json")), "vin"),
                 "Approval " + reasonCode.toLowerCase() + " by " + current.userName(), "SUCCESS");
@@ -378,17 +348,11 @@ public class ApprovalFacade {
 
     public ApprovalResult findByBiz(String bizType, long bizId) {
         TenantContext.CurrentUser current = TenantContext.require();
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, status, summary_json
-                FROM apr_instance
-                WHERE tenant_id = ? AND store_id = ? AND biz_type = ? AND biz_id = ?
-                ORDER BY created_at DESC, id DESC
-                LIMIT 1
-                """, current.tenantId(), current.currentStoreId(), bizType, bizId);
-        if (rows.isEmpty()) {
+        Map<String, Object> row = instanceMapper.findLatestByBiz(
+                current.tenantId(), current.currentStoreId(), bizType, bizId);
+        if (row == null) {
             return null;
         }
-        Map<String, Object> row = rows.getFirst();
         long id = ((Number) row.get("id")).longValue();
         String status = text(row.get("status"));
         return new ApprovalResult(id, "APPROVED".equals(status), status,
@@ -397,12 +361,8 @@ public class ApprovalFacade {
 
     public ApprovalResult findSpecialDelivery(long storeId, long orderId) {
         TenantContext.CurrentUser current = TenantContext.require();
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, status, summary_json
-                FROM apr_instance
-                WHERE tenant_id = ? AND store_id = ? AND biz_type = 'SPECIAL_DELIVERY' AND biz_id = ?
-                ORDER BY created_at DESC, id DESC
-                """, current.tenantId(), storeId, orderId);
+        List<Map<String, Object>> rows = instanceMapper.findAllByBiz(
+                current.tenantId(), storeId, "SPECIAL_DELIVERY", orderId);
         if (rows.isEmpty()) {
             return null;
         }
@@ -424,20 +384,8 @@ public class ApprovalFacade {
         TenantContext.CurrentUser current = TenantContext.require();
         int safePage = Math.max(1, page);
         int safeSize = Math.max(1, Math.min(100, size));
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT i.id, i.store_id, i.tenant_id, i.biz_type, i.biz_id, i.biz_no,
-                       i.rule_id, i.applicant_id, i.title, i.summary_json, i.current_step,
-                       i.total_steps, i.status, i.cancel_reason, i.cancelled_by, i.finished_at,
-                       i.created_at, i.updated_at,
-                       t.id AS task_id, t.step_no, t.assignee_role_id, t.assignee_user_id,
-                       r.role_code
-                FROM apr_instance i
-                JOIN apr_task t ON t.instance_id = i.id AND t.tenant_id = i.tenant_id
-                LEFT JOIN sys_role r ON r.id = t.assignee_role_id AND r.tenant_id = t.tenant_id
-                WHERE i.tenant_id = ? AND i.status = 'PENDING' AND t.action = 'PENDING'
-                  AND t.step_no = i.current_step + 1
-                ORDER BY i.created_at DESC, i.id DESC
-                """, current.tenantId());
+        List<Map<String, Object>> rows = instanceMapper.findPendingForTodo(current.tenantId());
+        Map<Long, IamApprovalReferenceQuery.RoleInfo> roleCache = new java.util.HashMap<>();
         Map<Long, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
         for (Map<String, Object> row : rows) {
             long instanceStore = ((Number) row.get("store_id")).longValue();
@@ -450,7 +398,10 @@ public class ApprovalFacade {
                     : ((Number) row.get("assignee_user_id")).longValue();
             boolean eligible;
             if (assigneeRoleId != null) {
-                eligible = isEligibleRole(current, text(row.get("role_code")), instanceStore);
+                IamApprovalReferenceQuery.RoleInfo role = roleCache.computeIfAbsent(
+                        assigneeRoleId, id -> iamReferenceQuery.role(current.tenantId(), id));
+                eligible = role != null
+                        && isEligibleRole(current, role.roleCode(), instanceStore);
             } else {
                 eligible = targetUserId != null && targetUserId == current.userId();
             }
@@ -470,14 +421,8 @@ public class ApprovalFacade {
         TenantContext.CurrentUser current = TenantContext.require();
         int safePage = Math.max(1, page);
         int safeSize = Math.max(1, Math.min(100, size));
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, store_id, tenant_id, biz_type, biz_id, biz_no, rule_id, applicant_id,
-                       title, summary_json, current_step, total_steps, status, cancel_reason,
-                       cancelled_by, finished_at, created_at, updated_at
-                FROM apr_instance
-                WHERE tenant_id = ? AND applicant_id = ?
-                ORDER BY created_at DESC, id DESC
-                """, current.tenantId(), current.userId());
+        List<Map<String, Object>> rows = instanceMapper.findByApplicant(
+                current.tenantId(), current.userId());
         List<ApprovalInstanceView> views = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             long storeId = ((Number) row.get("store_id")).longValue();
@@ -519,14 +464,7 @@ public class ApprovalFacade {
     }
 
     private AprRule matchRule(long tenantId, long storeId, String bizType, Map<String, Object> facts) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, tenant_id, store_id, biz_type, rule_name, condition_json, steps_json,
-                       priority, status, created_at
-                FROM apr_rule
-                WHERE tenant_id = ? AND biz_type = ? AND status = 'ACTIVE'
-                  AND (store_id = ? OR store_id = 0)
-                ORDER BY CASE WHEN store_id = ? THEN 0 ELSE 1 END, priority ASC, id ASC
-                """, tenantId, bizType, storeId, storeId);
+        List<Map<String, Object>> rows = ruleMapper.match(tenantId, bizType, storeId);
         for (Map<String, Object> row : rows) {
             String condition = text(row.get("condition_json"));
             if (conditionEvaluator.matches(condition, facts)) {
@@ -542,17 +480,11 @@ public class ApprovalFacade {
     }
 
     private Map<String, Object> requireInstance(TenantContext.CurrentUser current, long instanceId) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, tenant_id, store_id, biz_type, biz_id, biz_no, rule_id, applicant_id,
-                       title, summary_json, current_step, total_steps, status, cancel_reason,
-                       cancelled_by, finished_at, created_at, updated_at
-                FROM apr_instance
-                WHERE tenant_id = ? AND id = ?
-                """, current.tenantId(), instanceId);
-        if (rows.isEmpty()) {
+        Map<String, Object> row = instanceMapper.findById(current.tenantId(), instanceId);
+        if (row == null) {
             throw BizException.notFound("Approval instance not found");
         }
-        return rows.getFirst();
+        return row;
     }
 
     private void ensureVisible(TenantContext.CurrentUser current, Map<String, Object> instance) {
@@ -574,21 +506,30 @@ public class ApprovalFacade {
 
     private List<ApprovalTaskView> tasksInternal(long instanceId) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return jdbcTemplate.query("""
-                        SELECT t.id, t.instance_id, t.step_no, r.role_code, r.role_name,
-                               t.action, t.assignee_user_id, t.comment
-                        FROM apr_task t
-                        LEFT JOIN sys_role r ON r.id = t.assignee_role_id AND r.tenant_id = t.tenant_id
-                        WHERE t.tenant_id = ? AND t.instance_id = ?
-                        ORDER BY t.step_no
-                        """,
-                (rs, rowNum) -> new ApprovalTaskView(
-                        rs.getLong("id"), rs.getLong("instance_id"), rs.getInt("step_no"),
-                        rs.getString("role_code"), rs.getString("role_name"),
-                        rs.getString("action"),
-                        rs.getObject("assignee_user_id", Long.class),
-                        rs.getString("comment")),
-                current.tenantId(), instanceId);
+        Map<Long, IamApprovalReferenceQuery.RoleInfo> roles = new java.util.HashMap<>();
+        for (Map<String, Object> row : taskMapper.listViews(current.tenantId(), instanceId)) {
+            Object roleId = row.get("assignee_role_id");
+            if (roleId instanceof Number number) {
+                roles.computeIfAbsent(number.longValue(),
+                        id -> iamReferenceQuery.role(current.tenantId(), id));
+            }
+        }
+        return taskMapper.listViews(current.tenantId(), instanceId).stream()
+                .map(row -> {
+                    IamApprovalReferenceQuery.RoleInfo role = row.get("assignee_role_id") instanceof Number number
+                            ? roles.get(number.longValue()) : null;
+                    return new ApprovalTaskView(
+                            ((Number) row.get("id")).longValue(),
+                            ((Number) row.get("instance_id")).longValue(),
+                            ((Number) row.get("step_no")).intValue(),
+                            role == null ? null : role.roleCode(),
+                            role == null ? null : role.roleName(),
+                            text(row.get("action")),
+                            row.get("assignee_user_id") == null ? null
+                                    : ((Number) row.get("assignee_user_id")).longValue(),
+                            text(row.get("comment")));
+                })
+                .toList();
     }
 
     private void requireEligibleRole(TenantContext.CurrentUser current, String requiredRole, long storeId) {
@@ -604,16 +545,10 @@ public class ApprovalFacade {
         List<String> eligibleRoleCodes = "STORE_FINANCE".equals(requiredRole)
                 ? List.of("STORE_FINANCE", "GROUP_FINANCE")
                 : List.of(requiredRole);
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT r.role_code, ur.scope_store_id
-                FROM sys_user_role ur
-                JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
-                WHERE ur.tenant_id = ? AND ur.user_id = ?
-                """, current.tenantId(), current.userId());
-        for (Map<String, Object> row : rows) {
-            String code = text(row.get("role_code"));
-            long scope = row.get("scope_store_id") == null ? 0
-                    : ((Number) row.get("scope_store_id")).longValue();
+        for (IamApprovalReferenceQuery.UserRoleScope row
+                : iamReferenceQuery.userRoles(current.tenantId(), current.userId())) {
+            String code = row.roleCode();
+            long scope = row.scopeStoreId();
             if (eligibleRoleCodes.contains(code) && (scope == 0 || scope == storeId)) {
                 return true;
             }
@@ -622,20 +557,15 @@ public class ApprovalFacade {
     }
 
     private long requireRoleId(long tenantId, String roleCode) {
-        List<Long> ids = jdbcTemplate.queryForList("""
-                SELECT id FROM sys_role WHERE tenant_id = ? AND role_code = ? ORDER BY id LIMIT 1
-                """, Long.class, tenantId, roleCode);
-        if (ids.isEmpty()) {
+        Long id = iamReferenceQuery.roleIdByCode(tenantId, roleCode);
+        if (id == null) {
             throw BizException.conflict("Approval role is not configured: " + roleCode);
         }
-        return ids.getFirst();
+        return id;
     }
 
     private long requireUserId(long tenantId, long userId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM sys_user WHERE tenant_id = ? AND id = ?
-                """, Long.class, tenantId, userId);
-        if (count == null || count == 0) {
+        if (!iamReferenceQuery.userExists(tenantId, userId)) {
             throw BizException.conflict("Approval user is not configured: " + userId);
         }
         return userId;

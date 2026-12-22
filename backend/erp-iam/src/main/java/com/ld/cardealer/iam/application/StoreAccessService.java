@@ -1,7 +1,8 @@
 package com.ld.cardealer.iam.application;
 
 import com.ld.cardealer.common.BizException;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.ld.cardealer.iam.infrastructure.IamRoleMapper;
+import com.ld.cardealer.iam.infrastructure.IamStoreMapper;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -9,26 +10,19 @@ import java.util.List;
 @Service
 public class StoreAccessService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final IamStoreMapper storeMapper;
+    private final IamRoleMapper roleMapper;
 
-    public StoreAccessService(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public StoreAccessService(IamStoreMapper storeMapper, IamRoleMapper roleMapper) {
+        this.storeMapper = storeMapper;
+        this.roleMapper = roleMapper;
     }
 
     public List<Long> permittedStores(long tenantId, long userId, String dataScope) {
         if ("ALL_TENANT".equals(dataScope)) {
-            return jdbcTemplate.queryForList(
-                    "SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id",
-                    Long.class, tenantId);
+            return storeMapper.openStoreIds(tenantId);
         }
-        return jdbcTemplate.queryForList("""
-                        SELECT DISTINCT s.id
-                        FROM sys_store s
-                        JOIN sys_user_role ur ON ur.scope_store_id = s.id AND ur.tenant_id = s.tenant_id
-                        WHERE s.tenant_id = ? AND ur.user_id = ?
-                        ORDER BY s.id
-                        """,
-                Long.class, tenantId, userId);
+        return roleMapper.permittedStoreIds(tenantId, userId);
     }
 
     public long requireStore(long tenantId, long userId, String dataScope, Long requestedStoreId) {

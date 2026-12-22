@@ -100,9 +100,19 @@
   - `ADR-008` 中关于分析查询拦截器与只读例外的表述；
   - `ModuleBoundaryArchitectureTest` 的扫描范围与基线机制；
   - `TD-003` 白名单的冻结与逐条销号。
-- **本轮不落代码**：只更新文档，不修改任何 Java 源码、Mapper、测试或配置。
+- **实施记录（2026-12-22，第 1 批）**：
+  - 分析层动态 SQL 已参数化：`AnalyticsSupport.storeCondition/selfCondition/userCondition` 输出 `SqlCondition`（常量片段 + 参数），`OperatingAnalyticsService`、`FinanceAnalyticsService` 不再拼接数值/ID；`AnalyticsReadModelMapper` 的 4 个 `${storeIds}` 改为 MyBatis `<script>` + `<foreach>`。
+  - `erp-analytics` 只有 `AnalyticsQueryExecutor` 持有 `JdbcTemplate`；`AnalyticsSummaryService` 改注入 `AnalyticsQueryExecutor`；`ana_*` 写入改为 `ON DUPLICATE KEY UPDATE`（含 `id = VALUES(id)`），并按业务键清理本次重算未产出的旧行。
+  - 架构守卫已扩展：`ModuleBoundaryArchitectureTest` 新增业务模块 `JdbcTemplate` 基线冻结（`jdbc-template-baseline.txt`，38 个存量文件）、`erp-analytics` 仅执行器可持有 `JdbcTemplate`、禁止 `@InterceptorIgnore`、注解 SQL 禁止 `${}` 且租户表须带 `tenant_id`。
+  - **后续批次（2026-12-22，第 2 批）**：
+    - 分析层 SQL 已全部迁入 `OperatingAnalyticsQueries`、`FinanceAnalyticsQueries`、`AnalyticsSummaryQueries`、`AnalyticsStoreQueries`（`analytics/infrastructure/query`），`SqlCondition` 下沉到 infrastructure；`AnalyticsSupport` 不再持有 SQL，`AnalyticsQueryService` 移除未使用的 `AnalyticsQueryExecutor` 注入。
+    - 业务模块 38 个存量 `JdbcTemplate` 文件全部迁移到 MyBatis-Plus Mapper；业务模块 `src/main` 已无 `JdbcTemplate`，`erp-analytics` 仍仅 `AnalyticsQueryExecutor` 持有只读 `JdbcTemplate`，`erp-platform`/`erp-infra` 保留白名单。
+    - 跨模块只读通过 `erp-infra` 端口或业务 Facade 收口：`IamApprovalReferenceQuery`、`IamRoleLookupQuery`、`CrmLeadOwnershipQuery`、`VehiclePurchaseQuery`、`CatalogDeactivationCheck`/`VehicleCatalogReferenceQuery`/`SalesCatalogReferenceQuery`/`AftersalesCatalogReferenceQuery`、`PartCatalogQuery`、`MasterBrandQuery`、`ApprovalSummaryQuery`、`TenantBrandingQuery`；`TD-003` 白名单已清零。
+    - 跨店协作按原语义显式切换同租户 `ALL_TENANT` 上下文后再做业务校验（车辆/配件调拨、CRM 跨店查重、HR 越权审计）；`VehicleLockScheduler` 改为按活跃租户循环执行。
+    - 守卫扩展：`ModuleBoundaryArchitectureTest` 新增 application 层 SQL 字面量检查、Mapper 注解跨模块检查、`${}`/`@InterceptorIgnore` 检查，并将 `jdbc-template-baseline.txt` 清零（0 个存量文件）。
+    - 验证：`mvn -q test` 全量通过（121 tests，0 failures，0 errors）。
 - **后续实现验证**：
-  1. 新增/扩展的守卫测试能对注入的违规样例失败、对合规代码通过；
+  1. 新增/扩展的守卫测试能对注入的违规样例失败、对合规代码通过（已随第 1 批落地，基线文件为 `backend/erp-bootstrap/src/test/resources/persistence/jdbc-template-baseline.txt`）；
   2. 首个迁移批次完成后，定向运行 `Phase3BDataAnalyticsIntegrationTest`、`Phase3B2AftersalesCrmAnalyticsIntegrationTest`、`DemoFlowIntegrationTest` 与对应模块的集成测试；
   3. 存量治理阶段每个模块清零后运行后端全量 `mvn test`，并核对 `ModuleBoundaryArchitectureTest` 基线只降不升；
   4. 所有 SQL 变更须确认参数化、`tenant_id` 显式约束与权限范围一致。

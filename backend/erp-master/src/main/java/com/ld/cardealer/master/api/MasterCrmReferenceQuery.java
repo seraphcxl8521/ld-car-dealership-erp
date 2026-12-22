@@ -1,35 +1,33 @@
 package com.ld.cardealer.master.api;
 
 import com.ld.cardealer.infra.port.CrmReferenceQuery;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.ld.cardealer.master.infrastructure.VehicleSkuMapper;
 import org.springframework.stereotype.Component;
-
-import java.util.List;
 
 @Component
 public class MasterCrmReferenceQuery implements CrmReferenceQuery {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final VehicleSkuMapper vehicleSkuMapper;
 
-    public MasterCrmReferenceQuery(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public MasterCrmReferenceQuery(VehicleSkuMapper vehicleSkuMapper) {
+        this.vehicleSkuMapper = vehicleSkuMapper;
     }
 
     @Override
     public String fuelType(long tenantId, long vehicleSkuId) {
-        List<String> values = jdbcTemplate.queryForList("""
-                SELECT fuel_type FROM mst_vehicle_sku WHERE tenant_id = ? AND id = ?
-                """, String.class, tenantId, vehicleSkuId);
-        return values.isEmpty() ? null : values.getFirst();
+        var sku = vehicleSkuMapper.selectById(vehicleSkuId);
+        if (sku == null || !sku.getTenantId().equals(tenantId)) {
+            return null;
+        }
+        return sku.getFuelType();
     }
 
     @Override
     public Long brandId(long tenantId, long vehicleSkuId) {
-        List<Long> ids = jdbcTemplate.queryForList("""
-                SELECT spu.brand_id FROM mst_vehicle_sku sku
-                JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = sku.tenant_id
-                WHERE sku.tenant_id = ? AND sku.id = ?
-                """, Long.class, tenantId, vehicleSkuId);
-        return ids.isEmpty() ? null : ids.getFirst();
+        var sku = vehicleSkuMapper.selectById(vehicleSkuId);
+        if (sku == null || !sku.getTenantId().equals(tenantId)) {
+            return null;
+        }
+        return vehicleSkuMapper.findBrandId(tenantId, vehicleSkuId);
     }
 }

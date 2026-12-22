@@ -1,0 +1,1 @@
+# ADR-010: 业务模块 JdbcTemplate baseline is empty; all migrated to MyBatis-Plus Mapper.

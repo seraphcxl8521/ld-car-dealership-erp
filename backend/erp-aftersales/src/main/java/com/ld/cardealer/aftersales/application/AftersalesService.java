@@ -10,6 +10,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftReceptionMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderLaborMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.ReceivableFacade;
@@ -22,6 +23,7 @@ import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.outbox.OutboxWriter;
 import com.ld.cardealer.infra.port.AppointmentLookup;
+import com.ld.cardealer.infra.port.PartCatalogQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
@@ -30,7 +32,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -99,7 +100,8 @@ public class AftersalesService {
     private final AuditService auditService;
     private final CustomerFacade customerFacade;
     private final CustomerVehicleFacade customerVehicleFacade;
-    private final JdbcTemplate jdbcTemplate;
+    private final AftersalesQueryMapper queryMapper;
+    private final PartCatalogQuery partCatalogQuery;
     private final OutboxWriter outboxWriter;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<AppointmentLookup> appointmentLookupProvider;
@@ -110,7 +112,8 @@ public class AftersalesService {
                              AftersalesInventoryService inventoryService, ReceivableFacade receivableFacade,
                              ApprovalFacade approvalFacade, ContractFacade contractFacade,
                              AuditService auditService, CustomerFacade customerFacade,
-                             CustomerVehicleFacade customerVehicleFacade, JdbcTemplate jdbcTemplate,
+                             CustomerVehicleFacade customerVehicleFacade,
+                             AftersalesQueryMapper queryMapper, PartCatalogQuery partCatalogQuery,
                              OutboxWriter outboxWriter, ObjectMapper objectMapper,
                              ObjectProvider<AppointmentLookup> appointmentLookupProvider,
                              @Value("${demo.aftersales.addendum-esign-threshold-cents:50000}")
@@ -126,7 +129,8 @@ public class AftersalesService {
         this.auditService = auditService;
         this.customerFacade = customerFacade;
         this.customerVehicleFacade = customerVehicleFacade;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
+        this.partCatalogQuery = partCatalogQuery;
         this.outboxWriter = outboxWriter;
         this.objectMapper = objectMapper;
         this.appointmentLookupProvider = appointmentLookupProvider;
@@ -174,16 +178,14 @@ public class AftersalesService {
                 : (request.plateNo() == null || request.plateNo().isBlank()
                 ? null : request.plateNo().trim());
         Long requestedCustomerId = appointment != null ? appointment.customerId() : request.customerId();
-        Map<String, Object> existingVehicle = jdbcTemplate.queryForList("""
-                SELECT id, customer_id FROM mst_customer_vehicle
-                WHERE tenant_id = ? AND vin = ?
-                """, current.tenantId(), vin).stream().findFirst().orElse(null);
+        com.ld.cardealer.master.domain.CustomerVehicle existingVehicle =
+                customerVehicleFacade.findByVin(current.tenantId(), vin);
         long customerId;
         long customerVehicleId;
         if (existingVehicle != null) {
-            customerVehicleId = ((Number) existingVehicle.get("id")).longValue();
+            customerVehicleId = existingVehicle.getId();
             customerId = requestedCustomerId != null
-                    ? requestedCustomerId : ((Number) existingVehicle.get("customer_id")).longValue();
+                    ? requestedCustomerId : existingVehicle.getCustomerId();
             customerFacade.requireCustomer(customerId);
         } else {
             if (requestedCustomerId == null) {
@@ -354,17 +356,13 @@ public class AftersalesService {
                 if (line.qty() <= 0) {
                     throw BizException.badRequest("Part quantity must be positive");
                 }
-                Map<String, Object> sku = jdbcTemplate.queryForMap("""
-                        SELECT k.sku_code, k.sku_name, k.retail_price_cents, p.brand_id
-                        FROM mst_part_sku k JOIN mst_part_spu p ON p.id = k.spu_id
-                        WHERE k.tenant_id = ? AND k.id = ?
-                        """, current.tenantId(), line.partSkuId());
-                long brandId = ((Number) sku.get("brand_id")).longValue();
-                Long authorized = jdbcTemplate.queryForObject("""
-                        SELECT COUNT(*) FROM sys_store_brand
-                        WHERE tenant_id = ? AND store_id = ? AND brand_id = ? AND status = 'ACTIVE'
-                        """, Long.class, current.tenantId(), current.currentStoreId(), brandId);
-                if (authorized == null || authorized == 0) {
+                PartCatalogQuery.PartSkuInfo sku = partCatalogQuery.partSku(
+                        current.tenantId(), line.partSkuId());
+                if (sku == null) {
+                    throw BizException.notFound("Part SKU not found: " + line.partSkuId());
+                }
+                if (!partCatalogQuery.isStoreAuthorizedForBrand(
+                        current.tenantId(), current.currentStoreId(), sku.brandId())) {
                     throw BizException.forbidden("Store is not authorized for this part brand");
                 }
                 AftWorkOrderPart part = new AftWorkOrderPart();
@@ -373,12 +371,12 @@ public class AftersalesService {
                 part.setStoreId(current.currentStoreId());
                 part.setWoId(wo.getId());
                 part.setPartSkuId(line.partSkuId());
-                part.setPartCode((String) sku.get("sku_code"));
-                part.setPartName((String) sku.get("sku_name"));
+                part.setPartCode(sku.skuCode());
+                part.setPartName(sku.skuName());
                 part.setReqQty(line.qty());
                 part.setIssuedQty(0);
                 part.setReturnedQty(0);
-                long salePrice = ((Number) sku.get("retail_price_cents")).longValue();
+                long salePrice = sku.retailPriceCents();
                 part.setSalePriceCents(salePrice);
                 part.setFifoCostTotalCents(0L);
                 part.setDiscountCents(0L);
@@ -457,11 +455,7 @@ public class AftersalesService {
                 workOrderMapper.selectList(new LambdaQueryWrapper<AftWorkOrder>()
                         .eq(AftWorkOrder::getOrigWoId, woId)
                         .orderByDesc(AftWorkOrder::getId)),
-                jdbcTemplate.queryForList("""
-                        SELECT * FROM aft_work_order_reversal
-                        WHERE tenant_id = ? AND store_id = ? AND wo_id = ?
-                        ORDER BY created_at DESC, id DESC
-                        """, current.tenantId(), current.currentStoreId(), woId));
+                queryMapper.listWorkOrderReversals(current.tenantId(), current.currentStoreId(), woId));
     }
 
     private List<AftWorkOrderLabor> listLabors(long woId) {
@@ -714,12 +708,10 @@ public class AftersalesService {
         }
         if (wo.getDiscountCents() != null && wo.getDiscountCents() > 0) {
             ApprovalFacade.ApprovalResult approval = approvalFacade.findByBiz("AFTER_DISCOUNT", woId);
-            boolean reversed = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM aft_work_order_reversal
-                    WHERE tenant_id = ? AND store_id = ? AND wo_id = ?
-                      AND status = 'COMPLETED' AND new_receivable_cents = ?
-                    """, Long.class, current.tenantId(), current.currentStoreId(), woId,
-                    wo.getLaborTotalCents() + wo.getPartTotalCents() - wo.getDiscountCents()) > 0;
+            Long completedReversals = queryMapper.countCompletedReversalsWithTotal(
+                    current.tenantId(), current.currentStoreId(), woId,
+                    wo.getLaborTotalCents() + wo.getPartTotalCents() - wo.getDiscountCents());
+            boolean reversed = completedReversals != null && completedReversals > 0;
             if ((approval == null || !approval.approved()) && !reversed) {
                 throw BizException.conflict("Discount approval must be approved before settlement");
             }

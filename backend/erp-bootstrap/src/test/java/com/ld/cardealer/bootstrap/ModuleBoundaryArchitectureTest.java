@@ -6,10 +6,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -22,6 +24,17 @@ class ModuleBoundaryArchitectureTest {
             "(?i)\\b(?:FROM|JOIN|INTO|UPDATE|DELETE\\s+FROM)\\s+([a-z][a-z0-9_]+)");
     private static final Pattern JDBC_SQL_CALL = Pattern.compile(
             "(?s)jdbcTemplate\\s*\\.\\s*(queryForList|queryForObject|queryForMap|query|update|execute)\\s*\\(\\s*(?:[a-zA-Z0-9_]+\\s*,\\s*)?(\"\"\"(.*?)\"\"\"|\"(?:[^\"\\\\]|\\\\.)*\")");
+    private static final Pattern SQL_ANNOTATION = Pattern.compile(
+            "(?s)@(?:Select|Update|Insert|Delete)\\s*\\(\\s*(\"\"\"(.*?)\"\"\"|\"(?:[^\"\\\\]|\\\\.)*\")");
+    private static final Pattern SQL_STRING_LITERAL = Pattern.compile(
+            "(?s)(\"\"\"(.*?)\"\"\"|\"(?:[^\"\\\\]|\\\\.)*\")");
+    private static final Pattern SQL_KEYWORD = Pattern.compile(
+            "(?i)(^|[\"\\s])(SELECT\\b[\\s\\S]*\\bFROM\\b|INSERT\\s+INTO|DELETE\\s+FROM)");
+    private static final Pattern SQL_UPDATE = Pattern.compile(
+            "(?i)(^|[\"\\s])UPDATE\\s+(?!PDI\\b|VEHICLE\\b|CERTIFICATE\\b|THIS\\b|TENANT\\b|RULE\\b)[a-z][a-z0-9_]*\\s+SET\\b");
+    private static final Pattern DOLLAR_PLACEHOLDER = Pattern.compile("\\$\\{[^}]+\\}");
+    private static final Set<String> JDBC_WHITELIST_MODULES = Set.of("erp-analytics", "erp-platform", "erp-infra");
+    private static final String JDBC_BASELINE_RESOURCE = "src/test/resources/persistence/jdbc-template-baseline.txt";
 
     private static final Map<String, String> MODULE_OWN_PREFIXES = Map.ofEntries(
             Map.entry("erp-aftersales", "aft_"),
@@ -46,49 +59,7 @@ class ModuleBoundaryArchitectureTest {
 
     private static final Set<String> LEGACY_CROSS_MODULE_READS = Set.of(
             // Explicit historical read-only SQL exceptions. Keep this set small and document additions in TD-003.
-            "erp-master:MasterController:crm_lead",
-            "erp-master:MasterCatalogService:aft_part_stock",
-            "erp-master:MasterCatalogService:aft_work_order_part",
-            "erp-master:MasterCatalogService:aft_work_order",
-            "erp-master:MasterCatalogService:sal_order",
-            "erp-master:MasterCatalogService:veh_vehicle_unit",
-            "erp-master:MasterCatalogService:mst_warehouse",
-            "erp-aftersales:AftersalesInventoryService:mst_part_sku",
-            "erp-aftersales:AftersalesInventoryService:mst_part_spu",
-            "erp-aftersales:AftersalesInventoryService:sys_store_brand",
-            "erp-aftersales:AftersalesPayableReferenceResolver:mst_supplier",
-            "erp-aftersales:AftersalesPurchaseService:mst_part_sku",
-            "erp-aftersales:AftersalesPurchaseService:mst_part_spu",
-            "erp-aftersales:AftersalesPurchaseService:mst_supplier",
-            "erp-aftersales:AftersalesPurchaseService:mst_warehouse",
-            "erp-aftersales:AftersalesPurchaseService:sys_store_brand",
-            "erp-aftersales:AftersalesReversalService:apr_instance",
-            "erp-aftersales:AftersalesReversalService:fin_receivable",
-            "erp-aftersales:AftersalesService:mst_customer_vehicle",
-            "erp-aftersales:AftersalesService:mst_part_sku",
-            "erp-aftersales:AftersalesService:mst_part_spu",
-            "erp-aftersales:AftersalesService:sys_store_brand",
-            "erp-aftersales:AftersalesStocktakeService:mst_part_sku",
-            "erp-aftersales:AftersalesStocktakeService:mst_warehouse",
-            "erp-aftersales:AftersalesTransferService:mst_warehouse",
-            "erp-approval:ApprovalFacade:sys_role",
-            "erp-approval:ApprovalFacade:sys_user",
-            "erp-approval:ApprovalFacade:sys_user_role",
-            "erp-approval:ApprovalRuleService:sys_role",
-            "erp-approval:ApprovalRuleService:sys_store",
-            "erp-approval:ApprovalRuleService:sys_user",
-            "erp-finance:InvoiceService:veh_purchase_order",
-            "erp-iam:IamManagementService:mst_brand",
-            "erp-iam:EmployeeResignedListener:sys_audit_log",
-            "erp-iam:AuthService:plt_tenant",
-            "erp-platform:PlatformTenantService:sys_store",
-            "erp-platform:PlatformTenantService:sys_user",
-            "erp-platform:SupportGrantService:sys_audit_log",
-            "erp-master:MasterCatalogService:mst_brand",
-            "erp-master:MasterCatalogService:mst_part_spu",
-            "erp-master:MasterCatalogService:mst_store_sku_price",
-            "erp-master:MasterCatalogService:mst_vehicle_spu",
-            "erp-master:MasterCatalogService:sys_store"
+            // All historical cross-module reads have been routed through Facade/erp-infra ports (2026-12-22).
     );
 
     @Test
@@ -117,8 +88,13 @@ class ModuleBoundaryArchitectureTest {
         Path analyticsRoot = findRepoFile("backend/erp-analytics/src/main/java");
         for (Path source : javaFiles(analyticsRoot)) {
             String code = Files.readString(source);
-            if (code.matches("(?s).*\\b(?:INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM)\\s+(?!ana_)[a-z][a-z0-9_]+.*")) {
-                violations.add("erp-analytics:" + source.getFileName() + ":unexpected DML on business tables");
+            Matcher dml = Pattern.compile("(?i)\\b(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+([a-z][a-z0-9_]+)")
+                    .matcher(code);
+            while (dml.find()) {
+                String table = dml.group(1).toLowerCase(Locale.ROOT);
+                if (isBusinessTable(table) && !table.startsWith("ana_")) {
+                    violations.add("erp-analytics:" + source.getFileName() + ":unexpected DML on business tables");
+                }
             }
         }
         assertThat(violations)
@@ -157,6 +133,148 @@ class ModuleBoundaryArchitectureTest {
         assertThat(violations)
                 .as("All JdbcTemplate SQL touching tenant tables must constrain tenant_id")
                 .isEmpty();
+    }
+
+    @Test
+    void businessModulesDoNotAddNewJdbcTemplateFiles() throws IOException {
+        Set<String> baseline = new TreeSet<>(Files.readAllLines(findRepoFile(JDBC_BASELINE_RESOURCE)).stream()
+                .map(String::trim).filter(line -> !line.isEmpty() && !line.startsWith("#")).toList());
+        Set<String> current = new TreeSet<>();
+        for (Path source : javaFiles(findRepoFile("backend"))) {
+            String rel = repoRelative(source);
+            if (!rel.contains("/src/main/") || !rel.startsWith("backend/")) {
+                continue;
+            }
+            String module = rel.split("/")[1];
+            if (JDBC_WHITELIST_MODULES.contains(module)) {
+                continue;
+            }
+            if (Files.readString(source).contains("JdbcTemplate")) {
+                current.add(rel);
+            }
+        }
+        Set<String> added = new TreeSet<>(current);
+        added.removeAll(baseline);
+        assertThat(added)
+                .as("New JdbcTemplate usage must go through MyBatis-Plus Mapper or an ADR-010 whitelist module")
+                .isEmpty();
+    }
+
+    @Test
+    void businessApplicationLayerDoesNotHoldSqlLiterals() throws IOException {
+        List<String> violations = new ArrayList<>();
+        for (String module : MODULE_OWN_PREFIXES.keySet()) {
+            Path applicationRoot = findRepoFile("backend/" + module + "/src/main/java");
+            for (Path source : javaFiles(applicationRoot)) {
+                String rel = repoRelative(source);
+                if (!rel.contains("/application/") || !rel.contains("/src/main/")) {
+                    continue;
+                }
+                String code = Files.readString(source);
+                Matcher matcher = SQL_STRING_LITERAL.matcher(code);
+                while (matcher.find()) {
+                    String literal = matcher.group();
+                    if (SQL_KEYWORD.matcher(literal).find() || SQL_UPDATE.matcher(literal).find()) {
+                        violations.add(rel + ":" + literal.substring(0, Math.min(60, literal.length())));
+                    }
+                }
+            }
+        }
+        assertThat(violations)
+                .as("SQL literals must live in infrastructure Mapper/query classes, not application services")
+                .isEmpty();
+    }
+
+    @Test
+    void mapperSqlRespectsModuleBoundaryAndTenantScope() throws IOException {
+        List<String> violations = new ArrayList<>();
+        for (Map.Entry<String, String> module : MODULE_OWN_PREFIXES.entrySet()) {
+            Path root = findRepoFile("backend/" + module.getKey() + "/src/main/java");
+            for (Path source : javaFiles(root)) {
+                String rel = repoRelative(source);
+                String className = source.getFileName().toString().replace(".java", "");
+                String code = Files.readString(source);
+                Matcher annotations = SQL_ANNOTATION.matcher(code);
+                while (annotations.find()) {
+                    String sql = annotations.group(2) != null ? annotations.group(2) : annotations.group(1);
+                    if (sql == null) {
+                        continue;
+                    }
+                    for (String table : tablesReferenced(sql)) {
+                        if (!isBusinessTable(table)) {
+                            continue;
+                        }
+                        if (table.startsWith(module.getValue()) || allowedTenantShared(module.getKey(), table)) {
+                            continue;
+                        }
+                        String key = module.getKey() + ":" + className + ":" + table;
+                        if (!LEGACY_CROSS_MODULE_READS.contains(key)) {
+                            violations.add(key + ":" + rel);
+                        }
+                    }
+                }
+            }
+        }
+        assertThat(violations)
+                .as("Mapper SQL must stay inside the owning module or a documented Facade/port")
+                .isEmpty();
+    }
+
+    @Test
+    void analyticsModuleUsesOnlyReadOnlyQueryExecutorForJdbc() throws IOException {
+        List<String> violations = new ArrayList<>();
+        for (Path source : javaFiles(findRepoFile("backend/erp-analytics/src/main/java"))) {
+            String code = Files.readString(source);
+            if (code.contains("JdbcTemplate") && !source.getFileName().toString().equals("AnalyticsQueryExecutor.java")) {
+                violations.add(source.getFileName().toString());
+            }
+            if (code.contains("jdbcTemplate.") && !source.getFileName().toString().equals("AnalyticsQueryExecutor.java")) {
+                violations.add(source.getFileName().toString() + ":direct-jdbcTemplate");
+            }
+        }
+        assertThat(violations)
+                .as("Only AnalyticsQueryExecutor may hold JdbcTemplate in erp-analytics")
+                .isEmpty();
+    }
+
+    @Test
+    void sqlAnnotationsAndMutableQueriesStayParameterized() throws IOException {
+        List<String> violations = new ArrayList<>();
+        for (Path source : javaFiles(findRepoFile("backend"))) {
+            String rel = repoRelative(source);
+            if (!rel.contains("/src/main/") || !rel.startsWith("backend/")) {
+                continue;
+            }
+            String code = Files.readString(source);
+            if (code.contains("@InterceptorIgnore")) {
+                violations.add(rel + ":InterceptorIgnore");
+            }
+            Matcher annotations = SQL_ANNOTATION.matcher(code);
+            while (annotations.find()) {
+                String sql = annotations.group(2) != null ? annotations.group(2) : annotations.group(1);
+                if (sql == null) {
+                    continue;
+                }
+                if (DOLLAR_PLACEHOLDER.matcher(sql).find()) {
+                    violations.add(rel + ":dollar-placeholder");
+                }
+                List<String> tables = tablesReferenced(sql).stream()
+                        .filter(this::isBusinessTable)
+                        .filter(table -> !PLATFORM_TABLES.contains(table))
+                        .toList();
+                if (!tables.isEmpty() && !sql.toLowerCase(Locale.ROOT).contains("tenant_id")) {
+                    violations.add(rel + ":" + tables + ":missing-tenant_id");
+                }
+            }
+        }
+        assertThat(violations)
+                .as("SQL must be parameterized and tenant-scoped; ${} and @InterceptorIgnore are forbidden")
+                .isEmpty();
+    }
+
+    private String repoRelative(Path source) {
+        Path root = findRepoFile("backend").getParent();
+        return root.relativize(source.toAbsolutePath()).toString().replace('\\', '/');
     }
 
     private boolean allowedTenantShared(String module, String table) {

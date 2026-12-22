@@ -95,6 +95,31 @@ public class AuditService {
                 current.userName(), current.actorType(), current.delegatedByUserId(), "NORMAL", null);
     }
 
+    public void recordSystem(String category, String action, String targetType, Long targetId,
+                             String bizNo, String vin, String summary, String result,
+                             String riskLevel, long tenantId, long storeId, long operatorId,
+                             String operatorName, String clientIp, String traceId,
+                             List<AuditFieldDiff> changedFields) {
+        String effectiveCategory = category == null || category.isBlank() ? "WRITE" : category;
+        String effectiveResult = result == null || result.isBlank() ? "SUCCESS" : result;
+        String resolvedRisk = resolveRiskLevel(effectiveCategory, action, riskLevel, effectiveResult);
+        String changedJson = AuditSanitizer.sanitizeChangedFields(objectMapper, changedFields);
+        jdbcTemplate.update("""
+                        INSERT INTO sys_audit_log
+                        (id, tenant_id, store_id, category, risk_level, operator_id, operator_name,
+                         action, target_type, target_id, biz_no, vin, summary, result,
+                         actor_type, delegated_by_user_id, client_ip, trace_id,
+                         changed_fields_json, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYSTEM', NULL, ?, ?, ?, ?)
+                        """,
+                IdWorker.getId(), tenantId, storeId, effectiveCategory, resolvedRisk, operatorId,
+                truncate(operatorName == null || operatorName.isBlank() ? "SYSTEM" : operatorName, 128),
+                truncate(action, 128), truncate(targetType, 64), targetId, truncate(bizNo, 64),
+                truncate(vin, 32), truncate(AuditSanitizer.sanitizeSummary(summary), 512),
+                effectiveResult, truncate(clientIp, 64), truncate(traceId, 64), changedJson,
+                LocalDateTime.now());
+    }
+
     public boolean canViewAuditLogs(TenantContext.CurrentUser current) {
         if (current == null) {
             return false;

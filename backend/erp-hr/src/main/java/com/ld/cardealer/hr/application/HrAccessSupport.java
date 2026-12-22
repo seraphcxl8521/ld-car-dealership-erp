@@ -4,6 +4,8 @@ import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.stereotype.Component;
 
+import java.util.function.Supplier;
+
 @Component
 public class HrAccessSupport {
 
@@ -45,5 +47,17 @@ public class HrAccessSupport {
 
     public boolean isEmployeeSelf(TenantContext.CurrentUser current) {
         return current.hasSelfScope() && !current.hasAnyRole("GROUP_ADMIN", "HR_ADMIN", "STORE_HR", "STORE_GM");
+    }
+
+    public <T> T withAllTenantScope(TenantContext.CurrentUser current, Supplier<T> action) {
+        TenantContext.set(new TenantContext.CurrentUser(
+                current.tenantId(), current.userId(), current.userName(), current.currentStoreId(),
+                current.roleCodes(), "ALL_TENANT", current.actorType(), current.delegatedByUserId(),
+                current.permittedStoreIds(), current.hasAllStores()));
+        try {
+            return action.get();
+        } finally {
+            TenantContext.set(current);
+        }
     }
 }

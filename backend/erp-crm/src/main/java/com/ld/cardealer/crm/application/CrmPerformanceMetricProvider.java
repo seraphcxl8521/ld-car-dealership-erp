@@ -1,7 +1,7 @@
 package com.ld.cardealer.crm.application;
 
 import com.ld.cardealer.infra.port.PerformanceMetricProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.ld.cardealer.crm.infrastructure.CrmQueryMapper;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -18,10 +18,10 @@ public class CrmPerformanceMetricProvider implements PerformanceMetricProvider {
             MetricCode.CRM_CARE_ON_TIME_RATE
     );
 
-    private final JdbcTemplate jdbcTemplate;
+    private final CrmQueryMapper queryMapper;
 
-    public CrmPerformanceMetricProvider(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public CrmPerformanceMetricProvider(CrmQueryMapper queryMapper) {
+        this.queryMapper = queryMapper;
     }
 
     @Override
@@ -39,34 +39,13 @@ public class CrmPerformanceMetricProvider implements PerformanceMetricProvider {
         }
         LocalDate start = query.periodStart();
         LocalDate end = query.periodEnd();
-        Long leadTotal = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM crm_lead
-                WHERE tenant_id = ? AND owner_user_id = ?
-                  AND created_at >= ? AND created_at < ?
-                """, Long.class, query.tenantId(), query.userId(),
+        Long leadTotal = queryMapper.countLeads(query.tenantId(), query.userId(),
                 start.atStartOfDay(), end.plusDays(1).atStartOfDay());
-        Long leadOrdered = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM crm_lead
-                WHERE tenant_id = ? AND owner_user_id = ? AND status = 'ORDERED'
-                  AND created_at >= ? AND created_at < ?
-                """, Long.class, query.tenantId(), query.userId(),
+        Long leadOrdered = queryMapper.countOrderedLeads(query.tenantId(), query.userId(),
                 start.atStartOfDay(), end.plusDays(1).atStartOfDay());
-        Long careDue = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM crm_care_task
-                WHERE tenant_id = ? AND assignee_user_id = ?
-                  AND due_date >= ? AND due_date <= ?
-                """, Long.class, query.tenantId(), query.userId(), start, end);
-        Long careCompleted = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM crm_care_task
-                WHERE tenant_id = ? AND assignee_user_id = ?
-                  AND due_date >= ? AND due_date <= ? AND status = 'COMPLETED'
-                  AND completed_at IS NOT NULL
-                  AND CAST(completed_at AS DATE) <= due_date
-                """, Long.class, query.tenantId(), query.userId(), start, end);
+        Long careDue = queryMapper.countCareTasks(query.tenantId(), query.userId(), start, end);
+        Long careCompleted = queryMapper.countCompletedCareTasksOnTime(query.tenantId(),
+                query.userId(), start, end);
         long totalLeads = leadTotal == null ? 0L : leadTotal;
         long orderedLeads = leadOrdered == null ? 0L : leadOrdered;
         long dueTasks = careDue == null ? 0L : careDue;

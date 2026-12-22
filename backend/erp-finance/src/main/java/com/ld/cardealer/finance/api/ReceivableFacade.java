@@ -64,6 +64,10 @@ public class ReceivableFacade {
         return ar;
     }
 
+    public void close(long tenantId, long storeId, long arId) {
+        receivableMapper.closeById(tenantId, storeId, arId);
+    }
+
     public boolean isPaid(long tenantId, long storeId, long orderId) {
         Long count = receivableMapper.selectCount(new LambdaQueryWrapper<Receivable>()
                 .eq(Receivable::getBizType, "VEHICLE_SALES")

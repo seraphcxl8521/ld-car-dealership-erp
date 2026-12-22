@@ -9,11 +9,11 @@ import com.ld.cardealer.hr.domain.HrEmployee;
 import com.ld.cardealer.hr.infrastructure.HrAttendanceDailyMapper;
 import com.ld.cardealer.hr.infrastructure.HrAttendancePeriodLockMapper;
 import com.ld.cardealer.hr.infrastructure.HrEmployeeMapper;
+import com.ld.cardealer.hr.infrastructure.HrQueryMapper;
 import com.ld.cardealer.hr.integration.ExternalHrProvider;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.tenant.TenantContext;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,20 +55,20 @@ public class HrAttendanceService {
     private final HrEmployeeMapper employeeMapper;
     private final AuditService auditService;
     private final HrAccessSupport accessSupport;
-    private final JdbcTemplate jdbcTemplate;
+    private final HrQueryMapper queryMapper;
 
     public HrAttendanceService(HrAttendanceDailyMapper attendanceMapper,
                                HrAttendancePeriodLockMapper lockMapper,
                                HrEmployeeMapper employeeMapper,
                                AuditService auditService,
                                HrAccessSupport accessSupport,
-                               JdbcTemplate jdbcTemplate) {
+                               HrQueryMapper queryMapper) {
         this.attendanceMapper = attendanceMapper;
         this.lockMapper = lockMapper;
         this.employeeMapper = employeeMapper;
         this.auditService = auditService;
         this.accessSupport = accessSupport;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
     }
 
     public List<HrAttendanceDaily> list(AttendanceQuery query) {
@@ -109,12 +109,11 @@ public class HrAttendanceService {
 
     public HrAttendanceDaily detail(long id) {
         TenantContext.CurrentUser current = TenantContext.require();
-        HrAttendanceDaily record = attendanceMapper.selectById(id);
+        HrAttendanceDaily record = accessSupport.withAllTenantScope(current,
+                () -> attendanceMapper.selectById(id));
         if (record == null) {
             if (accessSupport.isEmployeeSelf(current)
-                    && jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM hr_attendance_daily WHERE tenant_id = ? AND id = ?
-                    """, Long.class, current.tenantId(), id) > 0) {
+                    && queryMapper.countAttendance(current.tenantId(), id) > 0) {
                 auditService.record("SENSITIVE_READ", "HR_ACCESS_DENIED", "HR_ATTENDANCE_DAILY", id,
                         null, null, "Employee attempted to read another employee attendance", "FAIL");
             }
