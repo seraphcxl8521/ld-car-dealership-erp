@@ -32,6 +32,7 @@ const router = useRouter()
 const tenants = ref<TenantRow[]>([])
 const plans = ref<PlanRow[]>([])
 const creating = ref(false)
+const demoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 const form = reactive({
   tenantCode: '',
   tenantName: '',
@@ -44,7 +45,7 @@ const form = reactive({
   firstStoreCode: 'S1',
   firstStoreName: '首店',
   adminUsername: '',
-  adminPassword: 'demo1234',
+  adminPassword: demoMode ? 'demo1234' : '',
   adminRealName: '',
 })
 

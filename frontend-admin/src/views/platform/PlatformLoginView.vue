@@ -8,7 +8,11 @@ import ThemeToggle from '../../components/ThemeToggle.vue'
 const router = useRouter()
 const session = usePlatformSessionStore()
 const loading = ref(false)
-const form = reactive({ username: 'platform-admin', password: 'demo1234' })
+const demoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+const form = reactive({
+  username: demoMode ? 'platform-admin' : '',
+  password: demoMode ? 'demo1234' : '',
+})
 
 async function submit() {
   if (!form.username.trim() || !form.password) {
@@ -43,7 +47,7 @@ async function submit() {
         </el-form-item>
         <el-button type="primary" native-type="submit" :loading="loading" class="submit">登录</el-button>
       </el-form>
-      <p class="hint">Demo 平台账号：platform-admin / {{ form.password }}</p>
+      <p v-if="demoMode" class="hint">Demo 平台账号：platform-admin / {{ form.password }}</p>
       <router-link class="back" to="/login">返回租户登录</router-link>
     </div>
   </div>

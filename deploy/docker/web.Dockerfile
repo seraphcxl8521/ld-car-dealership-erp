@@ -8,6 +8,8 @@ COPY frontend-admin/package.json frontend-admin/pnpm-lock.yaml frontend-admin/pn
 RUN pnpm install --frozen-lockfile
 
 COPY frontend-admin/ ./
+ARG VITE_DEMO_MODE=false
+ENV VITE_DEMO_MODE=${VITE_DEMO_MODE}
 RUN pnpm build
 
 FROM nginx:1.27-alpine AS runtime

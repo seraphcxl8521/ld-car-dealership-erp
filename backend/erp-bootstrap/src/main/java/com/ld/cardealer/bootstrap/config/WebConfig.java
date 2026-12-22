@@ -2,20 +2,30 @@ package com.ld.cardealer.bootstrap.config;
 
 import com.ld.cardealer.iam.api.AuthInterceptor;
 import com.ld.cardealer.infra.web.ApiRateLimitInterceptor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import java.util.Arrays;
 
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
     private final ApiRateLimitInterceptor apiRateLimitInterceptor;
+    private final String[] allowedOrigins;
 
-    public WebConfig(AuthInterceptor authInterceptor, ApiRateLimitInterceptor apiRateLimitInterceptor) {
+    public WebConfig(AuthInterceptor authInterceptor, ApiRateLimitInterceptor apiRateLimitInterceptor,
+                     @Value("${erp.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}")
+                     String allowedOrigins) {
         this.authInterceptor = authInterceptor;
         this.apiRateLimitInterceptor = apiRateLimitInterceptor;
+        this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toArray(String[]::new);
     }
 
     @Override
@@ -30,7 +40,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")
-                .allowedOrigins("http://localhost:5173", "http://127.0.0.1:5173")
+                .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("Authorization", "Content-Type", "X-Store-Id", "Idempotency-Key", "X-Trace-Id")
                 .exposedHeaders("X-Trace-Id", "Retry-After");
