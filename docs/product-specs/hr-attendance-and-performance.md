@@ -56,7 +56,7 @@
 3. **人工修正保护与考勤月度锁定（`hr_attendance_period_lock`）**：
    - HR 可在考勤月份未锁定时人工修正某员工单日考勤，必填修正原因；系统保留外部原始结果快照、标记 `adjust_status = MANUALLY_ADJUSTED` 并记录操作审计。
    - 被标记为 `MANUALLY_ADJUSTED` 的记录，**后续外部自动或手动重跑同步时默认跳过覆盖**（在同步日志中计入跳过数）。
-   - 按 `(tenant_id, store_id, year_month)` 管理月度考勤锁（`OPEN` / `LOCKED`）：锁定后禁止外部同步写入与 HR 直接修改；确需补改时须由 `HR_ADMIN` 或 `STORE_GM` 执行解锁（必填原因并写入审计日志）。
+   - 按 `(tenant_id, store_id, period_month)` 管理月度考勤锁（`OPEN` / `LOCKED`）：锁定后禁止外部同步写入与 HR 直接修改；确需补改时须由 `HR_ADMIN` 或 `STORE_GM` 执行解锁（必填原因并写入审计日志）。
 
 ### 3.3 混合绩效考核体系
 1. **考核方案（`hr_perf_plan` + `hr_perf_plan_item`）**：

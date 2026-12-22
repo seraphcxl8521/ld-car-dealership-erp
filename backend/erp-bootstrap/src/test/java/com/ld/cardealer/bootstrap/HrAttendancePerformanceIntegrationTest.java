@@ -180,7 +180,7 @@ class HrAttendancePerformanceIntegrationTest {
         String storehr = login(1001, "storehr-a1");
         String gm = login(1001, "gm-a1");
 
-        jdbcTemplate.update("DELETE FROM hr_attendance_period_lock WHERE tenant_id = 1001 AND store_id = 1101 AND year_month = '2026-11'");
+        jdbcTemplate.update("DELETE FROM hr_attendance_period_lock WHERE tenant_id = 1001 AND store_id = 1101 AND period_month = '2026-11'");
         jdbcTemplate.update("""
                 INSERT INTO hr_attendance_daily
                 (id, tenant_id, store_id, department_id, employee_id, work_date, attendance_status,
