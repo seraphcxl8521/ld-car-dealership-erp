@@ -8,8 +8,8 @@ import com.ld.cardealer.finance.domain.InvoiceRecord;
 import com.ld.cardealer.finance.infrastructure.InvoiceRecordMapper;
 import com.ld.cardealer.finance.api.PayableReferenceResolver;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.port.VehiclePurchaseQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,19 +44,20 @@ public class InvoiceService {
     private final InvoiceRecordMapper invoiceRecordMapper;
     private final List<TaxInvoiceProvider> providers;
     private final Map<String, InvoiceSource> sources;
-    private final JdbcTemplate jdbcTemplate;
+    private final VehiclePurchaseQuery vehiclePurchaseQuery;
     private final AuditService auditService;
     private final FinancePeriodGuard financePeriodGuard;
     private final PayableReferenceResolver referenceResolver;
 
     public InvoiceService(InvoiceRecordMapper invoiceRecordMapper, List<TaxInvoiceProvider> providers,
-                          List<InvoiceSource> sources, JdbcTemplate jdbcTemplate, AuditService auditService,
+                          List<InvoiceSource> sources, VehiclePurchaseQuery vehiclePurchaseQuery,
+                          AuditService auditService,
                           FinancePeriodGuard financePeriodGuard,
                           PayableReferenceResolver referenceResolver) {
         this.invoiceRecordMapper = invoiceRecordMapper;
         this.providers = providers;
         this.sources = sources.stream().collect(Collectors.toMap(InvoiceSource::bizType, Function.identity()));
-        this.jdbcTemplate = jdbcTemplate;
+        this.vehiclePurchaseQuery = vehiclePurchaseQuery;
         this.auditService = auditService;
         this.financePeriodGuard = financePeriodGuard;
         this.referenceResolver = referenceResolver;
@@ -342,10 +343,7 @@ public class InvoiceService {
         Long receiptStoreId = referenceResolver.findStoreId(current.tenantId(), request.bizId());
         if (receiptStoreId == null && ("VEHICLE_PURCHASE_RECEIPT".equals(request.bizType())
                 || "VEHICLE_PURCHASE".equals(request.bizType()))) {
-            List<Long> stores = jdbcTemplate.queryForList("""
-                    SELECT store_id FROM veh_purchase_order WHERE tenant_id = ? AND id = ?
-                    """, Long.class, current.tenantId(), request.bizId());
-            receiptStoreId = stores.isEmpty() ? null : stores.getFirst();
+            receiptStoreId = vehiclePurchaseQuery.findStoreId(current.tenantId(), request.bizId());
         }
         if (receiptStoreId == null) {
             throw BizException.notFound("Purchase receipt not found");

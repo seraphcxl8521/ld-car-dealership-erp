@@ -1,29 +1,27 @@
 package com.ld.cardealer.sales.application;
 
 import com.ld.cardealer.infra.port.SalesDealQuery;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.ld.cardealer.sales.infrastructure.SalesOrderMapper;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class SalesDealQueryAdapter implements SalesDealQuery {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final SalesOrderMapper salesOrderMapper;
 
-    public SalesDealQueryAdapter(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public SalesDealQueryAdapter(SalesOrderMapper salesOrderMapper) {
+        this.salesOrderMapper = salesOrderMapper;
     }
 
     @Override
     public boolean hasDeliveredDeal(long tenantId, long customerId, long excludeStoreId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM sal_order
-                WHERE tenant_id = ? AND customer_id = ? AND status = 'DELIVERED'
-                  AND store_id <> ?
-                """, Long.class, tenantId, customerId, excludeStoreId);
+        Long count = salesOrderMapper.countDeliveredDealsAtOtherStores(
+                tenantId, customerId, excludeStoreId);
         return count != null && count > 0;
     }
 
@@ -33,31 +31,28 @@ public class SalesDealQueryAdapter implements SalesDealQuery {
         if (storeIds == null || storeIds.isEmpty()) {
             return List.of();
         }
-        String placeholders = String.join(",", storeIds.stream().map(id -> "?").toList());
-        StringBuilder sql = new StringBuilder("""
-                SELECT id, store_id, source_channel_id, source_campaign_id, customer_id, delivered_at
-                FROM sal_order
-                WHERE tenant_id = ? AND status = 'DELIVERED' AND store_id IN (%s)
-                """.formatted(placeholders));
-        java.util.List<Object> args = new java.util.ArrayList<>();
-        args.add(tenantId);
-        args.addAll(storeIds);
-        if (from != null) {
-            sql.append(" AND delivered_at >= ?");
-            args.add(from.atStartOfDay());
+        List<Map<String, Object>> rows = salesOrderMapper.findDeliveredAttributions(
+                tenantId, storeIds, from == null ? null : from.atStartOfDay(),
+                to == null ? null : to.plusDays(1).atStartOfDay());
+        return rows.stream().map(row -> new DealAttribution(
+                ((Number) row.get("id")).longValue(),
+                ((Number) row.get("store_id")).longValue(),
+                row.get("source_channel_id") == null ? null
+                        : ((Number) row.get("source_channel_id")).longValue(),
+                row.get("source_campaign_id") == null ? null
+                        : ((Number) row.get("source_campaign_id")).longValue(),
+                ((Number) row.get("customer_id")).longValue(),
+                row.get("delivered_at") == null ? null
+                        : toDateTime(row.get("delivered_at")))).toList();
+    }
+
+    private LocalDateTime toDateTime(Object value) {
+        if (value instanceof java.sql.Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
         }
-        if (to != null) {
-            sql.append(" AND delivered_at < ?");
-            args.add(to.plusDays(1).atStartOfDay());
+        if (value instanceof LocalDateTime dateTime) {
+            return dateTime;
         }
-        sql.append(" ORDER BY id");
-        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> new DealAttribution(
-                rs.getLong("id"),
-                rs.getLong("store_id"),
-                rs.getObject("source_channel_id", Long.class),
-                rs.getObject("source_campaign_id", Long.class),
-                rs.getLong("customer_id"),
-                rs.getTimestamp("delivered_at") == null ? null
-                        : rs.getTimestamp("delivered_at").toLocalDateTime()), args.toArray());
+        return LocalDateTime.parse(String.valueOf(value).replace(' ', 'T'));
     }
 }

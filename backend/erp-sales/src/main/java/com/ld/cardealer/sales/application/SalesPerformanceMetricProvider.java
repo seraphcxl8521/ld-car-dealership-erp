@@ -1,7 +1,7 @@
 package com.ld.cardealer.sales.application;
 
 import com.ld.cardealer.infra.port.PerformanceMetricProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.ld.cardealer.sales.infrastructure.SalesOrderMapper;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -18,10 +18,10 @@ public class SalesPerformanceMetricProvider implements PerformanceMetricProvider
             MetricCode.SALES_LOAN_PENETRATION
     );
 
-    private final JdbcTemplate jdbcTemplate;
+    private final SalesOrderMapper salesOrderMapper;
 
-    public SalesPerformanceMetricProvider(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public SalesPerformanceMetricProvider(SalesOrderMapper salesOrderMapper) {
+        this.salesOrderMapper = salesOrderMapper;
     }
 
     @Override
@@ -37,27 +37,11 @@ public class SalesPerformanceMetricProvider implements PerformanceMetricProvider
                     .map(code -> MetricValue.zero(code, "未绑定系统账号"))
                     .toList();
         }
-        Long deliveredCount = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM sal_order
-                WHERE tenant_id = ? AND sales_consultant_id = ? AND status = 'DELIVERED'
-                  AND delivered_at >= ? AND delivered_at < ?
-                """, Long.class, query.tenantId(), query.userId(),
+        Long deliveredCount = salesOrderMapper.countDelivered(query.tenantId(), query.userId(),
                 query.periodStart().atStartOfDay(), query.periodEnd().plusDays(1).atStartOfDay());
-        Long deliveredAmount = jdbcTemplate.queryForObject("""
-                SELECT COALESCE(SUM(vehicle_sale_price_cents), 0)
-                FROM sal_order
-                WHERE tenant_id = ? AND sales_consultant_id = ? AND status = 'DELIVERED'
-                  AND delivered_at >= ? AND delivered_at < ?
-                """, Long.class, query.tenantId(), query.userId(),
+        Long deliveredAmount = salesOrderMapper.sumDeliveredAmount(query.tenantId(), query.userId(),
                 query.periodStart().atStartOfDay(), query.periodEnd().plusDays(1).atStartOfDay());
-        Long financeCount = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM sal_order
-                WHERE tenant_id = ? AND sales_consultant_id = ? AND status = 'DELIVERED'
-                  AND payment_method = 'FINANCE'
-                  AND delivered_at >= ? AND delivered_at < ?
-                """, Long.class, query.tenantId(), query.userId(),
+        Long financeCount = salesOrderMapper.countFinanceDelivered(query.tenantId(), query.userId(),
                 query.periodStart().atStartOfDay(), query.periodEnd().plusDays(1).atStartOfDay());
         long count = deliveredCount == null ? 0L : deliveredCount;
         long amount = deliveredAmount == null ? 0L : deliveredAmount;

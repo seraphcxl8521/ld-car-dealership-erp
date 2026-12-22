@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)）。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)；2026-12-22 定稿持久层写法与 SQL 边界，见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -66,7 +66,7 @@ flowchart TB
 | 层级 | 选型 | 说明 |
 | --- | --- | --- |
 | 后端语言与框架 | Java 21 + Spring Boot 3.x | 虚拟线程友好、LTS 长期支持 |
-| 持久层与迁移 | MyBatis-Plus + Flyway + MapStruct | MyBatis-Plus 负责租户与数据权限拦截；Flyway 管理 SQL 版本迁移 |
+| 持久层与迁移 | MyBatis-Plus + Flyway + MapStruct | MyBatis-Plus 为默认持久层并负责租户与数据权限拦截；`JdbcTemplate` 仅在白名单模块保留；Flyway 管理 SQL 版本迁移（见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)） |
 | 主数据库 | MySQL 8.0（生产起步：`ECS-Data` Docker MySQL 8.0 + OSS 全量/Binlog 备份；后续可平迁 RDS） | 共享库共享表多租户，InnoDB 强事务 |
 | 缓存与锁 | Redis 7.x（生产起步：`ECS-Data` Docker Redis 7.x；后续可平迁 Tair） | Token/黑名单、权限缓存、分布式锁（防车源/配件超卖）、Lua 限流 |
 | 对象存储 | S3 兼容（本地 MinIO / 生产阿里云 OSS） | 私有桶存环检照、合同、证件（客户端 STS 直传）及数据库备份/审计 WORM 归档 |
@@ -164,9 +164,10 @@ flowchart TD
 4. **电子签章合同与文件归档边界**：`erp-integration` 可单向依赖 `erp-master`，仅通过 `FileObjectFacade` 登记/读取签章 PDF 到 `mst_file_object`；`ext_esign_contract.signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；`erp-master` 不得反向依赖 `erp-integration`。销售与售后各自保留业务状态机，电签状态是子状态，不替代销售订单或维保工单状态。
 5. **CRM 当前实现边界**：`erp-sales` 通过 `CrmLeadFacade` 单向调用 `erp-crm` 固化成交归因；`erp-crm` 暂通过内部 `CrmMessageProvider` SPI 发送消息，不新增 `erp-integration` 模块。交车与离厂事实先写 `sys_outbox_event`，由 `erp-crm` 幂等消费；整车合格证移交通过 `CertificateHandedOverEvent` 领域事件回填 `sal_delivery_record`，`erp-vehicle` 不反向写销售表。
 6. **CRM 跨模块端口**：`erp-aftersales` 不依赖 `erp-crm`，预约校验与到店回填通过 `erp-infra` 的 `AppointmentLookup` 端口，由 `erp-crm` 实现；CRM 派发/分配顾问时通过 `erp-infra` 的 `StoreStaffQuery` 端口读取 IAM 提供的门店活跃员工与门店列表；CRM 的撞单已成交判断与 ROI 成交汇总通过 `erp-infra` 的 `SalesDealQuery` 端口读取销售事实；CRM 读取整车动力类型/品牌通过 `CrmReferenceQuery` 端口由 `erp-master` 实现；定时扫描活跃租户通过 `ActiveTenantQuery` 端口由 `erp-platform` 实现。`erp-crm` 不直接查 IAM/销售/主数据/平台表，也不在 Maven 中新增对 `erp-iam`/`erp-sales`/`erp-platform` 的依赖。
-7. **数据分析只读例外条款（ADR-008）**：`erp-analytics` 是独立的 CQRS 只读分析模块，**只依赖 `erp-common` 与 `erp-infra`**，不依赖任何业务写模块，任何业务模块也不得反向依赖 `erp-analytics`。作为显式架构例外，`erp-analytics` 的只读查询可通过 `AnalyticsQueryExecutor` / Mapper 对业务表执行只读 `SELECT` 聚合与下钻，但必须满足：① 非 `ana_*` 表禁止任何 `INSERT/UPDATE/DELETE`（架构守卫测试强制）；② 所有查询显式绑定 `TenantContext` 与声明式数据权限范围，禁止 `@InterceptorIgnore(tenantId = true)`；③ 仅允许对自身 `ana_*` 轻汇总表写入，用于定时汇总与事件增量重算；④ 业务表字段变更须同步回归 `Phase3BDataAnalyticsIntegrationTest`。缓存 Key 必须包含 `ana:{tenantId}:{scopeType}:{scopeHash}:{costFlag}:{metricCode}:{queryHash}`，底价/毛利字段按 `vehicle:cost:view` 角色裁剪，销售顾问经营分析强制 `SELF`。
+7. **数据分析只读例外条款（ADR-008、ADR-010）**：`erp-analytics` 是独立的 CQRS 只读分析模块，**只依赖 `erp-common` 与 `erp-infra`**，不依赖任何业务写模块，任何业务模块也不得反向依赖 `erp-analytics`。作为显式架构例外，`erp-analytics` 的只读查询可通过 `AnalyticsQueryExecutor` / Mapper 对业务表执行只读 `SELECT` 聚合与下钻，但必须满足：① 非 `ana_*` 表禁止任何 `INSERT/UPDATE/DELETE`（架构守卫测试强制）；② 走 MyBatis Mapper 的查询由 `TenantLineInnerInterceptor` 与 `DataPermissionInterceptor` 保护，走 `AnalyticsQueryExecutor` 的 `JdbcTemplate` 只读查询由分析层显式绑定 `tenant_id` 与 `AnalyticsSupport.Scope` 范围，禁止 `@InterceptorIgnore(tenantId = true)`；③ 仅允许对自身 `ana_*` 轻汇总表写入，统一走 `AnalyticsReadModelMapper` 的幂等 `UPSERT`；④ 业务表字段变更须同步回归 `Phase3BDataAnalyticsIntegrationTest`。缓存 Key 必须包含 `ana:{tenantId}:{scopeType}:{scopeHash}:{costFlag}:{metricCode}:{queryHash}`，底价/毛利字段按 `vehicle:cost:view` 角色裁剪，销售顾问经营分析强制 `SELF`。
 8. **人力组织与绩效边界（ADR-009）**：`erp-hr` 仅依赖 `erp-common`、`erp-infra` 与 `erp-approval`，禁止直连 `erp-sales`、`erp-aftersales`、`erp-crm`、`erp-iam` 数据库表或产生循环依赖。员工绩效的业务量化自动取数通过 `erp-infra` 的 `PerformanceMetricProvider` 只读 SPI 端口由各业务域各自实现；员工离职通过 `EmployeeResignedEvent` 通知 `erp-iam` 禁用关联账号并秒级踢下线，绝不覆盖本地业务角色。
-9. **权限与组织边界（一期口径）**：一期以内置角色模板（`sys_role` + `sys_user_role`）为主，`REGION` 大区数据范围由 `erp-iam` 的授权门店集合（`sys_user_role.scope_store_id` → `StoreAccessService.permittedStores`）核算；`hr_department` 仅归 `erp-hr` 人事组织，不参与权限核算。`sys_role_permission` 动态权限码与重型 `sys_org_unit` 组织树归入二期。历史 `JdbcTemplate` 遗留查询受 `ModuleBoundaryArchitectureTest` 架构守卫静态测试约束，业务模块不得新增对非本模块表前缀的直接 SQL，且涉及租户表的查询必须显式带 `tenant_id` 约束。
+9. **持久层与 SQL 边界（ADR-010）**：业务模块的实体读写统一走 MyBatis-Plus Mapper；`JdbcTemplate` 只在 `erp-analytics`（只读聚合）、`erp-platform`（平台表）与 `erp-infra`（基础设施）白名单模块保留，业务模块存量 `JdbcTemplate` 已全部清零（基线文件为空）。所有 SQL 值必须参数化，禁止拼接数值/输入与 `${}`；`erp-analytics` 的 Service 不得直接注入 `JdbcTemplate`，SQL 文本统一放在 `analytics/infrastructure` 的查询类或 Mapper，`ana_*` 写入统一走 `AnalyticsReadModelMapper`。守卫由 `ModuleBoundaryArchitectureTest` 持续检查应用层 SQL 字面量、Mapper 跨模块访问、租户谓词与 `@InterceptorIgnore`。
+10. **权限与组织边界（一期口径）**：一期以内置角色模板（`sys_role` + `sys_user_role`）为主，`REGION` 大区数据范围由 `erp-iam` 的授权门店集合（`sys_user_role.scope_store_id` → `StoreAccessService.permittedStores`）核算；`hr_department` 仅归 `erp-hr` 人事组织，不参与权限核算。`sys_role_permission` 动态权限码与重型 `sys_org_unit` 组织树归入二期。
 
 ## 4. 数据归属、多租户隔离与一致性
 
@@ -184,7 +185,7 @@ flowchart TD
 
 ### 4.2 强隔离实现机制
 - **请求上下文**：网关/拦截器从已校验的 Token 中提取 `tenant_id`、`user_id`、`current_store_id` 与数据权限范围（`ALL_TENANT` / `REGION` / `STORE` / `SELF`），写入 `TenantContext`（请求结束必须清理）。严禁信任前端请求体/URL 参数中传入的 `tenant_id`。
-- **ORM 自动注入**：MyBatis-Plus `TenantLineInnerInterceptor` 对所有租户表自动拼接 `tenant_id = ?`；`DataPermissionInterceptor` 按声明式元数据生成范围过滤：`store_id IN (...)`、`owner_id = ?`，或协作单据的双门店放行条件。
+- **ORM 自动注入**：MyBatis-Plus `TenantLineInnerInterceptor` 对所有租户表自动拼接 `tenant_id = ?`；`DataPermissionInterceptor` 按声明式元数据生成范围过滤：`store_id IN (...)`、`owner_id = ?`，或协作单据的双门店放行条件。上述拦截器只对 MyBatis 语句生效；`JdbcTemplate` 查询不经过拦截器，按 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md) 仅限白名单模块并显式绑定 `tenant_id` 与数据权限范围。
 - **数据权限声明式元数据（ADR-007 O-2）**：
   - 单店单据按 `store_id` 过滤；整车/配件调拨单按 `from_store_id` / `to_store_id` 放行；整车/配件采购单按 `store_id` / `target_store_id` 放行；
   - 明细表通过父单据 `EXISTS` 继承可见性：`veh_purchase_order_item.po_id` → `veh_purchase_order`、`aft_part_purchase_order_item.po_id` → `aft_part_purchase_order`、`veh_transfer_order_item.transfer_order_id` → `veh_transfer_order`；不改变明细表结构；
@@ -271,6 +272,7 @@ ld-car-dealership-erp/
   - [ADR-007: 领域本体模型（Domain Ontology）与 AI Agent 语义层演进基线](docs/design-docs/007-domain-ontology-and-agent-readiness.md)
   - [ADR-008: 数据分析模块（`erp-analytics`）与轻读模型架构](docs/design-docs/008-data-analytics-and-read-model.md)
   - [ADR-009: 人力组织、外部考勤同步与员工绩效模块（`erp-hr`）架构](docs/design-docs/009-hr-org-attendance-and-performance.md)
+  - [ADR-010: 持久层写法与 SQL 边界](docs/design-docs/010-persistence-and-sql-boundaries.md)
 
 ## 更新规则
 

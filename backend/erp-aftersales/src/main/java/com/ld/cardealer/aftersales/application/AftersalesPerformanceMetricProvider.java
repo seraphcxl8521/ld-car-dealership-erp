@@ -1,7 +1,7 @@
 package com.ld.cardealer.aftersales.application;
 
 import com.ld.cardealer.infra.port.PerformanceMetricProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -18,10 +18,10 @@ public class AftersalesPerformanceMetricProvider implements PerformanceMetricPro
             MetricCode.AFTERSALES_REWORK_RATE
     );
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AftersalesQueryMapper queryMapper;
 
-    public AftersalesPerformanceMetricProvider(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public AftersalesPerformanceMetricProvider(AftersalesQueryMapper queryMapper) {
+        this.queryMapper = queryMapper;
     }
 
     @Override
@@ -37,27 +37,11 @@ public class AftersalesPerformanceMetricProvider implements PerformanceMetricPro
                     .map(code -> MetricValue.zero(code, "未绑定系统账号"))
                     .toList();
         }
-        Long completed = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM aft_work_order
-                WHERE tenant_id = ? AND service_advisor_id = ? AND status IN ('SETTLED', 'CLOSED')
-                  AND COALESCE(closed_at, settled_at) >= ? AND COALESCE(closed_at, settled_at) < ?
-                """, Long.class, query.tenantId(), query.userId(),
+        Long completed = queryMapper.countCompletedWorkOrders(query.tenantId(), query.userId(),
                 query.periodStart().atStartOfDay(), query.periodEnd().plusDays(1).atStartOfDay());
-        Long revenue = jdbcTemplate.queryForObject("""
-                SELECT COALESCE(SUM(receivable_total_cents), 0)
-                FROM aft_work_order
-                WHERE tenant_id = ? AND service_advisor_id = ? AND status IN ('SETTLED', 'CLOSED')
-                  AND COALESCE(closed_at, settled_at) >= ? AND COALESCE(closed_at, settled_at) < ?
-                """, Long.class, query.tenantId(), query.userId(),
+        Long revenue = queryMapper.sumSettledRevenue(query.tenantId(), query.userId(),
                 query.periodStart().atStartOfDay(), query.periodEnd().plusDays(1).atStartOfDay());
-        Long rework = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM aft_work_order
-                WHERE tenant_id = ? AND service_advisor_id = ? AND status IN ('SETTLED', 'CLOSED')
-                  AND orig_wo_id IS NOT NULL
-                  AND COALESCE(closed_at, settled_at) >= ? AND COALESCE(closed_at, settled_at) < ?
-                """, Long.class, query.tenantId(), query.userId(),
+        Long rework = queryMapper.countReworkWorkOrders(query.tenantId(), query.userId(),
                 query.periodStart().atStartOfDay(), query.periodEnd().plusDays(1).atStartOfDay());
         long count = completed == null ? 0L : completed;
         long totalRevenue = revenue == null ? 0L : revenue;

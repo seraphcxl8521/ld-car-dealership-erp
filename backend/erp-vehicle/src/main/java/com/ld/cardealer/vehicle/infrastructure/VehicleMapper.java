@@ -4,9 +4,13 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 @Mapper
 public interface VehicleMapper extends BaseMapper<VehicleUnit> {
@@ -63,4 +67,54 @@ public interface VehicleMapper extends BaseMapper<VehicleUnit> {
     int insertTxn(long id, long tenantId, long storeId, long vehicleUnitId, String vin,
                   String txnType, String fromStatus, String toStatus, String bizType,
                   Long bizId, String remark, LocalDateTime createdAt);
+
+    @Select("""
+            SELECT id, tenant_id, store_id, vin, version, locked_biz_type, locked_biz_id
+            FROM veh_vehicle_unit
+            WHERE tenant_id = #{tenantId} AND status = 'SALES_LOCKED' AND lock_expire_at < #{now}
+            """)
+    List<Map<String, Object>> findExpiredSalesLocks(@Param("tenantId") long tenantId,
+                                                    @Param("now") LocalDateTime now);
+
+    @Update("""
+            UPDATE veh_vehicle_unit
+            SET status = 'IN_STOCK', locked_biz_type = NULL, locked_biz_id = NULL,
+                lock_expire_at = NULL, version = version + 1
+            WHERE tenant_id = #{tenantId} AND id = #{vehicleId}
+              AND version = #{version} AND status = 'SALES_LOCKED'
+              AND locked_biz_type = 'SALES_ORDER' AND locked_biz_id = #{orderId}
+            """)
+    int releaseExpiredSalesLock(@Param("tenantId") long tenantId,
+                                @Param("vehicleId") long vehicleId,
+                                @Param("version") int version,
+                                @Param("orderId") long orderId);
+
+    @Select("""
+            SELECT * FROM veh_vehicle_unit
+            WHERE tenant_id = #{tenantId} AND id = #{vehicleId} AND status = 'TRANSFER_LOCKED'
+              AND locked_biz_type = 'TRANSFER' AND locked_biz_id = #{transferId}
+            """)
+    VehicleUnit findTransferLocked(@Param("tenantId") long tenantId,
+                                   @Param("vehicleId") long vehicleId,
+                                   @Param("transferId") long transferId);
+
+    @Update("""
+            UPDATE veh_vehicle_unit
+            SET store_id = #{toStoreId}, status = 'IN_STOCK', locked_biz_type = NULL,
+                locked_biz_id = NULL, lock_expire_at = NULL, version = version + 1
+            WHERE tenant_id = #{tenantId} AND id = #{vehicleId} AND status = 'TRANSFER_LOCKED'
+              AND locked_biz_type = 'TRANSFER' AND locked_biz_id = #{transferId}
+            """)
+    int receiveTransferUnit(@Param("tenantId") long tenantId,
+                            @Param("toStoreId") long toStoreId,
+                            @Param("vehicleId") long vehicleId,
+                            @Param("transferId") long transferId);
+
+    @Select("""
+            SELECT COUNT(*) FROM veh_vehicle_unit
+            WHERE tenant_id = #{tenantId} AND vehicle_sku_id = #{vehicleSkuId}
+              AND status NOT IN ('DELIVERED', 'CANCELLED')
+            """)
+    Long countActiveBySku(@Param("tenantId") long tenantId,
+                          @Param("vehicleSkuId") long vehicleSkuId);
 }

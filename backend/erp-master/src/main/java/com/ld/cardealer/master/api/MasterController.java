@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ld.cardealer.common.ApiResponse;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.port.CrmLeadOwnershipQuery;
 import com.ld.cardealer.infra.privacy.PiiMasking;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.domain.Customer;
@@ -21,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -36,20 +36,20 @@ public class MasterController {
     private final SupplierFacade supplierFacade;
     private final CustomerFacade customerFacade;
     private final AuditService auditService;
-    private final JdbcTemplate jdbcTemplate;
+    private final CrmLeadOwnershipQuery crmLeadOwnershipQuery;
 
     public MasterController(VehicleSkuMapper vehicleSkuMapper, CustomerMapper customerMapper,
                             CustomerVehicleMapper customerVehicleMapper,
                             SupplierFacade supplierFacade, CustomerFacade customerFacade,
                             AuditService auditService,
-                            JdbcTemplate jdbcTemplate) {
+                            CrmLeadOwnershipQuery crmLeadOwnershipQuery) {
         this.vehicleSkuMapper = vehicleSkuMapper;
         this.customerMapper = customerMapper;
         this.customerVehicleMapper = customerVehicleMapper;
         this.supplierFacade = supplierFacade;
         this.customerFacade = customerFacade;
         this.auditService = auditService;
-        this.jdbcTemplate = jdbcTemplate;
+        this.crmLeadOwnershipQuery = crmLeadOwnershipQuery;
     }
 
     @GetMapping("/vehicle-skus")
@@ -131,11 +131,8 @@ public class MasterController {
         if (!current.hasRole("SALES_CONSULTANT")) {
             return false;
         }
-        Long owned = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM crm_lead
-                WHERE tenant_id = ? AND customer_id = ? AND owner_user_id = ?
-                """, Long.class, current.tenantId(), customer.getId(), current.userId());
-        return owned != null && owned > 0;
+        return crmLeadOwnershipQuery.hasLeadOwnedByCustomer(
+                current.tenantId(), customer.getId(), current.userId());
     }
 
     @GetMapping("/customer-vehicles/{vin}")

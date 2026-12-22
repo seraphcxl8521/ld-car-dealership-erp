@@ -9,15 +9,16 @@ import com.ld.cardealer.aftersales.domain.AftPartStockTxn;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockBatchMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.domain.Payable;
 import com.ld.cardealer.finance.application.FinancePeriodGuard;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.port.PartCatalogQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.SupplierFacade;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
@@ -59,7 +60,8 @@ public class AftersalesPurchaseService {
     public record PurchaseView(Map<String, Object> order, List<Map<String, Object>> items) {
     }
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AftersalesQueryMapper queryMapper;
+    private final PartCatalogQuery partCatalogQuery;
     private final AftPartStockMapper stockMapper;
     private final AftPartStockBatchMapper batchMapper;
     private final AftPartStockTxnMapper txnMapper;
@@ -69,13 +71,16 @@ public class AftersalesPurchaseService {
     private final FinancePeriodGuard financePeriodGuard;
     private final AuditService auditService;
 
-    public AftersalesPurchaseService(JdbcTemplate jdbcTemplate, AftPartStockMapper stockMapper,
+    public AftersalesPurchaseService(AftersalesQueryMapper queryMapper,
+                                     PartCatalogQuery partCatalogQuery,
+                                     AftPartStockMapper stockMapper,
                                      AftPartStockBatchMapper batchMapper,
                                      AftPartStockTxnMapper txnMapper, ApprovalFacade approvalFacade,
                                      PayableFacade payableFacade, SupplierFacade supplierFacade,
                                      FinancePeriodGuard financePeriodGuard,
                                      AuditService auditService) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
+        this.partCatalogQuery = partCatalogQuery;
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
         this.txnMapper = txnMapper;
@@ -88,63 +93,35 @@ public class AftersalesPurchaseService {
 
     public List<Map<String, Object>> list() {
         TenantContext.CurrentUser current = TenantContext.require();
-        return jdbcTemplate.queryForList("""
-                SELECT o.*, s.supplier_name,
-                       (SELECT COALESCE(SUM(i.received_qty), 0) FROM aft_part_purchase_order_item i
-                        WHERE i.po_id = o.id AND i.tenant_id = o.tenant_id) AS received_qty,
-                       (SELECT COALESCE(SUM(i.qty), 0) FROM aft_part_purchase_order_item i
-                        WHERE i.po_id = o.id AND i.tenant_id = o.tenant_id) AS ordered_qty
-                FROM aft_part_purchase_order o
-                LEFT JOIN mst_supplier s ON s.id = o.supplier_id AND s.tenant_id = o.tenant_id
-                WHERE o.tenant_id = ? AND (o.store_id = ? OR o.target_store_id = ?)
-                ORDER BY o.created_at DESC, o.id DESC
-                """, current.tenantId(), current.currentStoreId(), current.currentStoreId());
+        List<Map<String, Object>> rows = queryMapper.listPurchaseOrders(
+                current.tenantId(), current.currentStoreId());
+        enrichSupplierNames(current.tenantId(), rows);
+        return rows;
     }
 
     public PurchaseView detail(long id) {
         TenantContext.CurrentUser current = TenantContext.require();
         Map<String, Object> order = requireVisibleOrder(current, id);
-        List<Map<String, Object>> items = jdbcTemplate.queryForList("""
-                SELECT i.*, k.sku_code, k.sku_name
-                FROM aft_part_purchase_order_item i
-                LEFT JOIN mst_part_sku k ON k.id = i.part_sku_id AND k.tenant_id = i.tenant_id
-                WHERE i.tenant_id = ? AND i.po_id = ? ORDER BY i.id
-                """, current.tenantId(), id);
+        List<Map<String, Object>> items = queryMapper.listPurchaseItems(current.tenantId(), id);
+        enrichPartSkuLabels(current.tenantId(), items, "part_sku_id");
+        enrichSupplierNames(current.tenantId(), List.of(order));
         return new PurchaseView(order, items);
     }
 
     public List<Map<String, Object>> receipts(long poId) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireVisibleOrder(current, poId);
-        return jdbcTemplate.queryForList("""
-                SELECT r.id, r.receipt_no, r.goods_tax_included_cents, r.freight_allocated_cents,
-                       r.payable_cents, r.received_at, ri.po_item_id, ri.part_sku_id, ri.qty,
-                       ri.freight_allocated_cents AS item_freight_cents, ri.unit_cost_cents,
-                       ri.batch_id, b.batch_no, b.remaining_qty, b.unit_cost_cents AS batch_unit_cost_cents,
-                       k.sku_name
-                FROM aft_part_purchase_receipt r
-                JOIN aft_part_purchase_receipt_item ri ON ri.receipt_id = r.id AND ri.tenant_id = r.tenant_id
-                LEFT JOIN aft_part_stock_batch b ON b.id = ri.batch_id AND b.tenant_id = ri.tenant_id
-                LEFT JOIN mst_part_sku k ON k.id = ri.part_sku_id AND k.tenant_id = ri.tenant_id
-                WHERE r.tenant_id = ? AND r.po_id = ?
-                ORDER BY r.created_at DESC, ri.id
-                """, current.tenantId(), poId);
+        List<Map<String, Object>> rows = queryMapper.listPurchaseReceipts(current.tenantId(), poId);
+        enrichPartSkuLabels(current.tenantId(), rows, "part_sku_id");
+        return rows;
     }
 
     public List<Map<String, Object>> returns(long poId) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireVisibleOrder(current, poId);
-        return jdbcTemplate.queryForList("""
-                SELECT rt.id, rt.return_no, rt.reason, rt.total_payable_reduction_cents, rt.created_at,
-                       ri.batch_id, ri.qty, ri.freight_per_unit_cents, ri.payable_reduction_cents,
-                       b.batch_no, k.sku_name
-                FROM aft_part_purchase_return rt
-                JOIN aft_part_purchase_return_item ri ON ri.return_id = rt.id AND ri.tenant_id = rt.tenant_id
-                LEFT JOIN aft_part_stock_batch b ON b.id = ri.batch_id AND b.tenant_id = ri.tenant_id
-                LEFT JOIN mst_part_sku k ON k.id = ri.part_sku_id AND k.tenant_id = ri.tenant_id
-                WHERE rt.tenant_id = ? AND rt.po_id = ?
-                ORDER BY rt.created_at DESC, ri.id
-                """, current.tenantId(), poId);
+        List<Map<String, Object>> rows = queryMapper.listPurchaseReturns(current.tenantId(), poId);
+        enrichPartSkuLabels(current.tenantId(), rows, null);
+        return rows;
     }
 
     @Transactional
@@ -205,27 +182,13 @@ public class AftersalesPurchaseService {
             prepared.add(new PreparedLine(line.partSkuId(), line.qty(), line.taxRate(),
                     line.taxIncludedPriceCents(), line.taxExcludedPriceCents(), lineTotal));
         }
-        jdbcTemplate.update("""
-                        INSERT INTO aft_part_purchase_order
-                        (id, tenant_id, store_id, purchase_scope, target_store_id, source_wo_id,
-                         po_no, supplier_id, warehouse_id, tax_included_total_cents, freight_cents,
-                         status, settlement_owner, approval_instance_id, created_by,
-                         freight_allocated_cents, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'DRAFT', ?, NULL, ?, 0, ?, ?)
-                        """,
-                poId, current.tenantId(), current.currentStoreId(), scope, targetStoreId,
-                "PO-" + poId, request.supplierId(), request.warehouseId(), total,
-                request.freightCents(), settlementOwner, current.userId(), now, now);
+        queryMapper.insertPurchaseOrder(poId, current.tenantId(), current.currentStoreId(), scope,
+                targetStoreId, "PO-" + poId, request.supplierId(), request.warehouseId(), total,
+                request.freightCents(), settlementOwner, current.userId(), now);
         for (PreparedLine line : prepared) {
-            jdbcTemplate.update("""
-                            INSERT INTO aft_part_purchase_order_item
-                            (id, tenant_id, store_id, po_id, part_sku_id, qty, received_qty,
-                             tax_rate, tax_included_price_cents, tax_excluded_price_cents)
-                            VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
-                            """,
-                    IdWorker.getId(), current.tenantId(), current.currentStoreId(), poId,
-                    line.partSkuId(), line.qty(), line.taxRate(), line.taxIncludedPriceCents(),
-                    line.taxExcludedPriceCents());
+            queryMapper.insertPurchaseItem(IdWorker.getId(), current.tenantId(),
+                    current.currentStoreId(), poId, line.partSkuId(), line.qty(), line.taxRate(),
+                    line.taxIncludedPriceCents(), line.taxExcludedPriceCents());
         }
         auditService.record("WRITE", "AFT_PURCHASE_CREATED", "AFT_PURCHASE", poId,
                 "PO-" + poId, null, "Created part purchase order", "SUCCESS");
@@ -252,11 +215,8 @@ public class AftersalesPurchaseService {
                                 String.valueOf(order.get("purchase_scope")),
                                 "settlement_owner", String.valueOf(order.get("settlement_owner"))),
                         "REJECT_PENDING", current.currentStoreId()));
-        jdbcTemplate.update("""
-                UPDATE aft_part_purchase_order
-                SET status = 'PENDING_APPROVAL', approval_instance_id = ?, updated_at = ?
-                WHERE tenant_id = ? AND id = ?
-                """, approval.instanceId(), LocalDateTime.now(), current.tenantId(), id);
+        queryMapper.submitPurchaseOrder(current.tenantId(), id, approval.instanceId(),
+                LocalDateTime.now());
         auditService.record("WRITE", "AFT_PURCHASE_SUBMITTED", "AFT_PURCHASE", id,
                 String.valueOf(order.get("po_no")), null,
                 "Purchase submitted for approval " + approval.instanceId(), "SUCCESS");
@@ -278,10 +238,7 @@ public class AftersalesPurchaseService {
                 && ((Number) order.get("freight_allocated_cents")).longValue() > 0) {
             throw BizException.conflict("Purchase order already has receipts and cannot be cancelled");
         }
-        jdbcTemplate.update("""
-                UPDATE aft_part_purchase_order SET status = 'CANCELLED', updated_at = ?
-                WHERE tenant_id = ? AND id = ?
-                """, LocalDateTime.now(), current.tenantId(), id);
+        queryMapper.updatePurchaseStatus(current.tenantId(), id, "CANCELLED", LocalDateTime.now());
         if (order.get("approval_instance_id") != null) {
             try {
                 approvalFacade.cancel(((Number) order.get("approval_instance_id")).longValue(), reason);
@@ -310,10 +267,7 @@ public class AftersalesPurchaseService {
         if (request.items() == null || request.items().isEmpty()) {
             throw BizException.badRequest("At least one receipt item is required");
         }
-        List<Map<String, Object>> poItems = jdbcTemplate.queryForList("""
-                SELECT * FROM aft_part_purchase_order_item
-                WHERE tenant_id = ? AND po_id = ? ORDER BY id FOR UPDATE
-                """, current.tenantId(), poId);
+        List<Map<String, Object>> poItems = queryMapper.lockPurchaseItems(current.tenantId(), poId);
         Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
         for (Map<String, Object> item : poItems) {
             byId.put(((Number) item.get("id")).longValue(), item);
@@ -363,14 +317,9 @@ public class AftersalesPurchaseService {
         Map<Long, Long> allocated = allocateFreight(request.items(), thisFreight, finalReceipt);
         long receiptId = IdWorker.getId();
         LocalDateTime now = LocalDateTime.now();
-        jdbcTemplate.update("""
-                        INSERT INTO aft_part_purchase_receipt
-                        (id, tenant_id, store_id, po_id, receipt_no, goods_tax_included_cents,
-                         freight_allocated_cents, payable_cents, received_by, received_at, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                receiptId, current.tenantId(), current.currentStoreId(), poId, "PR-" + receiptId,
-                thisGoods, thisFreight, thisGoods + thisFreight, current.userId(), now, now);
+        queryMapper.insertPurchaseReceipt(receiptId, current.tenantId(), current.currentStoreId(),
+                poId, "PR-" + receiptId, thisGoods, thisFreight, thisGoods + thisFreight,
+                current.userId(), now);
         for (ReceiveLine line : request.items()) {
             Map<String, Object> item = byId.get(line.poItemId());
             long freight = allocated.get(line.poItemId());
@@ -396,18 +345,11 @@ public class AftersalesPurchaseService {
             updateStockForReceive(current, ((Number) order.get("warehouse_id")).longValue(),
                     ((Number) item.get("part_sku_id")).longValue(), line.qty(), unitCost, batchId,
                     line.qty(), poId, String.valueOf(order.get("po_no")), now);
-            jdbcTemplate.update("""
-                            INSERT INTO aft_part_purchase_receipt_item
-                            (id, tenant_id, store_id, receipt_id, po_item_id, part_sku_id, qty,
-                             freight_allocated_cents, unit_cost_cents, batch_id, created_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
-                    IdWorker.getId(), current.tenantId(), current.currentStoreId(), receiptId,
-                    line.poItemId(), item.get("part_sku_id"), line.qty(), freight, unitCost, batchId, now);
-            jdbcTemplate.update("""
-                    UPDATE aft_part_purchase_order_item
-                    SET received_qty = received_qty + ? WHERE tenant_id = ? AND id = ?
-                    """, line.qty(), current.tenantId(), line.poItemId());
+            queryMapper.insertPurchaseReceiptItem(IdWorker.getId(), current.tenantId(),
+                    current.currentStoreId(), receiptId, line.poItemId(),
+                    ((Number) item.get("part_sku_id")).longValue(), line.qty(), freight,
+                    unitCost, batchId, now);
+            queryMapper.incrementPurchaseItemReceived(current.tenantId(), line.poItemId(), line.qty());
         }
         long payableStoreId = "GROUP".equals(order.get("settlement_owner"))
                 ? ((Number) order.get("store_id")).longValue() : targetStoreId;
@@ -415,17 +357,11 @@ public class AftersalesPurchaseService {
         requireOpenPeriod(payableStoreId);
         Payable payable = payableFacade.createForPurchaseReceipt(current.tenantId(), payableStoreId,
                 ((Number) order.get("supplier_id")).longValue(), receiptId, thisGoods + thisFreight);
-        int newReceived = jdbcTemplate.queryForObject("""
-                SELECT COALESCE(SUM(received_qty), 0) FROM aft_part_purchase_order_item
-                WHERE tenant_id = ? AND po_id = ?
-                """, Integer.class, current.tenantId(), poId);
+        Integer receivedTotal = queryMapper.sumReceivedQty(current.tenantId(), poId);
+        int newReceived = receivedTotal == null ? 0 : receivedTotal;
         int totalOrdered = poItems.stream().mapToInt(item -> ((Number) item.get("qty")).intValue()).sum();
-        jdbcTemplate.update("""
-                UPDATE aft_part_purchase_order
-                SET status = ?, freight_allocated_cents = freight_allocated_cents + ?, updated_at = ?
-                WHERE tenant_id = ? AND id = ?
-                """, newReceived >= totalOrdered ? "COMPLETED" : "PARTIAL_RECEIVED",
-                thisFreight, now, current.tenantId(), poId);
+        queryMapper.updatePurchaseReceiptStatus(current.tenantId(), poId,
+                newReceived >= totalOrdered ? "COMPLETED" : "PARTIAL_RECEIVED", thisFreight, now);
         auditService.record("WRITE", "AFT_PURCHASE_RECEIVED", "AFT_PURCHASE", poId,
                 String.valueOf(order.get("po_no")), null,
                 "Received " + thisQty + " unit(s), payable " + payable.getId(), "SUCCESS");
@@ -472,32 +408,27 @@ public class AftersalesPurchaseService {
             if (line.qty() <= 0) {
                 throw BizException.badRequest("Return quantity must be positive");
             }
-            Map<String, Object> batch = jdbcTemplate.queryForMap("""
-                    SELECT * FROM aft_part_stock_batch
-                    WHERE tenant_id = ? AND id = ? AND store_id = ? FOR UPDATE
-                    """, current.tenantId(), line.batchId(), targetStore);
-            if (!"PURCHASE_IN".equals(batch.get("source_type"))
-                    || ((Number) batch.get("source_biz_id")).longValue() == 0) {
+            AftPartStockBatch batchEntity = withAllTenantScope(current, () ->
+                    queryMapper.lockBatch(current.tenantId(), line.batchId(), targetStore));
+            if (batchEntity == null) {
+                throw BizException.notFound("Batch not found");
+            }
+            if (!"PURCHASE_IN".equals(batchEntity.getSourceType())
+                    || batchEntity.getSourceBizId() == null || batchEntity.getSourceBizId() == 0) {
                 throw BizException.badRequest("Batch is not a purchase receipt batch");
             }
-            long receiptId = ((Number) batch.get("source_biz_id")).longValue();
-            Long receiptPoId = jdbcTemplate.queryForObject("""
-                    SELECT po_id FROM aft_part_purchase_receipt WHERE tenant_id = ? AND id = ?
-                    """, Long.class, current.tenantId(), receiptId);
+            long receiptId = batchEntity.getSourceBizId();
+            Long receiptPoId = queryMapper.findReceiptPoId(current.tenantId(), receiptId);
             if (receiptPoId == null || receiptPoId != poId) {
                 throw BizException.badRequest("Batch does not belong to this purchase order");
             }
-            List<Map<String, Object>> receiptItems = jdbcTemplate.queryForList("""
-                    SELECT ri.*, oi.tax_included_price_cents, oi.part_sku_id
-                    FROM aft_part_purchase_receipt_item ri
-                    JOIN aft_part_purchase_order_item oi ON oi.id = ri.po_item_id
-                    WHERE ri.tenant_id = ? AND ri.receipt_id = ? AND ri.batch_id = ?
-                    """, current.tenantId(), receiptId, line.batchId());
+            List<Map<String, Object>> receiptItems = queryMapper.listReceiptItemsForBatch(
+                    current.tenantId(), receiptId, line.batchId());
             if (receiptItems.isEmpty()) {
                 throw BizException.conflict("Receipt item not found for batch");
             }
             Map<String, Object> receiptItem = receiptItems.getFirst();
-            int remaining = ((Number) batch.get("remaining_qty")).intValue();
+            int remaining = batchEntity.getRemainingQty();
             if (requestedReturnQty.get(line.batchId()) > remaining) {
                 throw BizException.conflict("Return quantity exceeds batch remaining quantity");
             }
@@ -507,7 +438,7 @@ public class AftersalesPurchaseService {
                     + freightPerUnit;
             long reduction = unitReduction * line.qty();
             totalReduction += reduction;
-            prepared.add(Map.of("batch", batch, "receiptId", receiptId, "receiptItem", receiptItem,
+            prepared.add(Map.of("batch", batchEntity, "receiptId", receiptId, "receiptItem", receiptItem,
                     "qty", line.qty(), "freightPerUnit", freightPerUnit, "reduction", reduction));
         }
         Map<Long, Long> reductionByReceipt = new LinkedHashMap<>();
@@ -523,31 +454,21 @@ public class AftersalesPurchaseService {
         requireOpenPeriod(targetStore);
         requireOpenPeriod(settlementStore);
         long firstReceiptId = ((Number) prepared.getFirst().get("receiptId")).longValue();
-        jdbcTemplate.update("""
-                        INSERT INTO aft_part_purchase_return
-                        (id, tenant_id, store_id, po_id, receipt_id, supplier_id, return_no, reason,
-                         total_payable_reduction_cents, created_by, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                returnId, current.tenantId(), current.currentStoreId(), poId,
-                firstReceiptId,
-                ((Number) order.get("supplier_id")).longValue(), "RT-" + returnId,
+        queryMapper.insertPurchaseReturn(returnId, current.tenantId(), current.currentStoreId(), poId,
+                firstReceiptId, ((Number) order.get("supplier_id")).longValue(), "RT-" + returnId,
                 request.reason(), totalReduction, current.userId(), now);
         for (Map<String, Object> row : prepared) {
-            Map<String, Object> batch = castMap(row.get("batch"));
+            AftPartStockBatch batch = (AftPartStockBatch) row.get("batch");
             Map<String, Object> receiptItem = castMap(row.get("receiptItem"));
             int qty = ((Number) row.get("qty")).intValue();
-            int balance = ((Number) batch.get("remaining_qty")).intValue() - qty;
-            jdbcTemplate.update("""
-                    UPDATE aft_part_stock_batch SET remaining_qty = ? WHERE tenant_id = ? AND id = ?
-                    """, balance, current.tenantId(), batch.get("id"));
-            long skuId = ((Number) batch.get("part_sku_id")).longValue();
-            AftPartStock stock = requireStockForUpdate(current, targetStore,
-                    ((Number) batch.get("warehouse_id")).longValue(), skuId);
+            int balance = batch.getRemainingQty() - qty;
+            queryMapper.updateBatchRemaining(current.tenantId(), batch.getId(), balance);
+            long skuId = batch.getPartSkuId();
+            AftPartStock stock = requireStockForUpdate(current, targetStore, batch.getWarehouseId(), skuId);
             if (Boolean.TRUE.equals(stock.getIsFrozen())) {
                 throw BizException.conflict("Stock is frozen for stocktake");
             }
-            long unitCost = ((Number) batch.get("unit_cost_cents")).longValue();
+            long unitCost = batch.getUnitCostCents();
             long cost = unitCost * qty;
             stock.setOnHandQty(stock.getOnHandQty() - qty);
             stock.setAvailableQty(stock.getAvailableQty() - qty);
@@ -560,7 +481,7 @@ public class AftersalesPurchaseService {
             txn.setStoreId(targetStore);
             txn.setWarehouseId(stock.getWarehouseId());
             txn.setPartSkuId(skuId);
-            txn.setBatchId(((Number) batch.get("id")).longValue());
+            txn.setBatchId(batch.getId());
             txn.setTxnType("PURCHASE_RETURN");
             txn.setDirection("OUT");
             txn.setQty(qty);
@@ -573,15 +494,12 @@ public class AftersalesPurchaseService {
             txn.setBizNo("RT-" + returnId);
             txn.setCreatedAt(now);
             txnMapper.insert(txn);
-            jdbcTemplate.update("""
-                            INSERT INTO aft_part_purchase_return_item
-                            (id, tenant_id, store_id, return_id, receipt_item_id, po_item_id, batch_id,
-                             part_sku_id, qty, freight_per_unit_cents, payable_reduction_cents, created_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
-                    IdWorker.getId(), current.tenantId(), current.currentStoreId(), returnId,
-                    receiptItem.get("id"), receiptItem.get("po_item_id"), batch.get("id"),
-                    skuId, qty, row.get("freightPerUnit"), row.get("reduction"), now);
+            queryMapper.insertPurchaseReturnItem(IdWorker.getId(), current.tenantId(),
+                    current.currentStoreId(), returnId,
+                    ((Number) receiptItem.get("id")).longValue(),
+                    ((Number) receiptItem.get("po_item_id")).longValue(), batch.getId(), skuId,
+                    qty, ((Number) row.get("freightPerUnit")).longValue(),
+                    ((Number) row.get("reduction")).longValue(), now);
         }
         auditService.record("WRITE", "AFT_PURCHASE_RETURNED", "AFT_PURCHASE", poId,
                 String.valueOf(order.get("po_no")), null,
@@ -601,22 +519,17 @@ public class AftersalesPurchaseService {
         TenantContext.set(new TenantContext.CurrentUser(event.tenantId(), 0L, "SYSTEM",
                 event.storeId(), List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
         try {
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                    SELECT * FROM aft_part_purchase_order WHERE tenant_id = ? AND id = ?
-                    """, event.tenantId(), event.bizId());
-            if (rows.isEmpty()) {
+            Map<String, Object> order = queryMapper.findPurchaseOrder(event.tenantId(), event.bizId());
+            if (order == null) {
                 return;
             }
-            Map<String, Object> order = rows.getFirst();
             String status = String.valueOf(order.get("status"));
             if (event.approved()) {
                 if (!"PENDING_APPROVAL".equals(status)) {
                     return;
                 }
-                jdbcTemplate.update("""
-                        UPDATE aft_part_purchase_order SET status = 'APPROVED', updated_at = ?
-                        WHERE tenant_id = ? AND id = ?
-                        """, LocalDateTime.now(), event.tenantId(), event.bizId());
+                queryMapper.updatePurchaseStatus(event.tenantId(), event.bizId(), "APPROVED",
+                        LocalDateTime.now());
                 auditService.record("APPROVAL", "AFT_PURCHASE_APPROVED", "AFT_PURCHASE", event.bizId(),
                         String.valueOf(order.get("po_no")), null,
                         "Purchase approved via instance " + event.instanceId(), "SUCCESS");
@@ -625,10 +538,8 @@ public class AftersalesPurchaseService {
                     return;
                 }
                 String next = "APPROVED".equals(status) ? "CANCELLED" : "DRAFT";
-                jdbcTemplate.update("""
-                        UPDATE aft_part_purchase_order SET status = ?, updated_at = ?
-                        WHERE tenant_id = ? AND id = ?
-                        """, next, LocalDateTime.now(), event.tenantId(), event.bizId());
+                queryMapper.updatePurchaseStatus(event.tenantId(), event.bizId(), next,
+                        LocalDateTime.now());
             }
         } finally {
             if (previous == null) {
@@ -642,12 +553,9 @@ public class AftersalesPurchaseService {
     private void updateStockForReceive(TenantContext.CurrentUser current, long warehouseId, long skuId,
                                        int qty, long unitCost, long batchId, int batchQty, long poId,
                                        String poNo, LocalDateTime now) {
-        List<AftPartStock> stocks = jdbcTemplate.query("""
-                SELECT * FROM aft_part_stock
-                WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ? AND part_sku_id = ?
-                FOR UPDATE
-                """, (rs, rowNum) -> mapStock(rs), current.tenantId(), current.currentStoreId(),
-                warehouseId, skuId);
+        AftPartStock locked = queryMapper.lockStock(
+                current.tenantId(), current.currentStoreId(), warehouseId, skuId);
+        List<AftPartStock> stocks = locked == null ? List.of() : List.of(locked);
         AftPartStock stock;
         if (stocks.isEmpty()) {
             stock = new AftPartStock();
@@ -740,25 +648,13 @@ public class AftersalesPurchaseService {
     }
 
     private void requireAuthorizedSku(long tenantId, long storeId, long skuId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM mst_part_sku k
-                JOIN mst_part_spu p ON p.id = k.spu_id AND p.tenant_id = k.tenant_id
-                JOIN sys_store_brand b ON b.brand_id = p.brand_id AND b.tenant_id = k.tenant_id
-                WHERE k.tenant_id = ? AND k.id = ? AND k.status = 'ACTIVE'
-                  AND p.status = 'ACTIVE' AND b.store_id = ? AND b.status = 'ACTIVE'
-                """, Long.class, tenantId, skuId, storeId);
-        if (count == null || count == 0) {
+        if (!partCatalogQuery.isActivePartSkuAuthorizedForStore(tenantId, storeId, skuId)) {
             throw BizException.forbidden("Store is not authorized for this part brand or SKU is inactive");
         }
     }
 
     private void requireWarehouse(long tenantId, long storeId, long warehouseId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM mst_warehouse
-                WHERE tenant_id = ? AND store_id = ? AND id = ? AND status = 'ACTIVE'
-                  AND warehouse_type = 'PART'
-                """, Long.class, tenantId, storeId, warehouseId);
-        if (count == null || count == 0) {
+        if (!partCatalogQuery.partWarehouseExists(tenantId, storeId, warehouseId)) {
             throw BizException.notFound("Part warehouse not found in the target store");
         }
     }
@@ -767,9 +663,8 @@ public class AftersalesPurchaseService {
         supplierFacade.requireActive(tenantId, ((Number) order.get("supplier_id")).longValue());
         long targetStore = ((Number) order.get("target_store_id")).longValue();
         requireWarehouse(tenantId, targetStore, ((Number) order.get("warehouse_id")).longValue());
-        List<Long> skus = jdbcTemplate.queryForList("""
-                SELECT part_sku_id FROM aft_part_purchase_order_item WHERE tenant_id = ? AND po_id = ?
-                """, Long.class, tenantId, order.get("id"));
+        List<Long> skus = queryMapper.listPurchaseSkuIds(tenantId,
+                ((Number) order.get("id")).longValue());
         for (Long sku : skus) {
             requireAuthorizedSku(tenantId, targetStore, sku);
         }
@@ -783,13 +678,10 @@ public class AftersalesPurchaseService {
     }
 
     private Map<String, Object> requireVisibleOrder(TenantContext.CurrentUser current, long id) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT * FROM aft_part_purchase_order WHERE tenant_id = ? AND id = ?
-                """, current.tenantId(), id);
-        if (rows.isEmpty()) {
+        Map<String, Object> order = queryMapper.findPurchaseOrder(current.tenantId(), id);
+        if (order == null) {
             throw BizException.notFound("Purchase order not found");
         }
-        Map<String, Object> order = rows.getFirst();
         long storeId = ((Number) order.get("store_id")).longValue();
         long target = order.get("target_store_id") == null ? storeId
                 : ((Number) order.get("target_store_id")).longValue();
@@ -802,15 +694,69 @@ public class AftersalesPurchaseService {
 
     private AftPartStock requireStockForUpdate(TenantContext.CurrentUser current, long storeId,
                                                 long warehouseId, long skuId) {
-        List<AftPartStock> rows = jdbcTemplate.query("""
-                SELECT * FROM aft_part_stock
-                WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ? AND part_sku_id = ?
-                FOR UPDATE
-                """, (rs, rowNum) -> mapStock(rs), current.tenantId(), storeId, warehouseId, skuId);
-        if (rows.isEmpty()) {
+        AftPartStock stock = withAllTenantScope(current, () ->
+                queryMapper.lockStock(current.tenantId(), storeId, warehouseId, skuId));
+        if (stock == null) {
             throw BizException.notFound("Stock not found for return");
         }
-        return rows.getFirst();
+        return stock;
+    }
+
+    private void enrichSupplierNames(long tenantId, List<Map<String, Object>> rows) {
+        List<Long> ids = rows.stream()
+                .map(row -> row.get("supplier_id"))
+                .filter(java.util.Objects::nonNull)
+                .map(value -> ((Number) value).longValue())
+                .distinct()
+                .toList();
+        Map<Long, String> names = partCatalogQuery.supplierNames(tenantId, ids);
+        for (Map<String, Object> row : rows) {
+            Object supplierId = row.get("supplier_id");
+            if (supplierId != null) {
+                row.put("supplier_name", names.get(((Number) supplierId).longValue()));
+            }
+        }
+    }
+
+    private void enrichPartSkuLabels(long tenantId, List<Map<String, Object>> rows, String skuField) {
+        List<Map<String, Object>> skuRows = rows;
+        List<Long> skuIds = rows.stream()
+                .map(row -> row.get(skuField == null ? "part_sku_id" : skuField))
+                .filter(java.util.Objects::nonNull)
+                .map(value -> ((Number) value).longValue())
+                .distinct()
+                .toList();
+        if (skuIds.isEmpty()) {
+            return;
+        }
+        Map<Long, PartCatalogQuery.PartSkuInfo> info = new LinkedHashMap<>();
+        for (Long skuId : skuIds) {
+            info.put(skuId, partCatalogQuery.partSku(tenantId, skuId));
+        }
+        for (Map<String, Object> row : skuRows) {
+            Object rawSku = row.get(skuField == null ? "part_sku_id" : skuField);
+            if (rawSku != null) {
+                PartCatalogQuery.PartSkuInfo sku = info.get(((Number) rawSku).longValue());
+                if (sku != null) {
+                    row.put("sku_name", sku.skuName());
+                    if (row.containsKey("part_sku_id") && row.containsKey("sku_code")) {
+                        row.put("sku_code", sku.skuCode());
+                    }
+                }
+            }
+        }
+    }
+
+    private <T> T withAllTenantScope(TenantContext.CurrentUser current, java.util.function.Supplier<T> action) {
+        TenantContext.set(new TenantContext.CurrentUser(
+                current.tenantId(), current.userId(), current.userName(), current.currentStoreId(),
+                current.roleCodes(), "ALL_TENANT", current.actorType(), current.delegatedByUserId(),
+                current.permittedStoreIds(), current.hasAllStores()));
+        try {
+            return action.get();
+        } finally {
+            TenantContext.set(current);
+        }
     }
 
     private AftPartStock mapStock(java.sql.ResultSet rs) throws java.sql.SQLException {

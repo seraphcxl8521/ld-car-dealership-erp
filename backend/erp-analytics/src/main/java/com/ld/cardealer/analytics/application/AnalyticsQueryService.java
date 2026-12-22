@@ -1,7 +1,6 @@
 package com.ld.cardealer.analytics.application;
 
 import com.ld.cardealer.analytics.api.AnalyticsModels;
-import com.ld.cardealer.analytics.infrastructure.query.AnalyticsQueryExecutor;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -63,16 +62,14 @@ public class AnalyticsQueryService {
     private final AnalyticsSupport support;
     private final OperatingAnalyticsService operatingService;
     private final FinanceAnalyticsService financeService;
-    private final AnalyticsQueryExecutor query;
     private final AuditService auditService;
 
     public AnalyticsQueryService(AnalyticsSupport support, OperatingAnalyticsService operatingService,
-                                 FinanceAnalyticsService financeService, AnalyticsQueryExecutor query,
+                                 FinanceAnalyticsService financeService,
                                  AuditService auditService) {
         this.support = support;
         this.operatingService = operatingService;
         this.financeService = financeService;
-        this.query = query;
         this.auditService = auditService;
     }
 

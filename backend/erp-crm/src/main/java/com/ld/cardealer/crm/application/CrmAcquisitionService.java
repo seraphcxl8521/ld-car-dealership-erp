@@ -11,6 +11,7 @@ import com.ld.cardealer.crm.infrastructure.CrmCampaignMapper;
 import com.ld.cardealer.crm.infrastructure.CrmChannelMapper;
 import com.ld.cardealer.crm.infrastructure.CrmLeadFollowUpMapper;
 import com.ld.cardealer.crm.infrastructure.CrmLeadMapper;
+import com.ld.cardealer.crm.infrastructure.CrmQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.security.DistributedLock;
@@ -25,7 +26,6 @@ import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
 import com.ld.cardealer.master.domain.Customer;
 import com.ld.cardealer.master.domain.CustomerVehicle;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 @Service
 public class CrmAcquisitionService {
@@ -95,7 +96,7 @@ public class CrmAcquisitionService {
     private final SalesDealQuery salesDealQuery;
     private final StoreStaffQuery storeStaffQuery;
     private final AuditService auditService;
-    private final JdbcTemplate jdbcTemplate;
+    private final CrmQueryMapper queryMapper;
     private final PiiCryptoService piiCryptoService;
     private final DistributedLock distributedLock;
 
@@ -103,7 +104,7 @@ public class CrmAcquisitionService {
                                  CrmLeadMapper leadMapper, CrmLeadFollowUpMapper followUpMapper,
                                  CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
                                  SalesDealQuery salesDealQuery, StoreStaffQuery storeStaffQuery,
-                                 AuditService auditService, JdbcTemplate jdbcTemplate,
+                                 AuditService auditService, CrmQueryMapper queryMapper,
                                  PiiCryptoService piiCryptoService,
                                  DistributedLock distributedLock) {
         this.channelMapper = channelMapper;
@@ -115,7 +116,7 @@ public class CrmAcquisitionService {
         this.salesDealQuery = salesDealQuery;
         this.storeStaffQuery = storeStaffQuery;
         this.auditService = auditService;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
         this.piiCryptoService = piiCryptoService;
         this.distributedLock = distributedLock;
     }
@@ -392,12 +393,11 @@ public class CrmAcquisitionService {
         }
         String normalizedMobile = mobile.trim();
         List<DuplicateCandidate> result = new ArrayList<>();
-        List<Map<String, Object>> otherLeads = jdbcTemplate.queryForList("""
-                SELECT store_id, owner_user_id, status, mobile
-                FROM crm_lead
-                WHERE tenant_id = ? AND store_id <> ?
-                  AND status IN ('NEW', 'FOLLOWING', 'TEST_DRIVEN')
-                """, tenantId, currentStoreId);
+        TenantContext.CurrentUser current = TenantContext.peek();
+        List<Map<String, Object>> otherLeads = current == null
+                ? queryMapper.listOtherActiveLeads(tenantId, currentStoreId)
+                : withAllTenantScope(current,
+                () -> queryMapper.listOtherActiveLeads(tenantId, currentStoreId));
         for (Map<String, Object> other : otherLeads) {
             String otherMobile = piiCryptoService.decrypt(String.valueOf(other.get("mobile")));
             if (!normalizedMobile.equals(otherMobile)) {
@@ -832,6 +832,18 @@ public class CrmAcquisitionService {
     private void requireActiveStaff(long tenantId, long storeId, long userId) {
         if (!storeStaffQuery.isActiveStaff(tenantId, storeId, userId)) {
             throw BizException.badRequest("Assignee is not active staff of the store");
+        }
+    }
+
+    private <T> T withAllTenantScope(TenantContext.CurrentUser current, Supplier<T> action) {
+        TenantContext.set(new TenantContext.CurrentUser(
+                current.tenantId(), current.userId(), current.userName(), current.currentStoreId(),
+                current.roleCodes(), "ALL_TENANT", current.actorType(), current.delegatedByUserId(),
+                current.permittedStoreIds(), current.hasAllStores()));
+        try {
+            return action.get();
+        } finally {
+            TenantContext.set(current);
         }
     }
 

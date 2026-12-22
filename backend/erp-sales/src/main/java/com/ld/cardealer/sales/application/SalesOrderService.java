@@ -39,7 +39,6 @@ import com.ld.cardealer.vehicle.api.VehicleFacade;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -102,7 +101,6 @@ public class SalesOrderService {
     private final DistributedLock distributedLock;
     private final RefundFacade refundFacade;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
-    private final JdbcTemplate jdbcTemplate;
 
     public SalesOrderService(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper,
                              CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
@@ -116,8 +114,7 @@ public class SalesOrderService {
                              @Value("${demo.lock-minutes:1440}") int lockMinutes,
                              DistributedLock distributedLock,
                              RefundFacade refundFacade,
-                             org.springframework.context.ApplicationEventPublisher eventPublisher,
-                             JdbcTemplate jdbcTemplate) {
+                             org.springframework.context.ApplicationEventPublisher eventPublisher) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
         this.customerFacade = customerFacade;
@@ -138,7 +135,6 @@ public class SalesOrderService {
         this.distributedLock = distributedLock;
         this.refundFacade = refundFacade;
         this.eventPublisher = eventPublisher;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Transactional
@@ -628,14 +624,11 @@ public class SalesOrderService {
         if (event.salesOrderId() == null) {
             return;
         }
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, status, vehicle_unit_id, vin, paid_amount_cents
-                FROM sal_order WHERE tenant_id = ? AND id = ? AND store_id = ?
-                """, event.tenantId(), event.salesOrderId(), event.storeId());
-        if (rows.isEmpty()) {
+        Map<String, Object> row = salesOrderMapper.findOrderForLockExpiry(
+                event.tenantId(), event.salesOrderId(), event.storeId());
+        if (row == null) {
             return;
         }
-        Map<String, Object> row = rows.getFirst();
         String status = String.valueOf(row.get("status"));
         if (!List.of("DRAFT", "SIGNED", "DEPOSIT_PAID").contains(status)) {
             return;
@@ -655,10 +648,8 @@ public class SalesOrderService {
         if (paid > 0 || allSettled) {
             return;
         }
-        jdbcTemplate.update("""
-                UPDATE sal_order SET vehicle_unit_id = NULL, vin = NULL, updated_at = ?
-                WHERE tenant_id = ? AND id = ? AND store_id = ?
-                """, LocalDateTime.now(), event.tenantId(), event.salesOrderId(), event.storeId());
+        salesOrderMapper.unlinkVehicle(event.tenantId(), event.salesOrderId(),
+                event.storeId(), LocalDateTime.now());
         auditService.record("WRITE", "SALES_ORDER_VEHICLE_UNLINKED", "SALES_ORDER", event.salesOrderId(),
                 null, event.vin(),
                 "Vehicle lock expired and VIN was cleared from the sales order", "SUCCESS");

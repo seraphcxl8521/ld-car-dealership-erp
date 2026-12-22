@@ -6,9 +6,13 @@ import com.ld.cardealer.infra.platform.SupportSessionResolver;
 import com.ld.cardealer.infra.platform.TenantStatusPolicy;
 import com.ld.cardealer.infra.security.JwtTokenProvider;
 import com.ld.cardealer.infra.security.SecurityStateStore;
+import com.ld.cardealer.infra.tenant.TenantBrandingQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import com.ld.cardealer.iam.infrastructure.IamRoleMapper;
+import com.ld.cardealer.iam.infrastructure.IamSessionMapper;
+import com.ld.cardealer.iam.infrastructure.IamStoreMapper;
+import com.ld.cardealer.iam.infrastructure.IamUserMapper;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +28,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Service
 public class AuthService {
@@ -44,7 +49,11 @@ public class AuthService {
 
     private static final java.util.regex.Pattern THEME_COLOR = java.util.regex.Pattern.compile("^#[0-9a-fA-F]{6}$");
 
-    private final JdbcTemplate jdbcTemplate;
+    private final IamUserMapper userMapper;
+    private final IamSessionMapper sessionMapper;
+    private final IamStoreMapper storeMapper;
+    private final IamRoleMapper roleMapper;
+    private final TenantBrandingQuery tenantBrandingQuery;
     private final StoreAccessService storeAccessService;
     private final TenantStatusPolicy tenantStatusPolicy;
     private final SupportSessionResolver supportSessionResolver;
@@ -55,7 +64,10 @@ public class AuthService {
     private final long loginLockSeconds;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public AuthService(JdbcTemplate jdbcTemplate, StoreAccessService storeAccessService,
+    public AuthService(IamUserMapper userMapper, IamSessionMapper sessionMapper,
+                       IamStoreMapper storeMapper, IamRoleMapper roleMapper,
+                       TenantBrandingQuery tenantBrandingQuery,
+                       StoreAccessService storeAccessService,
                        TenantStatusPolicy tenantStatusPolicy,
                        SupportSessionResolver supportSessionResolver,
                        JwtTokenProvider jwtTokenProvider,
@@ -63,7 +75,11 @@ public class AuthService {
                        AuditService auditService,
                        @Value("${erp.security.login-max-failures:5}") int loginMaxFailures,
                        @Value("${erp.security.login-lock-seconds:900}") long loginLockSeconds) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.userMapper = userMapper;
+        this.sessionMapper = sessionMapper;
+        this.storeMapper = storeMapper;
+        this.roleMapper = roleMapper;
+        this.tenantBrandingQuery = tenantBrandingQuery;
         this.storeAccessService = storeAccessService;
         this.tenantStatusPolicy = tenantStatusPolicy;
         this.supportSessionResolver = supportSessionResolver;
@@ -83,6 +99,10 @@ public class AuthService {
                     "Login failed: invalid tenant id");
             throw BizException.badRequest("Tenant id is required");
         }
+        return withTenantContext(tenantId, () -> loginInternal(request, tenantId));
+    }
+
+    private LoginResponse loginInternal(LoginRequest request, long tenantId) {
         String username = request.username() == null ? "" : request.username().trim();
         if (securityStateStore.loginFailureCount(String.valueOf(tenantId), username) >= loginMaxFailures) {
             long retryAfterMinutes = Math.max(1, (securityStateStore
@@ -97,12 +117,8 @@ public class AuthService {
                     "Login failed: tenant is suspended or expired");
             throw BizException.forbidden("Tenant is suspended or expired");
         }
-        List<UserRow> users = jdbcTemplate.query("""
-                        SELECT id, tenant_id, password_hash, real_name, primary_store_id, status, token_version
-                        FROM sys_user
-                        WHERE tenant_id = ? AND username = ?
-                        """,
-                (rs, rowNum) -> mapUser(rs), tenantId, username);
+        List<UserRow> users = userMapper.findByUsername(tenantId, username).stream()
+                .map(this::mapUser).toList();
         if (users.isEmpty()) {
             recordLoginFailure(tenantId, username);
             auditService.recordAuthFailure(tenantId, username, "AUTH_LOGIN_FAILED",
@@ -141,15 +157,8 @@ public class AuthService {
         JwtTokenProvider.Claims refreshClaims = jwtTokenProvider.parseAndVerify(refreshToken);
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime refreshExpiresAt = now.plusSeconds(jwtTokenProvider.refreshTtlSeconds());
-        jdbcTemplate.update("""
-                        INSERT INTO sys_user_session
-                        (token, tenant_id, user_id, current_store_id, expires_at, created_at,
-                         jti, refresh_jti, refresh_token_hash, refresh_expires_at, revoked_at, last_used_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
-                        """,
-                sid, tenantId, user.id(), storeId, refreshExpiresAt, now,
-                accessClaims.jti(), refreshClaims.jti(), sha256Hex(refreshToken),
-                refreshExpiresAt, now);
+        sessionMapper.insert(sid, tenantId, user.id(), storeId, refreshExpiresAt, now,
+                accessClaims.jti(), refreshClaims.jti(), sha256Hex(refreshToken));
         TenantContext.CurrentUser permissionUser = new TenantContext.CurrentUser(
                 tenantId, user.id(), user.realName(), storeId,
                 roles(tenantId, user.id(), storeId), dataScope, "HUMAN", null,
@@ -168,27 +177,16 @@ public class AuthService {
         if (securityStateStore.isTokenBlacklisted(claims.jti())) {
             throw BizException.unauthorized("Refresh token has been revoked");
         }
-        List<SessionRow> sessions = jdbcTemplate.query("""
-                        SELECT token, tenant_id, user_id, current_store_id, expires_at, revoked_at,
-                               refresh_jti, refresh_token_hash, refresh_expires_at
-                        FROM sys_user_session
-                        WHERE token = ? AND tenant_id = ? AND user_id = ?
-                        """,
-                (rs, rowNum) -> new SessionRow(
-                        rs.getString("token"),
-                        rs.getLong("tenant_id"),
-                        rs.getLong("user_id"),
-                        rs.getLong("current_store_id"),
-                        toLocalDateTime(rs.getTimestamp("expires_at")),
-                        toLocalDateTime(rs.getTimestamp("revoked_at")),
-                        rs.getString("refresh_jti"),
-                        rs.getString("refresh_token_hash"),
-                        toLocalDateTime(rs.getTimestamp("refresh_expires_at"))),
+        return withTenantContext(claims.tenantId(), () -> refreshInternal(refreshToken, claims));
+    }
+
+    private LoginResponse refreshInternal(String refreshToken, JwtTokenProvider.Claims claims) {
+        List<Map<String, Object>> sessions = sessionMapper.findForRefresh(
                 claims.sid(), claims.tenantId(), claims.userId());
         if (sessions.isEmpty()) {
             throw BizException.unauthorized("Session expired or invalid");
         }
-        SessionRow session = sessions.getFirst();
+        SessionRow session = mapSession(sessions.getFirst());
         if (session.revokedAt() != null
                 || !claims.jti().equals(session.refreshJti())
                 || !sha256Hex(refreshToken).equals(session.refreshTokenHash())) {
@@ -213,14 +211,8 @@ public class AuthService {
         JwtTokenProvider.Claims newAccessClaims = jwtTokenProvider.parseAndVerify(newAccess);
         JwtTokenProvider.Claims newRefreshClaims = jwtTokenProvider.parseAndVerify(newRefresh);
         LocalDateTime newRefreshExpiresAt = now.plusSeconds(jwtTokenProvider.refreshTtlSeconds());
-        int updated = jdbcTemplate.update("""
-                        UPDATE sys_user_session
-                        SET jti = ?, refresh_jti = ?, refresh_token_hash = ?,
-                            refresh_expires_at = ?, expires_at = ?, last_used_at = ?
-                        WHERE tenant_id = ? AND token = ? AND revoked_at IS NULL AND refresh_jti = ?
-                        """,
-                newAccessClaims.jti(), newRefreshClaims.jti(), sha256Hex(newRefresh),
-                newRefreshExpiresAt, newRefreshExpiresAt, now, claims.tenantId(),
+        int updated = sessionMapper.rotateRefresh(newAccessClaims.jti(), newRefreshClaims.jti(),
+                sha256Hex(newRefresh), newRefreshExpiresAt, now, claims.tenantId(),
                 claims.sid(), claims.jti());
         if (updated == 0) {
             throw BizException.unauthorized("Refresh token has already been used");
@@ -250,11 +242,8 @@ public class AuthService {
         }
         securityStateStore.blacklistToken(claims.jti(),
                 Duration.ofSeconds(Math.max(1, claims.remainingSeconds())));
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT refresh_jti, refresh_expires_at
-                FROM sys_user_session
-                WHERE token = ? AND tenant_id = ? AND user_id = ?
-                """, claims.sid(), claims.tenantId(), claims.userId());
+        List<Map<String, Object>> rows = sessionMapper.findForLogout(
+                claims.sid(), claims.tenantId(), claims.userId());
         LocalDateTime now = LocalDateTime.now();
         if (!rows.isEmpty()) {
             Map<String, Object> row = rows.getFirst();
@@ -266,34 +255,26 @@ public class AuthService {
                         Duration.between(now, refreshExpiresAt));
             }
         }
-        jdbcTemplate.update("""
-                UPDATE sys_user_session SET revoked_at = COALESCE(revoked_at, ?)
-                WHERE token = ? AND tenant_id = ? AND user_id = ?
-                """, now, claims.sid(), claims.tenantId(), claims.userId());
+        sessionMapper.revokeSession(now, claims.sid(), claims.tenantId(), claims.userId());
     }
 
     public long revokeUserTokens(long tenantId, long userId) {
-        int updated = jdbcTemplate.update("""
-                UPDATE sys_user SET token_version = token_version + 1
-                WHERE tenant_id = ? AND id = ?
-                """, tenantId, userId);
-        if (updated == 0) {
-            throw BizException.notFound("User not found");
-        }
-        jdbcTemplate.update("""
-                UPDATE sys_user_session SET revoked_at = ?
-                WHERE tenant_id = ? AND user_id = ? AND revoked_at IS NULL
-                """, LocalDateTime.now(), tenantId, userId);
-        Long version = jdbcTemplate.queryForObject(
-                "SELECT token_version FROM sys_user WHERE tenant_id = ? AND id = ?",
-                Long.class, tenantId, userId);
-        return version == null ? 0L : version;
+        return withTenantContext(tenantId, () -> {
+            int updated = userMapper.incrementTokenVersion(tenantId, userId);
+            if (updated == 0) {
+                throw BizException.notFound("User not found");
+            }
+            sessionMapper.revokeAllForUser(LocalDateTime.now(), tenantId, userId);
+            Long version = userMapper.tokenVersion(tenantId, userId);
+            return version == null ? 0L : version;
+        });
     }
 
     public TenantContext.CurrentUser authenticate(String token) {
         SupportSessionResolver.SupportSession support = supportSessionResolver.resolve(token);
         if (support != null) {
-            return authenticateSupportSession(support);
+            return withTenantContext(support.targetTenantId(),
+                    () -> authenticateSupportSession(support));
         }
         if (token == null || token.split("\\.").length != 3) {
             throw BizException.forbidden("Session expired or invalid");
@@ -305,6 +286,10 @@ public class AuthService {
         if (securityStateStore.isTokenBlacklisted(claims.jti())) {
             throw BizException.unauthorized("Token has been revoked");
         }
+        return withTenantContext(claims.tenantId(), () -> authenticateInternal(claims));
+    }
+
+    private TenantContext.CurrentUser authenticateInternal(JwtTokenProvider.Claims claims) {
         UserRow user = requireActiveUser(claims.tenantId(), claims.userId());
         if (user.tokenVersion() != claims.tokenVersion()) {
             throw BizException.unauthorized("Token has been revoked");
@@ -315,11 +300,8 @@ public class AuthService {
         if (!tenantStatusPolicy.isUsable(claims.tenantId())) {
             throw BizException.forbidden("Tenant is suspended or expired");
         }
-        List<Map<String, Object>> sessions = jdbcTemplate.queryForList("""
-                SELECT current_store_id, revoked_at
-                FROM sys_user_session
-                WHERE token = ? AND tenant_id = ? AND user_id = ?
-                """, claims.sid(), claims.tenantId(), claims.userId());
+        List<Map<String, Object>> sessions = sessionMapper.findForAuthenticate(
+                claims.sid(), claims.tenantId(), claims.userId());
         if (sessions.isEmpty()) {
             throw BizException.unauthorized("Session expired or invalid");
         }
@@ -328,10 +310,7 @@ public class AuthService {
             throw BizException.unauthorized("Session has been revoked");
         }
         long currentStoreId = ((Number) session.get("current_store_id")).longValue();
-        jdbcTemplate.update("""
-                UPDATE sys_user_session SET last_used_at = ?
-                WHERE token = ? AND tenant_id = ? AND user_id = ?
-                """, LocalDateTime.now(), claims.sid(), claims.tenantId(), claims.userId());
+        sessionMapper.touchLastUsed(LocalDateTime.now(), claims.sid(), claims.tenantId(), claims.userId());
         String dataScope = dataScope(user.tenantId(), user.id(), currentStoreId);
         List<Long> permittedStores = storeAccessService.permittedStores(
                 user.tenantId(), user.id(), dataScope);
@@ -353,18 +332,12 @@ public class AuthService {
         return new TenantContext.CurrentUser(
                 support.targetTenantId(), support.platformUserId(), support.platformUserName(),
                 storeId, List.of("GROUP_ADMIN"), "ALL_TENANT", "IMPERSONATED", support.platformUserId(),
-                jdbcTemplate.queryForList(
-                        "SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id",
-                        Long.class, support.targetTenantId()), false);
+                storeMapper.openStoreIds(support.targetTenantId()), false);
     }
 
     private UserRow requireActiveUser(long tenantId, long userId) {
-        List<UserRow> users = jdbcTemplate.query("""
-                        SELECT id, tenant_id, password_hash, real_name, primary_store_id, status, token_version
-                        FROM sys_user
-                        WHERE tenant_id = ? AND id = ?
-                        """,
-                (rs, rowNum) -> mapUser(rs), tenantId, userId);
+        List<UserRow> users = userMapper.findAuthUser(tenantId, userId).stream()
+                .map(this::mapUser).toList();
         if (users.isEmpty()) {
             throw BizException.unauthorized("User is not active");
         }
@@ -377,10 +350,8 @@ public class AuthService {
     }
 
     private long firstOpenStore(long tenantId) {
-        List<Long> storeIds = jdbcTemplate.queryForList(
-                "SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id LIMIT 1",
-                Long.class, tenantId);
-        return storeIds.isEmpty() ? 0L : storeIds.getFirst();
+        Long storeId = storeMapper.firstOpenStoreId(tenantId);
+        return storeId == null ? 0L : storeId;
     }
 
     public SessionUser sessionUser(TenantContext.CurrentUser current) {
@@ -390,58 +361,28 @@ public class AuthService {
         List<Long> allowed = storeAccessService.permittedStores(
                 current.tenantId(), current.userId(), dataScope);
         if (impersonated) {
-            allowed = jdbcTemplate.queryForList(
-                    "SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id",
-                    Long.class, current.tenantId());
+            allowed = storeMapper.openStoreIds(current.tenantId());
         }
-        String storeName = allowed.isEmpty() ? "" : jdbcTemplate.queryForList(
-                "SELECT store_name FROM sys_store WHERE tenant_id = ? AND id = ?",
-                String.class, current.tenantId(), current.currentStoreId())
-                .stream().findFirst().orElse("");
-        TenantBrandingView branding = tenantBranding(current.tenantId());
+        String storeName = allowed.isEmpty() ? ""
+                : storeMapper.storeName(current.tenantId(), current.currentStoreId());
+        if (storeName == null) {
+            storeName = "";
+        }
+        TenantBrandingQuery.TenantBranding branding = tenantBrandingQuery.branding(current.tenantId());
         return new SessionUser(current.tenantId(), current.userId(), current.userName(),
                 current.currentStoreId(), storeName, allowed, current.roleCodes(),
-                branding.tenantName(), branding.logoUrl(), branding.themeColor());
-    }
-
-    private TenantBrandingView tenantBranding(long tenantId) {
-        List<java.util.Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT tenant_name, logo_url, theme_color
-                FROM plt_tenant
-                WHERE id = ?
-                """, tenantId);
-        if (rows.isEmpty()) {
-            return new TenantBrandingView("", null, null);
-        }
-        java.util.Map<String, Object> row = rows.getFirst();
-        String name = row.get("tenant_name") == null ? "" : row.get("tenant_name").toString();
-        String logoUrl = row.get("logo_url") == null ? null : row.get("logo_url").toString();
-        if (logoUrl != null && logoUrl.isBlank()) {
-            logoUrl = null;
-        }
-        Object rawColor = row.get("theme_color");
-        String color = rawColor == null ? null : rawColor.toString();
-        if (color != null && !THEME_COLOR.matcher(color).matches()) {
-            color = null;
-        }
-        return new TenantBrandingView(name, logoUrl, color);
-    }
-
-    private record TenantBrandingView(String tenantName, String logoUrl, String themeColor) {
+                branding.tenantName(), branding.logoUrl(),
+                branding.themeColor() != null && THEME_COLOR.matcher(branding.themeColor()).matches()
+                        ? branding.themeColor() : null);
     }
 
     public TenantContext.CurrentUser switchStore(TenantContext.CurrentUser current, long storeId) {
         if ("IMPERSONATED".equals(current.actorType())) {
-            Long count = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM sys_store
-                    WHERE tenant_id = ? AND id = ? AND status = 'OPEN'
-                    """, Long.class, current.tenantId(), storeId);
+            Long count = storeMapper.countOpenStore(current.tenantId(), storeId);
             if (count == null || count == 0) {
                 throw BizException.forbidden("Store is outside the current tenant");
             }
-            List<Long> allowedStores = jdbcTemplate.queryForList(
-                    "SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id",
-                    Long.class, current.tenantId());
+            List<Long> allowedStores = storeMapper.openStoreIds(current.tenantId());
             return new TenantContext.CurrentUser(current.tenantId(), current.userId(),
                     current.userName(), storeId, current.roleCodes(), current.dataScope(),
                     current.actorType(), current.delegatedByUserId(), allowedStores, false);
@@ -462,9 +403,7 @@ public class AuthService {
             throw BizException.forbidden("X-Store-Id: ALL requires ALL_TENANT or REGION data scope");
         }
         List<Long> stores = "IMPERSONATED".equals(current.actorType())
-                ? jdbcTemplate.queryForList(
-                        "SELECT id FROM sys_store WHERE tenant_id = ? AND status = 'OPEN' ORDER BY id",
-                        Long.class, current.tenantId())
+                ? storeMapper.openStoreIds(current.tenantId())
                 : storeAccessService.permittedStores(
                         current.tenantId(), current.userId(), current.dataScope());
         return new TenantContext.CurrentUser(current.tenantId(), current.userId(),
@@ -479,44 +418,33 @@ public class AuthService {
         } catch (BizException ex) {
             return;
         }
-        int updated = jdbcTemplate.update("""
-                UPDATE sys_user_session SET current_store_id = ?
-                WHERE token = ? AND tenant_id = ? AND user_id = ? AND revoked_at IS NULL
-                """, storeId, claims.sid(), claims.tenantId(), claims.userId());
+        int updated = sessionMapper.updateCurrentStore(storeId, claims.sid(),
+                claims.tenantId(), claims.userId());
         if (updated == 0) {
             throw BizException.forbidden("Session is invalid");
         }
     }
 
     private String dataScope(long tenantId, long userId, Long currentStoreId) {
-        List<String> scopes = jdbcTemplate.queryForList("""
-                        SELECT r.data_scope
-                        FROM sys_user_role ur
-                        JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
-                        WHERE ur.tenant_id = ? AND ur.user_id = ?
-                          AND (ur.scope_store_id = 0 OR ur.scope_store_id = COALESCE(?, ur.scope_store_id))
-                        ORDER BY CASE r.data_scope
-                            WHEN 'ALL_TENANT' THEN 4
-                            WHEN 'REGION' THEN 3
-                            WHEN 'STORE' THEN 2
-                            WHEN 'SELF' THEN 1
-                            ELSE 0 END DESC
-                        LIMIT 1
-                        """,
-                String.class, tenantId, userId, currentStoreId);
+        List<String> scopes = roleMapper.dataScopes(tenantId, userId, currentStoreId);
         return scopes.isEmpty() ? "SELF" : scopes.getFirst();
     }
 
     private List<String> roles(long tenantId, long userId, long currentStoreId) {
-        return jdbcTemplate.queryForList("""
-                        SELECT r.role_code
-                        FROM sys_user_role ur
-                        JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
-                        WHERE ur.tenant_id = ? AND ur.user_id = ?
-                          AND (ur.scope_store_id = 0 OR ur.scope_store_id = ?)
-                        ORDER BY r.role_code
-                        """,
-                String.class, tenantId, userId, currentStoreId);
+        return roleMapper.roleCodesAtStore(tenantId, userId, currentStoreId);
+    }
+
+    private UserRow mapUser(Map<String, Object> row) {
+        return new UserRow(
+                ((Number) row.get("id")).longValue(),
+                ((Number) row.get("tenant_id")).longValue(),
+                String.valueOf(row.get("password_hash")),
+                row.get("real_name") == null ? null : String.valueOf(row.get("real_name")),
+                row.get("primary_store_id") == null ? 0L
+                        : ((Number) row.get("primary_store_id")).longValue(),
+                String.valueOf(row.get("status")),
+                row.get("token_version") == null ? 0
+                        : ((Number) row.get("token_version")).intValue());
     }
 
     private UserRow mapUser(ResultSet rs) throws SQLException {
@@ -528,6 +456,51 @@ public class AuthService {
                 rs.getLong("primary_store_id"),
                 rs.getString("status"),
                 rs.getInt("token_version"));
+    }
+
+    private SessionRow mapSession(Map<String, Object> row) {
+        return new SessionRow(
+                String.valueOf(row.get("token")),
+                ((Number) row.get("tenant_id")).longValue(),
+                ((Number) row.get("user_id")).longValue(),
+                ((Number) row.get("current_store_id")).longValue(),
+                toLocalDateTime(row.get("expires_at")),
+                toLocalDateTime(row.get("revoked_at")),
+                row.get("refresh_jti") == null ? null : String.valueOf(row.get("refresh_jti")),
+                row.get("refresh_token_hash") == null ? null
+                        : String.valueOf(row.get("refresh_token_hash")),
+                toLocalDateTime(row.get("refresh_expires_at")));
+    }
+
+    private LocalDateTime toLocalDateTime(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime dateTime) {
+            return dateTime;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        return LocalDateTime.parse(value.toString().replace(' ', 'T'));
+    }
+
+    private <T> T withTenantContext(long tenantId, Supplier<T> action) {
+        TenantContext.CurrentUser previous = TenantContext.peek();
+        if (previous != null && previous.tenantId() == tenantId) {
+            return action.get();
+        }
+        TenantContext.set(new TenantContext.CurrentUser(tenantId, 0L, "SYSTEM", 0L,
+                List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.set(previous);
+            }
+        }
     }
 
     private String normalizeBcrypt(String hash) {

@@ -12,14 +12,15 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.application.FinancePeriodGuard;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.port.PartCatalogQuery;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.security.LockKeys;
 import com.ld.cardealer.infra.security.LockSupport;
 import com.ld.cardealer.infra.tenant.TenantContext;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,14 +54,16 @@ public class AftersalesInventoryService {
     private final AftPartStockTxnMapper txnMapper;
     private final AftWorkOrderMapper workOrderMapper;
     private final AftWorkOrderPartMapper partMapper;
-    private final JdbcTemplate jdbcTemplate;
+    private final AftersalesQueryMapper queryMapper;
+    private final PartCatalogQuery partCatalogQuery;
     private final AuditService auditService;
     private final DistributedLock distributedLock;
     private final FinancePeriodGuard financePeriodGuard;
 
     public AftersalesInventoryService(AftPartStockMapper stockMapper, AftPartStockBatchMapper batchMapper,
                                       AftPartStockTxnMapper txnMapper, AftWorkOrderMapper workOrderMapper,
-                                      AftWorkOrderPartMapper partMapper, JdbcTemplate jdbcTemplate,
+                                      AftWorkOrderPartMapper partMapper, AftersalesQueryMapper queryMapper,
+                                      PartCatalogQuery partCatalogQuery,
                                       AuditService auditService, DistributedLock distributedLock,
                                       FinancePeriodGuard financePeriodGuard) {
         this.stockMapper = stockMapper;
@@ -68,7 +71,8 @@ public class AftersalesInventoryService {
         this.txnMapper = txnMapper;
         this.workOrderMapper = workOrderMapper;
         this.partMapper = partMapper;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
+        this.partCatalogQuery = partCatalogQuery;
         this.auditService = auditService;
         this.distributedLock = distributedLock;
         this.financePeriodGuard = financePeriodGuard;
@@ -77,48 +81,42 @@ public class AftersalesInventoryService {
     public List<StockView> listStock() {
         TenantContext.CurrentUser current = TenantContext.require();
         boolean canViewCost = current.canViewPartCost();
-        return jdbcTemplate.query("""
-                        SELECT s.id, s.warehouse_id, s.part_sku_id, s.on_hand_qty, s.available_qty,
-                               s.total_cost_cents, k.sku_code, k.sku_name
-                        FROM aft_part_stock s
-                        JOIN mst_part_sku k ON k.id = s.part_sku_id AND k.tenant_id = s.tenant_id
-                        WHERE s.tenant_id = ? AND s.store_id = ?
-                        ORDER BY s.part_sku_id
-                        """,
-                (rs, rowNum) -> new StockView(
-                        rs.getLong("id"), rs.getLong("warehouse_id"), rs.getLong("part_sku_id"),
-                        rs.getInt("on_hand_qty"), rs.getInt("available_qty"),
-                        canViewCost ? rs.getLong("total_cost_cents") : null,
-                        rs.getString("sku_code"), rs.getString("sku_name")),
-                current.tenantId(), current.currentStoreId());
+        return queryMapper.listStockView(current.tenantId(), current.currentStoreId()).stream()
+                .map(row -> {
+                    long partSkuId = ((Number) row.get("part_sku_id")).longValue();
+                    PartCatalogQuery.PartSkuInfo sku = partCatalogQuery.partSku(
+                            current.tenantId(), partSkuId);
+                    return new StockView(
+                            ((Number) row.get("id")).longValue(),
+                            ((Number) row.get("warehouse_id")).longValue(),
+                            partSkuId,
+                            ((Number) row.get("on_hand_qty")).intValue(),
+                            ((Number) row.get("available_qty")).intValue(),
+                            canViewCost ? ((Number) row.get("total_cost_cents")).longValue() : null,
+                            sku == null ? null : sku.skuCode(),
+                            sku == null ? null : sku.skuName());
+                })
+                .toList();
     }
 
     public List<BatchView> listBatches(long partSkuId) {
         TenantContext.CurrentUser current = TenantContext.require();
         boolean canViewCost = current.canViewPartCost();
-        return jdbcTemplate.query("""
-                        SELECT id, batch_no, remaining_qty, unit_cost_cents, source_type, received_at
-                        FROM aft_part_stock_batch
-                        WHERE tenant_id = ? AND store_id = ? AND part_sku_id = ? AND remaining_qty > 0
-                        ORDER BY received_at ASC, id ASC
-                        """,
-                (rs, rowNum) -> new BatchView(
-                        rs.getLong("id"), rs.getString("batch_no"), rs.getInt("remaining_qty"),
-                        canViewCost ? rs.getLong("unit_cost_cents") : null,
-                        rs.getString("source_type"),
-                        rs.getTimestamp("received_at").toLocalDateTime()),
-                current.tenantId(), current.currentStoreId(), partSkuId);
+        return queryMapper.listBatchViews(current.tenantId(), current.currentStoreId(), partSkuId).stream()
+                .map(row -> new BatchView(
+                        ((Number) row.get("id")).longValue(),
+                        String.valueOf(row.get("batch_no")),
+                        ((Number) row.get("remaining_qty")).intValue(),
+                        canViewCost ? ((Number) row.get("unit_cost_cents")).longValue() : null,
+                        String.valueOf(row.get("source_type")),
+                        toDateTime(row.get("received_at"))))
+                .toList();
     }
 
     public List<Map<String, Object>> listTxn(long woId) {
         TenantContext.CurrentUser current = TenantContext.require();
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, batch_id, txn_type, direction, qty, unit_cost_cents, total_cost_cents,
-                       balance_after_qty, biz_line_id, ref_txn_id, biz_no, created_at
-                FROM aft_part_stock_txn
-                WHERE tenant_id = ? AND store_id = ? AND biz_type = 'WORK_ORDER' AND biz_id = ?
-                ORDER BY created_at ASC, id ASC
-                """, current.tenantId(), current.currentStoreId(), woId);
+        List<Map<String, Object>> rows = new ArrayList<>(
+                queryMapper.listWorkOrderTxns(current.tenantId(), current.currentStoreId(), woId));
         if (!current.canViewPartCost()) {
             for (Map<String, Object> row : rows) {
                 row.put("unit_cost_cents", null);
@@ -178,13 +176,7 @@ public class AftersalesInventoryService {
 
     private void fifoIssue(TenantContext.CurrentUser current, AftWorkOrder wo,
                            AftWorkOrderPart part, int qty) {
-        List<AftPartStock> stocks = jdbcTemplate.query("""
-                        SELECT * FROM aft_part_stock
-                        WHERE tenant_id = ? AND store_id = ? AND part_sku_id = ?
-                        ORDER BY id
-                        FOR UPDATE
-                        """,
-                (rs, rowNum) -> mapStock(rs),
+        List<AftPartStock> stocks = queryMapper.lockStocksForSku(
                 current.tenantId(), current.currentStoreId(), part.getPartSkuId());
         AftPartStock stock = stocks.stream().filter(s -> s.getAvailableQty() >= qty)
                 .findFirst().orElseThrow(() -> BizException.conflict(
@@ -192,14 +184,7 @@ public class AftersalesInventoryService {
         if (Boolean.TRUE.equals(stock.getIsFrozen())) {
             throw BizException.conflict("Stock is frozen for stocktake");
         }
-        List<AftPartStockBatch> batches = jdbcTemplate.query("""
-                        SELECT * FROM aft_part_stock_batch
-                        WHERE tenant_id = ? AND store_id = ? AND warehouse_id = ? AND part_sku_id = ?
-                          AND remaining_qty > 0
-                        ORDER BY received_at ASC, id ASC
-                        FOR UPDATE
-                        """,
-                (rs, rowNum) -> mapBatch(rs),
+        List<AftPartStockBatch> batches = queryMapper.lockBatchesForFifo(
                 current.tenantId(), current.currentStoreId(), stock.getWarehouseId(), part.getPartSkuId());
         int availableInBatches = batches.stream().mapToInt(AftPartStockBatch::getRemainingQty).sum();
         if (availableInBatches < qty) {
@@ -298,39 +283,21 @@ public class AftersalesInventoryService {
 
     private void returnFifo(TenantContext.CurrentUser current, AftWorkOrder wo,
                             AftWorkOrderPart part, int qty) {
-        List<AftPartStockTxn> issueTxns = jdbcTemplate.query("""
-                        SELECT * FROM aft_part_stock_txn
-                        WHERE tenant_id = ? AND store_id = ? AND biz_type = 'WORK_ORDER' AND biz_id = ?
-                          AND biz_line_id = ? AND txn_type = 'WO_ISSUE'
-                        ORDER BY created_at DESC, id DESC
-                        """,
-                (rs, rowNum) -> mapTxn(rs),
-                current.tenantId(), current.currentStoreId(), wo.getId(), part.getId());
+        List<AftPartStockTxn> issueTxns = queryMapper.listWorkOrderLineTxns(
+                current.tenantId(), current.currentStoreId(), wo.getId(), part.getId(), "WO_ISSUE");
         Map<Long, Integer> remainingByTxn = new LinkedHashMap<>();
         for (AftPartStockTxn txn : issueTxns) {
             remainingByTxn.put(txn.getId(), txn.getQty());
         }
-        List<AftPartStockTxn> existingReturns = jdbcTemplate.query("""
-                        SELECT * FROM aft_part_stock_txn
-                        WHERE tenant_id = ? AND store_id = ? AND biz_type = 'WORK_ORDER' AND biz_id = ?
-                          AND biz_line_id = ? AND txn_type = 'WO_RETURN'
-                        ORDER BY created_at DESC, id DESC
-                        """,
-                (rs, rowNum) -> mapTxn(rs),
-                current.tenantId(), current.currentStoreId(), wo.getId(), part.getId());
+        List<AftPartStockTxn> existingReturns = queryMapper.listWorkOrderLineTxns(
+                current.tenantId(), current.currentStoreId(), wo.getId(), part.getId(), "WO_RETURN");
         for (AftPartStockTxn ret : existingReturns) {
             if (ret.getRefTxnId() != null && remainingByTxn.containsKey(ret.getRefTxnId())) {
                 remainingByTxn.put(ret.getRefTxnId(),
                         remainingByTxn.get(ret.getRefTxnId()) - ret.getQty());
             }
         }
-        AftPartStock stock = jdbcTemplate.queryForObject("""
-                        SELECT * FROM aft_part_stock
-                        WHERE tenant_id = ? AND store_id = ? AND part_sku_id = ?
-                        ORDER BY id LIMIT 1
-                        FOR UPDATE
-                        """,
-                (rs, rowNum) -> mapStock(rs),
+        AftPartStock stock = queryMapper.lockFirstStockForSku(
                 current.tenantId(), current.currentStoreId(), part.getPartSkuId());
         int toReturn = qty;
         long cost = 0;
@@ -389,16 +356,20 @@ public class AftersalesInventoryService {
     }
 
     private void requireAuthorizedPart(TenantContext.CurrentUser current, long partSkuId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM mst_part_sku k
-                JOIN mst_part_spu p ON p.id = k.spu_id AND p.tenant_id = k.tenant_id
-                JOIN sys_store_brand b ON b.brand_id = p.brand_id AND b.tenant_id = k.tenant_id
-                WHERE k.tenant_id = ? AND k.id = ? AND b.store_id = ? AND b.status = 'ACTIVE'
-                """, Long.class, current.tenantId(), partSkuId, current.currentStoreId());
-        if (count == null || count == 0) {
+        if (!partCatalogQuery.isStoreAuthorizedForPart(
+                current.tenantId(), current.currentStoreId(), partSkuId)) {
             throw BizException.forbidden("Store is not authorized for this part brand");
         }
+    }
+
+    private LocalDateTime toDateTime(Object value) {
+        if (value instanceof java.sql.Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        if (value instanceof LocalDateTime dateTime) {
+            return dateTime;
+        }
+        return LocalDateTime.parse(String.valueOf(value).replace(' ', 'T'));
     }
 
     private AftWorkOrder requireWorkOrder(TenantContext.CurrentUser current, long woId) {

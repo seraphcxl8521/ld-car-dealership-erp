@@ -3,6 +3,7 @@ package com.ld.cardealer.finance.infrastructure;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ld.cardealer.finance.domain.Receivable;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
 
 @Mapper
@@ -18,4 +19,12 @@ public interface ReceivableMapper extends BaseMapper<Receivable> {
               AND received_cents + #{amountCents} <= receivable_cents
             """)
     int applyPayment(long tenantId, long storeId, long id, long amountCents);
+
+    @Update("""
+            UPDATE fin_receivable SET status = 'CLOSED'
+            WHERE tenant_id = #{tenantId} AND store_id = #{storeId} AND id = #{id}
+            """)
+    int closeById(@Param("tenantId") long tenantId,
+                  @Param("storeId") long storeId,
+                  @Param("id") long id);
 }

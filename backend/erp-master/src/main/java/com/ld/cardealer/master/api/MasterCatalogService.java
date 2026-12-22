@@ -4,14 +4,18 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.port.AftersalesCatalogReferenceQuery;
+import com.ld.cardealer.infra.port.IamApprovalReferenceQuery;
+import com.ld.cardealer.infra.port.SalesCatalogReferenceQuery;
+import com.ld.cardealer.infra.port.VehicleCatalogReferenceQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.domain.StoreBrand;
 import com.ld.cardealer.master.domain.StoreSkuPrice;
 import com.ld.cardealer.master.domain.VehicleSku;
+import com.ld.cardealer.master.infrastructure.MasterCatalogQueryMapper;
 import com.ld.cardealer.master.infrastructure.StoreBrandMapper;
 import com.ld.cardealer.master.infrastructure.StoreSkuPriceMapper;
 import com.ld.cardealer.master.infrastructure.VehicleSkuMapper;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,17 +37,30 @@ public class MasterCatalogService {
     private final VehicleSkuMapper vehicleSkuMapper;
     private final StoreBrandMapper storeBrandMapper;
     private final StoreSkuPriceMapper storeSkuPriceMapper;
-    private final JdbcTemplate jdbcTemplate;
+    private final MasterCatalogQueryMapper catalogQueryMapper;
+    private final VehicleCatalogReferenceQuery vehicleCatalogQuery;
+    private final SalesCatalogReferenceQuery salesCatalogQuery;
+    private final AftersalesCatalogReferenceQuery aftersalesCatalogQuery;
+    private final IamApprovalReferenceQuery iamReferenceQuery;
     private final AuditService auditService;
 
     public MasterCatalogService(VehicleSkuMapper vehicleSkuMapper,
                                 StoreBrandMapper storeBrandMapper,
                                 StoreSkuPriceMapper storeSkuPriceMapper,
-                                JdbcTemplate jdbcTemplate, AuditService auditService) {
+                                MasterCatalogQueryMapper catalogQueryMapper,
+                                VehicleCatalogReferenceQuery vehicleCatalogQuery,
+                                SalesCatalogReferenceQuery salesCatalogQuery,
+                                AftersalesCatalogReferenceQuery aftersalesCatalogQuery,
+                                IamApprovalReferenceQuery iamReferenceQuery,
+                                AuditService auditService) {
         this.vehicleSkuMapper = vehicleSkuMapper;
         this.storeBrandMapper = storeBrandMapper;
         this.storeSkuPriceMapper = storeSkuPriceMapper;
-        this.jdbcTemplate = jdbcTemplate;
+        this.catalogQueryMapper = catalogQueryMapper;
+        this.vehicleCatalogQuery = vehicleCatalogQuery;
+        this.salesCatalogQuery = salesCatalogQuery;
+        this.aftersalesCatalogQuery = aftersalesCatalogQuery;
+        this.iamReferenceQuery = iamReferenceQuery;
         this.auditService = auditService;
     }
 
@@ -52,16 +69,8 @@ public class MasterCatalogService {
         List<VehicleSku> vehicleSkus = vehicleSkuMapper.selectList(new LambdaQueryWrapper<VehicleSku>()
                 .eq(VehicleSku::getTenantId, current.tenantId())
                 .orderByAsc(VehicleSku::getId));
-        List<Map<String, Object>> partSkus = jdbcTemplate.queryForList("""
-                SELECT id, sku_code, sku_name, retail_price_cents, min_retail_price_cents,
-                       max_retail_price_cents, ref_cost_cents, approval_status, status
-                FROM mst_part_sku WHERE tenant_id = ? ORDER BY id
-                """, current.tenantId());
-        List<Map<String, Object>> prices = jdbcTemplate.queryForList("""
-                SELECT id, store_id, sku_type, sku_id, store_retail_price_cents, status,
-                       updated_by, created_at, updated_at
-                FROM mst_store_sku_price WHERE tenant_id = ? ORDER BY store_id, sku_type, sku_id
-                """, current.tenantId());
+        List<Map<String, Object>> partSkus = catalogQueryMapper.listPartSkus(current.tenantId());
+        List<Map<String, Object>> prices = catalogQueryMapper.listStorePrices(current.tenantId());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("vehicleSkus", vehicleSkus);
         result.put("partSkus", partSkus);
@@ -79,17 +88,9 @@ public class MasterCatalogService {
         }
         String status = normalizeStatus(rawStatus);
         if ("INACTIVE".equals(status)) {
-            Long inStock = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM veh_vehicle_unit
-                    WHERE tenant_id = ? AND vehicle_sku_id = ?
-                      AND status NOT IN ('DELIVERED', 'CANCELLED')
-                    """, Long.class, current.tenantId(), skuId);
-            Long openOrders = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM sal_order
-                    WHERE tenant_id = ? AND vehicle_sku_id = ?
-                      AND status NOT IN ('DELIVERED', 'CANCELLED')
-                    """, Long.class, current.tenantId(), skuId);
-            if ((inStock != null && inStock > 0) || (openOrders != null && openOrders > 0)) {
+            long inStock = vehicleCatalogQuery.countActiveVehiclesBySku(current.tenantId(), skuId);
+            long openOrders = salesCatalogQuery.countOpenOrdersByVehicleSku(current.tenantId(), skuId);
+            if (inStock > 0 || openOrders > 0) {
                 throw BizException.conflict(
                         "Cannot deactivate vehicle SKU with in-stock vehicles or open sales orders");
             }
@@ -105,34 +106,22 @@ public class MasterCatalogService {
     public Map<String, Object> updatePartSkuStatus(long skuId, String rawStatus) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireAdmin(current);
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, sku_code, status FROM mst_part_sku WHERE tenant_id = ? AND id = ?
-                """, current.tenantId(), skuId);
-        if (rows.isEmpty()) {
+        Map<String, Object> row = catalogQueryMapper.findPartSku(current.tenantId(), skuId);
+        if (row == null) {
             throw BizException.notFound("Part SKU not found");
         }
         String status = normalizeStatus(rawStatus);
         if ("INACTIVE".equals(status)) {
-            Long inStock = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM aft_part_stock
-                    WHERE tenant_id = ? AND part_sku_id = ? AND on_hand_qty > 0
-                    """, Long.class, current.tenantId(), skuId);
-            Long openOrders = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM aft_work_order_part p
-                    JOIN aft_work_order w ON w.id = p.wo_id AND w.tenant_id = p.tenant_id
-                    WHERE p.tenant_id = ? AND p.part_sku_id = ?
-                      AND w.status NOT IN ('CLOSED', 'CANCELLED')
-                    """, Long.class, current.tenantId(), skuId);
-            if ((inStock != null && inStock > 0) || (openOrders != null && openOrders > 0)) {
+            long inStock = aftersalesCatalogQuery.countActivePartStock(current.tenantId(), skuId);
+            long openOrders = aftersalesCatalogQuery.countOpenWorkOrdersByPartSku(current.tenantId(), skuId);
+            if (inStock > 0 || openOrders > 0) {
                 throw BizException.conflict(
                         "Cannot deactivate part SKU with stock or open work orders");
             }
         }
-        jdbcTemplate.update("""
-                UPDATE mst_part_sku SET status = ? WHERE tenant_id = ? AND id = ?
-                """, status, current.tenantId(), skuId);
+        catalogQueryMapper.updatePartSkuStatus(current.tenantId(), skuId, status);
         auditService.record("WRITE", "PART_SKU_STATUS_UPDATED", "PART_SKU", skuId,
-                String.valueOf(rows.getFirst().get("sku_code")), null,
+                String.valueOf(row.get("sku_code")), null,
                 "Part SKU status set to " + status, "SUCCESS");
         return Map.of("id", skuId, "status", status);
     }
@@ -161,10 +150,7 @@ public class MasterCatalogService {
         if (!current.hasAllTenantScope() && request.storeId() != current.currentStoreId()) {
             throw BizException.forbidden("Store is outside the current user's data scope");
         }
-        Long storeExists = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM sys_store WHERE tenant_id = ? AND id = ?
-                """, Long.class, current.tenantId(), request.storeId());
-        if (storeExists == null || storeExists == 0) {
+        if (!iamReferenceQuery.storeExists(current.tenantId(), request.storeId())) {
             throw BizException.notFound("Store not found");
         }
         String skuType = request.skuType() == null ? "" : request.skuType().trim().toUpperCase();
@@ -185,16 +171,11 @@ public class MasterCatalogService {
             skuCode = sku.getSkuCode();
             brandId = resolveVehicleBrand(current.tenantId(), sku);
         } else if ("PART_SKU".equals(skuType)) {
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                    SELECT k.sku_code, k.min_retail_price_cents, k.max_retail_price_cents, s.brand_id
-                    FROM mst_part_sku k
-                    JOIN mst_part_spu s ON s.id = k.spu_id AND s.tenant_id = k.tenant_id
-                    WHERE k.tenant_id = ? AND k.id = ?
-                    """, current.tenantId(), request.skuId());
-            if (rows.isEmpty()) {
+            Map<String, Object> row = catalogQueryMapper.findPartSkuWithBrand(
+                    current.tenantId(), request.skuId());
+            if (row == null) {
                 throw BizException.notFound("Part SKU not found");
             }
-            Map<String, Object> row = rows.getFirst();
             min = ((Number) row.get("min_retail_price_cents")).longValue();
             max = ((Number) row.get("max_retail_price_cents")).longValue();
             skuCode = String.valueOf(row.get("sku_code"));
@@ -267,11 +248,7 @@ public class MasterCatalogService {
     }
 
     private long resolveVehicleBrand(long tenantId, VehicleSku sku) {
-        Long brandId = jdbcTemplate.queryForObject("""
-                SELECT b.id FROM mst_vehicle_spu s
-                JOIN mst_brand b ON b.id = s.brand_id AND b.tenant_id = s.tenant_id
-                WHERE s.tenant_id = ? AND s.id = ?
-                """, Long.class, tenantId, sku.getSpuId());
+        Long brandId = catalogQueryMapper.findVehicleBrandId(tenantId, sku.getSpuId());
         if (brandId == null) {
             throw BizException.conflict("Vehicle SKU is not linked to a brand");
         }

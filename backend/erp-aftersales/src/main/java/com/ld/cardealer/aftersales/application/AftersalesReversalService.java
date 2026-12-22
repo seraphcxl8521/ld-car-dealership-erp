@@ -9,6 +9,7 @@ import com.ld.cardealer.aftersales.domain.AftWorkOrderPart;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderLaborMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.ReceivableFacade;
@@ -16,9 +17,9 @@ import com.ld.cardealer.finance.api.RefundFacade;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.period.PeriodGuard;
+import com.ld.cardealer.infra.port.ApprovalSummaryQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
@@ -39,7 +40,8 @@ public class AftersalesReversalService {
     public record ReversalView(Map<String, Object> reversal, Map<String, Object> approval) {
     }
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AftersalesQueryMapper queryMapper;
+    private final ApprovalSummaryQuery approvalSummaryQuery;
     private final AftWorkOrderMapper workOrderMapper;
     private final AftWorkOrderLaborMapper laborMapper;
     private final AftWorkOrderPartMapper partMapper;
@@ -49,14 +51,17 @@ public class AftersalesReversalService {
     private final ApplicationEventPublisher eventPublisher;
     private final RefundFacade refundFacade;
 
-    public AftersalesReversalService(JdbcTemplate jdbcTemplate, AftWorkOrderMapper workOrderMapper,
+    public AftersalesReversalService(AftersalesQueryMapper queryMapper,
+                                     ApprovalSummaryQuery approvalSummaryQuery,
+                                     AftWorkOrderMapper workOrderMapper,
                                      AftWorkOrderLaborMapper laborMapper,
                                      AftWorkOrderPartMapper partMapper,
                                      ReceivableFacade receivableFacade, ApprovalFacade approvalFacade,
                                      AuditService auditService,
                                      ApplicationEventPublisher eventPublisher,
                                      RefundFacade refundFacade) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
+        this.approvalSummaryQuery = approvalSummaryQuery;
         this.workOrderMapper = workOrderMapper;
         this.laborMapper = laborMapper;
         this.partMapper = partMapper;
@@ -69,11 +74,8 @@ public class AftersalesReversalService {
 
     public List<Map<String, Object>> list(long woId) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return jdbcTemplate.queryForList("""
-                SELECT * FROM aft_work_order_reversal
-                WHERE tenant_id = ? AND store_id = ? AND wo_id = ?
-                ORDER BY created_at DESC, id DESC
-                """, current.tenantId(), current.currentStoreId(), woId);
+        return queryMapper.listReversalsForWorkOrder(
+                current.tenantId(), current.currentStoreId(), woId);
     }
 
     @Transactional
@@ -94,10 +96,7 @@ public class AftersalesReversalService {
         if (customerUnpaid) {
             throw BizException.conflict("Customer self-pay receivable must be fully paid before reversal");
         }
-        Long pending = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM aft_work_order_reversal
-                WHERE tenant_id = ? AND wo_id = ? AND status = 'PENDING'
-                """, Long.class, current.tenantId(), woId);
+        Long pending = queryMapper.countPendingReversals(current.tenantId(), woId);
         if (pending != null && pending > 0) {
             throw BizException.conflict("A reversal request is already pending");
         }
@@ -108,14 +107,7 @@ public class AftersalesReversalService {
         long supplement = Math.max(0, newTotal - received);
         long reversalId = IdWorker.getId();
         LocalDateTime now = LocalDateTime.now();
-        jdbcTemplate.update("""
-                        INSERT INTO aft_work_order_reversal
-                        (id, tenant_id, store_id, wo_id, approval_instance_id, reason, status,
-                         original_receivable_cents, new_receivable_cents, refund_cents,
-                         supplement_cents, invoice_red_flush_note, created_at)
-                        VALUES (?, ?, ?, ?, NULL, ?, 'PENDING', ?, ?, ?, ?, NULL, ?)
-                        """,
-                reversalId, current.tenantId(), current.currentStoreId(), woId,
+        queryMapper.insertReversal(reversalId, current.tenantId(), current.currentStoreId(), woId,
                 request.reason(), originalTotal, newTotal, refund, supplement, now);
         ApprovalFacade.ApprovalResult approval = approvalFacade.request(
                 new ApprovalFacade.ApprovalRequest(
@@ -125,10 +117,7 @@ public class AftersalesReversalService {
                                 + ",\"reason\":" + jsonString(request.reason()) + "}",
                         Map.of("amount_cents", newTotal, "store_id", current.currentStoreId()),
                         "REJECT_PENDING", current.currentStoreId()));
-        jdbcTemplate.update("""
-                UPDATE aft_work_order_reversal SET approval_instance_id = ?
-                WHERE tenant_id = ? AND id = ?
-                """, approval.instanceId(), current.tenantId(), reversalId);
+        queryMapper.updateReversalApproval(current.tenantId(), reversalId, approval.instanceId());
         auditService.record("WRITE", "AFT_REVERSAL_REQUESTED", "WORK_ORDER", woId, wo.getWoNo(),
                 wo.getVin(), "Reversal requested: " + request.reason(), "SUCCESS");
         return new ReversalView(findReversal(current.tenantId(), reversalId),
@@ -144,10 +133,7 @@ public class AftersalesReversalService {
         if (reversal == null) {
             throw BizException.notFound("Reversal not found");
         }
-        jdbcTemplate.update("""
-                UPDATE aft_work_order_reversal SET invoice_red_flush_note = ?
-                WHERE tenant_id = ? AND id = ?
-                """, note, current.tenantId(), reversalId);
+        queryMapper.updateReversalInvoiceNote(current.tenantId(), reversalId, note);
         auditService.record("WRITE", "AFT_REVERSAL_INVOICE_RED_FLUSH", "WORK_ORDER",
                 ((Number) reversal.get("wo_id")).longValue(), String.valueOf(reversal.get("id")),
                 null, "Invoice red flush registered: " + note, "SUCCESS");
@@ -169,10 +155,7 @@ public class AftersalesReversalService {
                 return;
             }
             if (!event.approved()) {
-                jdbcTemplate.update("""
-                        UPDATE aft_work_order_reversal SET status = 'REJECTED'
-                        WHERE tenant_id = ? AND id = ?
-                        """, event.tenantId(), event.bizId());
+                queryMapper.updateReversalStatus(event.tenantId(), event.bizId(), "REJECTED");
                 return;
             }
             applyApproved(event, reversal);
@@ -196,10 +179,7 @@ public class AftersalesReversalService {
         long received = receivables.stream().mapToLong(Receivable::getReceivedCents).sum();
         for (Receivable ar : receivables) {
             if (!"CLOSED".equals(ar.getStatus())) {
-                jdbcTemplate.update("""
-                        UPDATE fin_receivable SET status = 'CLOSED'
-                        WHERE tenant_id = ? AND store_id = ? AND id = ?
-                        """, event.tenantId(), event.storeId(), ar.getId());
+                receivableFacade.close(event.tenantId(), event.storeId(), ar.getId());
             }
         }
         long newDiscount = readDiscount(reversal);
@@ -216,14 +196,9 @@ public class AftersalesReversalService {
             refundFacade.createApprovedRefund(event.tenantId(), event.storeId(), "WORK_ORDER", woId,
                     refund, 0L, "Aftersales reversal refund for " + wo.getWoNo(), "BANK_TRANSFER");
         }
-        jdbcTemplate.update("""
-                        UPDATE aft_work_order_reversal
-                        SET status = 'COMPLETED', new_receivable_cents = ?, refund_cents = ?,
-                            supplement_cents = ?, completed_at = ?
-                        WHERE tenant_id = ? AND id = ?
-                        """,
-                newTotal, refund, supplement, LocalDateTime.now(), event.tenantId(),
-                reversal.get("id"));
+        queryMapper.completeReversal(event.tenantId(),
+                ((Number) reversal.get("id")).longValue(), newTotal, refund, supplement,
+                LocalDateTime.now());
         auditService.record("WRITE", "AFT_WORK_ORDER_REVERSED", "WORK_ORDER", woId,
                 wo.getWoNo(), wo.getVin(),
                 "Reversal approved; new receivable " + newTotal + ", refund " + refund
@@ -267,14 +242,13 @@ public class AftersalesReversalService {
         if (instanceId == null) {
             return 0L;
         }
-        List<String> summaries = jdbcTemplate.queryForList("""
-                SELECT summary_json FROM apr_instance WHERE tenant_id = ? AND id = ?
-                """, String.class, reversal.get("tenant_id"), instanceId);
-        if (summaries.isEmpty() || summaries.getFirst() == null) {
+        String summary = approvalSummaryQuery.summaryJson(
+                ((Number) reversal.get("tenant_id")).longValue(), instanceId);
+        if (summary == null) {
             return 0L;
         }
         try {
-            String json = summaries.getFirst();
+            String json = summary;
             if (json.startsWith("\"") && json.endsWith("\"")) {
                 json = new com.fasterxml.jackson.databind.ObjectMapper().readValue(json, String.class);
             }
@@ -286,10 +260,7 @@ public class AftersalesReversalService {
     }
 
     private Map<String, Object> findReversal(long tenantId, long id) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT * FROM aft_work_order_reversal WHERE tenant_id = ? AND id = ?
-                """, tenantId, id);
-        return rows.isEmpty() ? null : rows.getFirst();
+        return queryMapper.findReversal(tenantId, id);
     }
 
     private AftWorkOrder requireWorkOrder(TenantContext.CurrentUser current, long woId) {

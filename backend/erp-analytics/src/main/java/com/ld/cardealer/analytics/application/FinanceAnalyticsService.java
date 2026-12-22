@@ -2,7 +2,8 @@ package com.ld.cardealer.analytics.application;
 
 import com.ld.cardealer.analytics.api.AnalyticsModels;
 import com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache;
-import com.ld.cardealer.analytics.infrastructure.query.AnalyticsQueryExecutor;
+import com.ld.cardealer.analytics.infrastructure.query.FinanceAnalyticsQueries;
+import com.ld.cardealer.analytics.infrastructure.query.SqlCondition;
 import com.ld.cardealer.analytics.infrastructure.readmodel.AnalyticsReadModelMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -23,14 +24,14 @@ import java.util.Map;
 public class FinanceAnalyticsService {
 
     private final AnalyticsSupport support;
-    private final AnalyticsQueryExecutor query;
+    private final FinanceAnalyticsQueries queries;
     private final AnalyticsCache cache;
     private final AnalyticsReadModelMapper readModelMapper;
 
-    public FinanceAnalyticsService(AnalyticsSupport support, AnalyticsQueryExecutor query,
+    public FinanceAnalyticsService(AnalyticsSupport support, FinanceAnalyticsQueries queries,
                                    AnalyticsCache cache, AnalyticsReadModelMapper readModelMapper) {
         this.support = support;
-        this.query = query;
+        this.queries = queries;
         this.cache = cache;
         this.readModelMapper = readModelMapper;
     }
@@ -173,7 +174,7 @@ public class FinanceAnalyticsService {
             store.put("count", support.toLong(store.get("count")) + 1);
             store.put("revenueCents", support.toLong(store.get("revenueCents")) + revenue);
             store.put("grossMarginCents", support.toLong(store.get("grossMarginCents")) + margin);
-            for (Map<String, Object> cost : costItems(current.tenantId(), support.toLong(vehicle.get("vehicleId")))) {
+            for (Map<String, Object> cost : queries.costItems(current.tenantId(), support.toLong(vehicle.get("vehicleId")))) {
                 String type = String.valueOf(cost.get("cost_type"));
                 long signed = "DEDUCT".equals(cost.get("direction"))
                         ? -support.toLong(cost.get("amount_cents"))
@@ -203,10 +204,9 @@ public class FinanceAnalyticsService {
         boolean trendFromSummary = false;
         if (!scope.storeIds().isEmpty() && !consolidated && filter != null
                 && filter.brandId() == null && range.isFullMonth()) {
-            String storeIds = scope.storeIds().stream().map(String::valueOf).reduce((a, b) -> a + "," + b).orElse("-1");
             List<Map<String, Object>> monthlyRows = readModelMapper.monthlyFinanceByPeriod(
                     current.tenantId(), YearMonth.from(range.start()).toString(),
-                    YearMonth.from(range.end()).toString(), storeIds);
+                    YearMonth.from(range.end()).toString(), scope.storeIds());
             if (!monthlyRows.isEmpty()) {
                 trendFromSummary = true;
                 for (Map<String, Object> row : monthlyRows) {
@@ -280,40 +280,12 @@ public class FinanceAnalyticsService {
                                                      AnalyticsSupport.DateRange range,
                                                      String marginCaliber, boolean consolidated,
                                                      String drillType) {
-        String storeFilter = scope.storeIds().isEmpty() ? "1 = 0" : support.storePredicate(scope, "d.store_id");
-        String sql = """
-                SELECT d.id AS delivery_id, d.order_id, d.store_id, st.store_name, d.vehicle_unit_id,
-                       d.vin, d.delivered_at, d.accounting_period, d.delivery_approval_id,
-                       d.certificate_handed_over, s.order_no, s.vehicle_sale_price_cents,
-                       s.customer_id, s.sales_consultant_id,
-                       COALESCE(b.brand_name, '未分品牌') AS brand_name,
-                       COALESCE(spu.spu_name, '未分车系') AS spu_name,
-                       COALESCE(sku.sku_name, '未分配车型') AS sku_name,
-                       (SELECT COALESCE(SUM(i.amount_cents), 0) FROM sal_order_item i
-                         WHERE i.order_id = s.id AND i.is_gift = FALSE AND i.item_type <> 'VEHICLE') AS derivative_cents,
-                       (SELECT COALESCE(SUM(CASE WHEN c.direction = 'DEDUCT' THEN -c.amount_cents ELSE c.amount_cents END), 0)
-                          FROM fin_vehicle_cost_item c
-                         WHERE c.tenant_id = d.tenant_id AND c.vehicle_unit_id = d.vehicle_unit_id
-                           AND c.accounting_period <= d.accounting_period) AS snapshot_cost_cents,
-                       (SELECT COALESCE(SUM(CASE WHEN c.direction = 'DEDUCT' THEN -c.amount_cents ELSE c.amount_cents END), 0)
-                          FROM fin_vehicle_cost_item c
-                         WHERE c.tenant_id = d.tenant_id AND c.vehicle_unit_id = d.vehicle_unit_id) AS dynamic_cost_cents,
-                       (SELECT COALESCE(SUM(c.amount_cents), 0) FROM fin_vehicle_cost_item c
-                         WHERE c.tenant_id = d.tenant_id AND c.vehicle_unit_id = d.vehicle_unit_id
-                           AND c.cost_type = 'OEM_REBATE' AND c.direction = 'DEDUCT') AS rebate_cents
-                FROM sal_delivery_record d
-                JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                JOIN sys_store st ON st.id = d.store_id AND st.tenant_id = d.tenant_id
-                LEFT JOIN veh_vehicle_unit u ON u.id = d.vehicle_unit_id AND u.tenant_id = d.tenant_id
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = u.vehicle_sku_id AND sku.tenant_id = d.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = d.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = d.tenant_id
-                WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ? AND""" + storeFilter + """
-                ORDER BY d.delivered_at DESC, d.id DESC
-                """;
+        SqlCondition storeFilter = scope.storeIds().isEmpty()
+                ? new SqlCondition(" AND 1 = 0", List.of())
+                : support.storeCondition(scope, "d.store_id");
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Map<String, Object> source : query.query(sql, current.tenantId(),
-                range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> source : queries.marginVehicles(current.tenantId(), range.startAt(),
+                range.endExclusive(), storeFilter)) {
             long revenue = support.toLong(source.get("vehicle_sale_price_cents"))
                     + support.toLong(source.get("derivative_cents"));
             long snapshotCost = support.toLong(source.get("snapshot_cost_cents"));
@@ -355,38 +327,23 @@ public class FinanceAnalyticsService {
             row.put("negativeMargin", activeMargin < 0);
             row.put("lowMargin", activeMargin >= 0 && revenue > 0 && activeMargin * 100L < revenue * 2L);
             row.put("costVisible", current.canViewVehicleCost());
-            row.put("costItems", costItems(current.tenantId(), support.toLong(source.get("vehicle_unit_id"))));
+            row.put("costItems", queries.costItems(current.tenantId(), support.toLong(source.get("vehicle_unit_id"))));
             result.add(row);
         }
         return result;
-    }
-
-    private List<Map<String, Object>> costItems(long tenantId, long vehicleUnitId) {
-        return query.query("""
-                SELECT id, cost_type, direction, amount_cents, accounting_period, biz_type, biz_id, remark, biz_occurred_at
-                FROM fin_vehicle_cost_item
-                WHERE tenant_id = ? AND vehicle_unit_id = ?
-                ORDER BY accounting_period, id
-                """, tenantId, vehicleUnitId);
     }
 
     private AnalyticsModels.FinanceCashflowResponse buildCashflow(TenantContext.CurrentUser current,
                                                                    AnalyticsSupport.Scope scope,
                                                                    AnalyticsSupport.DateRange range,
                                                                    boolean consolidated) {
-        String storeFilter = support.storePredicate(scope, "t.store_id");
-        String sql = """
-                SELECT t.direction, t.pay_channel, COALESCE(SUM(t.amount_cents), 0) AS amount_cents, COUNT(*) AS cnt
-                FROM fin_payment_txn t
-                WHERE t.tenant_id = ? AND t.occurred_at >= ? AND t.occurred_at < ? AND""" + storeFilter + """
-                GROUP BY t.direction, t.pay_channel
-                """;
+        SqlCondition storeFilter = support.storeCondition(scope, "t.store_id");
         long received = 0;
         long paid = 0;
         Map<String, Long> channelTotals = new LinkedHashMap<>();
         Map<String, Long> channelCounts = new LinkedHashMap<>();
-        for (Map<String, Object> row : query.query(sql, current.tenantId(),
-                range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> row : queries.paymentTxns(current.tenantId(), range.startAt(),
+                range.endExclusive(), storeFilter)) {
             long amount = support.toLong(row.get("amount_cents"));
             if ("IN".equals(row.get("direction"))) {
                 received += amount;
@@ -406,21 +363,12 @@ public class FinanceAnalyticsService {
             row.put("ratio", support.ratio(entry.getValue().longValue(), received));
             channelDistribution.add(row);
         }
-        Map<String, Object> pendingSummary = query.queryForMap("""
-                SELECT COUNT(*) AS cnt, COALESCE(SUM(po.amount_cents), 0) AS amount_cents
-                FROM fin_payment_order po
-                WHERE po.tenant_id = ? AND po.status = 'PENDING_CASHIER_CONFIRM'
-                  AND po.created_at >= ? AND po.created_at < ? AND""" + support.storePredicate(scope, "po.store_id"),
-                current.tenantId(), range.startAt(), range.endExclusive());
+        SqlCondition pendingFilter = support.storeCondition(scope, "po.store_id");
+        Map<String, Object> pendingSummary = queries.pendingPaymentSummary(current.tenantId(),
+                range.startAt(), range.endExclusive(), pendingFilter);
         List<Map<String, Object>> pendingReviews = new ArrayList<>();
-        for (Map<String, Object> source : query.query("""
-                SELECT po.id, po.pay_order_no, po.store_id, po.ar_id, po.biz_type, po.biz_id,
-                       po.pay_channel, po.amount_cents, po.status, po.voucher_note, po.created_at
-                FROM fin_payment_order po
-                WHERE po.tenant_id = ? AND po.status = 'PENDING_CASHIER_CONFIRM'
-                  AND po.created_at >= ? AND po.created_at < ? AND""" + support.storePredicate(scope, "po.store_id")
-                + " ORDER BY po.created_at ASC",
-                current.tenantId(), range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> source : queries.pendingPaymentReviews(current.tenantId(),
+                range.startAt(), range.endExclusive(), pendingFilter)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("paymentOrderId", source.get("id"));
             row.put("payOrderNo", source.get("pay_order_no"));
@@ -440,24 +388,12 @@ public class FinanceAnalyticsService {
         long overdueCount = pendingReviews.stream().filter(row -> Boolean.TRUE.equals(row.get("overdue24h"))).count();
         long overdueAmount = pendingReviews.stream().filter(row -> Boolean.TRUE.equals(row.get("overdue24h")))
                 .mapToLong(row -> support.toLong(row.get("amountCents"))).sum();
-        Map<String, Object> refundSummary = query.queryForMap("""
-                SELECT COUNT(*) AS cnt, COALESCE(SUM(r.refund_cents), 0) AS refund_cents,
-                       COALESCE(SUM(r.penalty_cents), 0) AS penalty_cents
-                FROM fin_refund_order r
-                WHERE r.tenant_id = ? AND r.status = 'SUCCESS'
-                  AND COALESCE(r.refunded_at, r.created_at) >= ? AND COALESCE(r.refunded_at, r.created_at) < ?
-                  AND""" + support.storePredicate(scope, "r.store_id"),
-                current.tenantId(), range.startAt(), range.endExclusive());
+        SqlCondition refundFilter = support.storeCondition(scope, "r.store_id");
+        Map<String, Object> refundSummary = queries.refundSummary(current.tenantId(), range.startAt(),
+                range.endExclusive(), refundFilter);
         List<Map<String, Object>> refunds = new ArrayList<>();
-        for (Map<String, Object> source : query.query("""
-                SELECT r.id, r.refund_no, r.store_id, r.biz_type, r.biz_id, r.refund_cents,
-                       r.penalty_cents, r.penalty_cents > 0 AS has_penalty, r.status, r.refunded_at,
-                       r.created_at, r.accounting_period
-                FROM fin_refund_order r
-                WHERE r.tenant_id = ? AND r.status = 'SUCCESS'
-                  AND COALESCE(r.refunded_at, r.created_at) >= ? AND COALESCE(r.refunded_at, r.created_at) < ?
-                  AND""" + support.storePredicate(scope, "r.store_id") + " ORDER BY r.created_at DESC",
-                current.tenantId(), range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> source : queries.refunds(current.tenantId(), range.startAt(),
+                range.endExclusive(), refundFilter)) {
             Map<String, Object> row = new LinkedHashMap<>(source);
             row.put("refundCents", support.toLong(source.get("refund_cents")));
             row.put("penaltyCents", support.toLong(source.get("penalty_cents")));
@@ -550,18 +486,10 @@ public class FinanceAnalyticsService {
                                                      AnalyticsSupport.Scope scope,
                                                      AnalyticsSupport.DateRange range,
                                                      boolean consolidated) {
-        String sql = """
-                SELECT r.id, r.store_id, r.ar_no, r.biz_type, r.biz_id, r.payer_name,
-                       r.fee_category, r.receivable_cents, r.received_cents, r.status, r.created_at,
-                       (r.receivable_cents - r.received_cents) AS outstanding_cents
-                FROM fin_receivable r
-                WHERE r.tenant_id = ? AND r.status IN ('UNPAID', 'PARTIAL_PAID')
-                  AND r.created_at >= ? AND r.created_at < ? AND""" + support.storePredicate(scope, "r.store_id")
-                + (consolidated ? " AND r.biz_type <> 'TRANSFER'" : "")
-                + " ORDER BY r.created_at ASC, r.id ASC";
+        SqlCondition storeFilter = support.storeCondition(scope, "r.store_id");
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> source : query.query(sql, current.tenantId(),
-                range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> source : queries.receivables(current.tenantId(), range.startAt(),
+                range.endExclusive(), storeFilter, consolidated)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("receivableId", source.get("id"));
             row.put("storeId", source.get("store_id"));
@@ -584,29 +512,10 @@ public class FinanceAnalyticsService {
                                                           AnalyticsSupport.Scope scope,
                                                           AnalyticsSupport.DateRange range,
                                                           boolean consolidated) {
-        String sql = """
-                SELECT d.id AS delivery_id, d.order_id, d.store_id, d.vin, d.vehicle_unit_id,
-                       d.delivered_at, d.accounting_period, d.delivery_approval_id,
-                       d.certificate_handed_over, s.order_no, s.customer_id,
-                       s.sales_consultant_id, s.vehicle_sale_price_cents,
-                       (SELECT COALESCE(SUM(CASE WHEN r.status IN ('UNPAID','PARTIAL_PAID')
-                                                 THEN r.receivable_cents - r.received_cents ELSE 0 END), 0)
-                          FROM fin_receivable r
-                         WHERE r.tenant_id = d.tenant_id AND r.biz_type = 'VEHICLE_SALES' AND r.biz_id = d.order_id) AS outstanding_cents,
-                       (SELECT COALESCE(SUM(CASE WHEN r.status IN ('UNPAID','PARTIAL_PAID')
-                                                 THEN r.receivable_cents - r.received_cents ELSE 0 END), 0)
-                          FROM fin_receivable r
-                         WHERE r.tenant_id = d.tenant_id AND r.biz_type = 'VEHICLE_SALES' AND r.biz_id = d.order_id
-                           AND r.fee_category = 'LOAN_BALANCE') AS loan_outstanding_cents
-                FROM sal_delivery_record d
-                JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ?
-                  AND (d.delivery_approval_id IS NOT NULL OR d.certificate_handed_over = FALSE)
-                  AND""" + support.storePredicate(scope, "d.store_id")
-                + " ORDER BY d.delivered_at ASC, d.id ASC";
+        SqlCondition storeFilter = support.storeCondition(scope, "d.store_id");
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> source : query.query(sql, current.tenantId(),
-                range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> source : queries.specialDeliveries(current.tenantId(), range.startAt(),
+                range.endExclusive(), storeFilter)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("deliveryId", source.get("delivery_id"));
             row.put("orderId", source.get("order_id"));
@@ -633,44 +542,17 @@ public class FinanceAnalyticsService {
                                                                        AnalyticsSupport.DateRange range) {
         String periodFrom = YearMonth.from(range.start()).toString();
         String periodTo = YearMonth.from(range.end()).toString();
-        String storeFilter = support.storePredicate(scope, "p.store_id");
-        List<Map<String, Object>> periodMatrix = new ArrayList<>();
-        for (Map<String, Object> source : query.query("""
-                SELECT p.store_id, st.store_name, p.period_month, p.status, p.closed_by, p.closed_at,
-                       p.reopen_approval_id, p.reopen_reason,
-                       (SELECT COUNT(*) FROM apr_instance a
-                         WHERE a.tenant_id = p.tenant_id AND a.store_id = p.store_id
-                           AND a.biz_type = 'PERIOD_REOPEN') AS reopen_count
-                FROM fin_accounting_period p
-                JOIN sys_store st ON st.id = p.store_id AND st.tenant_id = p.tenant_id
-                WHERE p.tenant_id = ? AND p.period_month >= ? AND p.period_month <= ? AND""" + storeFilter
-                + " ORDER BY p.period_month DESC, p.store_id ASC",
-                current.tenantId(), periodFrom, periodTo)) {
-            periodMatrix.add(source);
-        }
-        String deliveryFilter = support.storePredicate(scope, "d.store_id");
-        Long deliveryCountValue = query.queryLong("""
-                SELECT COUNT(*) FROM sal_delivery_record d
-                WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ?
-                  AND""" + deliveryFilter,
-                current.tenantId(), range.startAt(), range.endExclusive());
-        Long invoicedCountValue = query.queryLong("""
-                SELECT COUNT(DISTINCT d.order_id) FROM sal_delivery_record d
-                JOIN fin_invoice_record f ON f.tenant_id = d.tenant_id AND f.biz_type = 'VEHICLE_SALES'
-                 AND f.biz_id = d.order_id AND f.status = 'ISSUED'
-                 AND f.invoice_type = 'MOTOR_VEHICLE_UNIFIED'
-                WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ?
-                  AND""" + deliveryFilter,
-                current.tenantId(), range.startAt(), range.endExclusive());
-        Map<String, Object> invoiceTotals = query.queryForMap("""
-                SELECT COALESCE(SUM(f.amount_cents), 0) AS invoice_amount_cents,
-                       COALESCE(SUM(f.tax_cents), 0) AS invoice_tax_cents
-                FROM fin_invoice_record f
-                WHERE f.tenant_id = ? AND f.status = 'ISSUED'
-                  AND f.invoice_type = 'MOTOR_VEHICLE_UNIFIED'
-                  AND f.issued_at >= ? AND f.issued_at < ?
-                  AND""" + support.storePredicate(scope, "f.store_id"),
-                current.tenantId(), range.startAt(), range.endExclusive());
+        SqlCondition storeFilter = support.storeCondition(scope, "p.store_id");
+        List<Map<String, Object>> periodMatrix = queries.accountingPeriods(current.tenantId(),
+                periodFrom, periodTo, storeFilter);
+        SqlCondition deliveryFilter = support.storeCondition(scope, "d.store_id");
+        Long deliveryCountValue = queries.deliveryCount(current.tenantId(), range.startAt(),
+                range.endExclusive(), deliveryFilter);
+        Long invoicedCountValue = queries.invoicedDeliveryCount(current.tenantId(), range.startAt(),
+                range.endExclusive(), deliveryFilter);
+        SqlCondition invoiceFilter = support.storeCondition(scope, "f.store_id");
+        Map<String, Object> invoiceTotals = queries.invoiceTotals(current.tenantId(), range.startAt(),
+                range.endExclusive(), invoiceFilter);
         long deliveryCount = deliveryCountValue == null ? 0L : deliveryCountValue;
         long invoicedCount = invoicedCountValue == null ? 0L : invoicedCountValue;
         Map<String, Object> invoiceRow = new LinkedHashMap<>();
@@ -689,18 +571,9 @@ public class FinanceAnalyticsService {
                                                              AnalyticsSupport.Scope scope,
                                                              AnalyticsSupport.DateRange range) {
         List<Map<String, Object>> rows = new ArrayList<>();
-        String sql = """
-                SELECT b.id, b.batch_no, b.store_id, b.pay_channel, b.bill_date, b.channel_count,
-                       b.channel_amount_cents, b.local_count, b.local_amount_cents, b.diff_count, b.status,
-                       (b.channel_amount_cents - b.local_amount_cents) AS diff_cents,
-                       (SELECT COUNT(*) FROM fin_reconciliation_diff d
-                         WHERE d.batch_id = b.id AND d.handle_status = 'OPEN') AS open_diff_count
-                FROM fin_reconciliation_batch b
-                WHERE b.tenant_id = ? AND b.bill_date >= ? AND b.bill_date <= ?
-                  AND""" + support.storePredicate(scope, "b.store_id")
-                + " ORDER BY b.bill_date DESC, b.id DESC";
-        for (Map<String, Object> source : query.query(sql, current.tenantId(),
-                range.start().toString(), range.end().toString())) {
+        SqlCondition storeFilter = support.storeCondition(scope, "b.store_id");
+        for (Map<String, Object> source : queries.reconciliationBatches(current.tenantId(),
+                range.start(), range.end(), storeFilter)) {
             Map<String, Object> row = new LinkedHashMap<>(source);
             row.put("diffCents", support.toLong(source.get("diff_cents")));
             row.put("openDiffCount", support.toLong(source.get("open_diff_count")));
@@ -713,17 +586,9 @@ public class FinanceAnalyticsService {
                                                               AnalyticsSupport.Scope scope,
                                                               AnalyticsSupport.DateRange range) {
         List<Map<String, Object>> rows = new ArrayList<>();
-        String sql = """
-                SELECT d.id, d.store_id, d.batch_id, d.diff_type, d.pay_order_no, d.ext_trade_no,
-                       d.channel_amount_cents, d.local_amount_cents, d.handle_status, d.handle_action,
-                       d.handle_remark, d.handled_by, d.handled_at, d.created_at, b.bill_date, b.batch_no
-                FROM fin_reconciliation_diff d
-                JOIN fin_reconciliation_batch b ON b.id = d.batch_id AND b.tenant_id = d.tenant_id
-                WHERE d.tenant_id = ? AND b.bill_date >= ? AND b.bill_date <= ?
-                  AND""" + support.storePredicate(scope, "d.store_id")
-                + " ORDER BY d.created_at DESC, d.id DESC";
-        for (Map<String, Object> source : query.query(sql, current.tenantId(),
-                range.start().toString(), range.end().toString())) {
+        SqlCondition storeFilter = support.storeCondition(scope, "d.store_id");
+        for (Map<String, Object> source : queries.reconciliationDiffs(current.tenantId(),
+                range.start(), range.end(), storeFilter)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", source.get("id"));
             row.put("storeId", source.get("store_id"));
@@ -751,16 +616,10 @@ public class FinanceAnalyticsService {
     private List<Map<String, Object>> payableSummary(TenantContext.CurrentUser current,
                                                       AnalyticsSupport.Scope scope,
                                                       AnalyticsSupport.DateRange range) {
-        String sql = """
-                SELECT p.status, COUNT(*) AS cnt, COALESCE(SUM(p.adjusted_amount_cents), 0) AS total_cents,
-                       COALESCE(SUM(p.paid_amount_cents), 0) AS paid_cents,
-                       COALESCE(SUM(p.adjusted_amount_cents - p.paid_amount_cents), 0) AS outstanding_cents
-                FROM fin_payable p
-                WHERE p.tenant_id = ? AND p.created_at >= ? AND p.created_at < ?
-                  AND""" + support.storePredicate(scope, "p.store_id") + " GROUP BY p.status";
+        SqlCondition storeFilter = support.storeCondition(scope, "p.store_id");
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> source : query.query(sql, current.tenantId(),
-                range.startAt(), range.endExclusive())) {
+        for (Map<String, Object> source : queries.payableSummary(current.tenantId(),
+                range.startAt(), range.endExclusive(), storeFilter)) {
             Map<String, Object> row = new LinkedHashMap<>(source);
             row.put("count", support.toLong(source.get("cnt")));
             row.put("totalCents", support.toLong(source.get("total_cents")));

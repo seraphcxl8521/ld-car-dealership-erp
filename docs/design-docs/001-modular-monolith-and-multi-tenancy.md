@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 决策日期：2026-12-17
-- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[SECURITY.md](../SECURITY.md)、[RELIABILITY.md](../RELIABILITY.md)
+- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[SECURITY.md](../SECURITY.md)、[RELIABILITY.md](../RELIABILITY.md)、[ADR-010 持久层写法与 SQL 边界](010-persistence-and-sql-boundaries.md)
 
 ## 背景与问题
 
@@ -62,7 +62,7 @@
 - **正面影响**：开发效率高、本地强事务可靠、Flyway 迁移单一可控、阿里云 RDS/ECS 成本低。
 - **主要风险**：若开发者绕过 MyBatis-Plus 拦截器（例如手写原生 SQL 忘记带 `tenant_id` 或在异步线程丢失 `TenantContext`），会导致严重跨租户泄露。
 - **缓解措施**：
-  1. 严格限制绕过拦截器的白名单（仅限 `erp-platform` 及明确标注的平台表）。
+  1. 严格限制绕过拦截器的白名单（`erp-platform`、`erp-infra` 与 `erp-analytics` 只读例外，详见 [ADR-010](010-persistence-and-sql-boundaries.md)）。
   2. 所有异步任务与定时任务必须显式携带并恢复 `tenant_id` 上下文。
   3. 自动化集成测试必须包含跨租户与跨门店越权访问用例（见 [SECURITY.md](../SECURITY.md)）。
 

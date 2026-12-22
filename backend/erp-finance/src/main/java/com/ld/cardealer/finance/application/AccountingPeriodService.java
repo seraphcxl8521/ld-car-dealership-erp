@@ -7,12 +7,12 @@ import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.domain.AccountingPeriod;
 import com.ld.cardealer.finance.infrastructure.AccountingPeriodMapper;
+import com.ld.cardealer.finance.infrastructure.FinanceQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.period.PeriodPolicy;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -26,18 +26,18 @@ public class AccountingPeriodService implements PeriodPolicy {
 
     private final AccountingPeriodMapper accountingPeriodMapper;
     private final AuditService auditService;
-    private final JdbcTemplate jdbcTemplate;
+    private final FinanceQueryMapper queryMapper;
     private final ApprovalFacade approvalFacade;
     private final ReconciliationService reconciliationService;
     private final ApplicationEventPublisher eventPublisher;
 
     public AccountingPeriodService(AccountingPeriodMapper accountingPeriodMapper, AuditService auditService,
-                                   JdbcTemplate jdbcTemplate, ApprovalFacade approvalFacade,
+                                   FinanceQueryMapper queryMapper, ApprovalFacade approvalFacade,
                                    ReconciliationService reconciliationService,
                                    ApplicationEventPublisher eventPublisher) {
         this.accountingPeriodMapper = accountingPeriodMapper;
         this.auditService = auditService;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
         this.approvalFacade = approvalFacade;
         this.reconciliationService = reconciliationService;
         this.eventPublisher = eventPublisher;
@@ -130,11 +130,7 @@ public class AccountingPeriodService implements PeriodPolicy {
         if (!"OPEN".equals(period.getStatus()) && !"REOPENED".equals(period.getStatus())) {
             throw BizException.conflict("Accounting period cannot be closed from " + period.getStatus());
         }
-        Long pendingCashier = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM fin_payment_order
-                WHERE tenant_id = ? AND store_id = ? AND status = 'PENDING_CASHIER_CONFIRM'
-                  AND created_at >= ? AND created_at < ?
-                """, Long.class, current.tenantId(), storeId,
+        Long pendingCashier = queryMapper.countPendingCashier(current.tenantId(), storeId,
                 YearMonth.parse(periodMonth).atDay(1).atStartOfDay(),
                 YearMonth.parse(periodMonth).plusMonths(1).atDay(1).atStartOfDay());
         if (pendingCashier != null && pendingCashier > 0) {

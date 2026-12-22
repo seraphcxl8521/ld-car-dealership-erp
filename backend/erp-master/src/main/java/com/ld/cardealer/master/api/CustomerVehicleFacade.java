@@ -85,6 +85,13 @@ public class CustomerVehicleFacade {
                         .eq(CustomerVehicle::getTenantId, tenantId));
     }
 
+    public CustomerVehicle findByVin(long tenantId, String vin) {
+        return customerVehicleMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CustomerVehicle>()
+                        .eq(CustomerVehicle::getTenantId, tenantId)
+                        .eq(CustomerVehicle::getVin, vin));
+    }
+
     public void updateServiceInfo(long customerVehicleId, long storeId, LocalDateTime servicedAt,
                                   Integer mileageKm, BigDecimal avgDailyKm) {
         CustomerVehicle vehicle = requireById(customerVehicleId);

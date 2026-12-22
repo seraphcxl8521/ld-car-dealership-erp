@@ -11,6 +11,7 @@ import com.ld.cardealer.crm.infrastructure.CrmCareRuleMapper;
 import com.ld.cardealer.crm.infrastructure.CrmCareTaskMapper;
 import com.ld.cardealer.crm.infrastructure.CrmServiceAppointmentMapper;
 import com.ld.cardealer.crm.infrastructure.CrmTouchLogMapper;
+import com.ld.cardealer.crm.infrastructure.CrmQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.port.CrmReferenceQuery;
@@ -20,7 +21,6 @@ import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
 import com.ld.cardealer.master.domain.Customer;
 import com.ld.cardealer.master.domain.CustomerVehicle;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -82,14 +82,14 @@ public class CrmCareService {
     private final CrmReferenceQuery crmReferenceQuery;
     private final CrmMessageProvider messageProvider;
     private final AuditService auditService;
-    private final JdbcTemplate jdbcTemplate;
+    private final CrmQueryMapper queryMapper;
 
     public CrmCareService(CrmCareRuleMapper ruleMapper, CrmCareTaskMapper taskMapper,
                           CrmTouchLogMapper touchLogMapper, CrmServiceAppointmentMapper appointmentMapper,
                           CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
                           StoreStaffQuery storeStaffQuery, CrmReferenceQuery crmReferenceQuery,
                           CrmMessageProvider messageProvider,
-                          AuditService auditService, JdbcTemplate jdbcTemplate) {
+                          AuditService auditService, CrmQueryMapper queryMapper) {
         this.ruleMapper = ruleMapper;
         this.taskMapper = taskMapper;
         this.touchLogMapper = touchLogMapper;
@@ -100,7 +100,7 @@ public class CrmCareService {
         this.crmReferenceQuery = crmReferenceQuery;
         this.messageProvider = messageProvider;
         this.auditService = auditService;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
     }
 
     // ---------- Rules ----------
@@ -582,13 +582,8 @@ public class CrmCareService {
     }
 
     private int resolveFreqLimitDays(long tenantId, CrmCareTask task) {
-        List<Integer> days = jdbcTemplate.queryForList("""
-                SELECT freq_limit_days FROM crm_care_rule
-                WHERE tenant_id = ? AND care_type = ? AND status = 'ACTIVE'
-                ORDER BY CASE WHEN store_id = ? THEN 0 ELSE 1 END, id
-                LIMIT 1
-                """, Integer.class, tenantId, task.getCareType(), task.getStoreId());
-        return days.isEmpty() || days.getFirst() == null ? 7 : days.getFirst();
+        Integer days = queryMapper.frequencyLimitDays(tenantId, task.getCareType(), task.getStoreId());
+        return days == null ? 7 : days;
     }
 
     // ---------- Appointments ----------

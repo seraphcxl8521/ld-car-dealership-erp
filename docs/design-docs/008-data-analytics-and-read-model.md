@@ -20,7 +20,7 @@
 
 ## 2. 约束
 
-- **多租户与数据权限强隔离**：所有查询必须强制经过 `TenantLineInnerInterceptor` 与声明式 `DataPermissionInterceptor`（未分类表 fail-closed），严禁信任前端传入的 `tenant_id` 或越权 `store_id`。
+- **多租户与数据权限强隔离**：走 MyBatis 的分析查询必须经过 `TenantLineInnerInterceptor` 与声明式 `DataPermissionInterceptor`（未分类表 fail-closed）；走 `AnalyticsQueryExecutor` 的只读查询不经过拦截器，必须显式绑定 `tenant_id` 与 `AnalyticsSupport.Scope` 生成的范围。严禁信任前端传入的 `tenant_id` 或越权 `store_id`。
 - **写边界绝对隔离**：数据分析模块只负责读模型与分析汇总，**严禁对任何业务域表执行 `INSERT / UPDATE / DELETE`**。
 - **表结构规范（ADR-003）**：新增轻汇总表必须统一 `ana_` 前缀、使用 Snowflake/TSID `BIGINT` 主键、禁止物理外键、`tenant_id` 作为核心联合索引最左前缀、所有表和列必须带中文 `COMMENT`，并在声明式数据权限元数据表中完成分类。
 - **金额精度与账期口径**：全链路按分（`BIGINT`）汇总，展示与导出阶段精确转元保留两位小数；月度快照毛利与动态累计毛利口径必须与 [finance-and-reconciliation.md](../product-specs/finance-and-reconciliation.md) 100% 一致。
@@ -45,10 +45,10 @@ flowchart TD
 ```
 
 - **模块依赖边界**：`erp-analytics` 仅依赖 `erp-infra` 与 `erp-common`，**不依赖**业务写模块（`erp-sales`、`erp-vehicle`、`erp-finance` 等），任何业务模块也不得反向依赖 `erp-analytics`，彻底避免循环依赖。
-- **显式架构例外条款**：授权 `erp-analytics` 的只读查询 Mapper 直接对业务表执行只读 `SELECT` 聚合与下钻查询，前提是满足四条硬守卫：
-  1. Mapper 仅允许 `SELECT`（后续通过 ArchUnit / SQL 静态检查强制校验，禁止出现针对非 `ana_*` 表的写语句）；
-  2. 所有分析查询必须挂接 `TenantLineInnerInterceptor` 与 `DataPermissionInterceptor`，禁止 `@InterceptorIgnore(tenantLine = "true")`；
-  3. 仅允许读取自身归属的 `ana_*` 表执行写操作（用于定时汇总与增量重算）；
+- **显式架构例外条款**：授权 `erp-analytics` 的只读查询通过 `AnalyticsQueryExecutor` / Mapper 直接对业务表执行只读 `SELECT` 聚合与下钻查询，前提是满足以下硬守卫（详见 [ADR-010](010-persistence-and-sql-boundaries.md)）：
+  1. 仅允许对业务表执行 `SELECT`，禁止出现针对非 `ana_*` 表的写语句；
+  2. 走 MyBatis Mapper 的分析查询受 `TenantLineInnerInterceptor` 与 `DataPermissionInterceptor` 保护；走 `AnalyticsQueryExecutor` 的 `JdbcTemplate` 只读查询不经过拦截器，必须由分析层显式绑定 `tenant_id` 与 `AnalyticsSupport.Scope` 生成的范围，禁止 `@InterceptorIgnore(tenantLine = "true")`；
+  3. 仅允许对自身归属的 `ana_*` 表执行写操作（用于定时汇总与增量重算），写入统一走 `AnalyticsReadModelMapper` 的幂等 `UPSERT`；
   4. 业务表字段变更时，须在集成测试中同步验证 `erp-analytics` 查询回归。
 
 ### 3.2 混合计算策略（实时直查 + Redis 短缓存 + MySQL `ana_*` 轻汇总表）

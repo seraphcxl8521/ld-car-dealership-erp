@@ -1,6 +1,7 @@
 package com.ld.cardealer.analytics.application.summary;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.ld.cardealer.analytics.infrastructure.query.AnalyticsSummaryQueries;
 import com.ld.cardealer.analytics.infrastructure.readmodel.AnalyticsReadModelMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
@@ -10,7 +11,6 @@ import com.ld.cardealer.infra.tenant.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,24 +22,26 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class AnalyticsSummaryService {
 
     private static final Logger log = LoggerFactory.getLogger(AnalyticsSummaryService.class);
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AnalyticsSummaryQueries queries;
     private final AnalyticsReadModelMapper readModelMapper;
     private final com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache analyticsCache;
     private final AuditService auditService;
 
-    public AnalyticsSummaryService(JdbcTemplate jdbcTemplate, AnalyticsReadModelMapper readModelMapper,
+    public AnalyticsSummaryService(AnalyticsSummaryQueries queries, AnalyticsReadModelMapper readModelMapper,
                                    com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache analyticsCache,
                                    AuditService auditService) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.queries = queries;
         this.readModelMapper = readModelMapper;
         this.analyticsCache = analyticsCache;
         this.auditService = auditService;
@@ -50,8 +52,7 @@ public class AnalyticsSummaryService {
         if (isDisabledInTest()) {
             return;
         }
-        List<Long> tenantIds = jdbcTemplate.queryForList(
-                "SELECT id FROM plt_tenant WHERE status = 'ACTIVE' ORDER BY id", Long.class);
+        List<Long> tenantIds = queries.activeTenantIds();
         LocalDate targetDate = LocalDate.now().minusDays(1);
         for (Long tenantId : tenantIds) {
             TenantContext.set(new TenantContext.CurrentUser(tenantId, 0L, "SYSTEM", 0L,
@@ -134,13 +135,7 @@ public class AnalyticsSummaryService {
     }
 
     private void refreshDeliveryPeriodDynamicMargin(long tenantId, long vehicleUnitId) {
-        List<Map<String, Object>> deliveries = jdbcTemplate.queryForList("""
-                SELECT d.store_id, d.accounting_period, d.delivered_at
-                FROM sal_delivery_record d
-                WHERE d.tenant_id = ? AND d.vehicle_unit_id = ?
-                ORDER BY d.delivered_at DESC, d.id DESC
-                LIMIT 1
-                """, tenantId, vehicleUnitId);
+        List<Map<String, Object>> deliveries = queries.latestDeliveryForVehicle(tenantId, vehicleUnitId);
         if (deliveries.isEmpty()) {
             return;
         }
@@ -160,7 +155,7 @@ public class AnalyticsSummaryService {
 
     @Transactional
     public void refreshDailySales(long tenantId, long storeId, LocalDate statDate) {
-        readModelMapper.deleteDailySales(tenantId, storeId, statDate);
+        List<Map<String, Object>> existingKeys = readModelMapper.listDailySalesKeys(tenantId, storeId, statDate);
         LocalDateTime from = statDate.atStartOfDay();
         LocalDateTime to = statDate.plusDays(1).atStartOfDay();
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -183,23 +178,26 @@ public class AnalyticsSummaryService {
                 readModelMapper.insertDailySales(row);
             }
         }
+        Set<String> newKeys = new HashSet<>();
+        for (Map<String, Object> row : merged.values()) {
+            if (nonzeroSales(row)) {
+                newKeys.add(toLong(row.get("brandId")) + ":" + toLong(row.get("spuId")));
+            }
+        }
+        for (Map<String, Object> key : existingKeys) {
+            String oldKey = toLong(key.get("brand_id")) + ":" + toLong(key.get("spu_id"));
+            if (!newKeys.contains(oldKey)) {
+                readModelMapper.deleteDailySalesRow(tenantId, storeId, statDate,
+                        toLong(key.get("brand_id")), toLong(key.get("spu_id")));
+            }
+        }
     }
 
     @Transactional
     public void refreshDailyInventory(long tenantId, long storeId, LocalDate snapshotDate) {
-        readModelMapper.deleteDailyInventory(tenantId, storeId, snapshotDate);
-        String sql = """
-                SELECT b.id AS brand_id, spu.id AS spu_id, u.status, u.damage_status, u.cert_status,
-                       u.purchase_price_cents, u.inbound_at
-                FROM veh_vehicle_unit u
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = u.vehicle_sku_id AND sku.tenant_id = u.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = u.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = u.tenant_id
-                WHERE u.tenant_id = ? AND u.store_id = ? AND u.status <> 'DELIVERED'
-                  AND (u.delivered_at IS NULL OR u.delivered_at >= ?)
-                """;
-        List<Map<String, Object>> units = jdbcTemplate.queryForList(sql, tenantId, storeId,
-                snapshotDate.plusDays(1).atStartOfDay());
+        List<Map<String, Object>> existingKeys = readModelMapper.listDailyInventoryKeys(tenantId, storeId, snapshotDate);
+        Set<String> newKeys = new HashSet<>();
+        List<Map<String, Object>> units = queries.inventoryUnits(tenantId, storeId, snapshotDate);
         Map<String, Map<String, Object>> merged = new LinkedHashMap<>();
         for (Map<String, Object> unit : units) {
             long brandId = unit.get("brand_id") == null ? 0L : ((Number) unit.get("brand_id")).longValue();
@@ -242,6 +240,14 @@ public class AnalyticsSummaryService {
         }
         for (Map<String, Object> row : merged.values()) {
             readModelMapper.insertDailyInventory(row);
+            newKeys.add(toLong(row.get("brandId")) + ":" + toLong(row.get("spuId")));
+        }
+        for (Map<String, Object> key : existingKeys) {
+            String oldKey = toLong(key.get("brand_id")) + ":" + toLong(key.get("spu_id"));
+            if (!newKeys.contains(oldKey)) {
+                readModelMapper.deleteDailyInventoryRow(tenantId, storeId, snapshotDate,
+                        toLong(key.get("brand_id")), toLong(key.get("spu_id")));
+            }
         }
     }
 
@@ -253,36 +259,11 @@ public class AnalyticsSummaryService {
     @Transactional
     public void refreshMonthlyFinance(long tenantId, long storeId, String accountingPeriod) {
         String period = normalizePeriod(accountingPeriod);
-        readModelMapper.deleteMonthlyFinance(tenantId, storeId, period);
-        String deliverySql = """
-                SELECT b.id AS brand_id, d.id AS delivery_id, d.vehicle_unit_id, d.vin,
-                       s.vehicle_sale_price_cents,
-                       (SELECT COALESCE(SUM(CASE WHEN i.is_gift = FALSE THEN i.amount_cents ELSE 0 END), 0)
-                          FROM sal_order_item i WHERE i.order_id = s.id AND i.item_type <> 'VEHICLE') AS derivative_cents,
-                       (SELECT COALESCE(SUM(CASE WHEN c.direction = 'DEDUCT' THEN -c.amount_cents ELSE c.amount_cents END), 0)
-                          FROM fin_vehicle_cost_item c
-                         WHERE c.tenant_id = d.tenant_id AND c.vehicle_unit_id = d.vehicle_unit_id
-                           AND c.accounting_period <= d.accounting_period) AS snapshot_cost_cents,
-                       (SELECT COALESCE(SUM(CASE WHEN c.direction = 'DEDUCT' THEN -c.amount_cents ELSE c.amount_cents END), 0)
-                          FROM fin_vehicle_cost_item c
-                         WHERE c.tenant_id = d.tenant_id AND c.vehicle_unit_id = d.vehicle_unit_id) AS dynamic_cost_cents,
-                       (SELECT COALESCE(SUM(c.amount_cents), 0)
-                          FROM fin_vehicle_cost_item c
-                         WHERE c.tenant_id = d.tenant_id AND c.vehicle_unit_id = d.vehicle_unit_id
-                           AND c.cost_type = 'OEM_REBATE' AND c.direction = 'DEDUCT') AS rebate_cents
-                FROM sal_delivery_record d
-                JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                LEFT JOIN veh_vehicle_unit u ON u.id = d.vehicle_unit_id AND u.tenant_id = d.tenant_id
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = u.vehicle_sku_id AND sku.tenant_id = d.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = d.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = d.tenant_id
-                WHERE d.tenant_id = ? AND d.store_id = ?
-                  AND (d.accounting_period = ? OR (d.accounting_period IS NULL AND d.delivered_at >= ? AND d.delivered_at < ?))
-                ORDER BY d.id
-                """;
+        List<Map<String, Object>> existingKeys = readModelMapper.listMonthlyFinanceKeys(tenantId, storeId, period);
+        Set<String> newKeys = new HashSet<>();
         YearMonth ym = YearMonth.parse(period);
-        List<Map<String, Object>> deliveries = jdbcTemplate.queryForList(deliverySql, tenantId, storeId,
-                period, ym.atDay(1).atStartOfDay(), ym.plusMonths(1).atDay(1).atStartOfDay());
+        List<Map<String, Object>> deliveries = queries.monthlyDeliveries(tenantId, storeId, period,
+                ym.atDay(1).atStartOfDay(), ym.plusMonths(1).atDay(1).atStartOfDay());
         Map<Long, Map<String, Object>> byBrand = new LinkedHashMap<>();
         for (Map<String, Object> delivery : deliveries) {
             long brandId = delivery.get("brand_id") == null ? 0L : ((Number) delivery.get("brand_id")).longValue();
@@ -314,19 +295,14 @@ public class AnalyticsSummaryService {
             row.put("dynamicGrossMarginCents", revenue - dynamicCost);
             attachCashAndInvoice(row, tenantId, storeId, period, false);
             readModelMapper.insertMonthlyFinance(row);
+            newKeys.add(toLong(row.get("brandId")) + ":" + Boolean.TRUE.equals(row.get("isInternalTransfer")));
         }
         attachCashAndInvoice(mirrorTransfer, tenantId, storeId, period, true);
-        long transferReceipts = jdbcTemplate.queryForObject("""
-                SELECT COALESCE(SUM(amount_cents), 0) FROM fin_payment_txn
-                WHERE tenant_id = ? AND store_id = ? AND direction = 'IN' AND accounting_period = ?
-                """, Long.class, tenantId, storeId, period);
+        Long transferReceiptsValue = queries.transferReceipts(tenantId, storeId, period);
+        long transferReceipts = transferReceiptsValue == null ? 0L : transferReceiptsValue;
         // Internal transfer receivables posted during the period are offset in consolidated view.
-        List<Map<String, Object>> transfers = jdbcTemplate.queryForList("""
-                SELECT id, receivable_cents, received_cents, status
-                FROM fin_receivable
-                WHERE tenant_id = ? AND store_id = ? AND biz_type = 'TRANSFER'
-                  AND created_at >= ? AND created_at < ?
-                """, tenantId, storeId, ym.atDay(1).atStartOfDay(), ym.plusMonths(1).atDay(1).atStartOfDay());
+        List<Map<String, Object>> transfers = queries.transferReceivables(tenantId, storeId, period,
+                ym.atDay(1).atStartOfDay(), ym.plusMonths(1).atDay(1).atStartOfDay());
         for (Map<String, Object> transfer : transfers) {
             transferCount++;
             transferAmount += toLong(transfer.get("receivable_cents"));
@@ -338,29 +314,24 @@ public class AnalyticsSummaryService {
         }
         if (transferCount > 0) {
             readModelMapper.insertMonthlyFinance(mirrorTransfer);
+            newKeys.add("0:true");
+        }
+        for (Map<String, Object> key : existingKeys) {
+            String oldKey = toLong(key.get("brand_id")) + ":" + Boolean.TRUE.equals(key.get("is_internal_transfer"));
+            if (!newKeys.contains(oldKey)) {
+                readModelMapper.deleteMonthlyFinanceRow(tenantId, storeId, period,
+                        toLong(key.get("brand_id")), Boolean.TRUE.equals(key.get("is_internal_transfer")));
+            }
         }
     }
 
     @Transactional
     public void refreshDailyAftersales(long tenantId, long storeId, LocalDate statDate) {
-        readModelMapper.deleteDailyAftersales(tenantId, storeId, statDate);
+        List<Map<String, Object>> existingKeys = readModelMapper.listDailyAftersalesKeys(tenantId, storeId, statDate);
+        Set<String> newKeys = new HashSet<>();
         LocalDateTime from = statDate.atStartOfDay();
         LocalDateTime to = statDate.plusDays(1).atStartOfDay();
-        List<Map<String, Object>> workOrders = jdbcTemplate.queryForList("""
-                SELECT wo.id, wo.repair_type, wo.orig_wo_id, wo.labor_total_cents, wo.part_total_cents,
-                       wo.receivable_total_cents,
-                       COALESCE((SELECT SUM(p.fifo_cost_total_cents) FROM aft_work_order_part p
-                                  WHERE p.tenant_id = wo.tenant_id AND p.wo_id = wo.id), 0) AS fifo_cost_cents,
-                       COALESCE((SELECT SUM(r.refund_cents) FROM aft_work_order_reversal r
-                                  WHERE r.tenant_id = wo.tenant_id AND r.wo_id = wo.id
-                                    AND r.status = 'COMPLETED'), 0) AS reversal_refund_cents,
-                       COALESCE((SELECT SUM(r.supplement_cents) FROM aft_work_order_reversal r
-                                  WHERE r.tenant_id = wo.tenant_id AND r.wo_id = wo.id
-                                    AND r.status = 'COMPLETED'), 0) AS reversal_supplement_cents
-                FROM aft_work_order wo
-                WHERE wo.tenant_id = ? AND wo.store_id = ? AND wo.status IN ('SETTLED', 'CLOSED')
-                  AND COALESCE(wo.closed_at, wo.settled_at) >= ? AND COALESCE(wo.closed_at, wo.settled_at) < ?
-                """, tenantId, storeId, from, to);
+        List<Map<String, Object>> workOrders = queries.dailyWorkOrders(tenantId, storeId, from, to);
         Map<String, Map<String, Object>> merged = new LinkedHashMap<>();
         for (Map<String, Object> wo : workOrders) {
             String repairType = String.valueOf(wo.get("repair_type"));
@@ -380,14 +351,7 @@ public class AnalyticsSummaryService {
                 row.put("reworkCount", toLong(row.get("reworkCount")) + 1);
             }
         }
-        for (Map<String, Object> reversal : jdbcTemplate.queryForList("""
-                SELECT r.repair_type, rv.refund_cents, rv.supplement_cents
-                FROM aft_work_order_reversal rv
-                JOIN aft_work_order r ON r.id = rv.wo_id AND r.tenant_id = rv.tenant_id
-                WHERE rv.tenant_id = ? AND rv.store_id = ? AND rv.status = 'COMPLETED'
-                  AND COALESCE(rv.completed_at, rv.created_at) >= ?
-                  AND COALESCE(rv.completed_at, rv.created_at) < ?
-                """, tenantId, storeId, from, to)) {
+        for (Map<String, Object> reversal : queries.dailyReversals(tenantId, storeId, from, to)) {
             String repairType = String.valueOf(reversal.get("repair_type"));
             Map<String, Object> row = merged.get(repairType);
             if (row != null) {
@@ -399,13 +363,7 @@ public class AnalyticsSummaryService {
             }
         }
         Map<String, Long> outboundByRepairType = new LinkedHashMap<>();
-        for (Map<String, Object> txn : jdbcTemplate.queryForList("""
-                SELECT wo.repair_type, t.total_cost_cents
-                FROM aft_part_stock_txn t
-                LEFT JOIN aft_work_order wo ON wo.id = t.biz_id AND wo.tenant_id = t.tenant_id
-                WHERE t.tenant_id = ? AND t.store_id = ? AND t.txn_type = 'WO_ISSUE'
-                  AND t.created_at >= ? AND t.created_at < ?
-                """, tenantId, storeId, from, to)) {
+        for (Map<String, Object> txn : queries.dailyOutboundByRepairType(tenantId, storeId, from, to)) {
             String repairType = txn.get("repair_type") == null ? "UNSPECIFIED" : String.valueOf(txn.get("repair_type"));
             outboundByRepairType.merge(repairType, toLong(txn.get("total_cost_cents")), Long::sum);
         }
@@ -417,24 +375,25 @@ public class AnalyticsSummaryService {
         for (Map<String, Object> row : merged.values()) {
             if (nonzeroAftersales(row)) {
                 readModelMapper.insertDailyAftersales(row);
+                newKeys.add(String.valueOf(row.get("repairType")));
+            }
+        }
+        for (Map<String, Object> key : existingKeys) {
+            String oldKey = String.valueOf(key.get("repair_type"));
+            if (!newKeys.contains(oldKey)) {
+                readModelMapper.deleteDailyAftersalesRow(tenantId, storeId, statDate, oldKey);
             }
         }
     }
 
     @Transactional
     public void refreshDailyCrmFunnel(long tenantId, long storeId, LocalDate statDate) {
-        readModelMapper.deleteDailyCrmFunnel(tenantId, storeId, statDate);
+        List<Map<String, Object>> existingKeys = readModelMapper.listDailyCrmFunnelKeys(tenantId, storeId, statDate);
+        Set<String> newKeys = new HashSet<>();
         LocalDateTime from = statDate.atStartOfDay();
         LocalDateTime to = statDate.plusDays(1).atStartOfDay();
         Map<String, Map<String, Object>> merged = new LinkedHashMap<>();
-        for (Map<String, Object> lead : jdbcTemplate.queryForList("""
-                SELECT COALESCE(c.parent_id, l.channel_id) AS channel_id, COALESCE(l.campaign_id, 0) AS campaign_id,
-                       l.status, COUNT(*) AS cnt
-                FROM crm_lead l
-                LEFT JOIN crm_channel c ON c.id = l.channel_id AND c.tenant_id = l.tenant_id
-                WHERE l.tenant_id = ? AND l.store_id = ? AND l.created_at >= ? AND l.created_at < ?
-                GROUP BY COALESCE(c.parent_id, l.channel_id), COALESCE(l.campaign_id, 0), l.status
-                """, tenantId, storeId, from, to)) {
+        for (Map<String, Object> lead : queries.dailyCrmLeads(tenantId, storeId, from, to)) {
             long channelId = toLong(lead.get("channel_id"));
             long campaignId = toLong(lead.get("campaign_id"));
             Map<String, Object> row = crmRow(merged, tenantId, storeId, statDate, channelId, campaignId);
@@ -453,15 +412,7 @@ public class AnalyticsSummaryService {
                 }
             }
         }
-        for (Map<String, Object> campaign : jdbcTemplate.queryForList("""
-                SELECT COALESCE(c.parent_id, cp.channel_id) AS channel_id, cp.id AS campaign_id,
-                       cp.store_id, cp.channel_id AS raw_channel_id, cp.actual_cost_cents
-                FROM crm_campaign cp
-                LEFT JOIN crm_channel c ON c.id = cp.channel_id AND c.tenant_id = cp.tenant_id
-                WHERE cp.tenant_id = ? AND cp.actual_cost_cents > 0
-                  AND (cp.start_at IS NULL OR cp.start_at < ?)
-                  AND (cp.end_at IS NULL OR cp.end_at >= ?)
-                """, tenantId, to, from)) {
+        for (Map<String, Object> campaign : queries.dailyCrmCampaigns(tenantId, to, from)) {
             long campaignStoreId = toLong(campaign.get("store_id"));
             if (campaignStoreId == 0L || campaignStoreId == storeId) {
                 long channelId = toLong(campaign.get("channel_id"));
@@ -471,45 +422,19 @@ public class AnalyticsSummaryService {
                         + toLong(campaign.get("actual_cost_cents")));
             }
         }
-        for (Map<String, Object> deal : jdbcTemplate.queryForList("""
-                SELECT COALESCE(c.parent_id, l.channel_id) AS channel_id, COALESCE(l.campaign_id, 0) AS campaign_id,
-                       d.accounting_period, d.vehicle_unit_id, s.vehicle_sale_price_cents,
-                       COALESCE((SELECT SUM(i.amount_cents) FROM sal_order_item i
-                                  WHERE i.order_id = s.id AND i.is_gift = FALSE
-                                    AND i.item_type <> 'VEHICLE'), 0) AS derivative_cents
-                FROM crm_lead l
-                JOIN sal_delivery_record d ON d.order_id = l.converted_order_id AND d.tenant_id = l.tenant_id
-                JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                LEFT JOIN crm_channel c ON c.id = l.channel_id AND c.tenant_id = l.tenant_id
-                WHERE l.tenant_id = ? AND l.store_id = ? AND l.status = 'ORDERED'
-                  AND d.delivered_at >= ? AND d.delivered_at < ?
-                """, tenantId, storeId, from, to)) {
+        for (Map<String, Object> deal : queries.dailyCrmDeals(tenantId, storeId, from, to)) {
             long channelId = toLong(deal.get("channel_id"));
             long campaignId = toLong(deal.get("campaign_id"));
             Map<String, Object> row = crmRow(merged, tenantId, storeId, statDate, channelId, campaignId);
             long revenue = toLong(deal.get("vehicle_sale_price_cents")) + toLong(deal.get("derivative_cents"));
             String period = deal.get("accounting_period") == null
                     ? YearMonth.from(statDate).toString() : String.valueOf(deal.get("accounting_period"));
-            Long snapshotCost = jdbcTemplate.queryForObject("""
-                    SELECT COALESCE(SUM(CASE WHEN direction = 'DEDUCT' THEN -amount_cents ELSE amount_cents END), 0)
-                    FROM fin_vehicle_cost_item
-                    WHERE tenant_id = ? AND vehicle_unit_id = ? AND accounting_period <= ?
-                    """, Long.class, tenantId, toLong(deal.get("vehicle_unit_id")), period);
+            Long snapshotCost = queries.snapshotCost(tenantId, toLong(deal.get("vehicle_unit_id")), period);
             row.put("dealRevenueCents", toLong(row.get("dealRevenueCents")) + revenue);
             row.put("dealGrossMarginCents", toLong(row.get("dealGrossMarginCents"))
                     + revenue - (snapshotCost == null ? 0L : snapshotCost));
         }
-        for (Map<String, Object> task : jdbcTemplate.queryForList("""
-                SELECT COALESCE(c.parent_id, l.channel_id, 0) AS channel_id,
-                       COALESCE(l.campaign_id, 0) AS campaign_id,
-                       t.status, t.appointment_id, a.status AS appointment_status
-                FROM crm_care_task t
-                LEFT JOIN crm_service_appointment a ON a.id = t.appointment_id AND a.tenant_id = t.tenant_id
-                LEFT JOIN crm_lead l ON l.customer_id = t.customer_id AND l.store_id = t.store_id
-                                    AND l.tenant_id = t.tenant_id
-                LEFT JOIN crm_channel c ON c.id = l.channel_id AND c.tenant_id = l.tenant_id
-                WHERE t.tenant_id = ? AND t.store_id = ? AND t.due_date >= ? AND t.due_date <= ?
-                """, tenantId, storeId, statDate, statDate)) {
+        for (Map<String, Object> task : queries.dailyCrmCareTasks(tenantId, storeId, statDate)) {
             long channelId = toLong(task.get("channel_id"));
             long campaignId = toLong(task.get("campaign_id"));
             Map<String, Object> row = crmRow(merged, tenantId, storeId, statDate, channelId, campaignId);
@@ -533,6 +458,14 @@ public class AnalyticsSummaryService {
         for (Map<String, Object> row : merged.values()) {
             if (nonzeroCrm(row)) {
                 readModelMapper.insertDailyCrmFunnel(row);
+                newKeys.add(toLong(row.get("channelId")) + ":" + toLong(row.get("campaignId")));
+            }
+        }
+        for (Map<String, Object> key : existingKeys) {
+            String oldKey = toLong(key.get("channel_id")) + ":" + toLong(key.get("campaign_id"));
+            if (!newKeys.contains(oldKey)) {
+                readModelMapper.deleteDailyCrmFunnelRow(tenantId, storeId, statDate,
+                        toLong(key.get("channel_id")), toLong(key.get("campaign_id")));
             }
         }
     }
@@ -606,25 +539,9 @@ public class AnalyticsSummaryService {
         if (mirror) {
             return;
         }
-        Map<String, Object> cash = jdbcTemplate.queryForMap("""
-                SELECT COALESCE(SUM(CASE WHEN direction = 'IN' THEN amount_cents ELSE 0 END), 0) AS received_cents,
-                       COALESCE(SUM(CASE WHEN direction = 'OUT' THEN amount_cents ELSE 0 END), 0) AS paid_cents
-                FROM fin_payment_txn
-                WHERE tenant_id = ? AND store_id = ? AND accounting_period = ?
-                """, tenantId, storeId, period);
-        Map<String, Object> refund = jdbcTemplate.queryForMap("""
-                SELECT COALESCE(SUM(refund_cents), 0) AS refund_cents,
-                       COALESCE(SUM(penalty_cents), 0) AS penalty_cents
-                FROM fin_refund_order
-                WHERE tenant_id = ? AND store_id = ? AND status = 'SUCCESS' AND accounting_period = ?
-                  AND biz_type = 'VEHICLE_SALES'
-                """, tenantId, storeId, period);
-        Map<String, Object> invoice = jdbcTemplate.queryForMap("""
-                SELECT COUNT(DISTINCT biz_id) AS invoice_count, COALESCE(SUM(amount_cents), 0) AS invoice_amount_cents
-                FROM fin_invoice_record
-                WHERE tenant_id = ? AND store_id = ? AND status = 'ISSUED'
-                  AND invoice_type = 'MOTOR_VEHICLE_UNIFIED' AND accounting_period = ?
-                """, tenantId, storeId, period);
+        Map<String, Object> cash = queries.monthlyCash(tenantId, storeId, period);
+        Map<String, Object> refund = queries.monthlyRefunds(tenantId, storeId, period);
+        Map<String, Object> invoice = queries.monthlyInvoices(tenantId, storeId, period);
         row.put("receivedCents", toLong(cash.get("received_cents")));
         row.put("paidCents", toLong(cash.get("paid_cents")));
         row.put("refundCents", toLong(refund.get("refund_cents")));
@@ -635,20 +552,8 @@ public class AnalyticsSummaryService {
 
     private List<Map<String, Object>> orderSalesRows(long tenantId, long storeId, LocalDateTime from,
                                                     LocalDateTime to, String caliber) {
-        String sql = """
-                SELECT COALESCE(b.id, 0) AS brand_id, COALESCE(spu.id, 0) AS spu_id,
-                       COUNT(*) AS order_count, COALESCE(SUM(s.vehicle_sale_price_cents), 0) AS order_amount
-                FROM sal_order s
-                LEFT JOIN veh_vehicle_unit u ON u.id = s.vehicle_unit_id AND u.tenant_id = s.tenant_id
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = COALESCE(u.vehicle_sku_id, s.vehicle_sku_id) AND sku.tenant_id = s.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = s.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = s.tenant_id
-                WHERE s.tenant_id = ? AND s.store_id = ? AND s.created_at >= ? AND s.created_at < ?
-                  AND s.status <> 'DRAFT'
-                GROUP BY COALESCE(b.id, 0), COALESCE(spu.id, 0)
-                """;
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Map<String, Object> source : jdbcTemplate.queryForList(sql, tenantId, storeId, from, to)) {
+        for (Map<String, Object> source : queries.dailyOrderSales(tenantId, storeId, from, to)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("brandId", toLong(source.get("brand_id")));
             row.put("spuId", toLong(source.get("spu_id")));
@@ -660,11 +565,7 @@ public class AnalyticsSummaryService {
     }
 
     private Map<String, Object> signedContractRow(long tenantId, long storeId, LocalDateTime from, LocalDateTime to) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM ext_esign_contract c
-                WHERE c.tenant_id = ? AND c.store_id = ? AND c.biz_type = 'VEHICLE_SALES'
-                  AND c.sign_status = 'SIGNED' AND c.signed_at >= ? AND c.signed_at < ?
-                """, Long.class, tenantId, storeId, from, to);
+        Long count = queries.signedContracts(tenantId, storeId, from, to);
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("brandId", 0L);
         row.put("spuId", 0L);
@@ -674,29 +575,8 @@ public class AnalyticsSummaryService {
 
     private List<Map<String, Object>> deliverySalesRows(long tenantId, long storeId, LocalDateTime from,
                                                        LocalDateTime to) {
-        String sql = """
-                SELECT COALESCE(b.id, 0) AS brand_id, COALESCE(spu.id, 0) AS spu_id,
-                       COUNT(*) AS delivery_count,
-                       COALESCE(SUM(s.vehicle_sale_price_cents), 0) AS vehicle_revenue_cents,
-                       COALESCE(SUM(COALESCE(o.derivative_revenue_cents, 0)), 0) AS derivative_revenue_cents,
-                       SUM(CASE WHEN s.payment_method = 'FINANCE' THEN 1 ELSE 0 END) AS finance_count,
-                       COALESCE(SUM(CASE WHEN s.created_at IS NOT NULL
-                                         THEN TIMESTAMPDIFF(DAY, s.created_at, d.delivered_at) ELSE 0 END), 0) AS cycle_days_sum
-                FROM sal_delivery_record d
-                JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
-                LEFT JOIN (
-                    SELECT order_id, SUM(CASE WHEN is_gift = FALSE THEN amount_cents ELSE 0 END) AS derivative_revenue_cents
-                    FROM sal_order_item WHERE item_type <> 'VEHICLE' GROUP BY order_id
-                ) o ON o.order_id = s.id
-                LEFT JOIN veh_vehicle_unit u ON u.id = d.vehicle_unit_id AND u.tenant_id = d.tenant_id
-                LEFT JOIN mst_vehicle_sku sku ON sku.id = u.vehicle_sku_id AND sku.tenant_id = d.tenant_id
-                LEFT JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id AND spu.tenant_id = d.tenant_id
-                LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = d.tenant_id
-                WHERE d.tenant_id = ? AND d.store_id = ? AND d.delivered_at >= ? AND d.delivered_at < ?
-                GROUP BY COALESCE(b.id, 0), COALESCE(spu.id, 0)
-                """;
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Map<String, Object> source : jdbcTemplate.queryForList(sql, tenantId, storeId, from, to)) {
+        for (Map<String, Object> source : queries.dailyDeliverySales(tenantId, storeId, from, to)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("brandId", toLong(source.get("brand_id")));
             row.put("spuId", toLong(source.get("spu_id")));
@@ -712,11 +592,7 @@ public class AnalyticsSummaryService {
     }
 
     private Map<String, Object> refundOrderRow(long tenantId, long storeId, LocalDateTime from, LocalDateTime to) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM sal_order
-                WHERE tenant_id = ? AND store_id = ? AND status = 'CANCELLED'
-                  AND delivered_at IS NULL AND created_at >= ? AND created_at < ?
-                """, Long.class, tenantId, storeId, from, to);
+        Long count = queries.refundedOrders(tenantId, storeId, from, to);
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("brandId", 0L);
         row.put("spuId", 0L);

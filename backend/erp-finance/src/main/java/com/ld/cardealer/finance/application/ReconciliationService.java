@@ -13,12 +13,12 @@ import com.ld.cardealer.finance.infrastructure.PaymentOrderMapper;
 import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
 import com.ld.cardealer.finance.infrastructure.ReconciliationBatchMapper;
 import com.ld.cardealer.finance.infrastructure.ReconciliationDiffMapper;
+import com.ld.cardealer.finance.infrastructure.FinanceQueryMapper;
 import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,14 +50,14 @@ public class ReconciliationService {
     private final PaymentTxnMapper paymentTxnMapper;
     private final AuditService auditService;
     private final ReceivableMapper receivableMapper;
-    private final JdbcTemplate jdbcTemplate;
+    private final FinanceQueryMapper queryMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final FinancePeriodGuard financePeriodGuard;
 
     public ReconciliationService(ReconciliationBatchMapper batchMapper, ReconciliationDiffMapper diffMapper,
                                  PaymentOrderMapper paymentOrderMapper, PaymentTxnMapper paymentTxnMapper,
                                  AuditService auditService, ReceivableMapper receivableMapper,
-                                 JdbcTemplate jdbcTemplate, ApplicationEventPublisher eventPublisher,
+                                 FinanceQueryMapper queryMapper, ApplicationEventPublisher eventPublisher,
                                  FinancePeriodGuard financePeriodGuard) {
         this.batchMapper = batchMapper;
         this.diffMapper = diffMapper;
@@ -65,7 +65,7 @@ public class ReconciliationService {
         this.paymentTxnMapper = paymentTxnMapper;
         this.auditService = auditService;
         this.receivableMapper = receivableMapper;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryMapper = queryMapper;
         this.eventPublisher = eventPublisher;
         this.financePeriodGuard = financePeriodGuard;
     }
@@ -240,12 +240,7 @@ public class ReconciliationService {
 
     public long openDiffCount(long storeId, YearMonth month) {
         TenantContext.CurrentUser current = TenantContext.require();
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM fin_reconciliation_diff d
-                JOIN fin_reconciliation_batch b ON b.id = d.batch_id AND b.tenant_id = d.tenant_id
-                WHERE d.tenant_id = ? AND b.store_id = ? AND d.handle_status = 'OPEN'
-                  AND b.bill_date >= ? AND b.bill_date <= ?
-                """, Long.class, current.tenantId(), storeId,
+        Long count = queryMapper.countOpenReconciliationDiffs(current.tenantId(), storeId,
                 month.atDay(1), month.atEndOfMonth());
         return count == null ? 0L : count;
     }
@@ -253,18 +248,12 @@ public class ReconciliationService {
     private void supplementChannelOnly(TenantContext.CurrentUser current, ReconciliationDiff diff,
                                        ReconciliationBatch batch, LocalDateTime now, String remark) {
         financePeriodGuard.requireOpen(diff.getStoreId(), YearMonth.from(now).toString());
-        Long existing = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM fin_payment_order
-                WHERE tenant_id = ? AND pay_order_no = ?
-                """, Long.class, current.tenantId(), diff.getPayOrderNo());
+        Long existing = queryMapper.countPaymentOrderByNo(current.tenantId(), diff.getPayOrderNo());
         if (existing != null && existing > 0) {
             throw BizException.conflict("Supplement payment order already exists for " + diff.getPayOrderNo());
         }
-        Long arCount = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM fin_receivable
-                WHERE tenant_id = ? AND store_id = ? AND biz_type = 'RECONCILIATION_SUPPLEMENT'
-                  AND biz_id = ?
-                """, Long.class, current.tenantId(), diff.getStoreId(), diff.getId());
+        Long arCount = queryMapper.countSupplementReceivable(current.tenantId(),
+                diff.getStoreId(), diff.getId());
         if (arCount != null && arCount > 0) {
             throw BizException.conflict("Reconciliation diff has already been supplemented");
         }
