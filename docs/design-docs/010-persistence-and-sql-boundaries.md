@@ -110,7 +110,7 @@
     - 跨模块只读通过 `erp-infra` 端口或业务 Facade 收口：`IamApprovalReferenceQuery`、`IamRoleLookupQuery`、`CrmLeadOwnershipQuery`、`VehiclePurchaseQuery`、`CatalogDeactivationCheck`/`VehicleCatalogReferenceQuery`/`SalesCatalogReferenceQuery`/`AftersalesCatalogReferenceQuery`、`PartCatalogQuery`、`MasterBrandQuery`、`ApprovalSummaryQuery`、`TenantBrandingQuery`；`TD-003` 白名单已清零。
     - 跨店协作按原语义显式切换同租户 `ALL_TENANT` 上下文后再做业务校验（车辆/配件调拨、CRM 跨店查重、HR 越权审计）；`VehicleLockScheduler` 改为按活跃租户循环执行。
     - 守卫扩展：`ModuleBoundaryArchitectureTest` 新增 application 层 SQL 字面量检查、Mapper 注解跨模块检查、`${}`/`@InterceptorIgnore` 检查，并将 `jdbc-template-baseline.txt` 清零（0 个存量文件）。
-    - 验证：`mvn -q test` 全量通过（121 tests，0 failures，0 errors）。
+    - 验证：`mvn -q test` 全量通过（130 tests，0 failures，0 errors）；补充跨店采购退货、交付衍生收入租户隔离、CRM 集团活动可见性与 IAM 角色编码查找回归测试。
 - **后续实现验证**：
   1. 新增/扩展的守卫测试能对注入的违规样例失败、对合规代码通过（已随第 1 批落地，基线文件为 `backend/erp-bootstrap/src/test/resources/persistence/jdbc-template-baseline.txt`）；
   2. 首个迁移批次完成后，定向运行 `Phase3BDataAnalyticsIntegrationTest`、`Phase3B2AftersalesCrmAnalyticsIntegrationTest`、`DemoFlowIntegrationTest` 与对应模块的集成测试；

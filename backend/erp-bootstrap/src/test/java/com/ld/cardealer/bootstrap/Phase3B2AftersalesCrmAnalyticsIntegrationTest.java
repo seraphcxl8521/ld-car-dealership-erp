@@ -2,6 +2,7 @@ package com.ld.cardealer.bootstrap;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -38,6 +39,8 @@ class Phase3B2AftersalesCrmAnalyticsIntegrationTest {
     private ObjectMapper objectMapper;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private AnalyticsCache analyticsCache;
 
     @Test
     void aftersalesMetricsPermissionsAndPartCostTrimming() throws Exception {
@@ -348,6 +351,48 @@ class Phase3B2AftersalesCrmAnalyticsIntegrationTest {
                 "backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql"));
         assertThat(schema).contains("CREATE TABLE ana_daily_aftersales_summary",
                 "CREATE TABLE ana_daily_crm_funnel_summary");
+    }
+
+    @Test
+    void crmCampaignRankingKeepsTenantWideCampaignButIsolatesOtherTenants() throws Exception {
+        String storeGm = login(1001, "gm-a1");
+        jdbcTemplate.update("""
+                INSERT INTO crm_campaign
+                (id, tenant_id, store_id, campaign_code, campaign_name, channel_id, start_at, end_at,
+                 budget_cents, actual_cost_cents, status, created_at, updated_at)
+                VALUES (999201, 1001, 0, 'CAMP-TENANT-WIDE-TEST', '集团十二月投放', 8103,
+                        TIMESTAMP '2026-12-01 00:00:00', TIMESTAMP '2026-12-31 23:59:59',
+                        100000, 100000, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO crm_campaign
+                (id, tenant_id, store_id, campaign_code, campaign_name, channel_id, start_at, end_at,
+                 budget_cents, actual_cost_cents, status, created_at, updated_at)
+                VALUES (999202, 1002, 0, 'CAMP-OTHER-TENANT-TEST', '其他租户投放', 8103,
+                        TIMESTAMP '2026-12-01 00:00:00', TIMESTAMP '2026-12-31 23:59:59',
+                        100000, 100000, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO crm_campaign
+                (id, tenant_id, store_id, campaign_code, campaign_name, channel_id, start_at, end_at,
+                 budget_cents, actual_cost_cents, status, created_at, updated_at)
+                VALUES (999203, 1001, 1102, 'CAMP-OTHER-STORE-TEST', '其他门店投放', 8103,
+                        TIMESTAMP '2026-12-01 00:00:00', TIMESTAMP '2026-12-31 23:59:59',
+                        100000, 100000, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """);
+        analyticsCache.evictTenant(1001);
+        try {
+            JsonNode storeView = body(get("/api/analytics/operating/crm")
+                    .header("Authorization", "Bearer " + storeGm)
+                    .param("period", "2026-12")
+                    .header("X-Store-Id", "1101"));
+            assertThat(storeView.get("channelRanking").toString())
+                    .contains("集团十二月投放")
+                    .doesNotContain("其他租户投放", "其他门店投放");
+        } finally {
+            jdbcTemplate.update("DELETE FROM crm_campaign WHERE id IN (999201, 999202, 999203)");
+            analyticsCache.evictTenant(1001);
+        }
     }
 
     private Path findRepoFile(String relative) {

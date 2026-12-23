@@ -1340,8 +1340,9 @@ public class OperatingAnalyticsService {
                 bucket.put("lostCount", support.toLong(bucket.get("lostCount")) + 1);
             }
         }
+        SqlCondition campaignStoreFilter = support.storeOrTenantWideCondition(scope, "cp.store_id");
         for (Map<String, Object> campaign : queries.campaignsInRange(current.tenantId(),
-                range.endExclusive(), range.startAt())) {
+                range.endExclusive(), range.startAt(), campaignStoreFilter)) {
             long channelId = support.toLong(campaign.get("channel_id"));
             long campaignId = support.toLong(campaign.get("id"));
             String key = channelId + ":" + campaignId;

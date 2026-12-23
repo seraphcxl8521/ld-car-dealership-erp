@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.outbox.OutboxDispatcher;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import com.ld.cardealer.analytics.infrastructure.cache.AnalyticsCache;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -48,6 +49,8 @@ class Phase3BDataAnalyticsIntegrationTest {
     private ApplicationEventPublisher eventPublisher;
     @Autowired
     private OutboxDispatcher outboxDispatcher;
+    @Autowired
+    private AnalyticsCache analyticsCache;
 
     @Test
     void ac1SalesConsultantSelfIsolationAndFinanceInventoryExportForbidden() throws Exception {
@@ -573,6 +576,43 @@ class Phase3BDataAnalyticsIntegrationTest {
                 .header("X-Store-Id", "1102"));
         assertThat(otherStore.get("vehicles").toString()).contains("VIN-LYNKCO-03-002");
         assertThat(otherStore.get("vehicles").toString()).doesNotContain("VIN-LYNKCO-03-001");
+    }
+
+    @Test
+    void deliveryDerivativeRevenueIgnoresCrossTenantOrderItems() throws Exception {
+        String gfinance = login(1001, "gfinance-a");
+        analyticsCache.evictTenant(1001);
+        long baselineDerivative = metricCents(body(get("/api/analytics/operating/orders")
+                .header("Authorization", "Bearer " + gfinance)
+                .param("period", "2026-12")
+                .param("timeCaliber", "DELIVERY")), "DERIVATIVE_REVENUE");
+        long baselineProfitRevenue = metricCents(body(get("/api/analytics/finance/profit")
+                .header("Authorization", "Bearer " + gfinance)
+                .param("period", "2026-12")), "DELIVERY_REVENUE");
+
+        long itemId = 994001L;
+        jdbcTemplate.update("""
+                INSERT INTO sal_order_item
+                (id, tenant_id, store_id, order_id, item_type, item_name, amount_cents, is_gift)
+                VALUES (?, 1002, 1101, 7915, 'ACCESSORY', 'CROSS-TENANT-ITEM', 99900, FALSE)
+                """, itemId);
+        try {
+            analyticsCache.evictTenant(1001);
+            JsonNode delivery = body(get("/api/analytics/operating/orders")
+                    .header("Authorization", "Bearer " + gfinance)
+                    .param("period", "2026-12")
+                    .param("timeCaliber", "DELIVERY"));
+            assertThat(metricCents(delivery, "DERIVATIVE_REVENUE")).isEqualTo(baselineDerivative);
+
+            analyticsCache.evictTenant(1001);
+            JsonNode profit = body(get("/api/analytics/finance/profit")
+                    .header("Authorization", "Bearer " + gfinance)
+                    .param("period", "2026-12"));
+            assertThat(metricCents(profit, "DELIVERY_REVENUE")).isEqualTo(baselineProfitRevenue);
+        } finally {
+            jdbcTemplate.update("DELETE FROM sal_order_item WHERE id = ?", itemId);
+            analyticsCache.evictTenant(1001);
+        }
     }
 
     @Test

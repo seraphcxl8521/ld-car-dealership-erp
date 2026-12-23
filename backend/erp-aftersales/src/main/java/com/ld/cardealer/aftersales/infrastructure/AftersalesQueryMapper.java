@@ -215,7 +215,7 @@ public interface AftersalesQueryMapper {
     @Select("""
             SELECT rt.id, rt.return_no, rt.reason, rt.total_payable_reduction_cents, rt.created_at,
                    ri.batch_id, ri.qty, ri.freight_per_unit_cents, ri.payable_reduction_cents,
-                   b.batch_no
+                   ri.part_sku_id, b.batch_no
             FROM aft_part_purchase_return rt
             JOIN aft_part_purchase_return_item ri ON ri.return_id = rt.id AND ri.tenant_id = rt.tenant_id
             LEFT JOIN aft_part_stock_batch b ON b.id = ri.batch_id AND b.tenant_id = ri.tenant_id
@@ -266,7 +266,7 @@ public interface AftersalesQueryMapper {
     @Select("""
             SELECT ri.*, oi.tax_included_price_cents, oi.part_sku_id
             FROM aft_part_purchase_receipt_item ri
-            JOIN aft_part_purchase_order_item oi ON oi.id = ri.po_item_id
+            JOIN aft_part_purchase_order_item oi ON oi.id = ri.po_item_id AND oi.tenant_id = ri.tenant_id
             WHERE ri.tenant_id = #{tenantId} AND ri.receipt_id = #{receiptId}
               AND ri.batch_id = #{batchId}
             """)

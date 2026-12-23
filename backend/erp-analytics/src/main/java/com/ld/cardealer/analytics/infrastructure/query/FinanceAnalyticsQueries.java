@@ -28,7 +28,8 @@ public class FinanceAnalyticsQueries {
                        COALESCE(spu.spu_name, '未分车系') AS spu_name,
                        COALESCE(sku.sku_name, '未分配车型') AS sku_name,
                        (SELECT COALESCE(SUM(i.amount_cents), 0) FROM sal_order_item i
-                         WHERE i.order_id = s.id AND i.is_gift = FALSE AND i.item_type <> 'VEHICLE') AS derivative_cents,
+                         WHERE i.order_id = s.id AND i.tenant_id = d.tenant_id
+                           AND i.is_gift = FALSE AND i.item_type <> 'VEHICLE') AS derivative_cents,
                        (SELECT COALESCE(SUM(CASE WHEN c.direction = 'DEDUCT' THEN -c.amount_cents ELSE c.amount_cents END), 0)
                           FROM fin_vehicle_cost_item c
                          WHERE c.tenant_id = d.tenant_id AND c.vehicle_unit_id = d.vehicle_unit_id
@@ -280,7 +281,8 @@ public class FinanceAnalyticsQueries {
                        b.channel_amount_cents, b.local_count, b.local_amount_cents, b.diff_count, b.status,
                        (b.channel_amount_cents - b.local_amount_cents) AS diff_cents,
                        (SELECT COUNT(*) FROM fin_reconciliation_diff d
-                         WHERE d.batch_id = b.id AND d.handle_status = 'OPEN') AS open_diff_count
+                         WHERE d.batch_id = b.id AND d.tenant_id = b.tenant_id
+                           AND d.handle_status = 'OPEN') AS open_diff_count
                 FROM fin_reconciliation_batch b
                 WHERE b.tenant_id = ? AND b.bill_date >= ? AND b.bill_date <= ?""");
         sql.append(storeFilter.clause()).append(" ORDER BY b.bill_date DESC, b.id DESC");

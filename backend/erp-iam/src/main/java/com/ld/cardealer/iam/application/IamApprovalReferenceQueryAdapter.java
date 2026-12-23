@@ -71,7 +71,7 @@ public class IamApprovalReferenceQueryAdapter implements IamApprovalReferenceQue
     }
 
     @Override
-    public java.util.Map<Long, String> roleCodes(java.util.Collection<Long> roleIds) {
+    public java.util.Map<Long, String> roleCodes(long tenantId, java.util.Collection<Long> roleIds) {
         java.util.Map<Long, String> result = new java.util.LinkedHashMap<>();
         if (roleIds == null || roleIds.isEmpty()) {
             return result;
@@ -80,7 +80,7 @@ public class IamApprovalReferenceQueryAdapter implements IamApprovalReferenceQue
             if (roleId == null) {
                 continue;
             }
-            Map<String, Object> row = mapper.role(0L, roleId);
+            Map<String, Object> row = mapper.role(tenantId, roleId);
             if (row != null) {
                 result.put(roleId, String.valueOf(row.get("role_code")));
             }
