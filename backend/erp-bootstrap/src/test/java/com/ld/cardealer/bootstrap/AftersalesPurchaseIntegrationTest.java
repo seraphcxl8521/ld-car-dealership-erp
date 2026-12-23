@@ -145,6 +145,12 @@ class AftersalesPurchaseIntegrationTest {
                 SELECT COUNT(*) FROM aft_part_stock_txn
                 WHERE tenant_id = 1001 AND txn_type = 'PURCHASE_RETURN' AND batch_id = ?
                 """, Integer.class, batchId)).isEqualTo(1);
+
+        JsonNode returns = body(get("/api/aftersales/purchase-orders/" + poId + "/returns")
+                .header("Authorization", "Bearer " + partsA2)
+                .header("X-Store-Id", "1102"));
+        assertThat(returns).isNotEmpty();
+        assertThat(returns.get(0).get("sku_name").asText()).isEqualTo("原厂前刹车片");
     }
 
     @Test
@@ -197,6 +203,94 @@ class AftersalesPurchaseIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"items\":[{\"poItemId\":%d,\"qty\":2}]}".formatted(poItemId)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void centralPurchaseReturnFromInitiatingStoreUpdatesTargetStoreStock() throws Exception {
+        String admin = login(1001, "admin-a");
+        String partsA2 = login(1001, "parts-a2");
+        String managerA1 = login(1001, "aftmgr-a1");
+
+        JsonNode created = body(post("/api/aftersales/purchase-orders")
+                .header("Authorization", "Bearer " + admin)
+                .header("X-Store-Id", "1101")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"purchaseScope":"GROUP_CENTRAL","targetStoreId":1102,
+                         "settlementOwner":"GROUP","supplierId":6201,"warehouseId":5502,
+                         "freightCents":0,
+                         "items":[{"partSkuId":4301,"qty":4,"taxRate":0.13,
+                                   "taxIncludedPriceCents":11300,"taxExcludedPriceCents":10000}]}
+                        """));
+        long poId = created.get("order").get("id").asLong();
+        body(post("/api/aftersales/purchase-orders/" + poId + "/submit")
+                .header("Authorization", "Bearer " + admin)
+                .header("X-Store-Id", "1101"));
+        Long instanceId = jdbcTemplate.queryForObject("""
+                SELECT id FROM apr_instance WHERE biz_type = 'PART_PURCHASE' AND biz_id = ?
+                """, Long.class, poId);
+        body(post("/api/approvals/" + instanceId + "/approve")
+                .header("Authorization", "Bearer " + managerA1));
+
+        long poItemId = jdbcTemplate.queryForObject("""
+                SELECT id FROM aft_part_purchase_order_item WHERE po_id = ?
+                """, Long.class, poId);
+        body(post("/api/aftersales/purchase-orders/" + poId + "/receipts")
+                .header("Authorization", "Bearer " + partsA2)
+                .header("X-Store-Id", "1102")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"items\":[{\"poItemId\":%d,\"qty\":4}]}".formatted(poItemId)));
+
+        long batchId = jdbcTemplate.queryForObject("""
+                SELECT id FROM aft_part_stock_batch
+                WHERE tenant_id = 1001 AND store_id = 1102 AND part_sku_id = 4301
+                  AND source_type = 'PURCHASE_IN'
+                  AND source_biz_id IN (SELECT id FROM aft_part_purchase_receipt WHERE po_id = ?)
+                """, Long.class, poId);
+        long payableId = jdbcTemplate.queryForObject("""
+                SELECT id FROM fin_payable
+                WHERE tenant_id = 1001 AND biz_type = 'PART_PURCHASE_RECEIPT'
+                  AND biz_id IN (SELECT id FROM aft_part_purchase_receipt WHERE po_id = ?)
+                """, Long.class, poId);
+        long payableBefore = jdbcTemplate.queryForObject(
+                "SELECT adjusted_amount_cents FROM fin_payable WHERE id = ?", Long.class, payableId);
+        int stockBefore = jdbcTemplate.queryForObject("""
+                SELECT on_hand_qty FROM aft_part_stock
+                WHERE tenant_id = 1001 AND store_id = 1102 AND warehouse_id = 5502 AND part_sku_id = 4301
+                """, Integer.class);
+
+        JsonNode returned = body(post("/api/aftersales/purchase-orders/" + poId + "/returns")
+                .header("Authorization", "Bearer " + managerA1)
+                .header("X-Store-Id", "1101")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"reason":"wrong part","items":[{"batchId":%d,"qty":2}]}
+                        """.formatted(batchId)));
+        assertThat(returned.get("payableReductionCents").asLong()).isEqualTo(22600L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT adjusted_amount_cents FROM fin_payable WHERE id = ?", Long.class, payableId))
+                .isEqualTo(payableBefore - 22600L);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT remaining_qty FROM aft_part_stock_batch WHERE id = ?
+                """, Integer.class, batchId)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT on_hand_qty FROM aft_part_stock
+                WHERE tenant_id = 1001 AND store_id = 1102 AND warehouse_id = 5502 AND part_sku_id = 4301
+                """, Integer.class)).isEqualTo(stockBefore - 2);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM aft_part_stock_txn
+                WHERE tenant_id = 1001 AND store_id = 1102 AND txn_type = 'PURCHASE_RETURN'
+                  AND batch_id = ?
+                """, Integer.class, batchId)).isEqualTo(1);
+
+        JsonNode targetReturned = body(post("/api/aftersales/purchase-orders/" + poId + "/returns")
+                .header("Authorization", "Bearer " + partsA2)
+                .header("X-Store-Id", "1102")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"reason":"target store return","items":[{"batchId":%d,"qty":1}]}
+                        """.formatted(batchId)));
+        assertThat(targetReturned.get("payableReductionCents").asLong()).isEqualTo(11300L);
     }
 
     @Test

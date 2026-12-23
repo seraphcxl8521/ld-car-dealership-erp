@@ -45,7 +45,7 @@ public class AccountingPeriodService implements PeriodPolicy {
 
     @Override
     public PeriodState inspect(long storeId, String accountingPeriod) {
-        AccountingPeriod period = find(storeId, accountingPeriod);
+        AccountingPeriod period = withTenantWideRead(() -> find(storeId, accountingPeriod));
         if (period == null) {
             if (!YearMonth.now().toString().equals(accountingPeriod)) {
                 return null;
@@ -84,6 +84,22 @@ public class AccountingPeriodService implements PeriodPolicy {
                 .eq(AccountingPeriod::getPeriodMonth, periodMonth));
     }
 
+    private <T> T withTenantWideRead(java.util.function.Supplier<T> action) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (current.hasAllTenantScope()) {
+            return action.get();
+        }
+        TenantContext.set(new TenantContext.CurrentUser(
+                current.tenantId(), current.userId(), current.userName(), current.currentStoreId(),
+                current.roleCodes(), "ALL_TENANT", current.actorType(), current.delegatedByUserId(),
+                current.permittedStoreIds(), current.hasAllStores()));
+        try {
+            return action.get();
+        } finally {
+            TenantContext.set(current);
+        }
+    }
+
     public List<AccountingPeriod> listPeriods(String status) {
         TenantContext.CurrentUser current = TenantContext.require();
         LambdaQueryWrapper<AccountingPeriod> query = new LambdaQueryWrapper<AccountingPeriod>()
@@ -102,7 +118,7 @@ public class AccountingPeriodService implements PeriodPolicy {
     private AccountingPeriod createOpen(long storeId, String periodMonth) {
         TenantContext.CurrentUser current = TenantContext.require();
         synchronized (AccountingPeriodService.class) {
-            AccountingPeriod existing = find(storeId, periodMonth);
+            AccountingPeriod existing = withTenantWideRead(() -> find(storeId, periodMonth));
             if (existing != null) {
                 return existing;
             }
@@ -113,7 +129,10 @@ public class AccountingPeriodService implements PeriodPolicy {
             period.setPeriodMonth(periodMonth);
             period.setStatus("OPEN");
             period.setCreatedAt(LocalDateTime.now());
-            accountingPeriodMapper.insert(period);
+            withTenantWideRead(() -> {
+                accountingPeriodMapper.insert(period);
+                return null;
+            });
             return period;
         }
     }

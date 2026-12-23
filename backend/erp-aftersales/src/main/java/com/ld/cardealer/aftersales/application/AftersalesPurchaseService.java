@@ -418,12 +418,13 @@ public class AftersalesPurchaseService {
                 throw BizException.badRequest("Batch is not a purchase receipt batch");
             }
             long receiptId = batchEntity.getSourceBizId();
-            Long receiptPoId = queryMapper.findReceiptPoId(current.tenantId(), receiptId);
+            Long receiptPoId = withAllTenantScope(current, () ->
+                    queryMapper.findReceiptPoId(current.tenantId(), receiptId));
             if (receiptPoId == null || receiptPoId != poId) {
                 throw BizException.badRequest("Batch does not belong to this purchase order");
             }
-            List<Map<String, Object>> receiptItems = queryMapper.listReceiptItemsForBatch(
-                    current.tenantId(), receiptId, line.batchId());
+            List<Map<String, Object>> receiptItems = withAllTenantScope(current, () ->
+                    queryMapper.listReceiptItemsForBatch(current.tenantId(), receiptId, line.batchId()));
             if (receiptItems.isEmpty()) {
                 throw BizException.conflict("Receipt item not found for batch");
             }
@@ -447,7 +448,10 @@ public class AftersalesPurchaseService {
                     ((Number) row.get("reduction")).longValue(), Long::sum);
         }
         for (Map.Entry<Long, Long> entry : reductionByReceipt.entrySet()) {
-            payableFacade.reduceUnpaid(current.tenantId(), entry.getKey(), entry.getValue());
+            withAllTenantScope(current, () -> {
+                payableFacade.reduceUnpaid(current.tenantId(), entry.getKey(), entry.getValue());
+                return null;
+            });
         }
         long settlementStore = "GROUP".equals(order.get("settlement_owner"))
                 ? ((Number) order.get("store_id")).longValue() : targetStore;
@@ -462,7 +466,10 @@ public class AftersalesPurchaseService {
             Map<String, Object> receiptItem = castMap(row.get("receiptItem"));
             int qty = ((Number) row.get("qty")).intValue();
             int balance = batch.getRemainingQty() - qty;
-            queryMapper.updateBatchRemaining(current.tenantId(), batch.getId(), balance);
+            withAllTenantScope(current, () -> {
+                queryMapper.updateBatchRemaining(current.tenantId(), batch.getId(), balance);
+                return null;
+            });
             long skuId = batch.getPartSkuId();
             AftPartStock stock = requireStockForUpdate(current, targetStore, batch.getWarehouseId(), skuId);
             if (Boolean.TRUE.equals(stock.getIsFrozen())) {
@@ -474,7 +481,10 @@ public class AftersalesPurchaseService {
             stock.setAvailableQty(stock.getAvailableQty() - qty);
             stock.setTotalCostCents(stock.getTotalCostCents() - cost);
             stock.setVersion(stock.getVersion() + 1);
-            stockMapper.updateById(stock);
+            withAllTenantScope(current, () -> {
+                stockMapper.updateById(stock);
+                return null;
+            });
             AftPartStockTxn txn = new AftPartStockTxn();
             txn.setId(IdWorker.getId());
             txn.setTenantId(current.tenantId());
@@ -493,7 +503,10 @@ public class AftersalesPurchaseService {
             txn.setBizLineId(((Number) receiptItem.get("po_item_id")).longValue());
             txn.setBizNo("RT-" + returnId);
             txn.setCreatedAt(now);
-            txnMapper.insert(txn);
+            withAllTenantScope(current, () -> {
+                txnMapper.insert(txn);
+                return null;
+            });
             queryMapper.insertPurchaseReturnItem(IdWorker.getId(), current.tenantId(),
                     current.currentStoreId(), returnId,
                     ((Number) receiptItem.get("id")).longValue(),

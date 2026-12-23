@@ -49,7 +49,8 @@ public class AnalyticsSummaryQueries {
                 SELECT b.id AS brand_id, d.id AS delivery_id, d.vehicle_unit_id, d.vin,
                        s.vehicle_sale_price_cents,
                        (SELECT COALESCE(SUM(CASE WHEN i.is_gift = FALSE THEN i.amount_cents ELSE 0 END), 0)
-                          FROM sal_order_item i WHERE i.order_id = s.id AND i.item_type <> 'VEHICLE') AS derivative_cents,
+                          FROM sal_order_item i WHERE i.order_id = s.id AND i.tenant_id = d.tenant_id
+                            AND i.item_type <> 'VEHICLE') AS derivative_cents,
                        (SELECT COALESCE(SUM(CASE WHEN c.direction = 'DEDUCT' THEN -c.amount_cents ELSE c.amount_cents END), 0)
                           FROM fin_vehicle_cost_item c
                          WHERE c.tenant_id = d.tenant_id AND c.vehicle_unit_id = d.vehicle_unit_id
@@ -162,7 +163,7 @@ public class AnalyticsSummaryQueries {
                 SELECT COALESCE(c.parent_id, l.channel_id) AS channel_id, COALESCE(l.campaign_id, 0) AS campaign_id,
                        d.accounting_period, d.vehicle_unit_id, s.vehicle_sale_price_cents,
                        COALESCE((SELECT SUM(i.amount_cents) FROM sal_order_item i
-                                  WHERE i.order_id = s.id AND i.is_gift = FALSE
+                                  WHERE i.order_id = s.id AND i.tenant_id = s.tenant_id AND i.is_gift = FALSE
                                     AND i.item_type <> 'VEHICLE'), 0) AS derivative_cents
                 FROM crm_lead l
                 JOIN sal_delivery_record d ON d.order_id = l.converted_order_id AND d.tenant_id = l.tenant_id
@@ -261,7 +262,7 @@ public class AnalyticsSummaryQueries {
                 JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
                 LEFT JOIN (
                     SELECT order_id, SUM(CASE WHEN is_gift = FALSE THEN amount_cents ELSE 0 END) AS derivative_revenue_cents
-                    FROM sal_order_item WHERE item_type <> 'VEHICLE' GROUP BY order_id
+                    FROM sal_order_item WHERE tenant_id = ? AND item_type <> 'VEHICLE' GROUP BY order_id
                 ) o ON o.order_id = s.id
                 LEFT JOIN veh_vehicle_unit u ON u.id = d.vehicle_unit_id AND u.tenant_id = d.tenant_id
                 LEFT JOIN mst_vehicle_sku sku ON sku.id = u.vehicle_sku_id AND sku.tenant_id = d.tenant_id
@@ -269,7 +270,7 @@ public class AnalyticsSummaryQueries {
                 LEFT JOIN mst_brand b ON b.id = spu.brand_id AND b.tenant_id = d.tenant_id
                 WHERE d.tenant_id = ? AND d.store_id = ? AND d.delivered_at >= ? AND d.delivered_at < ?
                 GROUP BY COALESCE(b.id, 0), COALESCE(spu.id, 0)
-                """, tenantId, storeId, from, to);
+                """, tenantId, tenantId, storeId, from, to);
     }
 
     public Long refundedOrders(long tenantId, long storeId, LocalDateTime from, LocalDateTime to) {

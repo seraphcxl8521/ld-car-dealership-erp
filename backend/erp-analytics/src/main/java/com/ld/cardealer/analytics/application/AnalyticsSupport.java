@@ -289,6 +289,15 @@ public class AnalyticsSupport {
         return new SqlCondition(" AND " + column + " IN (" + placeholders + ")", new ArrayList<>(scope.storeIds()));
     }
 
+    public SqlCondition storeOrTenantWideCondition(Scope scope, String column) {
+        if (scope.storeIds().isEmpty()) {
+            return new SqlCondition(" AND " + column + " = 0", List.of());
+        }
+        String placeholders = String.join(", ", java.util.Collections.nCopies(scope.storeIds().size(), "?"));
+        return new SqlCondition(" AND (" + column + " = 0 OR " + column + " IN (" + placeholders + "))",
+                new ArrayList<>(scope.storeIds()));
+    }
+
     public SqlCondition selfCondition(Scope scope, String column) {
         return new SqlCondition(" AND " + column + " = ?", List.of(scope.selfConsultantId()));
     }

@@ -129,7 +129,8 @@ public class OperatingAnalyticsQueries {
                        COALESCE(spu.spu_name, '未分车系') AS spu_name,
                        COALESCE(sku.sku_name, '未分配车型') AS sku_name,
                        (SELECT COALESCE(SUM(i.amount_cents), 0) FROM sal_order_item i
-                         WHERE i.order_id = s.id AND i.is_gift = FALSE AND i.item_type <> 'VEHICLE') AS derivative_revenue_cents
+                         WHERE i.order_id = s.id AND i.tenant_id = s.tenant_id
+                           AND i.is_gift = FALSE AND i.item_type <> 'VEHICLE') AS derivative_revenue_cents
                 FROM sal_delivery_record d
                 JOIN sal_order s ON s.id = d.order_id AND s.tenant_id = d.tenant_id
                 LEFT JOIN veh_vehicle_unit u ON u.id = d.vehicle_unit_id AND u.tenant_id = d.tenant_id
@@ -218,14 +219,16 @@ public class OperatingAnalyticsQueries {
                          WHERE u.tenant_id = ? AND u.status <> 'DELIVERED'
                            AND COALESCE((SELECT spu.brand_id FROM mst_vehicle_sku sku
                                           JOIN mst_vehicle_spu spu ON spu.id = sku.spu_id
-                                         WHERE sku.id = u.vehicle_sku_id), 0) = COALESCE(stb.brand_id, 0)""");
+                                         WHERE sku.id = u.vehicle_sku_id
+                                           AND sku.tenant_id = u.tenant_id
+                                           AND spu.tenant_id = u.tenant_id), 0) = COALESCE(stb.brand_id, 0)""");
         sql.append(storeFilter.clause());
         sql.append("""
                        ) AS stock_count,
                        (SELECT COUNT(*) FROM sal_delivery_record d
-                          JOIN veh_vehicle_unit du ON du.id = d.vehicle_unit_id
-                          LEFT JOIN mst_vehicle_sku dsku ON dsku.id = du.vehicle_sku_id
-                          LEFT JOIN mst_vehicle_spu dspu ON dspu.id = dsku.spu_id
+                          JOIN veh_vehicle_unit du ON du.id = d.vehicle_unit_id AND du.tenant_id = d.tenant_id
+                          LEFT JOIN mst_vehicle_sku dsku ON dsku.id = du.vehicle_sku_id AND dsku.tenant_id = d.tenant_id
+                          LEFT JOIN mst_vehicle_spu dspu ON dspu.id = dsku.spu_id AND dspu.tenant_id = d.tenant_id
                          WHERE d.tenant_id = ? AND d.delivered_at >= ? AND d.delivered_at < ?
                            AND COALESCE(dspu.brand_id, 0) = COALESCE(stb.brand_id, 0)""");
         sql.append(deliveryFilter.clause());
@@ -322,7 +325,7 @@ public class OperatingAnalyticsQueries {
         args.add(start);
         args.add(end);
         if (brandId != null) {
-            sql.append(" AND EXISTS (SELECT 1 FROM mst_customer_vehicle cv WHERE cv.tenant_id = c.tenant_id AND cv.customer_id = c.id AND cv.brand_name = (SELECT brand_name FROM mst_brand WHERE id = ?))");
+            sql.append(" AND EXISTS (SELECT 1 FROM mst_customer_vehicle cv WHERE cv.tenant_id = c.tenant_id AND cv.customer_id = c.id AND cv.brand_name = (SELECT brand_name FROM mst_brand WHERE id = ? AND tenant_id = c.tenant_id))");
             args.add(brandId);
         }
         sql.append(" ORDER BY c.created_at DESC, c.id DESC");
@@ -478,14 +481,20 @@ public class OperatingAnalyticsQueries {
     }
 
     public List<Map<String, Object>> campaignsInRange(long tenantId, LocalDateTime endExclusive,
-                                                      LocalDateTime startAt) {
-        return query.query("""
+                                                      LocalDateTime startAt, SqlCondition storeFilter) {
+        StringBuilder sql = new StringBuilder("""
                 SELECT cp.id, cp.store_id, cp.channel_id, cp.campaign_name, cp.actual_cost_cents
                 FROM crm_campaign cp
                 WHERE cp.tenant_id = ? AND cp.actual_cost_cents > 0
                   AND (cp.start_at IS NULL OR cp.start_at < ?)
-                  AND (cp.end_at IS NULL OR cp.end_at >= ?)
-                """, tenantId, endExclusive, startAt);
+                  AND (cp.end_at IS NULL OR cp.end_at >= ?)""");
+        sql.append(storeFilter.clause());
+        List<Object> args = new ArrayList<>();
+        args.add(tenantId);
+        args.add(endExclusive);
+        args.add(startAt);
+        args.addAll(storeFilter.args());
+        return query.query(sql.toString(), args);
     }
 
     public List<Map<String, Object>> attributedDeals(long tenantId, long leadId,
@@ -493,7 +502,7 @@ public class OperatingAnalyticsQueries {
         return query.query("""
                 SELECT d.id, d.vehicle_unit_id, d.delivered_at, d.accounting_period, s.vehicle_sale_price_cents,
                        COALESCE((SELECT SUM(i.amount_cents) FROM sal_order_item i
-                                  WHERE i.order_id = s.id AND i.is_gift = FALSE
+                                  WHERE i.order_id = s.id AND i.tenant_id = s.tenant_id AND i.is_gift = FALSE
                                     AND i.item_type <> 'VEHICLE'), 0) AS derivative_cents
                 FROM crm_lead l
                 JOIN sal_delivery_record d ON d.order_id = l.converted_order_id AND d.tenant_id = l.tenant_id

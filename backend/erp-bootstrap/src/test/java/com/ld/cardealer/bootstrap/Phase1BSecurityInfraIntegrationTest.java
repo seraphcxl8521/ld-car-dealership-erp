@@ -10,6 +10,7 @@ import com.ld.cardealer.infra.security.RateLimiter;
 import com.ld.cardealer.infra.security.SecurityStateStore;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.infra.web.ApiRateLimitInterceptor;
+import com.ld.cardealer.infra.port.IamRoleLookupQuery;
 import com.ld.cardealer.master.api.CustomerFacade;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +69,8 @@ class Phase1BSecurityInfraIntegrationTest {
     private PiiCryptoService piiCryptoService;
     @Autowired
     private CustomerFacade customerFacade;
+    @Autowired
+    private IamRoleLookupQuery iamRoleLookupQuery;
 
     @Test
     void loginIssuesStandardJwtAndRefreshRotatesTokensAndLogoutBlacklistsJti() throws Exception {
@@ -417,6 +420,24 @@ class Phase1BSecurityInfraIntegrationTest {
                     leadId, customerId);
             jdbcTemplate.update("DELETE FROM crm_lead WHERE id = ?", leadId);
             jdbcTemplate.update("DELETE FROM mst_customer WHERE id = ?", customerId);
+        }
+    }
+
+    @Test
+    void iamRoleLookupResolvesRoleCodesWithinCallerTenant() {
+        TenantContext.set(new TenantContext.CurrentUser(
+                1001L, 3001L, "王集团", 1101L, List.of("GROUP_ADMIN"),
+                "ALL_TENANT", "HUMAN", null));
+        try {
+            assertThat(iamRoleLookupQuery.roleCodes(1001L, List.of(2001L, 2002L)))
+                    .containsEntry(2001L, "GROUP_ADMIN")
+                    .containsEntry(2002L, "SALES_CONSULTANT");
+            TenantContext.set(new TenantContext.CurrentUser(
+                    1002L, 3004L, "赵销售", 1201L, List.of("SALES_CONSULTANT"),
+                    "SELF", "HUMAN", null));
+            assertThat(iamRoleLookupQuery.roleCodes(1002L, List.of(2001L))).isEmpty();
+        } finally {
+            TenantContext.clear();
         }
     }
 
