@@ -551,3 +551,29 @@ Unverified / failing:
 Follow-up:
 - Run backend full suite and V1 migration against MySQL 8 + Redis 7 in test environment; configure CORS origins and JSON structured logging
 ```
+
+```text
+Date: 2026-12-24
+Commit: working tree (ERP help assistant & build-time knowledge bundle)
+Checks:
+- node scripts/build-knowledge-bundle.mjs (run twice, manifest/file sha256 identical)
+- make verify-backend
+- make verify-frontend
+- cd frontend-admin && pnpm test
+Result: all passed (backend 136 tests, 0 failures/errors; frontend vue-tsc passed, 6 test files / 25 tests passed, vite build passed; knowledge bundle deterministic across two runs)
+Scope:
+- Added docs/help/*.md (6 frontline business manuals) and scripts/build-knowledge-bundle.mjs (zero-dependency Node ESM) producing manifest.json/chunks.json/routes.json/glossary.json/unsupported.json/guards.json under backend/erp-assistant/src/main/resources/knowledge-bundle
+- Added Makefile build-knowledge target and updated deploy/docker/backend.Dockerfile to generate the bundle during Docker build
+- Added ai_assistant_session/ai_assistant_message (96 tables total) with Chinese comments, extra_json and DataTableRegistry classification; regenerated V1__demo_init.sql and docs/generated/db-schema.md
+- Added 15th module erp-assistant (depends only on erp-common/erp-infra): KnowledgeBundleLoader, BM25 KnowledgeSearchService, JDK HttpClient OpenAiCompatClient (SSE + tools), AssistantChatService (owner/tenant isolation, offline fallback, rate limit, retention cleanup), AssistantController SSE/REST
+- Added frontend-admin assistant API + HelpAssistantDrawer mounted in AdminLayout (tenant side only), token-only styles, offline badge/retry, session history, feedback; added backend AssistantIntegrationTest and e2e/tests/assistant.spec.ts
+Unverified / failing:
+- Playwright E2E suite was not executed in this pass; e2e/tests/assistant.spec.ts is written but unrun
+- Docker image build (`docker build`) was not executed in this pass
+- External OpenAI-compatible API online path was only exercised against a local mock timeout server, not a real provider
+- Real MySQL 8 / Redis 7 environment and tenant-branded HelpAssistant screenshot walkthrough remain unverified
+Follow-up:
+- Run `cd e2e && pnpm install && pnpm exec playwright test tests/assistant.spec.ts` against demo servers
+- Run `make docker-build` to confirm the Docker build-stage knowledge generation works in CI
+- Validate online LLM streaming + tool-calling against a real OpenAI-compatible endpoint with ERP_AI_API_KEY
+```

@@ -19,6 +19,7 @@
 | [data-analytics.md](data-analytics.md) | Approved | 数据分析（经营分析：订单/库存/客户；财务分析：双口径毛利、现金流、应收账龄与特批风控、关账合规；下钻、导出审计与二期售后/CRM 扩展槽位） | 2026-12-20 |
 | [hr-attendance-and-performance.md](hr-attendance-and-performance.md) | Approved | 员工部门、考勤同步与绩效考核（门店/集团部门树、员工与系统账号解耦、钉钉/企微考勤日结同步与人工修正防覆盖、考勤月度锁定、混合绩效考核与审批定档） | 2026-12-21 |
 | [audit-and-traceability.md](audit-and-traceability.md) | Approved | 全链路操作审计与追溯（16 处写接口与认证链路补齐、`REQUIRES_NEW` 失败审计、`risk_level` 修复、`client_ip`/`trace_id`/`changed_fields_json`、全局审计中心、VIN 追溯与单据内嵌时间轴） | 2026-12-21 |
+| [ai-help-assistant.md](ai-help-assistant.md) | Approved | ERP 帮助助手（L0 使用引导与业务规则问答、构建期帮助知识包、权限感知站内跳转、会话本人隔离、离线检索降级与限流护栏） | 2026-12-24 |
 | [new-user-onboarding.md](new-user-onboarding.md) | Draft（占位，未批准） | 新用户首次进入与引导流程 | 2026-12-17 |
 
 ## 状态约定

@@ -37,6 +37,7 @@ class ModuleBoundaryArchitectureTest {
     private static final String JDBC_BASELINE_RESOURCE = "src/test/resources/persistence/jdbc-template-baseline.txt";
 
     private static final Map<String, String> MODULE_OWN_PREFIXES = Map.ofEntries(
+            Map.entry("erp-assistant", "ai_"),
             Map.entry("erp-aftersales", "aft_"),
             Map.entry("erp-approval", "apr_"),
             Map.entry("erp-crm", "crm_"),
@@ -49,8 +50,10 @@ class ModuleBoundaryArchitectureTest {
     );
 
     private static final Set<String> ALL_TABLE_PREFIXES = Set.of(
-            "aft_", "ana_", "apr_", "crm_", "ext_", "fin_", "hr_", "mst_", "plt_", "sal_", "sys_", "veh_"
+            "aft_", "ai_", "ana_", "apr_", "crm_", "ext_", "fin_", "hr_", "mst_", "plt_", "sal_", "sys_", "veh_"
     );
+
+    private static final Set<String> ASSISTANT_ALLOWED_MODULES = Set.of("erp-common", "erp-infra");
 
     private static final Set<String> PLATFORM_TABLES = Set.of(
             "plt_tenant", "plt_tenant_plan", "plt_support_grant", "plt_platform_user",
@@ -272,6 +275,48 @@ class ModuleBoundaryArchitectureTest {
                 .isEmpty();
     }
 
+    @Test
+    void assistantModuleOnlyDependsOnCommonAndInfraAndIsNeverReferencedByBusinessModules() throws IOException {
+        List<String> violations = new ArrayList<>();
+        Path assistantPom = findRepoFile("backend/erp-assistant/pom.xml");
+        String pom = Files.readString(assistantPom);
+        Matcher dependencies = Pattern.compile(
+                "(?s)<dependency>\\s*<groupId>com\\.ld\\.cardealer</groupId>\\s*<artifactId>([^<]+)</artifactId>")
+                .matcher(pom);
+        while (dependencies.find()) {
+            String artifact = dependencies.group(1).trim();
+            if (!ASSISTANT_ALLOWED_MODULES.contains(artifact)) {
+                violations.add("erp-assistant/pom.xml depends on " + artifact);
+            }
+        }
+        for (Path moduleDir : repoDirectories(findRepoFile("backend"))) {
+            String module = moduleDir.getFileName().toString();
+            if (!module.startsWith("erp-") || "erp-assistant".equals(module)
+                    || "erp-bootstrap".equals(module) || "erp-common".equals(module)
+                    || "erp-infra".equals(module)) {
+                continue;
+            }
+            Path pomFile = moduleDir.resolve("pom.xml");
+            if (Files.isRegularFile(pomFile)
+                    && Files.readString(pomFile).contains("<artifactId>erp-assistant</artifactId>")) {
+                violations.add(module + " must not depend on erp-assistant");
+            }
+        }
+        for (Path source : javaFiles(findRepoFile("backend/erp-assistant/src/main/java"))) {
+            String code = Files.readString(source);
+            Matcher imports = Pattern.compile("import\\s+com\\.ld\\.cardealer\\.([a-z]+)\\.").matcher(code);
+            while (imports.find()) {
+                String pkg = imports.group(1);
+                if (!Set.of("assistant", "common", "infra").contains(pkg)) {
+                    violations.add(source.getFileName() + " imports com.ld.cardealer." + pkg);
+                }
+            }
+        }
+        assertThat(violations)
+                .as("erp-assistant depends only on erp-common/erp-infra; business modules never depend on it")
+                .isEmpty();
+    }
+
     private String repoRelative(Path source) {
         Path root = findRepoFile("backend").getParent();
         return root.relativize(source.toAbsolutePath()).toString().replace('\\', '/');
@@ -322,6 +367,12 @@ class ModuleBoundaryArchitectureTest {
     private List<Path> javaFiles(Path root) throws IOException {
         try (Stream<Path> stream = Files.walk(root)) {
             return stream.filter(path -> path.toString().endsWith(".java")).sorted().toList();
+        }
+    }
+
+    private List<Path> repoDirectories(Path root) throws IOException {
+        try (Stream<Path> stream = Files.list(root)) {
+            return stream.filter(Files::isDirectory).sorted().toList();
         }
     }
 

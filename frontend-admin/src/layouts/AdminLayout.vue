@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useRoute } from 'vue-router'
 import { useSessionStore } from '../stores/session'
 import ThemeToggle from '../components/ThemeToggle.vue'
+import HelpAssistantDrawer from '../components/HelpAssistantDrawer.vue'
 import { allowedOperatingTabs, type OperatingTab } from '../utils/access'
 
 const session = useSessionStore()
@@ -206,6 +207,7 @@ async function logout() {
         <router-view />
       </el-main>
     </el-container>
+    <HelpAssistantDrawer />
   </el-container>
 </template>
 

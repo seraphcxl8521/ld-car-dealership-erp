@@ -13,7 +13,7 @@ BACKEND_LOG := $(LOG_DIR)/backend.log
 FRONTEND_LOG := $(LOG_DIR)/frontend.log
 
 .PHONY: check-env demo-up demo-down demo-reset demo-status demo-verify verify verify-backend verify-frontend verify-e2e \
-	local-up local-down docker-build docker-push generate-db-init generate-db-schema
+	local-up local-down docker-build docker-push generate-db-init generate-db-schema build-knowledge
 
 check-env:
 	@test -x "$(JAVA_HOME)/bin/java" || (echo "Need JDK 21 at $(JAVA_HOME). Run: brew install openjdk@21" && exit 1)
@@ -95,6 +95,9 @@ generate-db-init:
 
 generate-db-schema: check-env
 	bash scripts/generate-db-schema.sh
+
+build-knowledge:
+	node scripts/build-knowledge-bundle.mjs
 
 local-up:
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to start local stack" && exit 1)

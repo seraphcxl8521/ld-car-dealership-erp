@@ -26,6 +26,20 @@ erp:
     secret: ${APP_JWT_SECRET}
   crypto:
     master-key: ${APP_CRYPTO_MASTER_KEY}
+  ai:
+    enabled: ${ERP_AI_ENABLED:true}
+    base-url: ${ERP_AI_BASE_URL:}
+    api-key: ${ERP_AI_API_KEY:}
+    model: ${ERP_AI_MODEL:deepseek-chat}
+    max-tokens: ${ERP_AI_MAX_TOKENS:1500}
+    timeout-seconds: ${ERP_AI_TIMEOUT_SECONDS:60}
+    first-token-timeout-seconds: ${ERP_AI_FIRST_TOKEN_TIMEOUT_SECONDS:15}
+    retention-days: ${ERP_AI_RETENTION_DAYS:90}
+    knowledge-dir: ${ERP_AI_KNOWLEDGE_DIR:}
+    cleanup-cron: ${ERP_AI_CLEANUP_CRON:0 30 3 * * *}
+    rate-limit:
+      per-minute: ${ERP_AI_RATE_LIMIT_PER_MINUTE:10}
+      per-day: ${ERP_AI_RATE_LIMIT_PER_DAY:200}
 
 springdoc:
   api-docs:

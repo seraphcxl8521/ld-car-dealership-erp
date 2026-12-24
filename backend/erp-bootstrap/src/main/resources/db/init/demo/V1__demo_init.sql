@@ -2056,6 +2056,50 @@ CREATE TABLE hr_perf_review_item (
 
 CREATE INDEX idx_hr_perf_review_item_review ON hr_perf_review_item (tenant_id, review_id);
 
+-- ---------------------------------------------------------------------------
+-- ERP 帮助助手域（erp-assistant，租户级，按 (tenant_id, user_id) 本人隔离）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE ai_assistant_session (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    user_id BIGINT NOT NULL COMMENT '所属用户ID',
+    title VARCHAR(128) NOT NULL COMMENT '会话标题',
+    last_page_path VARCHAR(256) COMMENT '最近提问页面路径',
+    message_count INT NOT NULL DEFAULT 0 COMMENT '消息条数',
+    deleted BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否逻辑删除（FALSE-未删除/TRUE-已删除）',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='ERP帮助助手问答会话表';
+
+CREATE INDEX idx_ai_assistant_session_owner ON ai_assistant_session (tenant_id, user_id, deleted, updated_at);
+
+CREATE TABLE ai_assistant_message (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    session_id BIGINT NOT NULL COMMENT '会话ID（逻辑关联ai_assistant_session.id）',
+    user_id BIGINT NOT NULL COMMENT '所属用户ID',
+    role VARCHAR(16) NOT NULL COMMENT '消息角色（USER-用户/ASSISTANT-助手）',
+    content TEXT NOT NULL COMMENT '消息内容',
+    page_path VARCHAR(256) COMMENT '提问页面路径',
+    references_json JSON COMMENT '参考章节JSON',
+    routes_json JSON COMMENT '授权站内路由JSON',
+    model VARCHAR(128) COMMENT '模型名称',
+    prompt_tokens INT NOT NULL DEFAULT 0 COMMENT '提示Token数',
+    completion_tokens INT NOT NULL DEFAULT 0 COMMENT '生成Token数',
+    latency_ms INT NOT NULL DEFAULT 0 COMMENT '响应耗时（毫秒）',
+    fallback_mode VARCHAR(32) NOT NULL DEFAULT 'LLM' COMMENT '回答模式（LLM-模型/ OFFLINE_SEARCH-离线检索/LLM_ERROR-模型降级）',
+    feedback VARCHAR(16) COMMENT '反馈类型（UP-点赞/DOWN-点踩）',
+    feedback_reason VARCHAR(256) COMMENT '反馈原因',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) COMMENT='ERP帮助助手问答消息表';
+
+CREATE INDEX idx_ai_assistant_message_session ON ai_assistant_message (tenant_id, session_id, user_id, created_at);
+CREATE INDEX idx_ai_assistant_message_owner ON ai_assistant_message (tenant_id, user_id, created_at);
+
 -- Demo-only seed fragment. Included into db/init/demo/V1__demo_init.sql.
 -- Never load this fragment in production.
 -- Flattened demo seed: baseline plus all historical incremental seeds in former execution order.

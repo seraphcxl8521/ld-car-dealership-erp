@@ -1,0 +1,413 @@
+[
+  {
+    "path": "/",
+    "title": "工作台",
+    "module": "dashboard",
+    "roles": [],
+    "dynamic": false
+  },
+  {
+    "path": "/aftersales/parts",
+    "title": "配件库存",
+    "module": "aftersales",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "SERVICE_ADVISOR",
+      "STORE_GM",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/aftersales/purchase-orders",
+    "title": "配件采购",
+    "module": "aftersales",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "REGION_MANAGER",
+      "STORE_GM",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/aftersales/stocktakes",
+    "title": "配件盘点",
+    "module": "aftersales",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "STORE_GM",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/aftersales/transfers",
+    "title": "配件调拨",
+    "module": "aftersales",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "STORE_GM",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/aftersales/work-orders",
+    "title": "售后工单",
+    "module": "aftersales",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "QC_INSPECTOR",
+      "REGION_MANAGER",
+      "SERVICE_ADVISOR",
+      "STORE_GM",
+      "TECHNICIAN",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/analytics/finance",
+    "title": "财务分析",
+    "module": "analytics",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "REGION_MANAGER",
+      "STORE_FINANCE",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/analytics/operating",
+    "title": "经营分析",
+    "module": "analytics",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "REGION_MANAGER",
+      "SALES_CONSULTANT",
+      "SALES_MANAGER",
+      "STORE_FINANCE",
+      "STORE_GM",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/approvals",
+    "title": "审批中心",
+    "module": "approvals",
+    "roles": [],
+    "dynamic": false
+  },
+  {
+    "path": "/crm/appointments",
+    "title": "CRM 预约",
+    "module": "crm",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "SALES_CONSULTANT",
+      "SALES_MANAGER",
+      "SERVICE_ADVISOR",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/crm/care-tasks",
+    "title": "CRM 关怀任务",
+    "module": "crm",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "SALES_CONSULTANT",
+      "SALES_MANAGER",
+      "SERVICE_ADVISOR",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/crm/leads",
+    "title": "CRM 线索",
+    "module": "crm",
+    "roles": [
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "SALES_CONSULTANT",
+      "SALES_MANAGER",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/crm/roi",
+    "title": "CRM 渠道 ROI",
+    "module": "crm",
+    "roles": [
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "SALES_MANAGER",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/finance/cashier",
+    "title": "出纳复核",
+    "module": "finance",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "STORE_FINANCE",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/finance/invoices",
+    "title": "发票管理",
+    "module": "finance",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "STORE_FINANCE",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/finance/payables",
+    "title": "应付管理",
+    "module": "finance",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "STORE_FINANCE",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/finance/periods",
+    "title": "账期管理",
+    "module": "finance",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "STORE_FINANCE"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/finance/reconciliation",
+    "title": "日终对账",
+    "module": "finance",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "STORE_FINANCE"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/finance/refunds",
+    "title": "退款复核",
+    "module": "finance",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "STORE_FINANCE",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/hr/attendance",
+    "title": "考勤与同步",
+    "module": "hr",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "HR_ADMIN",
+      "SALES_CONSULTANT",
+      "SALES_MANAGER",
+      "SERVICE_ADVISOR",
+      "STORE_GM",
+      "STORE_HR",
+      "TECHNICIAN",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/hr/org",
+    "title": "部门与员工",
+    "module": "hr",
+    "roles": [
+      "GROUP_ADMIN",
+      "HR_ADMIN",
+      "STORE_GM",
+      "STORE_HR"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/hr/performance",
+    "title": "绩效考核",
+    "module": "hr",
+    "roles": [
+      "AFTERSALES_MANAGER",
+      "GROUP_ADMIN",
+      "HR_ADMIN",
+      "SALES_CONSULTANT",
+      "SALES_MANAGER",
+      "SERVICE_ADVISOR",
+      "STORE_GM",
+      "STORE_HR",
+      "TECHNICIAN",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/iam/users",
+    "title": "员工与权限",
+    "module": "iam",
+    "roles": [
+      "GROUP_ADMIN"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/master/catalog",
+    "title": "目录与限价",
+    "module": "master",
+    "roles": [
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/master/customers",
+    "title": "客户主档",
+    "module": "master",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "REGION_MANAGER",
+      "SALES_CONSULTANT",
+      "SALES_MANAGER",
+      "STORE_FINANCE",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/plans",
+    "title": "套餐管理",
+    "module": "plans",
+    "roles": [],
+    "dynamic": false
+  },
+  {
+    "path": "/purchases",
+    "title": "采购入库",
+    "module": "purchases",
+    "roles": [
+      "GROUP_ADMIN",
+      "STORE_GM",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/sales-orders",
+    "title": "销售订单",
+    "module": "sales-orders",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "REGION_MANAGER",
+      "SALES_CONSULTANT",
+      "SALES_MANAGER",
+      "STORE_FINANCE",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/support-grants",
+    "title": "技术支持授权",
+    "module": "support-grants",
+    "roles": [
+      "GROUP_ADMIN"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/support-grants",
+    "title": "技术支持授权",
+    "module": "support-grants",
+    "roles": [],
+    "dynamic": false
+  },
+  {
+    "path": "/system/audit-logs",
+    "title": "操作审计日志",
+    "module": "system",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "REGION_MANAGER",
+      "STORE_FINANCE",
+      "STORE_GM"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/vehicle/transfers",
+    "title": "整车调拨",
+    "module": "vehicle",
+    "roles": [
+      "GROUP_ADMIN",
+      "GROUP_FINANCE",
+      "REGION_MANAGER",
+      "SALES_MANAGER",
+      "STORE_GM",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  },
+  {
+    "path": "/vehicles",
+    "title": "整车库存",
+    "module": "vehicles",
+    "roles": [
+      "GROUP_ADMIN",
+      "REGION_MANAGER",
+      "SALES_MANAGER",
+      "STORE_GM",
+      "WAREHOUSE_KEEPER"
+    ],
+    "dynamic": false
+  }
+]
