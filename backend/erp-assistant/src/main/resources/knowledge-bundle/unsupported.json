@@ -1,0 +1,319 @@
+[
+  {
+    "id": "aftersales-workorder-and-parts-fifo-1",
+    "docTitle": "售后维保工单与配件 FIFO 产品规格（Aftersales & Parts FIFO）",
+    "module": "sales",
+    "text": "车间工位大屏智能排班算法（一期由服务顾问/调度员手动派工）。",
+    "triggers": [
+      "车间工位大屏智能"
+    ]
+  },
+  {
+    "id": "aftersales-workorder-and-parts-fifo-2",
+    "docTitle": "售后维保工单与配件 FIFO 产品规格（Aftersales & Parts FIFO）",
+    "module": "sales",
+    "text": "保险公司直连自动定损核价 与主机厂索赔平台直连申报 （一期通过上传定损单/索赔单附件并生成挂账应收实现）。",
+    "triggers": [
+      "保险公司直连自动"
+    ]
+  },
+  {
+    "id": "ai-help-assistant-3",
+    "docTitle": "ERP 帮助助手产品规格（AI Help Assistant · L0 使用问答）",
+    "module": "general",
+    "text": "不查询实时业务数据：不查具体 VIN 状态、单车毛利数字、客户手机号或某张订单余额（属 -007 的 L1 Operational Agent 范围，二期推进）。",
+    "triggers": [
+      "实时业务数据"
+    ]
+  },
+  {
+    "id": "ai-help-assistant-4",
+    "docTitle": "ERP 帮助助手产品规格（AI Help Assistant · L0 使用问答）",
+    "module": "general",
+    "text": "不执行任何写操作或发起审批：不建单、不锁车、不发起特批或修改配置（属 L2/L3 范围）。",
+    "triggers": [
+      "写操作",
+      "发起审批"
+    ]
+  },
+  {
+    "id": "ai-help-assistant-5",
+    "docTitle": "ERP 帮助助手产品规格（AI Help Assistant · L0 使用问答）",
+    "module": "general",
+    "text": "不覆盖平台运营端与移动端：一期不包含 /platform/ 平台运营端与 frontend-mobile。",
+    "triggers": [
+      "平台运营端",
+      "移动端"
+    ]
+  },
+  {
+    "id": "ai-help-assistant-6",
+    "docTitle": "ERP 帮助助手产品规格（AI Help Assistant · L0 使用问答）",
+    "module": "general",
+    "text": "不开放租户自定义知识上传与自助填 Key：一期知识包随系统版本统一发布， 接口由部署级统一配置。",
+    "triggers": [
+      "不开放租户自定义"
+    ]
+  },
+  {
+    "id": "audit-and-traceability-7",
+    "docTitle": "全链路操作审计与追溯产品规格（Audit Trail & Traceability）",
+    "module": "general",
+    "text": "不对普通列表/看板 查询（含按权限裁剪后的底价/毛利页面浏览）写入 ，防止撑爆数据库；仅保留看明文 、 /凭证导出与白名单查询记 。",
+    "triggers": [
+      "不对普通列表/看"
+    ]
+  },
+  {
+    "id": "audit-and-traceability-8",
+    "docTitle": "全链路操作审计与追溯产品规格（Audit Trail & Traceability）",
+    "module": "general",
+    "text": "不落库整表 beforejson / 全量快照。",
+    "triggers": [
+      "不落库整表 be"
+    ]
+  },
+  {
+    "id": "audit-and-traceability-9",
+    "docTitle": "全链路操作审计与追溯产品规格（Audit Trail & Traceability）",
+    "module": "general",
+    "text": "不在本期引入独立 / 外部日志平台或 定时归档任务（归档仍按 -004 运维规划推进）。",
+    "triggers": [
+      "不在本期引入独立"
+    ]
+  },
+  {
+    "id": "catalog-and-inventory-10",
+    "docTitle": "商品目录与库存管理产品规格（Catalog & Inventory）",
+    "module": "vehicle",
+    "text": "预付储值卡 / 多次保养计次卡（含跨店核销与递延收入分期摊销，二期扩展）。",
+    "triggers": [
+      "预付储值卡 / "
+    ]
+  },
+  {
+    "id": "catalog-and-inventory-11",
+    "docTitle": "商品目录与库存管理产品规格（Catalog & Inventory）",
+    "module": "vehicle",
+    "text": "供应商 寄售库存与自动 补货下单。",
+    "triggers": [
+      "供应商 寄售库存"
+    ]
+  },
+  {
+    "id": "catalog-and-inventory-12",
+    "docTitle": "商品目录与库存管理产品规格（Catalog & Inventory）",
+    "module": "vehicle",
+    "text": "配件与车型的适配关系表（一期仅在配件 SPU 的 commonspecjson 中保留适配说明文本，后续需要精确适配查询时单独立项）。",
+    "triggers": [
+      "配件与车型的适配"
+    ]
+  },
+  {
+    "id": "data-analytics-13",
+    "docTitle": "数据分析产品规格（Data Analytics：经营分析与财务分析）",
+    "module": "analytics",
+    "text": "自助拖拽式 BI 建模器、用户自定义 查询或任意跨表自由拼装报表。",
+    "triggers": [
+      "自助拖拽式 BI"
+    ]
+  },
+  {
+    "id": "data-analytics-14",
+    "docTitle": "数据分析产品规格（Data Analytics：经营分析与财务分析）",
+    "module": "analytics",
+    "text": "标准会计三大表（资产负债表、利润表、现金流量表）——仍由金蝶/用友总账系统承担（见 finance-and-reconciliation.md）。",
+    "triggers": [
+      "总账",
+      "用友",
+      "金蝶"
+    ]
+  },
+  {
+    "id": "data-analytics-15",
+    "docTitle": "数据分析产品规格（Data Analytics：经营分析与财务分析）",
+    "module": "analytics",
+    "text": "预测型算法模型（如 AI 销量预测、动态定价推荐）与实时大屏秒级流式推送。",
+    "triggers": [
+      "预测型算法模型（"
+    ]
+  },
+  {
+    "id": "finance-and-reconciliation-16",
+    "docTitle": "业务财务、支付对账与月结锁账产品规格（Finance & Reconciliation）",
+    "module": "finance",
+    "text": "系统内建复式会计科目总账、借贷自动凭证过账与三大财务报表（资产负债表/利润表/现金流量表）——一期通过标准化凭证底稿导出对接金蝶/用友，二期按需开放 直连。",
+    "triggers": [
+      "总账",
+      "用友",
+      "金蝶"
+    ]
+  },
+  {
+    "id": "finance-and-reconciliation-17",
+    "docTitle": "业务财务、支付对账与月结锁账产品规格（Finance & Reconciliation）",
+    "module": "finance",
+    "text": "银企直连自动划款与电子税务局自动全电开票接口（一期采用出纳网银复核 + 发票登记与票面文件归档）。",
+    "triggers": [
+      "银企直连自动划款"
+    ]
+  },
+  {
+    "id": "hr-attendance-and-performance-18",
+    "docTitle": "员工部门、考勤同步与绩效考核产品规格（HR, Attendance & Performance）",
+    "module": "hr",
+    "text": "不在 ERP 内自建复杂排班表、班次规则、地理围栏打卡或请假审批流（由钉钉/企业微信承担，ERP 只同步日度考勤结果）。",
+    "triggers": [
+      "不在 ERP 内"
+    ]
+  },
+  {
+    "id": "hr-attendance-and-performance-19",
+    "docTitle": "员工部门、考勤同步与绩效考核产品规格（HR, Attendance & Performance）",
+    "module": "hr",
+    "text": "不做薪酬核算、提成金额发薪、社保公积金与个税申报（绩效模块止步于考核得分、定档等级与归档导出）。",
+    "triggers": [
+      "个税",
+      "个税申报",
+      "公积金",
+      "发薪",
+      "社保",
+      "薪酬",
+      "薪酬核算"
+    ]
+  },
+  {
+    "id": "hr-attendance-and-performance-20",
+    "docTitle": "员工部门、考勤同步与绩效考核产品规格（HR, Attendance & Performance）",
+    "module": "hr",
+    "text": "不支持单租户同时混用钉钉与企业微信双源同步，也不向钉钉/企微反向写回组织架构。",
+    "triggers": [
+      "不支持",
+      "反向写回"
+    ]
+  },
+  {
+    "id": "iam-and-permissions-21",
+    "docTitle": "组织架构、多租户与权限体系产品规格（IAM & Permissions）",
+    "module": "iam",
+    "text": "租户自定义任意表任意列的动态 规则引擎（一期通过标准化权限码实现商业底价与客户 的精准字段控制）。",
+    "triggers": [
+      "租户自定义任意表"
+    ]
+  },
+  {
+    "id": "iam-and-permissions-22",
+    "docTitle": "组织架构、多租户与权限体系产品规格（IAM & Permissions）",
+    "module": "iam",
+    "text": "面向外部 C 端车主的独立账号登录体系（C 端签章/增项确认通过短时效免登签名链接或微信授权实现）。",
+    "triggers": [
+      "面向外部 C 端"
+    ]
+  },
+  {
+    "id": "new-user-onboarding-23",
+    "docTitle": "New User Onboarding",
+    "module": "general",
+    "text": "待确认。",
+    "triggers": [
+      "待确认。"
+    ]
+  },
+  {
+    "id": "procurement-and-inbound-24",
+    "docTitle": "采购与验收入库流程产品规格（Procurement & Inbound）",
+    "module": "vehicle",
+    "text": "主机厂 DMS 采购配额自动拉单与 自动发运对接（一期支持 Excel/扫码批量导入发运 VIN）。",
+    "triggers": [
+      "主机厂 DMS "
+    ]
+  },
+  {
+    "id": "procurement-and-inbound-25",
+    "docTitle": "采购与验收入库流程产品规格（Procurement & Inbound）",
+    "module": "vehicle",
+    "text": "完整银行库融授信额度与承兑汇票计息系统（一期管理合格证质押状态、质押银行、到期提醒与赎证登记）。",
+    "triggers": [
+      "完整银行库融授信"
+    ]
+  },
+  {
+    "id": "vehicle-sales-flow-26",
+    "docTitle": "新车销售全流程产品规格（Vehicle Sales Flow）",
+    "module": "sales",
+    "text": "二手车置换评估与旧车收车入库（二期扩展）。",
+    "triggers": [
+      "二手车",
+      "置换"
+    ]
+  },
+  {
+    "id": "vehicle-sales-flow-27",
+    "docTitle": "新车销售全流程产品规格（Vehicle Sales Flow）",
+    "module": "sales",
+    "text": "主机厂 DMS 实时配额自动下发与返利自动对账接口（一期返利手工录入冲减）。",
+    "triggers": [
+      "主机厂 DMS "
+    ]
+  },
+  {
+    "id": "vehicle-sales-flow-28",
+    "docTitle": "新车销售全流程产品规格（Vehicle Sales Flow）",
+    "module": "sales",
+    "text": "银行/厂家金融线上直连进件审批（一期以线下批复 + 上传批复放款函为准）。",
+    "triggers": [
+      "银行/厂家金融线"
+    ]
+  },
+  {
+    "id": "curated-29",
+    "docTitle": "员工部门、考勤同步与绩效考核产品规格",
+    "module": "hr",
+    "text": "当前人力模块只覆盖部门、员工档案、考勤同步与绩效考核，不支持薪酬发薪、提成金额发薪、社保公积金和个税核算。",
+    "triggers": [
+      "工资",
+      "发薪",
+      "个税",
+      "薪酬",
+      "社保",
+      "公积金",
+      "算工资"
+    ]
+  },
+  {
+    "id": "curated-30",
+    "docTitle": "财务收款、对账与关账产品规格",
+    "module": "finance",
+    "text": "系统不自动对接金蝶、用友等总账凭证，只提供凭证底稿导出供财务软件导入。",
+    "triggers": [
+      "金蝶",
+      "用友",
+      "总账",
+      "自动对接",
+      "凭证"
+    ]
+  },
+  {
+    "id": "curated-31",
+    "docTitle": "整车销售产品规格",
+    "module": "sales",
+    "text": "系统不包含二手车置换入库，也不支持客户在线征信查询。",
+    "triggers": [
+      "二手车",
+      "置换",
+      "征信"
+    ]
+  },
+  {
+    "id": "curated-32",
+    "docTitle": "ERP 帮助助手产品规格",
+    "module": "assistant",
+    "text": "帮助助手不查询实时业务数据、不执行写操作或发起审批，也不覆盖平台运营端和移动端。",
+    "triggers": [
+      "实时数据",
+      "查订单",
+      "帮我审批",
+      "帮我建单"
+    ]
+  }
+]

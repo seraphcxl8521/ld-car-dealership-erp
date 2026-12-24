@@ -1,0 +1,25 @@
+{
+  "version": "1.0.0",
+  "generator": "scripts/build-knowledge-bundle.mjs",
+  "chunkCount": 154,
+  "helpDocCount": 6,
+  "specDocCount": 11,
+  "routeCount": 33,
+  "glossaryCount": 53,
+  "unsupportedCount": 32,
+  "guardCount": 21,
+  "files": [
+    "chunks.json",
+    "glossary.json",
+    "guards.json",
+    "routes.json",
+    "unsupported.json"
+  ],
+  "sha256": {
+    "chunks.json": "f650576b03b0e0475a0e8459f8f932cd4a5afc09c27a9438507925e40a587d08",
+    "glossary.json": "338dc7464870dedaf98e71117830e2bb53901b23c0bfc3e19622fa6d3cd28c6c",
+    "guards.json": "cfb96a599ca47ad2b31d85747fd6c55eace59ef2208c658813daff25a84976da",
+    "routes.json": "c90f15d2b23dfd6b37ef1ca5ab8a6ada59514b95885c590b4b13f31bc9b43011",
+    "unsupported.json": "1ddc6f1f1c8ee50970b3922ab42d8363dcd30020272938d014906e684662bf33"
+  }
+}

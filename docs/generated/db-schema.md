@@ -4,19 +4,19 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-21 20:33:08 +08:00
+- 生成时间：2026-12-24 17:17:45 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`3fb3d4d`（工作区 dirty）
-- 业务表数量：94
+- 来源提交：`03f048f`（工作区 dirty）
+- 业务表数量：96
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | init schema | `V1__init_schema.sql` | -416851870 |
+| `1` | init schema | `V1__init_schema.sql` | 2146873442 |
 
 ## 表概览
 
@@ -116,6 +116,8 @@
 | `hr_perf_plan_item` | HR绩效考核方案指标项表 | 17 | 2 |
 | `hr_perf_review` | HR绩效考核单表 | 23 | 5 |
 | `hr_perf_review_item` | HR绩效考核单明细表 | 23 | 2 |
+| `ai_assistant_message` | ERP帮助助手问答消息表 | 19 | 3 |
+| `ai_assistant_session` | ERP帮助助手问答会话表 | 10 | 2 |
 
 ## 表结构
 
@@ -2965,5 +2967,63 @@
 
 - PRIMARY KEY (`id`)
 - INDEX `idx_hr_perf_review_item_review` (`tenant_id`, `review_id`)
+
+物理外键：无
+
+### `ai_assistant_message`
+
+中文表备注：ERP帮助助手问答消息表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `session_id` | `BIGINT` | 否 | - | 会话ID（逻辑关联ai_assistant_session.id） |
+| `user_id` | `BIGINT` | 否 | - | 所属用户ID |
+| `role` | `VARCHAR(16)` | 否 | - | 消息角色（USER-用户/ASSISTANT-助手） |
+| `content` | `VARCHAR(1000000000)` | 否 | - | 消息内容 |
+| `page_path` | `VARCHAR(256)` | 是 | - | 提问页面路径 |
+| `references_json` | `JSON` | 是 | - | 参考章节JSON |
+| `routes_json` | `JSON` | 是 | - | 授权站内路由JSON |
+| `model` | `VARCHAR(128)` | 是 | - | 模型名称 |
+| `prompt_tokens` | `INT` | 否 | `0` | 提示Token数 |
+| `completion_tokens` | `INT` | 否 | `0` | 生成Token数 |
+| `latency_ms` | `INT` | 否 | `0` | 响应耗时（毫秒） |
+| `fallback_mode` | `VARCHAR(32)` | 否 | `'LLM'` | 回答模式（LLM-模型/ OFFLINE_SEARCH-离线检索/LLM_ERROR-模型降级） |
+| `feedback` | `VARCHAR(16)` | 是 | - | 反馈类型（UP-点赞/DOWN-点踩） |
+| `feedback_reason` | `VARCHAR(256)` | 是 | - | 反馈原因 |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_ai_assistant_message_owner` (`tenant_id`, `user_id`, `created_at`)
+- INDEX `idx_ai_assistant_message_session` (`tenant_id`, `session_id`, `user_id`, `created_at`)
+
+物理外键：无
+
+### `ai_assistant_session`
+
+中文表备注：ERP帮助助手问答会话表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `user_id` | `BIGINT` | 否 | - | 所属用户ID |
+| `title` | `VARCHAR(128)` | 否 | - | 会话标题 |
+| `last_page_path` | `VARCHAR(256)` | 是 | - | 最近提问页面路径 |
+| `message_count` | `INT` | 否 | `0` | 消息条数 |
+| `deleted` | `BOOLEAN` | 否 | `FALSE` | 是否逻辑删除（FALSE-未删除/TRUE-已删除） |
+| `created_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `TIMESTAMP` | 否 | `CURRENT_TIMESTAMP` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- INDEX `idx_ai_assistant_session_owner` (`tenant_id`, `user_id`, `deleted`, `updated_at`)
 
 物理外键：无

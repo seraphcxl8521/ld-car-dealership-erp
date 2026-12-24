@@ -17,6 +17,7 @@
 | [008-data-analytics-and-read-model.md](008-data-analytics-and-read-model.md) | Accepted | 数据分析模块（`erp-analytics`）只读聚合例外、混合计算与 `ana_*` 轻读模型架构 | 2026-12-20 |
 | [009-hr-org-attendance-and-performance.md](009-hr-org-attendance-and-performance.md) | Accepted | 人力组织、外部考勤同步与员工绩效模块（`erp-hr`）架构与跨模块边界 | 2026-12-21 |
 | [010-persistence-and-sql-boundaries.md](010-persistence-and-sql-boundaries.md) | Accepted | 持久层写法与 SQL 边界：MyBatis-Plus 默认路径、`JdbcTemplate` 白名单、参数化与测试守卫 | 2026-12-22 |
+| [011-ai-help-assistant-and-knowledge-bundle.md](011-ai-help-assistant-and-knowledge-bundle.md) | Accepted | ERP 帮助助手（`erp-assistant`）L0 问答架构、构建期帮助知识包（`KnowledgeBundle`）与 OpenAI 兼容 API 接入 | 2026-12-24 |
 
 ## 状态约定
 

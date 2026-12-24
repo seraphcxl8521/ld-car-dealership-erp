@@ -1,0 +1,217 @@
+[
+  {
+    "id": "guard-1",
+    "module": "权限",
+    "triggerText": "Store is not authorized for this part brand",
+    "answer": "当前门店未获得该配件品牌授权。",
+    "triggers": [
+      "品牌授权",
+      "配件"
+    ]
+  },
+  {
+    "id": "guard-10",
+    "module": "交车",
+    "triggerText": "Main contract and latest supplement must be signed before delivery",
+    "answer": "主合同或最新补充协议未签署，无法交车。",
+    "triggers": [
+      "合同",
+      "补充协议",
+      "交车"
+    ]
+  },
+  {
+    "id": "guard-11",
+    "module": "交车",
+    "triggerText": "Receivable is not fully paid",
+    "answer": "仍有应收未全部结清，不能交车。",
+    "triggers": [
+      "收款",
+      "应收",
+      "交车"
+    ]
+  },
+  {
+    "id": "guard-12",
+    "module": "特批",
+    "triggerText": "Finance approval document is required for FINANCE_BALANCE",
+    "answer": "按揭订单缺少按揭批复文件。",
+    "triggers": [
+      "按揭",
+      "批复"
+    ]
+  },
+  {
+    "id": "guard-13",
+    "module": "特批",
+    "triggerText": "SPECIAL_DELIVERY approval is required before delivery",
+    "answer": "按揭尾款未结清或合格证未到店，需先完成特批放车审批。",
+    "triggers": [
+      "特批",
+      "放车"
+    ]
+  },
+  {
+    "id": "guard-14",
+    "module": "特批",
+    "triggerText": "FINANCE_BALANCE approval is missing",
+    "answer": "特批单未包含按揭尾款例外类型。",
+    "triggers": [
+      "按揭尾款",
+      "特批"
+    ]
+  },
+  {
+    "id": "guard-15",
+    "module": "特批",
+    "triggerText": "CERT_DEFERRED approval is missing",
+    "answer": "特批单未包含先交车后补证例外类型。",
+    "triggers": [
+      "合格证",
+      "补证"
+    ]
+  },
+  {
+    "id": "guard-16",
+    "module": "销售",
+    "triggerText": "Current role cannot create a sales order",
+    "answer": "当前角色不能创建销售订单。",
+    "triggers": [
+      "销售订单",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-17",
+    "module": "库存",
+    "triggerText": "Vehicle is busy; please retry",
+    "answer": "车辆正在被其他操作占用，请稍后重试。",
+    "triggers": [
+      "车辆",
+      "忙碌"
+    ]
+  },
+  {
+    "id": "guard-18",
+    "module": "销售",
+    "triggerText": "Only DRAFT sales order can be signed",
+    "answer": "只有草稿状态的订单才能发起签约。",
+    "triggers": [
+      "签约",
+      "订单"
+    ]
+  },
+  {
+    "id": "guard-19",
+    "module": "销售",
+    "triggerText": "Only PRE_ORDER sales order can allocate a vehicle",
+    "answer": "只有期货订单才能配车。",
+    "triggers": [
+      "期货",
+      "配车"
+    ]
+  },
+  {
+    "id": "guard-2",
+    "module": "财务",
+    "triggerText": "Current role cannot close accounting period",
+    "answer": "当前角色不能关账，请由门店财务、集团财务主管或集团管理员操作。",
+    "triggers": [
+      "关账",
+      "财务"
+    ]
+  },
+  {
+    "id": "guard-20",
+    "module": "交车",
+    "triggerText": "Current role cannot deliver a vehicle",
+    "answer": "当前角色没有交车权限。",
+    "triggers": [
+      "交车",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-21",
+    "module": "交车",
+    "triggerText": "Order has no vehicle assigned",
+    "answer": "订单尚未配车，不能交车。",
+    "triggers": [
+      "配车",
+      "交车"
+    ]
+  },
+  {
+    "id": "guard-3",
+    "module": "财务",
+    "triggerText": "Cannot close period with pending cashier confirmations",
+    "answer": "当月还有待出纳确认的收款，不能关账。",
+    "triggers": [
+      "关账",
+      "出纳",
+      "收款"
+    ]
+  },
+  {
+    "id": "guard-4",
+    "module": "财务",
+    "triggerText": "Cannot close period with OPEN reconciliation differences",
+    "answer": "当月还有未处理的对账差异，不能关账。",
+    "triggers": [
+      "关账",
+      "对账",
+      "差异"
+    ]
+  },
+  {
+    "id": "guard-5",
+    "module": "财务",
+    "triggerText": "Current role cannot reopen accounting period",
+    "answer": "当前角色不能发起反关账，请由集团财务主管或集团管理员操作。",
+    "triggers": [
+      "反关账",
+      "关账",
+      "财务"
+    ]
+  },
+  {
+    "id": "guard-6",
+    "module": "权限",
+    "triggerText": "Store is outside the current user's data scope",
+    "answer": "当前门店不在你的数据范围内。",
+    "triggers": [
+      "门店",
+      "数据范围"
+    ]
+  },
+  {
+    "id": "guard-7",
+    "module": "财务",
+    "triggerText": "Reopen reason is required",
+    "answer": "发起反关账必须填写原因。",
+    "triggers": [
+      "反关账",
+      "原因"
+    ]
+  },
+  {
+    "id": "guard-8",
+    "module": "财务",
+    "triggerText": "Only CLOSED period can be reopened",
+    "answer": "只有已关账的账期才能发起反关账。",
+    "triggers": [
+      "反关账",
+      "账期"
+    ]
+  },
+  {
+    "id": "guard-9",
+    "module": "交车",
+    "triggerText": "PDI must pass before delivery",
+    "answer": "车辆尚未通过 PDI 售前检查，无法交车。",
+    "triggers": [
+      "PDI",
+      "交车"
+    ]
+  }
+]

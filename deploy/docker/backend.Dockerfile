@@ -1,17 +1,27 @@
 # syntax=docker/dockerfile:1
 
-FROM maven:3.9-eclipse-temurin-21 AS builder
-WORKDIR /build
+FROM node:22-alpine AS kb-builder
+WORKDIR /build/repo
+COPY scripts/build-knowledge-bundle.mjs /build/repo/scripts/build-knowledge-bundle.mjs
+COPY docs/help /build/repo/docs/help
+COPY docs/product-specs /build/repo/docs/product-specs
+COPY GLOSSARY.md /build/repo/GLOSSARY.md
+COPY frontend-admin/src /build/repo/frontend-admin/src
+RUN node /build/repo/scripts/build-knowledge-bundle.mjs
 
-COPY backend/ ./
-RUN mvn -B -ntp -DskipTests -pl erp-bootstrap -am package
+FROM maven:3.9-eclipse-temurin-21 AS builder
+WORKDIR /build/repo
+COPY backend/ /build/repo/backend/
+COPY --from=kb-builder /build/repo/backend/erp-assistant/src/main/resources/knowledge-bundle /build/repo/backend/erp-assistant/src/main/resources/knowledge-bundle
+RUN cd /build/repo/backend \
+    && mvn -B -ntp -DskipTests -pl erp-bootstrap -am package
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 
 RUN addgroup -S erp && adduser -S erp -G erp
 WORKDIR /app
 
-COPY --from=builder /build/erp-bootstrap/target/erp-bootstrap-*.jar /app/app.jar
+COPY --from=builder /build/repo/backend/erp-bootstrap/target/erp-bootstrap-*.jar /app/app.jar
 RUN chown -R erp:erp /app
 
 USER erp

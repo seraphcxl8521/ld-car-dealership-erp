@@ -31,6 +31,7 @@
         <module>erp-platform</module>
         <module>erp-analytics</module>
         <module>erp-hr</module>
+        <module>erp-assistant</module>
         <module>erp-bootstrap</module>
     </modules>
 
