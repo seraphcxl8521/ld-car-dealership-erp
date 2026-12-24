@@ -31,7 +31,7 @@
 
 ### 3.1 新增独立业务模块 `erp-hr`，与 `erp-iam` 按「人事 vs 鉴权」解耦
 
-在 `backend/` 下新增独立 Maven 模块 `erp-hr`（第 14 个后端模块），并明确双域职责：
+在 `backend/` 下新增独立 Maven 模块 `erp-hr`（第 14 个后端模块；后续 `erp-assistant` 为第 15 个），并明确双域职责：
 
 - **`erp-hr`（人力组织、考勤与绩效域）**：拥有**部门（`hr_department`）**、**员工档案（`hr_employee`）**、**钉钉/企微同步配置与日志（`hr_ext_sync_config`、`hr_ext_sync_log`）**、**考勤日结与月度锁（`hr_attendance_daily`、`hr_attendance_period_lock`）**、**考核方案与绩效考核单（`hr_perf_plan`、`hr_perf_plan_item`、`hr_perf_review`、`hr_perf_review_item`）**。
 - **`erp-iam`（身份与权限域）**：专注**门店（`sys_store`）**、**系统账号（`sys_user`）**、RBAC 角色权限（`sys_role`/`sys_user_role`）与会话安全。
@@ -75,7 +75,7 @@ flowchart TD
 | 决策维度 | 备选方案 | 放弃原因 |
 | --- | --- | --- |
 | 模块归属 | 将部门/员工/考勤/绩效全部放进 `erp-iam` | `erp-iam` 是安全鉴权底座，混入考勤同步、绩效考核和无账号员工会导致职责失焦、安全回归面扩大 |
-| 组织结构 | 建大统一 `sys_org_unit` 替代 `sys_store` | 现有 84 张表与声明式数据权限深度依赖 `store_id`，推翻重写迁移成本极高且收益低 |
+| 组织结构 | 建大统一 `sys_org_unit` 替代 `sys_store` | 现有表结构与声明式数据权限深度依赖 `store_id`，推翻重写迁移成本极高且收益低 |
 | 考勤计算 | 在 ERP 内自建班次、排班、打卡规则引擎 | 钉钉与企微已具备成熟排班与审批能力，重复建设投入产出比低，且难以与一线员工日常打卡工具同步 |
 | 绩效取数 | 给 `erp-hr` 开放类似 `erp-analytics` 的直查业务表例外 | `erp-analytics` 是纯只读 CQRS 读模型；`erp-hr` 是有写事务和审批状态的业务域，应坚守不直连他域表的铁律，且通过各域实现 Provider 能直接复用各域既有权威口径（如交车确认口径、返修率口径） |
 

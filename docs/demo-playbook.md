@@ -1,6 +1,6 @@
 # Demo 演示流程
 
-> 适用版本：Demo 垂直切片（2026-12-20，13 个后端模块 / 84 张业务表）
+> 适用版本：Demo 垂直切片（2026-12-24，15 个后端模块 / 96 张业务表）
 > 配套文档：[Demo 操作手册](demo-operation-manual.md)（启动、账号、逐步操作、状态速查与故障排查）
 
 本文件回答“给谁讲、讲什么、按什么顺序讲、每步看到什么”。具体点击路径与排障见操作手册；每个故事的实际运行截图与中文流程页见下方“HTML 演示页”。
@@ -184,7 +184,7 @@
 
 | 主题 | 入口 | 账号 | 1 分钟看点 |
 |---|---|---|---|
-| 平台开通租户 | `/platform/login` → `/platform/tenants` | `platform-admin` | 开通新租户并初始化首店、9 个内置角色与集团管理员 |
+| 平台开通租户 | `/platform/login` → `/platform/tenants` | `platform-admin` | 开通新租户并初始化首店、11 个内置角色与集团管理员 |
 | 套餐与配额 | `/platform/plans` | `platform-admin` | 新建/启停套餐，租户详情查看配额 |
 | 技术支持授权 | 租户 `/support-grants` → 平台 `/platform/support-grants` | `admin-a` + `platform-admin` | 租户签发 `READ_ONLY` 授权，平台只读进入，撤销后 403 |
 | 租户品牌对比 | 登录页切换租户 | `sales-a1` vs `sales-b1` | 集团名称、Logo、主色与标题随租户切换 |
@@ -193,6 +193,7 @@
 | 日终对账与退款 | `/finance/reconciliation`、`/finance/refunds` | `cashier-a1`、`gfinance-a` | 生成对账批次、差异核销、凭证底稿导出、退款复核放款 |
 | 审批规则查看 | `/approvals` → “审批规则” | `admin-a` | 查看 `SPECIAL_DELIVERY`、`PERIOD_REOPEN`、`PART_PURCHASE` 等规则步骤 |
 | 按揭尾款特批 | 销售订单 → 付款方式选“按揭” | `sales-a1`、`admin-a`、`gm-a1`、`gfinance-a` | 生成首付 + 贷款尾款两条应收；尾款挂账需 `FINANCE_BALANCE` 特批 |
+| ERP 帮助助手 | 租户后台右下角“ERP 帮助助手” | `sales-a1` / `sa-a1` | 提问交车条件、跨店调拨、财务反关账等，展示 L0 帮助问答、权限裁剪与站内跳转 |
 | 移动端边界 | `frontend-mobile/README.md` | - | 说明移动端页面尚未实现 |
 
 ## 9. 现场排练清单

@@ -5,7 +5,7 @@
 
 ## 当前状态
 
-当前 `frontend-admin` 使用 Vue 3 + Element Plus 实现 Demo 页面（登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车、售后工单/详情/配件库存、技术支持授权与平台运营端）。设计语言对齐 Apple Human Interface Guidelines 的原则（Clarity / Deference / Depth）；保留 Element Plus，仅通过 `src/styles/tokens.css` 与 `src/styles/overrides.css` 覆盖 token 与组件皮肤，不改业务逻辑与 DOM 语义。全部业务页面已改用 token，不再保留页面级硬编码色值。
+当前 `frontend-admin` 使用 Vue 3 + Element Plus 实现 Demo 页面（登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车、售后工单/详情/配件库存、CRM、数据分析、HR、技术支持授权与平台运营端），并在租户后台右下角提供 ERP 帮助助手悬浮抽屉。设计语言对齐 Apple Human Interface Guidelines 的原则（Clarity / Deference / Depth）；保留 Element Plus，仅通过 `src/styles/tokens.css` 与 `src/styles/overrides.css` 覆盖 token 与组件皮肤，不改业务逻辑与 DOM 语义。全部业务页面已改用 token，不再保留页面级硬编码色值。
 
 ### 设计 token（`frontend-admin/src/styles/tokens.css`）
 
@@ -27,7 +27,7 @@
 
 ### 页面覆盖（2026-12-19）
 
-- `AdminLayout.vue`：浅色半透明侧栏（blur + hairline）+ 透明背景菜单（选中项主色浅填充 + 圆角）；薄半透明顶栏；保留 `.brand-name` / `.brand-logo` / `.tenant` 与全部文案。
+- `AdminLayout.vue`：浅色半透明侧栏（blur + hairline）+ 透明背景菜单（选中项主色浅填充 + 圆角）；薄半透明顶栏；保留 `.brand-name` / `.brand-logo` / `.tenant` 与全部文案；挂载右下角 ERP 帮助助手悬浮入口与右侧抽屉（`HelpAssistantDrawer.vue`）。
 - `LoginView.vue`：浅色页面底 + 轻光晕背景；白卡 18px 圆角、浮层阴影；标题 28px/600、正文 15px。
 - `DashboardView.vue`：标题 28px/600；4 张指标卡 34px/600 等宽数字；流程卡与最近订单表共享全局样式。
 - `WorkOrderDetailView.vue`：高密度业务页，卡片、描述表、按钮栈、应收面板统一外观。

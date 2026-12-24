@@ -71,7 +71,7 @@ flowchart TB
     INT --> OCR
 ```
 
-## 2. 13 个 Maven 模块单向依赖关系图
+## 2. 15 个 Maven 模块单向依赖关系图
 
 ```mermaid
 flowchart TD
@@ -82,6 +82,9 @@ flowchart TD
     Boot --> AFT["erp-aftersales"]
     Boot --> FIN["erp-finance"]
     Boot --> VEH["erp-vehicle"]
+    Boot --> ANA["erp-analytics"]
+    Boot --> HR["erp-hr"]
+    Boot --> ASST["erp-assistant"]
 
     SAL --> VEH
     SAL --> FIN
@@ -115,6 +118,10 @@ flowchart TD
     AFT --> INF
     FIN --> INF
     INT --> INF
+    ANA --> INF
+    HR --> INF
+    HR --> APR
+    ASST --> INF
     INF --> COM["erp-common"]
 ```
 

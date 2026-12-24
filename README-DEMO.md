@@ -6,6 +6,8 @@
 
 最新版加入 ADR-007 守卫：交车必须校验已签合同、PDI、应收与合格证；支持店长 + 财务双审批的 `SPECIAL_DELIVERY`（按揭尾款 `FINANCE_BALANCE` / 合格证延期 `CERT_DEFERRED`）、会计期间守卫、单车成本账本与双口径毛利、门店品牌授权校验、声明式数据权限，以及 Agent 委托审计字段。
 
+同时提供 ERP 帮助助手（L0 只读使用问答）：登录后点击右下角“ERP 帮助助手”打开抽屉，可查询操作步骤、规则口径与拦截排查，并获得当前角色有权限打开的站内跳转卡片。未配置外部模型时自动使用离线知识检索。
+
 ## 本机环境
 
 已使用以下版本验证：
@@ -55,6 +57,17 @@ make demo-down
 make demo-reset   # 删除 H2 demo 文件，下次启动重新初始化
 ```
 
+帮助助手在线模型为部署级可选配置（OpenAI 兼容 `/v1/chat/completions`），不配置时走离线检索：
+
+```bash
+ERP_AI_ENABLED=true
+ERP_AI_BASE_URL=https://your-openai-compatible-endpoint
+ERP_AI_API_KEY=...
+ERP_AI_MODEL=deepseek-chat
+```
+
+修改 `docs/help/`、产品规格或路由后，可用 `make build-knowledge` 重新生成知识包。
+
 ## 数据库初始化
 
 demo 使用单一初始化基线：
@@ -64,7 +77,7 @@ db/init/demo/V1__demo_init.sql      # 公共 schema + demo seed，一次 Flyway 
 db/init/common/V1__init_schema.sql  # 生产 schema-only 基线
 ```
 
-`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，全部历史增量（原 `V2`~`V20`：售后、租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与统一审计时间戳、Phase 3B 数据分析）已压平并入单一 `V1` 基线，当前共 94 张业务表；`V1__init_schema.sql` 为按业务域分节的干净 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`（0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 94 张表均含 `created_at`/`updated_at`），`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`：
+`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，全部历史增量（原 `V2`~`V20`：售后、租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与统一审计时间戳、Phase 3B 数据分析、ERP 帮助助手）已压平并入单一 `V1` 基线，当前共 96 张业务表；`V1__init_schema.sql` 为按业务域分节的干净 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`（0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 96 张表均含 `created_at`/`updated_at` 与 `extra_json`），`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`：
 
 ```bash
 make generate-db-init
@@ -98,6 +111,7 @@ make demo-verify
 - 服务顾问 PDI 合格，销售确认交车
 - 交车后客户车辆档案写入
 - 交车合同、PDI、应收与合格证守卫（含特批路径）
+- 帮助助手抽屉：离线问答、权限感知站内跳转与反馈
 
 `make demo-verify` 重置 H2 后串行执行 5 个演示故事（核心成交、风控与例外、售后与配件 FIFO、CRM 获客与留存、经营与财务分析），并把截图与中文离线 HTML 演示页写入 `e2e/demo-screenshots/<story>/`：
 
@@ -114,7 +128,7 @@ make demo-verify
 ## 目录
 
 ```text
-backend/             14 个 Maven 模块，只包含本切片实际使用的模块
+backend/             15 个 Maven 模块，只包含本切片实际使用的模块
 frontend-admin/      Vue 3 + TypeScript + Element Plus
 frontend-mobile/     仅保留移动端边界说明
 e2e/                 Playwright 回归测试、演示脚本、截图与 HTML 演示页
@@ -124,7 +138,8 @@ docs/                既有产品、架构和流程图文档
 
 ## 已知边界
 
-- H2 用于本地 demo（MySQL 兼容模式）；压平后的 94 表单一 `V1` 尚未重跑 MySQL 8 空库迁移验证（早先 MySQL 8.0.46 验证记录见 `docs/QUALITY_SCORE.md`）。
+- H2 用于本地 demo（MySQL 兼容模式）；压平后的 96 表单一 `V1` 尚未重跑 MySQL 8 空库迁移验证（早先 MySQL 8.0.46 验证记录见 `docs/QUALITY_SCORE.md`）。
+- 帮助助手在线回答依赖部署级 OpenAI 兼容 API 配置，未配置或外部模型故障时自动降级为离线知识检索。
 - 未接真实电子签章、支付、OCR、企微/钉钉、OSS。
 - 售后已提供工单、电子委托书、增项确认、FIFO 发料/退料、折让审批、跨店调拨、配件盘点、反结算、质量返修、结算与配件库存演示；独立 `erp-approval` 审批引擎与审批中心已落地。CRM 已提供线索/跟进/撞单/归因/ROI、5 类关怀任务、demo 触达与 DND/频控、维保预约与到店转接车；最小 Outbox 已落地但仅用于内部事件分发，尚未接入 Redis 或真实外部消息通道。移动端页面仍未实现。
 - 字段级 PII 加密、生产级审计归档、完整 RBAC 管理界面不在本轮范围。

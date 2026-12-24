@@ -39,6 +39,8 @@ make local-down    # 停止服务（保留命名卷）
 
 需要覆盖默认值时，复制 `deploy/local/.env.example` 为 `deploy/local/.env` 后修改；Compose 会自动读取同目录 `.env`。若只想使用依赖容器并在宿主机运行后端，启动依赖后可执行 `SPRING_PROFILES_ACTIVE=local-docker mvn -pl erp-bootstrap -am spring-boot:run`（`application-local-docker.yml` 默认连接 `127.0.0.1:3306/erp_local`、`root` 和示例本地密码，可用 `LOCAL_DB_URL` / `LOCAL_DB_USERNAME` / `LOCAL_DB_PASSWORD` / `FLYWAY_LOCATIONS` 覆盖）。
 
+ERP 帮助助手默认按离线知识检索运行；如需在线 AI 回答，在 `.env` 中配置 `ERP_AI_ENABLED`、`ERP_AI_BASE_URL`、`ERP_AI_API_KEY`、`ERP_AI_MODEL`（OpenAI 兼容 `/v1/chat/completions`）。构建镜像时 `deploy/docker/backend.Dockerfile` 的 `kb-builder` 阶段会运行 `scripts/build-knowledge-bundle.mjs` 生成 `KnowledgeBundle`。
+
 ## 镜像构建与推送
 
 在仓库根目录执行（构建上下文为仓库根目录，`.dockerignore` 已排除 `node_modules`、`target`、`dist`、本机 H2 数据和 `.env*`）：
@@ -72,6 +74,7 @@ make docker-push TAG=abc1234            # 校验必填变量并禁止 TAG=latest
 部署步骤：
 
 1. 参考 `.env.example` 在 `ECS-App` 的 `deploy/prod/ecs-app/` 下创建 `.env`（`chmod 600`），填写 ACR 信息、`IMAGE_TAG`、域名、ECS-Data 内网地址与账号密码、OSS 内网 Endpoint 及最小权限 RAM 凭据。
+   - 如需启用帮助助手在线回答，同时填写 `ERP_AI_*`；留空 `ERP_AI_API_KEY` 时自动降级为离线知识检索。
 2. 首次启动前准备证书到 `acme_certs` 卷（例如用 `acme.sh` 一次性签发并把 `fullchain.pem` / `privkey.pem` 安装到 `/etc/nginx/certs/`；也可用 DNS-01 避免首次签发依赖 80 端口），`acme-sh` 的 daemon 负责后续续期，续期后执行 `docker compose -f deploy/prod/ecs-app/docker-compose.yml exec -T erp-web nginx -s reload` 使证书生效。
 3. 启动：`docker compose -f deploy/prod/ecs-app/docker-compose.yml up -d`。
 4. 宿主机 cron 定时执行 `deploy/prod/ecs-app/scripts/health-alert.sh`（建议每 5 分钟），巡检 `erp-backend` / `erp-web` 容器存活、`erp-backend` readiness 以及 `/`、`/data` 磁盘水位（`>80%`），异常时推送企微/钉钉群机器人 Webhook（`ALERT_WEBHOOK_URL`，消息带关键词「ERP应用节点告警」，DingTalk 机器人需配置相同关键词或加签）。

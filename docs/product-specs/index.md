@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-产品基线与系统架构已定稿（见 [PRODUCT_SENSE.md](../PRODUCT_SENSE.md) 与 [ARCHITECTURE.md](../../ARCHITECTURE.md)）；6 份核心业务域产品规格已为 `Approved`，Demo 垂直切片已落地并验证其中新车销售主流程及部分采购、财务、权限与库存能力，完整模块实现与页面仍在后续阶段。
+产品基线与系统架构已定稿（见 [PRODUCT_SENSE.md](../PRODUCT_SENSE.md) 与 [ARCHITECTURE.md](../../ARCHITECTURE.md)）；10 份产品规格已为 `Approved`，Demo 垂直切片已落地并验证其中新车销售主流程及部分采购、财务、权限与库存能力，完整模块实现与页面仍在后续阶段。
 
 ## 文档列表
 

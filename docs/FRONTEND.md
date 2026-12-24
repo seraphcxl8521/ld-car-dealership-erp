@@ -1,7 +1,7 @@
 # Frontend
 
 > 职责：记录前端技术选型、目录边界、实现约定和验证方式。
-> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17，最近更新：2026-12-19）；`frontend-admin` Demo 已包含租户端与平台运营端页面、明暗主题与响应式断点，`frontend-mobile` 仍为边界说明。
+> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17，最近更新：2026-12-24）；`frontend-admin` Demo 已包含租户端与平台运营端页面、明暗主题与响应式断点、ERP 帮助助手抽屉（SSE 流式、站内跳转与点踩反馈），`frontend-mobile` 仍为边界说明。
 
 ## 技术栈与终端划分
 
@@ -15,7 +15,7 @@
 - **包管理器与锁文件**：推荐 `pnpm`（锁定 `pnpm-lock.yaml`），Node.js 使用 LTS 版本（20+）。
 - **构建与类型检查命令（当前 Demo）**：`pnpm run typecheck`、`pnpm test`、`pnpm run build`、`pnpm dev`；E2E 使用 `e2e/` 下的 `pnpm exec playwright test`。
 - **Phase 2 新增页面（2026-12-19）**：`/vehicle/transfers`、`/finance/periods`、`/finance/refunds`、`/finance/reconciliation`、`/iam/users`、`/master/catalog`、`/master/customers`，均由 `AdminLayout.vue` 按角色控制菜单可见性，样式只使用 `tokens.css` 变量。
-- **前端单元测试（2026-12-19 起）**：`frontend-admin` 已配置 `vitest`（`vite.config.ts` 的 `test.environment = 'jsdom'`），`pnpm test` 运行 `src/**/*.spec.ts`；当前 11 个用例覆盖 `src/utils/theme.ts` 的主题色校验、明暗对比度保护、衍生色生成、主题切换持久化与 DOM 应用。
+- **前端单元测试（2026-12-24 更新）**：`frontend-admin` 已配置 `vitest`（`vite.config.ts` 的 `test.environment = 'jsdom'`），`pnpm test` 运行 `src/**/*.spec.ts`；当前 6 个测试文件 / 25 个用例，覆盖主题工具、权限与 CRM 辅助函数、金额换算、API 客户端与帮助助手 SSE 客户端。
 - **样式入口与设计 token**：`src/main.ts` 按 `element-plus/dist/index.css` → `src/styles/tokens.css` → `src/styles/overrides.css` 顺序引入；组件样式只通过全局覆盖与 scoped 样式使用 token，禁止新增硬编码色值；业务视图、布局与组件中已无硬编码色值。
 
 ## 目录与模块边界
@@ -46,6 +46,7 @@ frontend-admin/src/
 - **明暗主题**：`initThemeMode()` 在 `main.ts` 启动时读取 `localStorage['ld-erp-theme']` 并设置 `data-theme`；`ThemeToggle.vue` 调用 `toggleThemeMode()` 切换并持久化，切换时重新应用当前租户主题色。`overrides.css` 提供无租户主题时的明暗默认主色衍生变量。
 - **响应式**：`1024px` 以下侧栏变为顶部横向导航、主内容单列；`720px` 以下表单项占满行、描述表支持横向滚动、指标卡 2 列；移动端页面级无横向溢出。
 - **平台运营端**：独立路由前缀 `/platform/*` 与 `PlatformLayout.vue`（侧栏：租户管理、套餐管理、技术支持授权），独立会话 `stores/platformSession.ts`（`platform-token`）与 `api/platformClient.ts`；页面含平台登录、租户列表/开通、租户详情、套餐、平台授权列表与“只读进入”；租户端 `/support-grants` 由 `GROUP_ADMIN` 管理本租户授权与 `IMPERSONATED` 审计。租户 ID 在前端按字符串传递（19 位雪花 ID 不可经 JS Number）。
+- **ERP 帮助助手（租户端）**：`components/HelpAssistantDrawer.vue` 挂载在 `AdminLayout.vue` 右下角，点击悬浮按钮打开右侧抽屉；`api/assistant.ts` 封装 `/api/assistant/*` 的 SSE 流式问答、会话列表/新建/删除与反馈提交；仅展示当前用户有权限打开的站内路由卡片，支持离线检索提示与“重试 AI 回答”。平台运营端与移动端不挂载该抽屉。
 - **表单与并发提交**：单据创建、锁车、领料、退款、审批按钮必须带防重提交（loading 禁用 + 幂等请求键），金额字段使用精确字符串/分位格式化展示，严禁前端浮点数直接累加做最终结算依据。
 - **金额输入与存储**：所有金额输入框统一使用 `components/MoneyInput.vue`，界面按“元”显示并允许最多两位小数；组件的 `modelValue`、`min`、`max`、`step` 均以“分”为单位传入，内部通过 `utils/money.ts` 的 `yuanToCents` / `centsToYuanInput` 在元与整数分之间换算；接口与数据库仍只传递和保存整数分，禁止把元值直接提交给后端。
 

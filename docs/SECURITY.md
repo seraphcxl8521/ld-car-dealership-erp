@@ -1,7 +1,7 @@
 # Security
 
 > 职责：记录安全、隐私、权限和数据保护约束。
-> 当前状态：架构级安全基线已定稿（基线日期：2026-12-17）。截至 2026-12-19，Phase 1B 已落地 HS256 JWT + Refresh Token 轮换、`token_version` 秒级踢下线、登出与 Refresh Token 黑名单、Redis/内存双模式分布式锁与滑动窗口限流、登录连续 5 次失败锁定 15 分钟、客户手机号/身份证 AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；生产强制读取 `APP_JWT_SECRET` / `APP_CRYPTO_MASTER_KEY`。完整 RBAC 管理界面、AJ-Captcha 人机挑战、高敏接口小时/日累计配额与专项安全验收仍在目标范围。
+> 当前状态：架构级安全基线已定稿（基线日期：2026-12-17）。截至 2026-12-19，Phase 1B 已落地 HS256 JWT + Refresh Token 轮换、`token_version` 秒级踢下线、登出与 Refresh Token 黑名单、Redis/内存双模式分布式锁与滑动窗口限流、登录连续 5 次失败锁定 15 分钟、客户手机号/身份证 AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；生产强制读取 `APP_JWT_SECRET` / `APP_CRYPTO_MASTER_KEY`。2026-12-24 新增 ERP 帮助助手 L0 边界（构建期脱敏 `KnowledgeBundle`、部署级 `ERP_AI_*` 密钥、不向外部模型发送业务单据/PII、会话按 `(tenant_id, user_id)` 本人隔离与独立限流）。完整 RBAC 管理界面、AJ-Captcha 人机挑战、高敏接口小时/日累计配额与专项安全验收仍在目标范围。
 
 ## 仓库级安全底线
 
@@ -60,6 +60,14 @@
 - 销售特价审批、退定/退款、未全额到账放车审批
 - 整车跨店调拨、盘盈盘亏核销、配件成本调整
 - 售后工单折让/免单、财务对账手工调账、敏感数据批量导出
+
+## ERP 帮助助手（L0）安全边界（2026-12-24）
+
+- **能力边界**：帮助助手仅回答“怎么用、入口在哪、规则口径、为什么被拦截”，不查询实时业务数据、不发起任何写操作或审批；未来 L1+ Operational Agent 另立规格与权限模型。
+- **知识来源**：只读取构建期生成的 `KnowledgeBundle`（来自 `docs/help/`、产品规格、`GLOSSARY.md`、前端路由与后端守卫摘要），不把业务源码或运行库数据交给外部模型。
+- **密钥与出站**：`ERP_AI_API_KEY` 等仅通过部署级 `.env` 注入，严禁入库明文或下发前端；一期不开放租户自填 Base URL；调用外部 LLM 前只携带最近 6 轮对话、当前 `PageContext` 与检索命中的脱敏知识切片，不包含客户 PII 或业务单据。
+- **会话隔离**：`ai_assistant_session` / `ai_assistant_message` 按 `(tenant_id, user_id)` 严格本人隔离，任何角色（含集团管理员）不可查阅或删除他人会话。
+- **限流与降级**：单用户默认 10 次/分钟、200 次/天（超出返回 429 与 `Retry-After`）；输入上限 1000 字；未配置 Key 或外部模型超时/5xx 时自动降级为离线检索，`fallback_mode` 留痕。
 
 ## Phase 1B 落地说明（2026-12-19）
 
