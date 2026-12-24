@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)；2026-12-22 定稿持久层写法与 SQL 边界，见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)）。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)；2026-12-22 定稿持久层写法与 SQL 边界，见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)；2026-12-24 新增第 15 个后端模块 `erp-assistant` ERP 帮助助手与构建期帮助知识包，全库扩充至 96 张业务表，见 [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -66,7 +66,7 @@ flowchart TB
 | 层级 | 选型 | 说明 |
 | --- | --- | --- |
 | 后端语言与框架 | Java 21 + Spring Boot 3.x | 虚拟线程友好、LTS 长期支持 |
-| 持久层与迁移 | MyBatis-Plus + Flyway + MapStruct | MyBatis-Plus 为默认持久层并负责租户与数据权限拦截；`JdbcTemplate` 仅在白名单模块保留；Flyway 管理 SQL 版本迁移（见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)） |
+| 持久层与迁移 | MyBatis-Plus + Flyway + MapStruct | MyBatis-Plus 为默认持久层并负责租户与数据权限拦截；`JdbcTemplate` 仅在白名单模块保留；`erp-assistant` 仅依赖 `erp-common` 与 `erp-infra`；Flyway 管理 SQL 版本迁移（见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)、[ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)） |
 | 主数据库 | MySQL 8.0（生产起步：`ECS-Data` Docker MySQL 8.0 + OSS 全量/Binlog 备份；后续可平迁 RDS） | 共享库共享表多租户，InnoDB 强事务 |
 | 缓存与锁 | Redis 7.x（生产起步：`ECS-Data` Docker Redis 7.x；后续可平迁 Tair） | Token/黑名单、权限缓存、分布式锁（防车源/配件超卖）、Lua 限流 |
 | 对象存储 | S3 兼容（本地 MinIO / 生产阿里云 OSS） | 私有桶存环检照、合同、证件（客户端 STS 直传）及数据库备份/审计 WORM 归档 |
@@ -96,6 +96,7 @@ flowchart TB
 | `erp-aftersales` | 售后与配件域 | 接车环检（OCR+拍照）、维保工单、工时项目、配件采购/入库/盘点/跨店调拨、工单领料/退料、完工质检 | 最终资金实收（调用 `erp-finance`） |
 | `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、**会计期间管理与 `PeriodPolicy` 实现**、单车成本与双口径毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
 | `erp-analytics` | 只读数据分析域（CQRS 轻读侧，第 13 个后端模块） | 经营分析 5 个 Tab（订单/库存/客户/售后维保/CRM 获客与留存）、财务分析 4 个 Tab（双口径毛利/现金流/风控敞口/关账合规与集团合并抵消）、`ana_*` 轻汇总表定时与事件增量重算、双模式短缓存、流式 UTF-8 BOM CSV 审计导出、白名单只读查询契约 `POST /api/analytics/query`；仅依赖 `erp-common` 与 `erp-infra` | 任何业务域写操作、审批状态机、AI 自由 SQL 查询、二期预测/预算分析 |
+| `erp-assistant` | ERP 帮助助手域（第 15 个后端模块，Demo 已实现） | L0 只读使用问答（操作指引、业务规则与口径、拦截排查）、构建期 `KnowledgeBundle` 加载与内存 BM25 检索、OpenAI 兼容 SSE + Tools 客户端、离线检索降级、本人会话历史与点踩反馈、限流与保留策略；依赖 `erp-common` 与 `erp-infra` | 实时业务数据查询、任何业务写操作或审批发起、租户自定义知识上传或自填 API Key（归 L1/L2 后续能力） |
 | `erp-integration` | 外部集成域（规划中，尚未建 Maven 模块） | 目标职责：统一外部适配层（企微/钉钉、通用电子签章合同 `ext_esign_contract`、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关、经 `FileObjectFacade` 登记/读取签章 PDF；当前 Demo 仅由 `erp-infra` 提供模拟电子签章与支付单能力 | 业务状态机决策（销售与售后各自保留业务状态机） |
 | `erp-bootstrap` | 启动装配层 | Spring Boot 启动入口、全局配置、Flyway 迁移脚本聚合、OpenAPI 文档 | 业务逻辑 |
 
@@ -114,9 +115,11 @@ flowchart TD
     Boot --> Vehicle["erp-vehicle"]
     Boot --> Analytics["erp-analytics"]
     Boot --> HR["erp-hr"]
+    Boot --> Assistant["erp-assistant"]
     Analytics --> Infra
     HR --> Infra
     HR --> Approval
+    Assistant --> Infra
 
     Sales --> Vehicle
     Sales --> Finance
@@ -168,6 +171,7 @@ flowchart TD
 8. **人力组织与绩效边界（ADR-009）**：`erp-hr` 仅依赖 `erp-common`、`erp-infra` 与 `erp-approval`，禁止直连 `erp-sales`、`erp-aftersales`、`erp-crm`、`erp-iam` 数据库表或产生循环依赖。员工绩效的业务量化自动取数通过 `erp-infra` 的 `PerformanceMetricProvider` 只读 SPI 端口由各业务域各自实现；员工离职通过 `EmployeeResignedEvent` 通知 `erp-iam` 禁用关联账号并秒级踢下线，绝不覆盖本地业务角色。
 9. **持久层与 SQL 边界（ADR-010）**：业务模块的实体读写统一走 MyBatis-Plus Mapper；`JdbcTemplate` 只在 `erp-analytics`（只读聚合）、`erp-platform`（平台表）与 `erp-infra`（基础设施）白名单模块保留，业务模块存量 `JdbcTemplate` 已全部清零（基线文件为空）。所有 SQL 值必须参数化，禁止拼接数值/输入与 `${}`；`erp-analytics` 的 Service 不得直接注入 `JdbcTemplate`，SQL 文本统一放在 `analytics/infrastructure` 的查询类或 Mapper，`ana_*` 写入统一走 `AnalyticsReadModelMapper`。守卫由 `ModuleBoundaryArchitectureTest` 持续检查应用层 SQL 字面量、Mapper 跨模块访问、租户谓词与 `@InterceptorIgnore`。
 10. **权限与组织边界（一期口径）**：一期以内置角色模板（`sys_role` + `sys_user_role`）为主，`REGION` 大区数据范围由 `erp-iam` 的授权门店集合（`sys_user_role.scope_store_id` → `StoreAccessService.permittedStores`）核算；`hr_department` 仅归 `erp-hr` 人事组织，不参与权限核算。`sys_role_permission` 动态权限码与重型 `sys_org_unit` 组织树归入二期。
+11. **帮助助手边界（ADR-011）**：`erp-assistant` 仅依赖 `erp-common` 与 `erp-infra`，不读取业务表实时数据、不执行任何业务写操作或审批；只读取构建期生成的 `KnowledgeBundle`（`docs/help/**`、产品规格、`GLOSSARY.md`、前端路由与后端守卫摘要），并通过部署级 `ERP_AI_*` 配置可选调用 OpenAI 兼容 API；无 Key 或外部模型异常时自动降级为离线检索。对话记录 `ai_assistant_session` / `ai_assistant_message` 按 `(tenant_id, user_id)` 本人隔离，任何角色不可跨用户读取；对外发送排除业务单据与客户 PII。前端仅在租户后台提供右下角抽屉，不覆盖平台运营端与移动端。
 
 ## 4. 数据归属、多租户隔离与一致性
 
@@ -245,6 +249,7 @@ ld-car-dealership-erp/
 │   ├── erp-finance/
 │   ├── erp-analytics/           # 只读分析域：经营/财务分析、ana_* 汇总、CSV 审计导出
 │   ├── erp-hr/                  # 人力组织域：hr_department 部门树、员工档案、考勤同步与绩效
+│   ├── erp-assistant/           # ERP 帮助助手域：L0 只读问答、KnowledgeBundle 检索与 OpenAI 兼容 SSE
 │   ├── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
 ├── frontend-admin/              # Vue 3 + TS + Element Plus (PC 租户后台 + 平台运营端)
 ├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (移动端 H5 / 小程序)
@@ -273,6 +278,7 @@ ld-car-dealership-erp/
   - [ADR-008: 数据分析模块（`erp-analytics`）与轻读模型架构](docs/design-docs/008-data-analytics-and-read-model.md)
   - [ADR-009: 人力组织、外部考勤同步与员工绩效模块（`erp-hr`）架构](docs/design-docs/009-hr-org-attendance-and-performance.md)
   - [ADR-010: 持久层写法与 SQL 边界](docs/design-docs/010-persistence-and-sql-boundaries.md)
+  - [ADR-011: ERP 帮助助手（`erp-assistant`）与构建期帮助知识包架构](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)
 
 ## 更新规则
 

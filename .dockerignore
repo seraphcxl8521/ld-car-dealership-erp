@@ -10,6 +10,10 @@ backend/data
 backend/erp-bootstrap/data
 demo-promo
 e2e
-docs
+docs/*
+!docs/help
+!docs/help/*
+!docs/product-specs
+!docs/product-specs/*
 **/.env
 **/.env.*

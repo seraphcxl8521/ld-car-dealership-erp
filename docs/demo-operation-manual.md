@@ -1,6 +1,6 @@
 # Demo 操作手册
 
-> 适用版本：Demo 垂直切片（2026-12-20，13 个后端模块 / 84 张业务表）
+> 适用版本：Demo 垂直切片（2026-12-24，15 个后端模块 / 96 张业务表）
 > 配套文档：[Demo 演示流程](demo-playbook.md)（5 个演示故事、话术、排练清单与 HTML 演示页入口）
 
 本手册回答“怎么启动、怎么点、看到什么、出错怎么办”。演示时讲什么、按什么顺序讲，见 [Demo 演示流程](demo-playbook.md)。
@@ -84,10 +84,16 @@ make demo-verify
 - 登录 `sales-b1`（租户 1002）：侧栏显示“北方汽车集团”与青绿色标志，主色 `#0f766e`。
 - 退出登录后主题色清理、标题恢复为 `LD Car Dealer ERP Demo`。
 
-### 2.3 平台运营演示
+### 2.3 ERP 帮助助手演示
+
+- 任一租户账号登录后，点击右下角“ERP 帮助助手”悬浮按钮打开右侧抽屉。
+- 默认未配置外部模型时走离线知识检索；配置 `ERP_AI_*` 后显示“AI 在线回答”，并在回答中给出当前角色有权限打开的站内跳转卡片。
+- 可切换/新建/删除自己的历史会话，并对回答点赞或点踩；无权访问的页面入口不会出现在回答中。
+
+### 2.4 平台运营演示
 
 - 平台入口：`http://localhost:5173/platform/login`，账号 `platform-admin`（密码同统一 demo 密码）。
-- 租户管理：`/platform/tenants` 可开通新租户（同时初始化首店、9 个内置角色与集团管理员）、暂停/恢复租户、查看租户详情（配额、授权、平台审计）。
+- 租户管理：`/platform/tenants` 可开通新租户（同时初始化首店、11 个内置角色与集团管理员）、暂停/恢复租户、查看租户详情（配额、授权、平台审计）。
 - 套餐管理：`/platform/plans` 新建/启停套餐。
 - 技术支持授权：租户管理员（如 `admin-a`，租户 1001）在 `/support-grants` 签发 `READ_ONLY` 授权；平台在 `/platform/support-grants` 点击“只读进入”后以 `IMPERSONATED` 身份只读访问该租户，所有操作写入租户审计；租户撤销后支持会话立即失效（403）。
 
@@ -367,7 +373,7 @@ make demo-up
 
 ## 7. 最近一次验证记录
 
-2026-12-21 在金额输入改为“元”的当次工作区改动上完成：`make verify` 通过；`make demo-verify` 重置 H2 后串行跑通 5 个故事（5 passed，约 1 分钟），生成 5 个离线 HTML 演示页与 57 张故事截图（另有 `apple-style/` 4 张、`tenant-compare/` 2 张历史验收图，共 63 张 PNG）；`make verify-e2e` 22 条回归测试通过（23.1s）。详见 [Demo 演示流程 · 验证记录](demo-playbook.md#10-验证记录) 与 [docs/QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
+2026-12-21 在金额输入改为“元”的当次工作区改动上完成：`make verify` 通过；`make demo-verify` 重置 H2 后串行跑通 5 个故事（5 passed，约 1 分钟），生成 5 个离线 HTML 演示页与 57 张故事截图（另有 `apple-style/` 4 张、`tenant-compare/` 2 张历史验收图，共 63 张 PNG）；`make verify-e2e` 22 条回归测试通过（23.1s）。详见 [Demo 演示流程 · 验证记录](demo-playbook.md#10-验证记录) 与 [QUALITY_SCORE.md](QUALITY_SCORE.md)。
 
 > 说明：本次 `make demo-verify` 已按当前文档和日期逻辑重跑并通过；`risk` 与 `analytics` 故事运行期间 Vite 客户端有非阻塞的 `ResizeObserver loop completed with undelivered notifications` 告警，不影响通过结果。
 
@@ -379,6 +385,6 @@ make demo-up
 - 移动端页面；`frontend-mobile/` 只有边界说明。
 - 真实 Redis 7 实例路径（Demo 使用内存实现）与 Outbox 外部通道；最小 Outbox 仅用于内部事件分发。
 - 完整 RBAC 管理界面、字段级 PII 加密回填、生产级审计归档；`crm_lead.mobile` 仍为明文。
-- 完整 MySQL 业务 E2E；压平后的 84 表单一 `V1` 尚未重跑 MySQL 8 空库验证（早先 MySQL 8.0.46 验证记录见 `docs/QUALITY_SCORE.md`，表数已变化）。
+- 完整 MySQL 业务 E2E；压平后的 96 表单一 `V1` 尚未重跑 MySQL 8 空库验证（早先 MySQL 8.0.46 验证记录见 `docs/QUALITY_SCORE.md`，表数已变化）。
 - 平台运营的 `LIMITED_WRITE` 支持写入、平台账号分角色/管理页面、配额全链路拦截（见 `docs/exec-plans/tech-debt-tracker.md` TD-011、TD-012）。
 - `demo-promo/scripts/capture-demo.mjs` 仍按旧权限（`sales-a1` 入库/PDI）与旧入库字段 `modelId` 编写，当前无法直接重跑；`demo-promo/out/demo-promo.mp4` 为既有宣传片产物，本次未重渲染。

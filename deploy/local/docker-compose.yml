@@ -96,6 +96,10 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
       MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-local_dev_minio_password}"
+      ERP_AI_ENABLED: "${ERP_AI_ENABLED:-true}"
+      ERP_AI_BASE_URL: "${ERP_AI_BASE_URL:-}"
+      ERP_AI_API_KEY: "${ERP_AI_API_KEY:-}"
+      ERP_AI_MODEL: "${ERP_AI_MODEL:-deepseek-chat}"
       JAVA_OPTS: "${BACKEND_JAVA_OPTS:--Xms256m -Xmx512m}"
     ports:
       - "127.0.0.1:${LOCAL_BACKEND_PORT:-18080}:8080"

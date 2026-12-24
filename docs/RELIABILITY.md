@@ -29,7 +29,7 @@
 
 ## 数据库迁移与 Schema 变更
 
-- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`），均为压平后的单一 `V1` 基线（94 张业务表，含 5 张 `ana_*` 轻汇总表与 10 张 `hr_*` 人力表，0 `ALTER TABLE`）。**首次生产发布前可将迁移压平回单一 `V1`；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**——通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（按 `V{seq}__{desc}.sql` 命名，当前迁移目录仅保留 `.gitkeep`）。
+- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`），均为压平后的单一 `V1` 基线（96 张业务表，含 5 张 `ana_*` 轻汇总表、10 张 `hr_*` 人力表与 2 张 `ai_*` 助手表，0 `ALTER TABLE`）。**首次生产发布前可将迁移压平回单一 `V1`；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**——通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（按 `V{seq}__{desc}.sql` 命名，当前迁移目录仅保留 `.gitkeep`）。
 - 遵循向后兼容优先原则（先加列/加表，确认新版本稳定后再清理废弃结构），避免大表锁表导致 4S 店白天高峰期业务中断。
 - 每次迁移变更同步重新生成 [docs/generated/db-schema.md](generated/db-schema.md) 并在 CI 校验无漂移。
 
@@ -70,4 +70,5 @@
 ## 安全边界
 
 - 环境配置与密钥通过两台 ECS 宿主机受限 `.env` 文件（`chmod 600`，严禁入 Git）注入容器，AES-GCM 加密主密钥须离线加密备份，遵循 [SECURITY.md](SECURITY.md)。
+- 帮助助手为可选外部依赖：部署级 `ERP_AI_*`（`ERP_AI_ENABLED`、`ERP_AI_BASE_URL`、`ERP_AI_API_KEY`、`ERP_AI_MODEL`）仅存于宿主机 `.env`；未配置或外部 LLM 超时/5xx 时自动降级为离线知识检索，不阻塞 ERP 主流程。构建期通过 `make build-knowledge` 与 `deploy/docker/backend.Dockerfile` 生成只读 `KnowledgeBundle`（随镜像发布）。
 - 单点风险声明：当前双 ECS 起步拓扑中 `ECS-App` 与 `ECS-Data` 均为单节点，硬件级故障会产生停服窗口；未实际执行过的备份恢复演练或压测必须标为 `Not measured`，不得默认达标。

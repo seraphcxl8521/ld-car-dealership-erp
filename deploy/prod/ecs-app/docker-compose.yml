@@ -20,6 +20,10 @@ services:
       OSS_ACCESS_KEY_SECRET: "${OSS_ACCESS_KEY_SECRET:-}"
       APP_CRYPTO_MASTER_KEY: "${APP_CRYPTO_MASTER_KEY:-}"
       APP_JWT_SECRET: "${APP_JWT_SECRET:-}"
+      ERP_AI_ENABLED: "${ERP_AI_ENABLED:-true}"
+      ERP_AI_BASE_URL: "${ERP_AI_BASE_URL:-}"
+      ERP_AI_API_KEY: "${ERP_AI_API_KEY:-}"
+      ERP_AI_MODEL: "${ERP_AI_MODEL:-deepseek-chat}"
       JAVA_OPTS: "${JAVA_OPTS:--Xms512m -Xmx1024m}"
     expose:
       - "8080"
