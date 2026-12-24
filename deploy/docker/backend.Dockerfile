@@ -7,6 +7,7 @@ COPY docs/help /build/repo/docs/help
 COPY docs/product-specs /build/repo/docs/product-specs
 COPY GLOSSARY.md /build/repo/GLOSSARY.md
 COPY frontend-admin/src /build/repo/frontend-admin/src
+COPY backend/ /build/repo/backend/
 RUN node /build/repo/scripts/build-knowledge-bundle.mjs
 
 FROM maven:3.9-eclipse-temurin-21 AS builder
