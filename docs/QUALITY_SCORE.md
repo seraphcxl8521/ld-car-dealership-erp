@@ -577,3 +577,21 @@ Follow-up:
 - Run `make docker-build` to confirm the Docker build-stage knowledge generation works in CI
 - Validate online LLM streaming + tool-calling against a real OpenAI-compatible endpoint with ERP_AI_API_KEY
 ```
+
+```text
+Date: 2026-12-24
+Commit: working tree (knowledge bundle scope, Chinese-first language gate and release-time rebuild)
+Checks:
+- node scripts/build-knowledge-bundle.mjs (run twice, identical manifest.sha256)
+- node --check scripts/build-knowledge-bundle.mjs
+Result: passed — chunks=234, helpDocs=15, specDocs=10, routes=32, glossary=53, unsupported=28, guards=165
+Scope:
+- Added 9 module operation manuals under docs/help/: master data/customer/catalog, CRM, finance invoices/payables/refunds, operating & finance analytics, HR, approval center, audit/VIN trace, platform operations, help assistant
+- Fixed scripts/build-knowledge-bundle.mjs: tenant-only route parsing (no duplicate/platform routes), explicit role checks, Approved-only specs, removed Draft and phase-2 planned content, glossary parsing, 165 guard translations, Simplified Chinese-first sanitizer
+- Added build-time coverage gate (required help docs, modules, tenant routes, non-empty specs/glossary/guards) and language gate (public bundle content defaults to Simplified Chinese; only essential acronyms allowed)
+- make verify/demo-up/docker-build and deploy/docker/backend.Dockerfile rebuild the knowledge bundle before compile; ADR-011 and ai-help-assistant spec updated with full coverage, language and release-sync requirements
+- Extended KnowledgeSearchService module matching and AssistantChatService moduleFromPath for new modules
+Unverified / failing:
+- make verify-backend and make verify-frontend not yet re-run after the Java mapping change
+- Docker image build not run in this pass
+```

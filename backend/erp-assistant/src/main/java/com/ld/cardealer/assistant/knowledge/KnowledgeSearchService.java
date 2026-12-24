@@ -377,6 +377,8 @@ public class KnowledgeSearchService {
             case "iam" -> chunk.module().equals("iam");
             case "hr" -> chunk.module().equals("hr");
             case "approval", "approvals" -> chunk.module().equals("approval");
+            case "master", "crm", "analytics", "audit", "platform", "assistant", "dashboard" ->
+                    chunk.module().equals(normalized);
             default -> false;
         };
     }

@@ -109,7 +109,7 @@
   {
     "path": "/approvals",
     "title": "审批中心",
-    "module": "approvals",
+    "module": "approval",
     "roles": [],
     "dynamic": false
   },
@@ -166,6 +166,13 @@
       "SALES_MANAGER",
       "STORE_GM"
     ],
+    "dynamic": false
+  },
+  {
+    "path": "/dashboard",
+    "title": "工作台",
+    "module": "dashboard",
+    "roles": [],
     "dynamic": false
   },
   {
@@ -322,16 +329,9 @@
     "dynamic": false
   },
   {
-    "path": "/plans",
-    "title": "套餐管理",
-    "module": "plans",
-    "roles": [],
-    "dynamic": false
-  },
-  {
     "path": "/purchases",
     "title": "采购入库",
-    "module": "purchases",
+    "module": "vehicle",
     "roles": [
       "GROUP_ADMIN",
       "STORE_GM",
@@ -342,7 +342,7 @@
   {
     "path": "/sales-orders",
     "title": "销售订单",
-    "module": "sales-orders",
+    "module": "sales",
     "roles": [
       "GROUP_ADMIN",
       "GROUP_FINANCE",
@@ -357,23 +357,16 @@
   {
     "path": "/support-grants",
     "title": "技术支持授权",
-    "module": "support-grants",
+    "module": "platform",
     "roles": [
       "GROUP_ADMIN"
     ],
     "dynamic": false
   },
   {
-    "path": "/support-grants",
-    "title": "技术支持授权",
-    "module": "support-grants",
-    "roles": [],
-    "dynamic": false
-  },
-  {
     "path": "/system/audit-logs",
     "title": "操作审计日志",
-    "module": "system",
+    "module": "audit",
     "roles": [
       "GROUP_ADMIN",
       "GROUP_FINANCE",
@@ -400,7 +393,7 @@
   {
     "path": "/vehicles",
     "title": "整车库存",
-    "module": "vehicles",
+    "module": "vehicle",
     "roles": [
       "GROUP_ADMIN",
       "REGION_MANAGER",

@@ -21,7 +21,7 @@ check-env:
 	@command -v $(PNPM) >/dev/null || (echo "Need pnpm 11+" && exit 1)
 	@test -f frontend-admin/package.json || (echo "Missing frontend-admin/package.json" && exit 1)
 
-demo-up: check-env
+demo-up: check-env build-knowledge
 	@mkdir -p "$(LOG_DIR)" backend/data
 	@$(PNPM) --dir frontend-admin install --silent
 	@if curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1; then \
@@ -87,7 +87,7 @@ demo-verify: check-env
 	@rm -f backend/erp-bootstrap/data/demo.mv.db backend/erp-bootstrap/data/demo.trace.db backend/data/demo.mv.db backend/data/demo.trace.db
 	cd e2e && $(PNPM) install --silent && $(PNPM) exec playwright test --config=playwright-demo.config.ts
 
-verify: verify-backend verify-frontend
+verify: build-knowledge verify-backend verify-frontend
 	@echo "Backend tests and frontend checks passed. E2E: make verify-e2e"
 
 generate-db-init:
@@ -107,7 +107,7 @@ local-down:
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to stop local stack" && exit 1)
 	$(DOCKER) compose -f deploy/local/docker-compose.yml down
 
-docker-build:
+docker-build: build-knowledge
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker with buildx to build images" && exit 1)
 	@test -n "$(TAG)" || (echo "TAG is required (defaults to git short sha)" && exit 1)
 	$(DOCKER) buildx build --platform "$(PLATFORM)" -f deploy/docker/backend.Dockerfile -t "erp-backend:$(TAG)" --load .

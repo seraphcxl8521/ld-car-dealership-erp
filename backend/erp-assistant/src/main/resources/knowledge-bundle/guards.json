@@ -1,17 +1,391 @@
 [
   {
     "id": "guard-1",
-    "module": "权限",
-    "triggerText": "Store is not authorized for this part brand",
-    "answer": "当前门店未获得该配件品牌授权。",
+    "module": "aftersales",
+    "triggerText": "Current role cannot issue parts",
+    "answer": "当前角色不能发料，请由库管操作。",
     "triggers": [
-      "品牌授权",
-      "配件"
+      "领料",
+      "权限"
     ]
   },
   {
     "id": "guard-10",
-    "module": "交车",
+    "module": "aftersales",
+    "triggerText": "Only GROUP_ADMIN can create a group central purchase",
+    "answer": "只有集团管理员可以创建集团集采单。",
+    "triggers": [
+      "集采",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-100",
+    "module": "finance",
+    "triggerText": "Current role cannot export finance vouchers",
+    "answer": "当前角色不能导出凭证底稿。",
+    "triggers": [
+      "凭证",
+      "导出",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-101",
+    "module": "iam",
+    "triggerText": "Store is outside the current region scope",
+    "answer": "门店不在你负责的大区范围内。",
+    "triggers": [
+      "大区",
+      "数据范围"
+    ]
+  },
+  {
+    "id": "guard-102",
+    "module": "hr",
+    "triggerText": "Employees can only view their own attendance",
+    "answer": "普通员工只能查看本人考勤记录。",
+    "triggers": [
+      "考勤",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-103",
+    "module": "hr",
+    "triggerText": "reason is required for manual attendance adjustment",
+    "answer": "人工修正考勤必须填写修正原因。",
+    "triggers": [
+      "考勤",
+      "修正"
+    ]
+  },
+  {
+    "id": "guard-104",
+    "module": "hr",
+    "triggerText": "Attendance record is manually adjusted; use adjust endpoint",
+    "answer": "该考勤记录已人工修正，不能重复直接修改。",
+    "triggers": [
+      "考勤",
+      "修正"
+    ]
+  },
+  {
+    "id": "guard-105",
+    "module": "hr",
+    "triggerText": "Only HR_ADMIN or STORE_GM can unlock attendance periods",
+    "answer": "只有集团人事主管或门店总经理可以解锁考勤月度。",
+    "triggers": [
+      "考勤",
+      "解锁",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-106",
+    "module": "hr",
+    "triggerText": "Department code already exists",
+    "answer": "部门编码已存在。",
+    "triggers": [
+      "部门",
+      "重复"
+    ]
+  },
+  {
+    "id": "guard-107",
+    "module": "hr",
+    "triggerText": "Cannot delete department with sub-departments",
+    "answer": "该部门下还有子部门，不能删除。",
+    "triggers": [
+      "部门",
+      "删除"
+    ]
+  },
+  {
+    "id": "guard-108",
+    "module": "hr",
+    "triggerText": "Cannot delete department with active employees",
+    "answer": "该部门下还有在职员工，不能删除。",
+    "triggers": [
+      "部门",
+      "删除"
+    ]
+  },
+  {
+    "id": "guard-109",
+    "module": "hr",
+    "triggerText": "Employee number already exists",
+    "answer": "员工工号已存在。",
+    "triggers": [
+      "员工",
+      "重复"
+    ]
+  },
+  {
+    "id": "guard-11",
+    "module": "vehicle",
+    "triggerText": "Purchase order must be DRAFT before submission",
+    "answer": "只有草稿状态的采购单才能提交。",
+    "triggers": [
+      "采购",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-110",
+    "module": "hr",
+    "triggerText": "Employees can only view their own performance",
+    "answer": "普通员工只能查看本人绩效考核单。",
+    "triggers": [
+      "绩效",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-111",
+    "module": "hr",
+    "triggerText": "Submitted or confirmed performance review is frozen",
+    "answer": "考核单已提交或已定档，指标已固化，不能修改。",
+    "triggers": [
+      "绩效",
+      "固化"
+    ]
+  },
+  {
+    "id": "guard-112",
+    "module": "hr",
+    "triggerText": "Metrics can only be refreshed in DRAFT or MANAGER_EVAL",
+    "answer": "只有草稿或主管评分阶段的考核单才能刷新指标。",
+    "triggers": [
+      "绩效",
+      "刷新"
+    ]
+  },
+  {
+    "id": "guard-113",
+    "module": "hr",
+    "triggerText": "Only the employee can submit self evaluation",
+    "answer": "只有员工本人可以提交自评。",
+    "triggers": [
+      "绩效",
+      "自评"
+    ]
+  },
+  {
+    "id": "guard-114",
+    "module": "hr",
+    "triggerText": "Self evaluation is disabled for this plan",
+    "answer": "该考核方案未开启员工自评。",
+    "triggers": [
+      "绩效",
+      "自评"
+    ]
+  },
+  {
+    "id": "guard-115",
+    "module": "hr",
+    "triggerText": "Only MANAGER_EVAL review can be submitted for approval",
+    "answer": "只有主管评分完成的考核单才能提交定档审批。",
+    "triggers": [
+      "绩效",
+      "审批"
+    ]
+  },
+  {
+    "id": "guard-116",
+    "module": "hr",
+    "triggerText": "Only HR_ADMIN or STORE_GM can calibrate grades",
+    "answer": "只有集团人事主管或门店总经理可以校准定档。",
+    "triggers": [
+      "绩效",
+      "定档",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-117",
+    "module": "hr",
+    "triggerText": "DEDUCTION item weight must be 0",
+    "answer": "扣分项权重必须为 0。",
+    "triggers": [
+      "绩效",
+      "权重"
+    ]
+  },
+  {
+    "id": "guard-118",
+    "module": "hr",
+    "triggerText": "Weighted item weights must sum to 100",
+    "answer": "加权指标项的权重合计必须等于 100。",
+    "triggers": [
+      "绩效",
+      "权重"
+    ]
+  },
+  {
+    "id": "guard-119",
+    "module": "hr",
+    "triggerText": "External HR sync config is not configured",
+    "answer": "尚未配置外部考勤同步源，请先在“考勤与同步”保存配置。",
+    "triggers": [
+      "考勤",
+      "同步"
+    ]
+  },
+  {
+    "id": "guard-12",
+    "module": "aftersales",
+    "triggerText": "Only the initiating store or GROUP_ADMIN can cancel",
+    "answer": "只有发起门店或集团管理员可以取消采购单。",
+    "triggers": [
+      "采购",
+      "取消"
+    ]
+  },
+  {
+    "id": "guard-120",
+    "module": "iam",
+    "triggerText": "Support grant is revoked or expired",
+    "answer": "技术支持授权已撤销或已过期。",
+    "triggers": [
+      "技术支持",
+      "授权"
+    ]
+  },
+  {
+    "id": "guard-121",
+    "module": "iam",
+    "triggerText": "X-Store-Id: ALL requires ALL_TENANT or REGION data scope",
+    "answer": "只有全集团或大区数据范围才能查看全部门店。",
+    "triggers": [
+      "数据范围",
+      "门店"
+    ]
+  },
+  {
+    "id": "guard-122",
+    "module": "iam",
+    "triggerText": "Cannot disable the last active GROUP_ADMIN",
+    "answer": "不能停用租户内最后一个活跃的集团管理员。",
+    "triggers": [
+      "集团管理员",
+      "停用"
+    ]
+  },
+  {
+    "id": "guard-123",
+    "module": "iam",
+    "triggerText": "Cannot disable the current user",
+    "answer": "不能停用当前登录账号。",
+    "triggers": [
+      "账号",
+      "停用"
+    ]
+  },
+  {
+    "id": "guard-124",
+    "module": "iam",
+    "triggerText": "Cannot remove GROUP_ADMIN from the last active GROUP_ADMIN",
+    "answer": "不能移除最后一个活跃集团管理员的集团管理员角色。",
+    "triggers": [
+      "集团管理员",
+      "角色"
+    ]
+  },
+  {
+    "id": "guard-125",
+    "module": "master",
+    "triggerText": "Customer mobile already exists",
+    "answer": "该手机号已存在客户主档，请勿重复建档。",
+    "triggers": [
+      "客户",
+      "重复"
+    ]
+  },
+  {
+    "id": "guard-126",
+    "module": "master",
+    "triggerText": "Current role cannot create customers",
+    "answer": "当前角色不能新建客户主档。",
+    "triggers": [
+      "客户",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-127",
+    "module": "master",
+    "triggerText": "Current role cannot reveal customer PII",
+    "answer": "当前角色无权查看客户手机号或身份证号明文。",
+    "triggers": [
+      "客户",
+      "明文",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-128",
+    "module": "platform",
+    "triggerText": "Tenant is already suspended",
+    "answer": "租户已处于暂停状态。",
+    "triggers": [
+      "租户",
+      "暂停"
+    ]
+  },
+  {
+    "id": "guard-129",
+    "module": "platform",
+    "triggerText": "Tenant is not suspended",
+    "answer": "租户当前未暂停，无需恢复。",
+    "triggers": [
+      "租户",
+      "恢复"
+    ]
+  },
+  {
+    "id": "guard-13",
+    "module": "aftersales",
+    "triggerText": "Purchase order is not ready for receiving",
+    "answer": "配件采购单尚未审批通过，不能收货。",
+    "triggers": [
+      "采购",
+      "收货"
+    ]
+  },
+  {
+    "id": "guard-130",
+    "module": "platform",
+    "triggerText": "LIMITED_WRITE support access is not available in this demo",
+    "answer": "受限写入的技术支持授权本期尚未开放，只支持只读进入。",
+    "triggers": [
+      "技术支持",
+      "只读"
+    ]
+  },
+  {
+    "id": "guard-131",
+    "module": "platform",
+    "triggerText": "Only GROUP_ADMIN can manage support grants",
+    "answer": "只有集团管理员可以签发或撤销技术支持授权。",
+    "triggers": [
+      "技术支持",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-132",
+    "module": "sales",
+    "triggerText": "PDI must pass before delivery",
+    "answer": "车辆尚未通过 PDI 售前检查，无法交车。",
+    "triggers": [
+      "PDI",
+      "交车"
+    ]
+  },
+  {
+    "id": "guard-133",
+    "module": "sales",
     "triggerText": "Main contract and latest supplement must be signed before delivery",
     "answer": "主合同或最新补充协议未签署，无法交车。",
     "triggers": [
@@ -21,8 +395,8 @@
     ]
   },
   {
-    "id": "guard-11",
-    "module": "交车",
+    "id": "guard-134",
+    "module": "sales",
     "triggerText": "Receivable is not fully paid",
     "answer": "仍有应收未全部结清，不能交车。",
     "triggers": [
@@ -32,8 +406,8 @@
     ]
   },
   {
-    "id": "guard-12",
-    "module": "特批",
+    "id": "guard-135",
+    "module": "sales",
     "triggerText": "Finance approval document is required for FINANCE_BALANCE",
     "answer": "按揭订单缺少按揭批复文件。",
     "triggers": [
@@ -42,8 +416,19 @@
     ]
   },
   {
-    "id": "guard-13",
-    "module": "特批",
+    "id": "guard-136",
+    "module": "sales",
+    "triggerText": "Down payment and fees must be PAID before delivery",
+    "answer": "按揭订单的首付款和费用尚未全部结清，不能交车。",
+    "triggers": [
+      "按揭",
+      "首付",
+      "交车"
+    ]
+  },
+  {
+    "id": "guard-137",
+    "module": "sales",
     "triggerText": "SPECIAL_DELIVERY approval is required before delivery",
     "answer": "按揭尾款未结清或合格证未到店，需先完成特批放车审批。",
     "triggers": [
@@ -52,8 +437,8 @@
     ]
   },
   {
-    "id": "guard-14",
-    "module": "特批",
+    "id": "guard-138",
+    "module": "sales",
     "triggerText": "FINANCE_BALANCE approval is missing",
     "answer": "特批单未包含按揭尾款例外类型。",
     "triggers": [
@@ -62,8 +447,8 @@
     ]
   },
   {
-    "id": "guard-15",
-    "module": "特批",
+    "id": "guard-139",
+    "module": "sales",
     "triggerText": "CERT_DEFERRED approval is missing",
     "answer": "特批单未包含先交车后补证例外类型。",
     "triggers": [
@@ -72,18 +457,28 @@
     ]
   },
   {
-    "id": "guard-16",
-    "module": "销售",
+    "id": "guard-14",
+    "module": "aftersales",
+    "triggerText": "Only SETTLED or CLOSED work orders can request reversal",
+    "answer": "只有已结算或已关账的工单才能申请反结算。",
+    "triggers": [
+      "反结算",
+      "工单状态"
+    ]
+  },
+  {
+    "id": "guard-140",
+    "module": "sales",
     "triggerText": "Current role cannot create a sales order",
-    "answer": "当前角色不能创建销售订单。",
+    "answer": "当前角色不能创建销售订单，请由销售顾问或展厅经理操作。",
     "triggers": [
       "销售订单",
       "权限"
     ]
   },
   {
-    "id": "guard-17",
-    "module": "库存",
+    "id": "guard-141",
+    "module": "vehicle",
     "triggerText": "Vehicle is busy; please retry",
     "answer": "车辆正在被其他操作占用，请稍后重试。",
     "triggers": [
@@ -92,8 +487,28 @@
     ]
   },
   {
-    "id": "guard-18",
-    "module": "销售",
+    "id": "guard-142",
+    "module": "vehicle",
+    "triggerText": "Vehicle is not available for sale",
+    "answer": "车辆已被锁定或已交付，不能用于新订单。",
+    "triggers": [
+      "车辆",
+      "锁车"
+    ]
+  },
+  {
+    "id": "guard-143",
+    "module": "sales",
+    "triggerText": "Current role cannot sign a sales order",
+    "answer": "当前角色不能签署销售订单。",
+    "triggers": [
+      "签约",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-144",
+    "module": "sales",
     "triggerText": "Only DRAFT sales order can be signed",
     "answer": "只有草稿状态的订单才能发起签约。",
     "triggers": [
@@ -102,8 +517,28 @@
     ]
   },
   {
-    "id": "guard-19",
-    "module": "销售",
+    "id": "guard-145",
+    "module": "sales",
+    "triggerText": "Current role cannot change sales order price",
+    "answer": "当前角色不能调整销售订单价格。",
+    "triggers": [
+      "改价",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-146",
+    "module": "sales",
+    "triggerText": "New sale price must differ from the current price",
+    "answer": "新成交价与当前价格相同，无需改价。",
+    "triggers": [
+      "改价",
+      "成交价"
+    ]
+  },
+  {
+    "id": "guard-147",
+    "module": "sales",
     "triggerText": "Only PRE_ORDER sales order can allocate a vehicle",
     "answer": "只有期货订单才能配车。",
     "triggers": [
@@ -112,28 +547,58 @@
     ]
   },
   {
-    "id": "guard-2",
-    "module": "财务",
-    "triggerText": "Current role cannot close accounting period",
-    "answer": "当前角色不能关账，请由门店财务、集团财务主管或集团管理员操作。",
+    "id": "guard-148",
+    "module": "sales",
+    "triggerText": "Sales order already has a vehicle assigned",
+    "answer": "订单已经配过车辆，不能重复配车。",
     "triggers": [
-      "关账",
-      "财务"
+      "配车",
+      "订单"
     ]
   },
   {
-    "id": "guard-20",
-    "module": "交车",
+    "id": "guard-149",
+    "module": "sales",
+    "triggerText": "Current role cannot request cancellation",
+    "answer": "当前角色不能发起退订。",
+    "triggers": [
+      "退订",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-15",
+    "module": "aftersales",
+    "triggerText": "Customer self-pay receivable must be fully paid before reversal",
+    "answer": "客户自费应收未结清，不能发起反结算。",
+    "triggers": [
+      "反结算",
+      "应收"
+    ]
+  },
+  {
+    "id": "guard-150",
+    "module": "sales",
+    "triggerText": "penaltyCents cannot exceed paid amount",
+    "answer": "违约金不能超过客户已支付金额。",
+    "triggers": [
+      "退订",
+      "违约金"
+    ]
+  },
+  {
+    "id": "guard-151",
+    "module": "sales",
     "triggerText": "Current role cannot deliver a vehicle",
-    "answer": "当前角色没有交车权限。",
+    "answer": "当前角色没有交车权限，请由销售顾问、门店财务或集团管理员操作。",
     "triggers": [
       "交车",
       "权限"
     ]
   },
   {
-    "id": "guard-21",
-    "module": "交车",
+    "id": "guard-152",
+    "module": "sales",
     "triggerText": "Order has no vehicle assigned",
     "answer": "订单尚未配车，不能交车。",
     "triggers": [
@@ -142,8 +607,760 @@
     ]
   },
   {
+    "id": "guard-153",
+    "module": "sales",
+    "triggerText": "Order is not ready for delivery",
+    "answer": "订单当前状态不允许交车，请先完成签约、收款和审批。",
+    "triggers": [
+      "订单状态",
+      "交车"
+    ]
+  },
+  {
+    "id": "guard-154",
+    "module": "vehicle",
+    "triggerText": "Vehicle is locked because of transport damage",
+    "answer": "车辆因运输质损处于隔离状态，不能销售或调拨。",
+    "triggers": [
+      "质损",
+      "隔离"
+    ]
+  },
+  {
+    "id": "guard-155",
+    "module": "vehicle",
+    "triggerText": "Vehicle is not available for transfer",
+    "answer": "车辆当前状态不允许调拨，请确认车辆在库且未被锁定。",
+    "triggers": [
+      "调拨",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-156",
+    "module": "vehicle",
+    "triggerText": "Current role cannot create a vehicle purchase order",
+    "answer": "当前角色不能创建整车采购单，请由库管、门店总经理或集团管理员操作。",
+    "triggers": [
+      "采购",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-157",
+    "module": "vehicle",
+    "triggerText": "Current role cannot receive vehicle purchases",
+    "answer": "当前角色不能确认整车采购收货。",
+    "triggers": [
+      "采购",
+      "收货",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-158",
+    "module": "vehicle",
+    "triggerText": "Purchase order must be APPROVED before receiving",
+    "answer": "采购单尚未审批通过，不能收货入库。",
+    "triggers": [
+      "采购",
+      "收货"
+    ]
+  },
+  {
+    "id": "guard-159",
+    "module": "vehicle",
+    "triggerText": "Current role cannot update PDI",
+    "answer": "当前角色不能登记 PDI 结果。",
+    "triggers": [
+      "PDI",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-16",
+    "module": "aftersales",
+    "triggerText": "A reversal request is already pending",
+    "answer": "该工单已有待处理的反结算申请，请勿重复提交。",
+    "triggers": [
+      "反结算",
+      "重复"
+    ]
+  },
+  {
+    "id": "guard-160",
+    "module": "vehicle",
+    "triggerText": "Current role cannot update vehicle damage status",
+    "answer": "当前角色不能变更车辆质损状态。",
+    "triggers": [
+      "质损",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-161",
+    "module": "vehicle",
+    "triggerText": "Only DAMAGED_LOCKED vehicle can be marked REPAIRED",
+    "answer": "只有质损隔离中的车辆才能登记修复解禁。",
+    "triggers": [
+      "质损",
+      "修复"
+    ]
+  },
+  {
+    "id": "guard-162",
+    "module": "vehicle",
+    "triggerText": "Current role cannot update certificate",
+    "answer": "当前角色不能登记合格证状态。",
+    "triggers": [
+      "合格证",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-163",
+    "module": "vehicle",
+    "triggerText": "Certificate must be IN_STORE or REDEEMED before handover",
+    "answer": "合格证在店或已赎回后才能登记移交给车主。",
+    "triggers": [
+      "合格证",
+      "移交"
+    ]
+  },
+  {
+    "id": "guard-164",
+    "module": "vehicle",
+    "triggerText": "Current role cannot perform vehicle stocktake",
+    "answer": "当前角色不能执行整车盘点。",
+    "triggers": [
+      "盘点",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-165",
+    "module": "vehicle",
+    "triggerText": "Current role cannot create vehicle transfers",
+    "answer": "当前角色不能创建整车调拨单。",
+    "triggers": [
+      "调拨",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-17",
+    "module": "aftersales",
+    "triggerText": "Discount exceeds subtotal",
+    "answer": "折让金额不能超过可折让金额。",
+    "triggers": [
+      "折让",
+      "金额"
+    ]
+  },
+  {
+    "id": "guard-18",
+    "module": "aftersales",
+    "triggerText": "Appointment is not CONFIRMED",
+    "answer": "只有已确认的预约才能改约、到店、取消或转接车。",
+    "triggers": [
+      "预约",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-19",
+    "module": "aftersales",
+    "triggerText": "Current role cannot create a work order",
+    "answer": "当前角色不能创建售后工单。",
+    "triggers": [
+      "工单",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-2",
+    "module": "aftersales",
+    "triggerText": "Parts can only be issued for DISPATCHED or IN_REPAIR work orders",
+    "answer": "只有已派工或维修中的工单才能领料。",
+    "triggers": [
+      "领料",
+      "工单状态"
+    ]
+  },
+  {
+    "id": "guard-20",
+    "module": "aftersales",
+    "triggerText": "Work order must be ESTIMATED before dispatch",
+    "answer": "工单需先提交报价进入已估价状态才能派工。",
+    "triggers": [
+      "派工",
+      "报价"
+    ]
+  },
+  {
+    "id": "guard-21",
+    "module": "aftersales",
+    "triggerText": "Please complete the after-sales authorization e-sign first",
+    "answer": "主委托书尚未签署，不能派工或领料。",
+    "triggers": [
+      "委托书",
+      "派工"
+    ]
+  },
+  {
+    "id": "guard-22",
+    "module": "aftersales",
+    "triggerText": "Work order must be IN_REPAIR before QC",
+    "answer": "只有维修中的工单才能提交质检。",
+    "triggers": [
+      "质检",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-23",
+    "module": "aftersales",
+    "triggerText": "All labor lines must be completed before QC",
+    "answer": "仍有工时项目未完工，不能提交质检。",
+    "triggers": [
+      "质检",
+      "完工"
+    ]
+  },
+  {
+    "id": "guard-24",
+    "module": "aftersales",
+    "triggerText": "Pending addenda must be confirmed before QC",
+    "answer": "还有待客户确认的增项，确认后才能质检。",
+    "triggers": [
+      "增项",
+      "质检"
+    ]
+  },
+  {
+    "id": "guard-25",
+    "module": "aftersales",
+    "triggerText": "QC inspector cannot be the same person as the technician",
+    "answer": "质检员不能与维修技师是同一人。",
+    "triggers": [
+      "质检",
+      "角色"
+    ]
+  },
+  {
+    "id": "guard-26",
+    "module": "aftersales",
+    "triggerText": "Work order must be QC_PASSED before settlement",
+    "answer": "工单质检通过后才能拆单结算。",
+    "triggers": [
+      "结算",
+      "质检"
+    ]
+  },
+  {
+    "id": "guard-27",
+    "module": "aftersales",
+    "triggerText": "Discount approval must be approved before settlement",
+    "answer": "折让审批尚未通过，不能结算。",
+    "triggers": [
+      "折让",
+      "结算"
+    ]
+  },
+  {
+    "id": "guard-28",
+    "module": "aftersales",
+    "triggerText": "Work order must be SETTLED before release",
+    "answer": "工单完成结算后才能放行离厂。",
+    "triggers": [
+      "放行",
+      "结算"
+    ]
+  },
+  {
+    "id": "guard-29",
+    "module": "aftersales",
+    "triggerText": "Insurance loss assessment / warranty claim document is required before release",
+    "answer": "索赔或保险工单需先上传定损/索赔凭证才能放行。",
+    "triggers": [
+      "索赔",
+      "放行"
+    ]
+  },
+  {
     "id": "guard-3",
-    "module": "财务",
+    "module": "aftersales",
+    "triggerText": "Addendum parts require customer confirmation before issue",
+    "answer": "增项配件尚未经客户确认，不能发料。",
+    "triggers": [
+      "增项",
+      "客户确认"
+    ]
+  },
+  {
+    "id": "guard-30",
+    "module": "aftersales",
+    "triggerText": "Settled or closed work orders are read-only; use the reversal process (not implemented yet)",
+    "answer": "已结算或已关账的工单为只读，如需修改请走反结算。",
+    "triggers": [
+      "反结算",
+      "工单状态"
+    ]
+  },
+  {
+    "id": "guard-31",
+    "module": "vehicle",
+    "triggerText": "Only the from-store can ship this transfer",
+    "answer": "只有调出方门店可以发车。",
+    "triggers": [
+      "调拨",
+      "门店"
+    ]
+  },
+  {
+    "id": "guard-32",
+    "module": "vehicle",
+    "triggerText": "Transfer order must be APPROVED before shipping",
+    "answer": "整车调拨单审批通过后才能发车。",
+    "triggers": [
+      "调拨",
+      "发车"
+    ]
+  },
+  {
+    "id": "guard-33",
+    "module": "vehicle",
+    "triggerText": "Only the to-store can receive this transfer",
+    "answer": "只有调入方门店可以收货。",
+    "triggers": [
+      "调拨",
+      "门店"
+    ]
+  },
+  {
+    "id": "guard-34",
+    "module": "vehicle",
+    "triggerText": "Transfer order must be SHIPPED before receiving",
+    "answer": "调出方尚未发车，调入方不能收货。",
+    "triggers": [
+      "调拨",
+      "收货"
+    ]
+  },
+  {
+    "id": "guard-35",
+    "module": "aftersales",
+    "triggerText": "Only DRAFT or APPROVED transfer can be cancelled",
+    "answer": "只有草稿或已审批的调拨单才能取消。",
+    "triggers": [
+      "调拨",
+      "取消"
+    ]
+  },
+  {
+    "id": "guard-36",
+    "module": "analytics",
+    "triggerText": "Current role cannot view order analytics",
+    "answer": "当前角色不能查看订单分析。",
+    "triggers": [
+      "经营分析",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-37",
+    "module": "analytics",
+    "triggerText": "Current role cannot view CRM analytics",
+    "answer": "当前角色不能查看 CRM 分析。",
+    "triggers": [
+      "经营分析",
+      "CRM",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-38",
+    "module": "analytics",
+    "triggerText": "Current role cannot view inventory analytics",
+    "answer": "当前角色不能查看库存分析。",
+    "triggers": [
+      "经营分析",
+      "库存",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-39",
+    "module": "analytics",
+    "triggerText": "Current role cannot view finance analytics",
+    "answer": "当前角色不能查看财务分析。",
+    "triggers": [
+      "财务分析",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-4",
+    "module": "aftersales",
+    "triggerText": "Issue quantity exceeds requested quantity",
+    "answer": "发料数量超过工单申请数量。",
+    "triggers": [
+      "领料",
+      "数量"
+    ]
+  },
+  {
+    "id": "guard-40",
+    "module": "analytics",
+    "triggerText": "Current role cannot export analytics",
+    "answer": "当前角色不能导出分析 CSV。",
+    "triggers": [
+      "导出",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-41",
+    "module": "analytics",
+    "triggerText": "Current role cannot view aftersales analytics",
+    "answer": "当前角色不能查看售后分析。",
+    "triggers": [
+      "经营分析",
+      "售后",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-42",
+    "module": "analytics",
+    "triggerText": "period must use YYYY-MM",
+    "answer": "账期格式必须为“年-月”。",
+    "triggers": [
+      "账期",
+      "格式"
+    ]
+  },
+  {
+    "id": "guard-43",
+    "module": "analytics",
+    "triggerText": "Analytics date range must not exceed 12 months",
+    "answer": "分析查询的日期范围不能超过 12 个月。",
+    "triggers": [
+      "查询",
+      "时间范围"
+    ]
+  },
+  {
+    "id": "guard-44",
+    "module": "analytics",
+    "triggerText": "timeCaliber must be DELIVERY or ORDER",
+    "answer": "统计口径只能是交车确认口径或下单口径。",
+    "triggers": [
+      "统计口径"
+    ]
+  },
+  {
+    "id": "guard-45",
+    "module": "analytics",
+    "triggerText": "marginCaliber must be SNAPSHOT or DYNAMIC",
+    "answer": "毛利口径只能是交车账期快照毛利或动态累计毛利。",
+    "triggers": [
+      "毛利口径"
+    ]
+  },
+  {
+    "id": "guard-46",
+    "module": "approval",
+    "triggerText": "At least one exception type is required",
+    "answer": "申请特批放车时至少要勾选一个例外类型。",
+    "triggers": [
+      "特批",
+      "例外类型"
+    ]
+  },
+  {
+    "id": "guard-47",
+    "module": "approval",
+    "triggerText": "Approval instance is not pending",
+    "answer": "该审批已结束或已处理，不能重复操作。",
+    "triggers": [
+      "审批",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-48",
+    "module": "approval",
+    "triggerText": "Approval task is assigned to another user",
+    "answer": "该审批任务已分配给其他审批人。",
+    "triggers": [
+      "审批",
+      "待办"
+    ]
+  },
+  {
+    "id": "guard-49",
+    "module": "approval",
+    "triggerText": "Only the applicant can withdraw this approval",
+    "answer": "只有申请人本人可以撤回审批。",
+    "triggers": [
+      "审批",
+      "撤回"
+    ]
+  },
+  {
+    "id": "guard-5",
+    "module": "aftersales",
+    "triggerText": "Stock is frozen for stocktake",
+    "answer": "库存正在盘点冻结中，暂不能领料或调拨。",
+    "triggers": [
+      "盘点",
+      "冻结"
+    ]
+  },
+  {
+    "id": "guard-50",
+    "module": "approval",
+    "triggerText": "Approval has already started and cannot be withdrawn",
+    "answer": "审批已开始流转，不能再撤回。",
+    "triggers": [
+      "审批",
+      "撤回"
+    ]
+  },
+  {
+    "id": "guard-51",
+    "module": "crm",
+    "triggerText": "channelCode already exists",
+    "answer": "渠道编码已存在，请更换编码。",
+    "triggers": [
+      "渠道",
+      "重复"
+    ]
+  },
+  {
+    "id": "guard-52",
+    "module": "crm",
+    "triggerText": "Current role cannot create campaigns",
+    "answer": "当前角色不能创建市场活动。",
+    "triggers": [
+      "活动",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-53",
+    "module": "crm",
+    "triggerText": "campaignCode already exists",
+    "answer": "活动编码已存在，请更换编码。",
+    "triggers": [
+      "活动",
+      "重复"
+    ]
+  },
+  {
+    "id": "guard-54",
+    "module": "crm",
+    "triggerText": "Sales consultant can only view own leads",
+    "answer": "销售顾问只能查看本人名下的线索。",
+    "triggers": [
+      "线索",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-55",
+    "module": "crm",
+    "triggerText": "Current role cannot create leads",
+    "answer": "当前角色不能创建 CRM 线索。",
+    "triggers": [
+      "线索",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-56",
+    "module": "crm",
+    "triggerText": "Only managers can assign leads to another user",
+    "answer": "只有管理者可以分配线索负责人。",
+    "triggers": [
+      "线索",
+      "分配"
+    ]
+  },
+  {
+    "id": "guard-57",
+    "module": "crm",
+    "triggerText": "Closed leads cannot be edited",
+    "answer": "已成交或已战败的线索不能再编辑。",
+    "triggers": [
+      "线索",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-58",
+    "module": "crm",
+    "triggerText": "Leads become ORDERED only when a sales order is created",
+    "answer": "线索只有通过转销售订单后才能变为已成交。",
+    "triggers": [
+      "线索",
+      "成交"
+    ]
+  },
+  {
+    "id": "guard-59",
+    "module": "crm",
+    "triggerText": "Invalid lead status transition",
+    "answer": "线索状态流转不符合规则，请按新建、跟进、试驾、成交或战败顺序操作。",
+    "triggers": [
+      "线索",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-6",
+    "module": "aftersales",
+    "triggerText": "Insufficient FIFO batch quantity: no negative stock allowed",
+    "answer": "先进先出批次可用数量不足，不能产生负库存。",
+    "triggers": [
+      "FIFO",
+      "库存"
+    ]
+  },
+  {
+    "id": "guard-60",
+    "module": "crm",
+    "triggerText": "Closed leads cannot receive follow-ups",
+    "answer": "已关闭线索不能再登记跟进。",
+    "triggers": [
+      "线索",
+      "跟进"
+    ]
+  },
+  {
+    "id": "guard-61",
+    "module": "crm",
+    "triggerText": "Only GROUP_ADMIN can manage channels",
+    "answer": "只有集团管理员可以维护渠道。",
+    "triggers": [
+      "渠道",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-62",
+    "module": "crm",
+    "triggerText": "Task is already closed",
+    "answer": "该关怀任务已完成或已跳过，不能重复操作。",
+    "triggers": [
+      "关怀",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-63",
+    "module": "crm",
+    "triggerText": "Task already has an active appointment",
+    "answer": "该关怀任务已存在有效预约，不能重复创建。",
+    "triggers": [
+      "关怀",
+      "预约"
+    ]
+  },
+  {
+    "id": "guard-64",
+    "module": "crm",
+    "triggerText": "apptTime must not be in the past",
+    "answer": "预约时间不能早于当前时间。",
+    "triggers": [
+      "预约",
+      "时间"
+    ]
+  },
+  {
+    "id": "guard-65",
+    "module": "crm",
+    "triggerText": "Only CONFIRMED appointments can be rescheduled",
+    "answer": "只有已确认的预约才能改约。",
+    "triggers": [
+      "预约",
+      "改约"
+    ]
+  },
+  {
+    "id": "guard-66",
+    "module": "crm",
+    "triggerText": "Only CONFIRMED appointments can be cancelled",
+    "answer": "只有已确认的预约才能取消。",
+    "triggers": [
+      "预约",
+      "取消"
+    ]
+  },
+  {
+    "id": "guard-67",
+    "module": "crm",
+    "triggerText": "Only CONFIRMED appointments can be marked arrived",
+    "answer": "只有已确认的预约才能标记到店。",
+    "triggers": [
+      "预约",
+      "到店"
+    ]
+  },
+  {
+    "id": "guard-68",
+    "module": "crm",
+    "triggerText": "Only CONFIRMED appointments can be marked no-show",
+    "answer": "只有已确认的预约才能标记未到店。",
+    "triggers": [
+      "预约",
+      "未到店"
+    ]
+  },
+  {
+    "id": "guard-69",
+    "module": "aftersales",
+    "triggerText": "Purchase return exceeds unpaid payable balance",
+    "answer": "采购退货金额超过应付未付余额。",
+    "triggers": [
+      "退货",
+      "应付"
+    ]
+  },
+  {
+    "id": "guard-7",
+    "module": "aftersales",
+    "triggerText": "Current role cannot return parts",
+    "answer": "当前角色不能退料。",
+    "triggers": [
+      "退料",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-70",
+    "module": "sales",
+    "triggerText": "Received amount exceeds the new sale price",
+    "answer": "已收金额超过新成交价，不能把价格改到已收金额以下。",
+    "triggers": [
+      "改价",
+      "已收"
+    ]
+  },
+  {
+    "id": "guard-71",
+    "module": "finance",
+    "triggerText": "Current role cannot close accounting period",
+    "answer": "当前角色不能关账，请由门店财务、集团财务主管或集团管理员操作。",
+    "triggers": [
+      "关账",
+      "财务"
+    ]
+  },
+  {
+    "id": "guard-72",
+    "module": "finance",
     "triggerText": "Cannot close period with pending cashier confirmations",
     "answer": "当月还有待出纳确认的收款，不能关账。",
     "triggers": [
@@ -153,8 +1370,8 @@
     ]
   },
   {
-    "id": "guard-4",
-    "module": "财务",
+    "id": "guard-73",
+    "module": "finance",
     "triggerText": "Cannot close period with OPEN reconciliation differences",
     "answer": "当月还有未处理的对账差异，不能关账。",
     "triggers": [
@@ -164,8 +1381,8 @@
     ]
   },
   {
-    "id": "guard-5",
-    "module": "财务",
+    "id": "guard-74",
+    "module": "finance",
     "triggerText": "Current role cannot reopen accounting period",
     "answer": "当前角色不能发起反关账，请由集团财务主管或集团管理员操作。",
     "triggers": [
@@ -175,18 +1392,18 @@
     ]
   },
   {
-    "id": "guard-6",
-    "module": "权限",
+    "id": "guard-75",
+    "module": "iam",
     "triggerText": "Store is outside the current user's data scope",
-    "answer": "当前门店不在你的数据范围内。",
+    "answer": "当前门店不在你的数据范围内，请切换到有权限的门店。",
     "triggers": [
       "门店",
       "数据范围"
     ]
   },
   {
-    "id": "guard-7",
-    "module": "财务",
+    "id": "guard-76",
+    "module": "finance",
     "triggerText": "Reopen reason is required",
     "answer": "发起反关账必须填写原因。",
     "triggers": [
@@ -195,8 +1412,8 @@
     ]
   },
   {
-    "id": "guard-8",
-    "module": "财务",
+    "id": "guard-77",
+    "module": "finance",
     "triggerText": "Only CLOSED period can be reopened",
     "answer": "只有已关账的账期才能发起反关账。",
     "triggers": [
@@ -205,13 +1422,244 @@
     ]
   },
   {
-    "id": "guard-9",
-    "module": "交车",
-    "triggerText": "PDI must pass before delivery",
-    "answer": "车辆尚未通过 PDI 售前检查，无法交车。",
+    "id": "guard-78",
+    "module": "finance",
+    "triggerText": "An ISSUED invoice already exists for this business document",
+    "answer": "该业务单据已开具过有效发票，不能重复开票。",
     "triggers": [
-      "PDI",
-      "交车"
+      "发票",
+      "重复"
+    ]
+  },
+  {
+    "id": "guard-79",
+    "module": "finance",
+    "triggerText": "Red-flush reason is required",
+    "answer": "红冲发票必须填写原因。",
+    "triggers": [
+      "发票",
+      "红冲"
+    ]
+  },
+  {
+    "id": "guard-8",
+    "module": "aftersales",
+    "triggerText": "Parts can only be returned before settlement",
+    "answer": "工单结算后不能再退料，需走反结算流程。",
+    "triggers": [
+      "退料",
+      "结算"
+    ]
+  },
+  {
+    "id": "guard-80",
+    "module": "finance",
+    "triggerText": "Only an ISSUED output invoice can be red-flushed",
+    "answer": "只有已开具的销项发票才能红冲。",
+    "triggers": [
+      "发票",
+      "红冲"
+    ]
+  },
+  {
+    "id": "guard-81",
+    "module": "finance",
+    "triggerText": "Void reason is required",
+    "answer": "作废发票必须填写原因。",
+    "triggers": [
+      "发票",
+      "作废"
+    ]
+  },
+  {
+    "id": "guard-82",
+    "module": "finance",
+    "triggerText": "Only an ISSUED output invoice can be voided",
+    "answer": "只有已开具的销项发票才能作废。",
+    "triggers": [
+      "发票",
+      "作废"
+    ]
+  },
+  {
+    "id": "guard-83",
+    "module": "finance",
+    "triggerText": "Only a RED_DASHED or VOIDED invoice can be reissued",
+    "answer": "只有已红冲或已作废的发票才能重开。",
+    "triggers": [
+      "发票",
+      "重开"
+    ]
+  },
+  {
+    "id": "guard-84",
+    "module": "finance",
+    "triggerText": "Invoice number already exists",
+    "answer": "发票号码已存在，请核对进项发票信息。",
+    "triggers": [
+      "发票",
+      "重复"
+    ]
+  },
+  {
+    "id": "guard-85",
+    "module": "finance",
+    "triggerText": "Current role cannot manage invoices",
+    "answer": "当前角色不能管理发票。",
+    "triggers": [
+      "发票",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-86",
+    "module": "finance",
+    "triggerText": "Current role cannot record payable payments",
+    "answer": "当前角色不能登记应付付款。",
+    "triggers": [
+      "应付",
+      "付款",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-87",
+    "module": "finance",
+    "triggerText": "Payable is not open for payment",
+    "answer": "应付单当前状态不允许付款。",
+    "triggers": [
+      "应付",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-88",
+    "module": "finance",
+    "triggerText": "Payment amount exceeds outstanding payable",
+    "answer": "付款金额超过应付未付余额。",
+    "triggers": [
+      "应付",
+      "付款"
+    ]
+  },
+  {
+    "id": "guard-89",
+    "module": "finance",
+    "triggerText": "Current role cannot create a transfer payment",
+    "answer": "当前角色不能提交线下转账收款单。",
+    "triggers": [
+      "收款",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-9",
+    "module": "iam",
+    "triggerText": "Store is not authorized for this part brand",
+    "answer": "当前门店未获得该配件品牌授权。",
+    "triggers": [
+      "品牌授权",
+      "配件"
+    ]
+  },
+  {
+    "id": "guard-90",
+    "module": "finance",
+    "triggerText": "Transfer amount exceeds outstanding receivable",
+    "answer": "本次转账金额超过应收未收金额。",
+    "triggers": [
+      "收款",
+      "金额"
+    ]
+  },
+  {
+    "id": "guard-91",
+    "module": "finance",
+    "triggerText": "Payment order is not waiting for cashier confirmation",
+    "answer": "该收款单已确认或已驳回，不能重复确认。",
+    "triggers": [
+      "出纳复核",
+      "状态"
+    ]
+  },
+  {
+    "id": "guard-92",
+    "module": "finance",
+    "triggerText": "Current role cannot review cashier payments",
+    "answer": "当前角色不能复核收款，请由门店财务或集团管理员操作。",
+    "triggers": [
+      "出纳复核",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-93",
+    "module": "finance",
+    "triggerText": "Current role cannot run reconciliation",
+    "answer": "当前角色不能执行日终对账。",
+    "triggers": [
+      "对账",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-94",
+    "module": "finance",
+    "triggerText": "Current role cannot resolve reconciliation diffs",
+    "answer": "当前角色不能处理对账差异。",
+    "triggers": [
+      "对账差异",
+      "权限"
+    ]
+  },
+  {
+    "id": "guard-95",
+    "module": "finance",
+    "triggerText": "Only CHANNEL_ONLY long payment can be supplemented",
+    "answer": "只有渠道有、本地无的长款差异才能补单。",
+    "triggers": [
+      "对账",
+      "补单"
+    ]
+  },
+  {
+    "id": "guard-96",
+    "module": "finance",
+    "triggerText": "Refund order must be APPROVED before disbursement",
+    "answer": "退款单审批通过后才能放款。",
+    "triggers": [
+      "退款",
+      "放款"
+    ]
+  },
+  {
+    "id": "guard-97",
+    "module": "finance",
+    "triggerText": "Refund amount exceeds received amount",
+    "answer": "退款金额超过已收金额。",
+    "triggers": [
+      "退款",
+      "金额"
+    ]
+  },
+  {
+    "id": "guard-98",
+    "module": "finance",
+    "triggerText": "Refund order is not waiting for review",
+    "answer": "退款单当前状态不在待复核。",
+    "triggers": [
+      "退款",
+      "复核"
+    ]
+  },
+  {
+    "id": "guard-99",
+    "module": "finance",
+    "triggerText": "This refund requires approval workflow",
+    "answer": "该退款需先走审批流程，审批通过后再复核放款。",
+    "triggers": [
+      "退款",
+      "审批"
     ]
   }
 ]
