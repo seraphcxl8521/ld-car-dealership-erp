@@ -54,13 +54,29 @@ flowchart TD
 
 | 知识源 | 抽取内容 | 清洗与脱敏规则 | 优先级 |
 | --- | --- | --- | --- |
-| `docs/help/*.md` | 面向 4S 店一线岗位的操作手册（新车开单到交车、特批审批、采购入库/调拨、售后接车工单与领料、财务收款/对账/关账、账号权限与门店切换） | 保留步骤、角色前提与常见排查 | 最高（首选回答依据） |
-| `docs/product-specs/*.md` + `GLOSSARY.md` | 业务规则、统计口径、术语定义与各模块 `Non-goals / 不负责` 清单 | 自动剥离内部表名、SQL、字段名与内部实现细节 | 次高（规则与不支持项兜底） |
+| `docs/help/*.md` | 面向 4S 店一线岗位的操作手册，**必须覆盖租户后台全部业务模块**：销售与交车、特批、整车采购/调拨/盘点、售后工单与配件、财务收付/对账/关账/发票/应付/退款、账号权限与门店切换、客户主档与目录限价、CRM 线索/关怀/预约/渠道 ROI、经营与财务分析、HR 组织/考勤/绩效、审批中心、操作审计与 VIN 追溯、平台运营（租户/套餐/技术支持授权）、帮助助手自身 | 保留步骤、角色前提与常见排查；正文以简体中文为主 | 最高（首选回答依据） |
+| `docs/product-specs/*.md` + `GLOSSARY.md` | 仅收录 `Approved` 产品规格的业务规则、统计口径、术语定义与各模块不支持边界；剔除 `Draft` 占位与“二期规划/尚未实现”内容 | 自动剥离内部表名、SQL、字段名与内部实现细节；正文以简体中文为主 | 次高（规则与不支持项兜底） |
 | `frontend-admin/src/` | 静态解析路由路径、页面标题、菜单分组与所需角色/权限码 | 生成结构化 `routes.json`，不携带任何源码正文 | 结构化事实索引 |
 | 后端守卫与错误码元数据 | 交车守卫、关账守卫、审批触发类型等关键业务阻断原因清单 | 转换为面向用户的业务原因与解决路径，不含类名/堆栈 | 排错事实索引 |
 
+#### 3.2.1 知识源完整性与发布更新约束（强制）
+
+**范围要求**：知识库必须完整覆盖 ERP 租户后台全部业务模块和全部已批准产品规格，不允许只覆盖少数高频场景。新增业务模块、页面路由、产品规格或关键业务拦截时，必须在同一次改动中补齐对应帮助手册或规则映射，否则不得发布。
+
+**每次发布强制重建**：
+
+1. `make build-knowledge` 是知识包唯一生成入口；`make verify`、`make demo-up`、`make docker-build`、`deploy/docker/backend.Dockerfile` 均必须在编译前执行该脚本，禁止复用上一次构建的旧产物。
+2. 构建脚本内置覆盖门禁，任一不满足即退出失败并阻断发布：
+   - 必选帮助手册清单（当前 15 篇）缺一不可；
+   - 每个业务模块至少有一篇帮助手册覆盖；
+   - 租户后台每条静态路由必须进入 `routes.json`，且不得混入平台端路由或出现重复路径；
+   - `Approved` 规格、术语表和拦截规则必须非空；
+   - 每条租户路由必须显式声明可见角色，禁止用空角色表示“所有人可见”。
+3. 构建脚本内置语言门禁：知识库公开内容（章节标题、正文、术语解释、不支持项、拦截说明）默认使用简体中文；仅保留业务必需的缩写与专有名称（如 PDI、VIN、FIFO、CRM、ERP、SKU、SPU、4S、ROI、HR、CSV、OSS 等），其余英文一律替换或移除，校验不通过即构建失败。
+4. 每次发布后核对 `manifest.json` 的 `helpDocCount`、`specDocCount`、`routeCount`、`glossaryCount`、`unsupportedCount`、`guardCount` 与源码事实一致；连续两次构建的 `manifest.json` 哈希必须一致。
+
 - **打包与发布路径**：
-  1. 构建脚本将产物（`manifest.json`、分块 Markdown、`routes.json`、`glossary.json`、`unsupported.json`）输出至 `backend/erp-assistant/src/main/resources/knowledge-bundle/`，随 `mvn package` 打包进 `app.jar`；
+  1. 构建脚本将产物（`manifest.json`、分块 Markdown、`routes.json`、`glossary.json`、`unsupported.json`、`guards.json`）输出至 `backend/erp-assistant/src/main/resources/knowledge-bundle/`，随 `mvn package` 打包进 `app.jar`；
   2. `deploy/docker/backend.Dockerfile` 同步演进为在构建阶段生成或复制已生成的知识包（通过 `Makefile` 统一 `build-knowledge` 目标，确保本地 `demo-up`、CI 测试与生产镜像行为一致）；
   3. 预留可选外部目录覆盖配置 `erp.ai.knowledge-dir`（默认空，使用 classpath 内置包），支持后续热更新帮助文案而无需重建镜像。
 
@@ -109,5 +125,6 @@ flowchart TD
   - **架构守卫测试**：`ModuleBoundaryArchitectureTest` 验证 `erp-assistant` 仅依赖 `erp-common` / `erp-infra`，且无任何业务模块依赖 `erp-assistant`；`DataTableRegistry` 启动校验通过。
   - **多租户与本人隔离测试**：验证租户 A 不可读写租户 B 的 `AssistantSession`；同租户内用户 A 不可读取或删除用户 B 的会话记录。
   - **知识包脱敏与构建确定性测试**：验证 `KnowledgeBundle` 构建产物不含内部 SQL/密钥/源码正文，且连续两次构建 `manifest.json` 哈希一致。
+  - **知识覆盖与语言门禁**：验证 15 篇必选手册、全部业务模块、全部租户路由均有覆盖，`Draft` 规格和“二期规划”内容不进入知识包，公开内容不出现非必要英文；门禁失败时构建必须非零退出。
   - **权限裁剪与降级测试**：验证销售顾问提问财务关账/特批审批时，不会返回其无权限的路由链接；验证无 API Key 及 Mock LLM 超时时，接口稳定返回离线知识检索降级结果且 E2E 通过。
   - **限流与输入校验测试**：验证超长输入（>1000 字）返回 400、超频提问返回 429 与 `Retry-After`。

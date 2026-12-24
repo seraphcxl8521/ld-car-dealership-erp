@@ -344,6 +344,7 @@ public class AssistantChatService {
         prompt.append("3. 当前用户无权访问的入口只说明流程与应联系岗位，不要输出该入口的跳转信息。\n");
         prompt.append("4. 遇到系统不支持清单中的能力，明确说明系统边界和现有替代路径。\n");
         prompt.append("5. 回答简洁，优先步骤与排查；不确定时明确说“当前帮助文档暂未覆盖或系统暂不支持”。\n");
+        prompt.append("6. 默认使用简体中文回答，只有业务必需的缩写或专有名称保留英文（如 PDI、VIN、FIFO、CRM、ERP、SKU、ROI）。\n");
         prompt.append(PRIVACY_HINT).append(" 用户消息中如出现手机号、身份证号等敏感信息，不要复述。\n\n");
         prompt.append("当前页面路径：").append(currentPath == null ? "未知" : currentPath).append('\n');
         prompt.append("当前用户角色：").append(String.join(", ", current.roleCodes())).append('\n');
@@ -497,7 +498,7 @@ public class AssistantChatService {
                                 "type", "object",
                                 "properties", Map.of(
                                         "query", Map.of("type", "string", "description", "用户问题关键词"),
-                                        "module", Map.of("type", "string", "description", "可选模块：sales/vehicle/finance/aftersales/iam/hr")
+                                        "module", Map.of("type", "string", "description", "可选模块：sales/vehicle/finance/aftersales/iam/master/crm/analytics/hr/approval/audit/platform/assistant")
                                 ),
                                 "required", List.of("query")
                         )
@@ -640,7 +641,15 @@ public class AssistantChatService {
         }
         String trimmed = path.startsWith("/") ? path.substring(1) : path;
         int slash = trimmed.indexOf('/');
-        return slash < 0 ? trimmed : trimmed.substring(0, slash);
+        String first = slash < 0 ? trimmed : trimmed.substring(0, slash);
+        return switch (first) {
+            case "vehicles", "vehicle", "purchases" -> "vehicle";
+            case "sales-orders", "delivery" -> "sales";
+            case "approvals" -> "approval";
+            case "system" -> "audit";
+            case "support-grants" -> "platform";
+            default -> first;
+        };
     }
 
     private AiAssistantMessage persistAssistantMessage(TenantContext.CurrentUser current, long sessionId,

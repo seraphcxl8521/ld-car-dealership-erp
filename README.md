@@ -12,9 +12,9 @@
 make demo-up            # 启动 H2 Demo 后端（8080）与前端（5173）
 make demo-reset         # 删除本地 H2 Demo 数据，下次启动重新初始化
 make demo-verify        # 重置 H2 并串行执行 5 个演示故事，生成截图与 HTML 演示页
-make verify             # 后端测试 + 前端 typecheck/build
+make verify             # 重建知识包 + 后端测试 + 前端 typecheck/build
 make verify-e2e         # Playwright 主流程（使用本机 Chrome）
-make build-knowledge    # 重新生成帮助助手 KnowledgeBundle
+make build-knowledge    # 重新生成帮助助手 KnowledgeBundle（含覆盖与中文门禁）
 make generate-db-init   # 重新生成 demo 单文件初始化 SQL
 make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 ```
@@ -23,15 +23,18 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 帮助助手默认在未配置外部模型时使用离线知识检索；需要在线 AI 回答时，设置部署级 `ERP_AI_ENABLED`、`ERP_AI_BASE_URL`、`ERP_AI_API_KEY`、`ERP_AI_MODEL`（OpenAI 兼容 API，详见 [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)）。
 
+`make build-knowledge` 的校验失败会直接中止构建：缺任一必选操作手册、业务模块、租户路由，或知识内容出现非必要英文时，`make verify`、`make demo-up`、`make docker-build` 都不会通过。
+
 ## 当前实现范围
 
 - **后端 Demo**：15 个 Maven 模块（`erp-common`、`erp-infra`、`erp-approval`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-crm`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-analytics`、`erp-hr`、`erp-assistant`、`erp-bootstrap`）；完整目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 - **ERP 帮助助手**：`erp-assistant` 提供 L0 只读使用问答（操作指引、字段与规则口径、拦截排查）；构建期由 `docs/help/` 手册、产品规格、`GLOSSARY.md`、前端路由与后端守卫生成确定性 `KnowledgeBundle`，运行时基于知识包检索并通过 OpenAI 兼容接口流式回答；PC 端右下角提供“ERP 帮助助手”抽屉，支持多轮问答、权限感知站内跳转、会话历史与点踩反馈；未配置 `ERP_AI_API_KEY` 或外部模型故障时自动降级为离线检索。
+- **帮助知识库**：`docs/help/` 当前 15 篇操作手册覆盖租户后台全部业务模块——销售交车、特批、整车采购/调拨/盘点、售后与配件、财务收付/对账/关账/发票/应付/退款、权限、客户主档与目录限价、CRM、经营与财务分析、HR、审批中心、审计与 VIN 追溯、平台运营、帮助助手自身；产品规格只收录 `Approved` 且剔除“二期规划/尚未实现”内容；公开知识内容默认简体中文，只保留业务必需缩写。构建产物当前为 234 个知识切片、32 条租户路由、53 条术语、28 条不支持项、165 条拦截规则。
 - **平台运营**：`/platform/login`（Demo 账号 `platform-admin`）支持租户开通（初始化首店、11 个内置角色、集团管理员）、套餐与配额、暂停/恢复、限时技术支持授权与只读代登（`IMPERSONATED` 审计）；租户端 `/support-grants` 由 `GROUP_ADMIN` 签发/撤销授权。
 - **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车确认、售后工单、配件库存、配件调拨、配件盘点、配件采购、应付管理、发票管理、账期管理、退款复核、日终对账、审批中心、CRM 线索、CRM 关怀任务、CRM 预约、CRM 渠道 ROI、经营分析、财务分析、部门与员工、考勤与同步、绩效考核、平台运营页面与 ERP 帮助助手抽屉。
 - **数据库**：H2（MySQL 兼容模式）+ Flyway；96 张业务表按业务域分节压平为单一 `V1` 基线，全部带中文表备注与字段注释，全库 96 张表均具备 `created_at` / `updated_at` 与 `extra_json`；当前未上线，原 `V2`~`V20` 增量已全部并入 `V1`，`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`。
 - **初始化与迁移**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)，一次 Flyway 初始化完成。生产 Profile 不加载 demo 数据；首次生产发布后结构变更只能通过 `V2+` 增量迁移追加。
-- **测试与文档生成**：后端测试覆盖初始化基线、中文注释、租户隔离、收款复核、交车链路与帮助助手；Playwright 覆盖主流程；`make build-knowledge` 确定性生成 KnowledgeBundle；[SchemaDocGenerator.java](backend/erp-bootstrap/src/test/java/com/ld/cardealer/bootstrap/SchemaDocGenerator.java) 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
+- **测试与文档生成**：后端测试覆盖初始化基线、中文注释、租户隔离、收款复核、交车链路与帮助助手；Playwright 覆盖主流程；`make build-knowledge` 确定性生成 KnowledgeBundle，并执行覆盖门禁（必选手册/模块/租户路由）与中文优先语言门禁；`make verify`、`make demo-up`、`make docker-build` 和 `deploy/docker/backend.Dockerfile` 每次发布前都重新生成知识包，不复用旧产物；[SchemaDocGenerator.java](backend/erp-bootstrap/src/test/java/com/ld/cardealer/bootstrap/SchemaDocGenerator.java) 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
 - **部署模板**：`deploy/local`（MySQL 8.0 + Redis 7 + MinIO 本地 Docker 仿真）与 `deploy/prod`（双 ECS 生产拓扑模板）。
 
 尚未在 Demo 中实现的能力（移动端页面、真实签章/支付/OCR/OSS、真实短信/企微、Redis/Outbox 外发通道、MySQL 8 迁移验证等）见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
@@ -71,7 +74,7 @@ ld-car-dealership-erp/
 ├── frontend-mobile/      # 移动端边界说明（尚未实现页面）
 ├── e2e/                  # Playwright 回归测试、演示脚本与演示截图/HTML
 ├── deploy/               # Docker Compose、双 ECS 与 H2 说明
-├── scripts/              # db-init / db-schema / 知识包构建脚本
+├── scripts/              # db-init / db-schema / 知识包构建与门禁脚本
 ├── docs/                 # ADR、产品规格、架构图、Demo 手册与生成物
 ├── Makefile              # demo-up / verify / generate-db-* 入口
 ├── ARCHITECTURE.md       # 系统架构权威文档
@@ -95,7 +98,7 @@ ld-car-dealership-erp/
 | 系统整体架构与模块边界 | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | 架构决策记录（ADR-001 ~ ADR-011） | [docs/design-docs/index.md](docs/design-docs/index.md) |
 | 产品规格（10 大核心域 + 1 份 Draft） | [docs/product-specs/index.md](docs/product-specs/index.md) |
-| ERP 帮助助手 | [产品规格](docs/product-specs/ai-help-assistant.md) · [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md) · [一线业务手册](docs/help/) |
+| ERP 帮助助手与知识库 | [产品规格](docs/product-specs/ai-help-assistant.md) · [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md) · [全模块操作手册](docs/help/) · [知识包构建脚本](scripts/build-knowledge-bundle.mjs) |
 | 数据库模型与生成快照 | [ADR-003](docs/design-docs/003-core-database-model.md) · [docs/generated/db-schema.md](docs/generated/db-schema.md) |
 | 领域本体与 Agent 就绪基线 | [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md) |
 | 部署、运维与备份 | [deploy/README.md](deploy/README.md) · [docs/RELIABILITY.md](docs/RELIABILITY.md) |
