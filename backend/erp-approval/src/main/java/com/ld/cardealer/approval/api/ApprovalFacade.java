@@ -9,15 +9,23 @@ import com.ld.cardealer.approval.infrastructure.AprInstanceMapper;
 import com.ld.cardealer.approval.infrastructure.AprRuleMapper;
 import com.ld.cardealer.approval.infrastructure.AprTaskMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.port.IamApprovalReferenceQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -61,8 +69,17 @@ public class ApprovalFacade {
                                        List<ApprovalTaskView> tasks) {
     }
 
-    public record PageResult<T>(List<T> items, long total, int page, int size) {
+    public record ApprovalQuery(String scope, String bizType, String status, String keyword,
+                                String timeField, String startDate, String endDate) {
     }
+
+    private record ResolvedFilter(String bizType, Set<String> statuses, String keywordPattern,
+                                  String timeColumn, LocalDateTime startInclusive,
+                                  LocalDateTime endInclusive) {
+    }
+
+    private static final Set<String> APPROVAL_STATUSES =
+            Set.of("PENDING", "APPROVED", "REJECTED", "CANCELLED");
 
     private final AprInstanceMapper instanceMapper;
     private final AprTaskMapper taskMapper;
@@ -71,6 +88,7 @@ public class ApprovalFacade {
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final ApprovalConditionEvaluator conditionEvaluator;
+    private final DocumentExportService exportService;
     private final Map<String, ApprovalGuard> guards;
 
     public ApprovalFacade(AprInstanceMapper instanceMapper, AprTaskMapper taskMapper,
@@ -78,7 +96,8 @@ public class ApprovalFacade {
                           AuditService auditService,
                           ApplicationEventPublisher eventPublisher,
                           ApprovalConditionEvaluator conditionEvaluator,
-                          List<ApprovalGuard> approvalGuards) {
+                          List<ApprovalGuard> approvalGuards,
+                          DocumentExportService exportService) {
         this.instanceMapper = instanceMapper;
         this.taskMapper = taskMapper;
         this.ruleMapper = ruleMapper;
@@ -86,6 +105,7 @@ public class ApprovalFacade {
         this.auditService = auditService;
         this.eventPublisher = eventPublisher;
         this.conditionEvaluator = conditionEvaluator;
+        this.exportService = exportService;
         this.guards = (approvalGuards == null ? List.<ApprovalGuard>of() : approvalGuards)
                 .stream()
                 .collect(Collectors.toMap(ApprovalGuard::bizType, guard -> guard,
@@ -380,65 +400,152 @@ public class ApprovalFacade {
         return toView(instance, tasksInternal(instanceId));
     }
 
-    public PageResult<ApprovalInstanceView> todo(int page, int size) {
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "finishedAt", new DocumentTimeQuery.Field("finishedAt", "finished_at", DocumentTimeQuery.Kind.DATETIME));
+
+    public PageResult<ApprovalInstanceView> todo(PageRequest pageRequest, ApprovalQuery query) {
         TenantContext.CurrentUser current = TenantContext.require();
-        int safePage = Math.max(1, page);
-        int safeSize = Math.max(1, Math.min(100, size));
-        List<Map<String, Object>> rows = instanceMapper.findPendingForTodo(current.tenantId());
-        Map<Long, IamApprovalReferenceQuery.RoleInfo> roleCache = new java.util.HashMap<>();
-        Map<Long, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
-        for (Map<String, Object> row : rows) {
-            long instanceStore = ((Number) row.get("store_id")).longValue();
-            if (!canAccessStore(current, instanceStore)) {
-                continue;
-            }
-            Long assigneeRoleId = row.get("assignee_role_id") == null ? null
-                    : ((Number) row.get("assignee_role_id")).longValue();
-            Long targetUserId = row.get("assignee_user_id") == null ? null
-                    : ((Number) row.get("assignee_user_id")).longValue();
-            boolean eligible;
-            if (assigneeRoleId != null) {
-                IamApprovalReferenceQuery.RoleInfo role = roleCache.computeIfAbsent(
-                        assigneeRoleId, id -> iamReferenceQuery.role(current.tenantId(), id));
-                eligible = role != null
-                        && isEligibleRole(current, role.roleCode(), instanceStore);
-            } else {
-                eligible = targetUserId != null && targetUserId == current.userId();
-            }
-            if (eligible) {
-                grouped.computeIfAbsent(((Number) row.get("id")).longValue(), k -> new ArrayList<>()).add(row);
-            }
+        ResolvedFilter filter = resolveFilter(query);
+        if (!filter.statuses().isEmpty() && !filter.statuses().contains("PENDING")) {
+            return PageResult.of(List.of(), 0L, pageRequest.page(), pageRequest.size());
         }
+        List<AprInstanceMapper.RoleScopeParam> roleScopes = resolveTodoRoleScopes(current.tenantId(), current.userId());
+        long total = nvl(instanceMapper.countTodo(current.tenantId(), current.userId(), roleScopes,
+                filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
+                filter.startInclusive(), filter.endInclusive()));
         List<ApprovalInstanceView> views = new ArrayList<>();
-        for (Map.Entry<Long, List<Map<String, Object>>> entry : grouped.entrySet()) {
-            Map<String, Object> row = entry.getValue().getFirst();
-            views.add(toView(row, tasksInternal(entry.getKey())));
+        if (total > 0 && pageRequest.offset() < total) {
+            List<Map<String, Object>> rows = instanceMapper.pageTodo(current.tenantId(), current.userId(), roleScopes,
+                    filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
+                    filter.startInclusive(), filter.endInclusive(),
+                    pageRequest.size(), pageRequest.offset());
+            for (Map<String, Object> row : rows) {
+                long id = ((Number) row.get("id")).longValue();
+                views.add(toView(row, tasksInternal(id)));
+            }
         }
-        return page(views, safePage, safeSize);
+        return PageResult.of(views, total, pageRequest.page(), pageRequest.size());
     }
 
-    public PageResult<ApprovalInstanceView> mine(int page, int size) {
+    public PageResult<ApprovalInstanceView> mine(PageRequest pageRequest, ApprovalQuery query) {
         TenantContext.CurrentUser current = TenantContext.require();
-        int safePage = Math.max(1, page);
-        int safeSize = Math.max(1, Math.min(100, size));
-        List<Map<String, Object>> rows = instanceMapper.findByApplicant(
-                current.tenantId(), current.userId());
+        ResolvedFilter filter = resolveFilter(query);
+        long total = nvl(instanceMapper.countMine(current.tenantId(), current.userId(),
+                filter.bizType(), filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
+                filter.startInclusive(), filter.endInclusive()));
         List<ApprovalInstanceView> views = new ArrayList<>();
-        for (Map<String, Object> row : rows) {
-            long storeId = ((Number) row.get("store_id")).longValue();
-            if (!canAccessStore(current, storeId)) {
-                continue;
+        if (total > 0 && pageRequest.offset() < total) {
+            List<Map<String, Object>> rows = instanceMapper.pageMine(current.tenantId(), current.userId(),
+                    filter.bizType(), filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
+                    filter.startInclusive(), filter.endInclusive(),
+                    pageRequest.size(), pageRequest.offset());
+            for (Map<String, Object> row : rows) {
+                long id = ((Number) row.get("id")).longValue();
+                views.add(toView(row, tasksInternal(id)));
             }
-            long id = ((Number) row.get("id")).longValue();
-            views.add(toView(row, tasksInternal(id)));
         }
-        return page(views, safePage, safeSize);
+        return PageResult.of(views, total, pageRequest.page(), pageRequest.size());
     }
 
-    private PageResult<ApprovalInstanceView> page(List<ApprovalInstanceView> all, int page, int size) {
-        int from = Math.min(all.size(), (page - 1) * size);
-        int to = Math.min(all.size(), from + size);
-        return new PageResult<>(all.subList(from, to), all.size(), page, size);
+    public ResponseEntity<StreamingResponseBody> export(ApprovalQuery query) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        ResolvedFilter filter = resolveFilter(query);
+        String scope = query.scope() == null ? "" : query.scope().trim().toLowerCase();
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("scope", scope.isEmpty() ? "all" : scope);
+        auditFilters.put("bizType", filter.bizType());
+        auditFilters.put("status", filter.statuses().isEmpty() ? null : String.join(",", filter.statuses()));
+        auditFilters.put("keyword", query.keyword());
+        auditFilters.put("timeField", query.timeField());
+        auditFilters.put("startDate", query.startDate());
+        auditFilters.put("endDate", query.endDate());
+        List<String> headers = List.of("业务单号", "业务类型", "标题", "状态", "申请人ID",
+                "当前步骤", "总步骤", "创建时间", "完成时间");
+        if ("todo".equals(scope)) {
+            boolean excludesPending = !filter.statuses().isEmpty() && !filter.statuses().contains("PENDING");
+            List<AprInstanceMapper.RoleScopeParam> roleScopes = resolveTodoRoleScopes(current.tenantId(), current.userId());
+            return exportService.export("APPROVAL", "APR_INSTANCE", "approvals", auditFilters, headers,
+                    this::exportRow,
+                    () -> excludesPending ? 0L : nvl(instanceMapper.countTodo(current.tenantId(),
+                            current.userId(), roleScopes, filter.bizType(), filter.keywordPattern(),
+                            filter.timeColumn(), filter.startInclusive(), filter.endInclusive())),
+                    (page, size) -> excludesPending ? List.of() : instanceMapper.pageTodo(
+                            current.tenantId(), current.userId(), roleScopes, filter.bizType(),
+                            filter.keywordPattern(), filter.timeColumn(), filter.startInclusive(),
+                            filter.endInclusive(), size, (long) (page - 1) * size));
+        }
+        if ("mine".equals(scope)) {
+            return exportService.export("APPROVAL", "APR_INSTANCE", "approvals", auditFilters, headers,
+                    this::exportRow,
+                    () -> nvl(instanceMapper.countMine(current.tenantId(), current.userId(),
+                            filter.bizType(), filter.statuses(), filter.keywordPattern(),
+                            filter.timeColumn(), filter.startInclusive(), filter.endInclusive())),
+                    (page, size) -> instanceMapper.pageMine(current.tenantId(), current.userId(),
+                            filter.bizType(), filter.statuses(), filter.keywordPattern(),
+                            filter.timeColumn(), filter.startInclusive(), filter.endInclusive(),
+                            size, (long) (page - 1) * size));
+        }
+        return exportService.export("APPROVAL", "APR_INSTANCE", "approvals", auditFilters, headers,
+                this::exportRow,
+                () -> nvl(instanceMapper.countVisible(current.tenantId(), filter.bizType(),
+                        filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
+                        filter.startInclusive(), filter.endInclusive())),
+                (page, size) -> instanceMapper.pageVisible(current.tenantId(), filter.bizType(),
+                        filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
+                        filter.startInclusive(), filter.endInclusive(), size, (long) (page - 1) * size));
+    }
+
+    private List<?> exportRow(Map<String, Object> row) {
+        return Arrays.asList(
+                text(row.get("biz_no")),
+                text(row.get("biz_type")),
+                text(row.get("title")),
+                text(row.get("status")),
+                row.get("applicant_id") == null ? "" : row.get("applicant_id"),
+                row.get("current_step") == null ? "" : row.get("current_step"),
+                row.get("total_steps") == null ? "" : row.get("total_steps"),
+                text(row.get("created_at")),
+                text(row.get("finished_at")));
+    }
+
+    private ResolvedFilter resolveFilter(ApprovalQuery query) {
+        DocumentTimeQuery.Resolved resolved = DocumentTimeQuery.resolve(
+                query.timeField(), query.startDate(), query.endDate(), TIME_FIELDS);
+        Set<String> statuses = PageRequest.parseStatuses(query.status(), APPROVAL_STATUSES);
+        String bizType = query.bizType() == null || query.bizType().isBlank()
+                ? null : query.bizType().trim();
+        String keyword = query.keyword() == null || query.keyword().isBlank()
+                ? null : "%" + query.keyword().trim() + "%";
+        DocumentTimeQuery.Range range = resolved.range();
+        String timeColumn = range.hasBound() ? resolved.field().column() : null;
+        return new ResolvedFilter(bizType, statuses, keyword, timeColumn,
+                range.startInclusive(), range.endExclusive());
+    }
+
+    private List<AprInstanceMapper.RoleScopeParam> resolveTodoRoleScopes(long tenantId, long userId) {
+        List<IamApprovalReferenceQuery.UserRoleScope> userRoles = iamReferenceQuery.userRoles(tenantId, userId);
+        if (userRoles == null || userRoles.isEmpty()) {
+            return List.of();
+        }
+        Long storeFinanceRoleId = null;
+        Set<AprInstanceMapper.RoleScopeParam> scopes = new LinkedHashSet<>();
+        for (IamApprovalReferenceQuery.UserRoleScope ur : userRoles) {
+            scopes.add(new AprInstanceMapper.RoleScopeParam(ur.roleId(), ur.scopeStoreId()));
+            if ("GROUP_FINANCE".equals(ur.roleCode())) {
+                if (storeFinanceRoleId == null) {
+                    storeFinanceRoleId = iamReferenceQuery.roleIdByCode(tenantId, "STORE_FINANCE");
+                }
+                if (storeFinanceRoleId != null) {
+                    scopes.add(new AprInstanceMapper.RoleScopeParam(storeFinanceRoleId, ur.scopeStoreId()));
+                }
+            }
+        }
+        return new ArrayList<>(scopes);
+    }
+
+    private long nvl(Long value) {
+        return value == null ? 0L : value;
     }
 
     private ApprovalResult findByInstance(long instanceId) {

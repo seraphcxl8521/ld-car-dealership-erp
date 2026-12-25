@@ -22,8 +22,8 @@ public class OutboxWriter {
                 INSERT INTO sys_outbox_event
                 (id, tenant_id, store_id, event_type, biz_key, payload_json, status,
                  retry_count, max_retries, next_retry_at, last_error, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'PENDING', 0, 5, ?, NULL, ?, ?)
-                """, id, tenantId, storeId, eventType, bizKey, payloadJson, now, now, now);
+                VALUES (?, ?, ?, ?, ?, ?, 'PENDING', 0, 5, NULL, NULL, ?, ?)
+                """, id, tenantId, storeId, eventType, bizKey, payloadJson, now, now);
         return id;
     }
 }

@@ -119,14 +119,14 @@ class AuditTrailIntegrationTest {
                 .header("Authorization", "Bearer " + sa)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"careTaskId":8601,"apptTime":"2027-01-15 10:00:00",
+                        {"careTaskId":8601,"appointedAt":"2027-01-15 10:00:00",
                          "serviceType":"MAINTENANCE","remark":"AC1"}
                         """));
         long apptId = appointment.get("id").asLong();
         rawBody(put("/api/crm/appointments/" + apptId + "/reschedule")
                 .header("Authorization", "Bearer " + sa)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"apptTime\":\"2027-01-16 10:00:00\"}"));
+                .content("{\"appointedAt\":\"2027-01-16 10:00:00\"}"));
         rawBody(post("/api/crm/appointments/" + apptId + "/cancel")
                 .header("Authorization", "Bearer " + sa));
         assertThat(jdbcTemplate.queryForObject("""

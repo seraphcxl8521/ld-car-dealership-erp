@@ -1,15 +1,28 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+  summary?: Record<string, string | number | null | undefined>
+}
 
 interface Payable {
   id: string
   payable_no: string
   store_id: string
+  supplier_id?: string
   supplier_name?: string
   po_no?: string
   receipt_no?: string
@@ -17,26 +30,87 @@ interface Payable {
   adjusted_amount_cents: string
   paid_amount_cents: string
   status: string
+  due_date?: string
+  paid_at?: string
+  closed_at?: string
   created_at: string
   payments?: Array<Record<string, unknown>>
 }
 
 const payables = ref<Payable[]>([])
+const total = ref(0)
+const summary = ref<Record<string, string | number | null | undefined>>({})
 const loading = ref(false)
+const exporting = ref(false)
 const selected = ref<Payable | null>(null)
 const detailVisible = ref(false)
 const payVisible = ref(false)
 const form = reactive({ amountCents: 1, voucherNote: '', voucherFileId: '' })
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaults: { supplierId: '', overdueOnly: false },
+  defaultTimeField: 'createdAt',
+})
+const statusOptions = [
+  { label: '未付', value: 'UNPAID' },
+  { label: '部分付款', value: 'PARTIAL_PAID' },
+  { label: '已付清', value: 'PAID' },
+  { label: '已关闭', value: 'CLOSED' },
+]
+const timeFieldOptions = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '到期日', value: 'dueDate' },
+  { label: '付清时间', value: 'paidAt' },
+]
 
 async function load() {
   loading.value = true
   try {
-    payables.value = await api<Payable[]>('/api/finance/payables')
+    const data = await api<PageResult<Payable>>(
+      `/api/finance/payables?${buildQueryParams().toString()}`,
+    )
+    payables.value = data.items
+    total.value = Number(data.total)
+    summary.value = data.summary ?? {}
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载应付失败')
   } finally {
     loading.value = false
   }
+}
+
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const queryString = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/finance/payables/export${queryString ? `?${queryString}` : ''}`,
+      'finance_payables.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
+  }
+}
+
+function summaryItems() {
+  const s = summary.value
+  return [
+    { label: '当前筛选', value: s.totalCount ?? 0 },
+    { label: '应付总额', value: s.totalPayableCents, isMoney: true },
+    { label: '已付总额', value: s.totalPaidCents, isMoney: true },
+    { label: '未付总额', value: s.totalOutstandingCents, isMoney: true },
+  ]
 }
 
 async function openDetail(row: Payable) {
@@ -89,44 +163,100 @@ onMounted(load)
         <h2>应付管理</h2>
         <p>配件采购收货生成应付；财务登记对公付款并写入实付流水。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <div class="actions">
+        <el-button :loading="loading" @click="load">刷新</el-button>
+      </div>
     </div>
-    <el-table v-loading="loading" :data="payables" size="small" empty-text="暂无应付单">
-      <el-table-column prop="payable_no" label="应付单号" min-width="190" />
-      <el-table-column prop="store_id" label="归属门店" width="100" />
-      <el-table-column prop="supplier_name" label="供应商" min-width="160" />
-      <el-table-column prop="po_no" label="采购单号" min-width="180" />
-      <el-table-column label="应付金额" width="130">
-        <template #default="{ row }"><MoneyText :cents="row.adjusted_amount_cents" /></template>
-      </el-table-column>
-      <el-table-column label="已付" width="120">
-        <template #default="{ row }"><MoneyText :cents="row.paid_amount_cents" /></template>
-      </el-table-column>
-      <el-table-column label="未付" width="120">
-        <template #default="{ row }"><MoneyText :cents="outstanding(row)" /></template>
-      </el-table-column>
-      <el-table-column label="状态" width="130">
-        <template #default="{ row }"><StatusTag :status="row.status" /></template>
-      </el-table-column>
-      <el-table-column label="操作" width="190">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-          <el-button v-if="['UNPAID', 'PARTIAL_PAID'].includes(row.status)" link type="success" @click="openPay(row)">登记付款</el-button>
+
+    <el-card>
+      <template #header>应付单列表</template>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        keyword-placeholder="应付单号/供应商/业务单号"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportCsv"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-input
+              v-model="query.supplierId"
+              clearable
+              placeholder="供应商 ID"
+              style="width: 130px"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-checkbox v-model="query.overdueOnly">仅看逾期</el-checkbox>
+          </el-form-item>
         </template>
-      </el-table-column>
-    </el-table>
+      </DocumentFilterBar>
+      <DocumentSummaryBar :items="summaryItems()" />
+      <el-table v-loading="loading" :data="payables" size="small" empty-text="暂无应付单">
+        <el-table-column prop="payable_no" label="应付单号" min-width="190" />
+        <el-table-column prop="store_id" label="归属门店" width="100" />
+        <el-table-column prop="supplier_name" label="供应商" min-width="160" />
+        <el-table-column prop="po_no" label="采购单号" min-width="180" />
+        <el-table-column label="应付金额" width="130">
+          <template #default="{ row }"><MoneyText :cents="row.adjusted_amount_cents" /></template>
+        </el-table-column>
+        <el-table-column label="已付" width="120">
+          <template #default="{ row }"><MoneyText :cents="row.paid_amount_cents" /></template>
+        </el-table-column>
+        <el-table-column label="未付" width="120">
+          <template #default="{ row }"><MoneyText :cents="outstanding(row)" /></template>
+        </el-table-column>
+        <el-table-column label="状态" width="130">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column label="操作" width="190">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button
+              v-if="['UNPAID', 'PARTIAL_PAID'].includes(row.status)"
+              link
+              type="success"
+              @click="openPay(row)"
+            >
+              登记付款
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
+    </el-card>
 
     <el-dialog v-model="detailVisible" title="应付详情" width="680px">
       <template v-if="selected">
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="应付单号">{{ selected.payable_no }}</el-descriptions-item>
-          <el-descriptions-item label="状态"><StatusTag :status="selected.status" /></el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <StatusTag :status="selected.status" />
+          </el-descriptions-item>
           <el-descriptions-item label="供应商">{{ selected.supplier_name }}</el-descriptions-item>
           <el-descriptions-item label="采购单">{{ selected.po_no }}</el-descriptions-item>
           <el-descriptions-item label="收货单">{{ selected.receipt_no }}</el-descriptions-item>
-          <el-descriptions-item label="原始应付"><MoneyText :cents="selected.original_amount_cents" /></el-descriptions-item>
-          <el-descriptions-item label="退货冲减后"><MoneyText :cents="selected.adjusted_amount_cents" /></el-descriptions-item>
-          <el-descriptions-item label="已付"><MoneyText :cents="selected.paid_amount_cents" /></el-descriptions-item>
+          <el-descriptions-item label="原始应付">
+            <MoneyText :cents="selected.original_amount_cents" />
+          </el-descriptions-item>
+          <el-descriptions-item label="退货冲减后">
+            <MoneyText :cents="selected.adjusted_amount_cents" />
+          </el-descriptions-item>
+          <el-descriptions-item label="已付">
+            <MoneyText :cents="selected.paid_amount_cents" />
+          </el-descriptions-item>
         </el-descriptions>
         <el-table :data="selected.payments ?? []" size="small" class="dialog-table">
           <el-table-column prop="pay_order_no" label="付款单号" min-width="180" />
@@ -143,7 +273,9 @@ onMounted(load)
       <el-form label-width="110px">
         <el-form-item label="付款金额"><MoneyInput v-model="form.amountCents" :min="1" /></el-form-item>
         <el-form-item label="回单备注"><el-input v-model="form.voucherNote" /></el-form-item>
-        <el-form-item label="回单文件 ID"><el-input v-model="form.voucherFileId" placeholder="可选" /></el-form-item>
+        <el-form-item label="回单文件 ID">
+          <el-input v-model="form.voucherFileId" placeholder="可选" />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="payVisible = false">取消</el-button>
@@ -154,6 +286,31 @@ onMounted(load)
 </template>
 
 <style scoped>
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+h2,
+.page-head h2 {
+  margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
+}
+.page-head p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
 .dialog-table {
   margin-top: var(--space-3);
 }

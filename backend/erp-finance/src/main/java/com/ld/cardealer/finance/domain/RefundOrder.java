@@ -25,6 +25,7 @@ public class RefundOrder {
     private String status;
     private String extRefundNo;
     private Long createdBy;
+    private LocalDateTime approvedAt;
     private LocalDateTime refundedAt;
     private String accountingPeriod;
     @TableField(fill = FieldFill.INSERT)
@@ -64,6 +65,8 @@ public class RefundOrder {
     public void setExtRefundNo(String extRefundNo) { this.extRefundNo = extRefundNo; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
+    public LocalDateTime getApprovedAt() { return approvedAt; }
+    public void setApprovedAt(LocalDateTime approvedAt) { this.approvedAt = approvedAt; }
     public LocalDateTime getRefundedAt() { return refundedAt; }
     public void setRefundedAt(LocalDateTime refundedAt) { this.refundedAt = refundedAt; }
     public String getAccountingPeriod() { return accountingPeriod; }

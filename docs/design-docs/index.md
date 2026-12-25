@@ -9,7 +9,7 @@
 | [core-beliefs.md](core-beliefs.md) | Baseline | 长期设计信念与工作原则 | 2026-12-17 |
 | [001-modular-monolith-and-multi-tenancy.md](001-modular-monolith-and-multi-tenancy.md) | Accepted | 模块化单体架构与 MySQL 多租户共享表隔离模型 | 2026-12-17 |
 | [002-external-integrations-and-outbox.md](002-external-integrations-and-outbox.md) | Accepted | 外部集成适配层、OSS 直传与本地事件表（Outbox） | 2026-12-17 |
-| [003-core-database-model.md](003-core-database-model.md) | Accepted | 数据库核心模型设计（全局规范、Brand→SPU→SKU 目录、中文表/字段注释、ER 图与核心表结构） | 2026-12-19 |
+| [003-core-database-model.md](003-core-database-model.md) | Accepted | 数据库核心模型设计（全局规范、Brand→SPU→SKU 目录、中文表/字段注释、ER 图与核心表结构） | 2026-12-25 |
 | [004-audit-trail-and-traceability.md](004-audit-trail-and-traceability.md) | Accepted | 全链路操作审计、字段级 Diff 追溯与热冷分层归档 | 2026-12-17 |
 | [005-crm-acquisition-and-lifecycle-care.md](005-crm-acquisition-and-lifecycle-care.md) | Accepted | 用户运营体系（获客渠道归因、全周期维保提醒与关怀闭环） | 2026-12-19 |
 | [006-ecs-oss-docker-production-topology.md](006-ecs-oss-docker-production-topology.md) | Accepted | 双 ECS + OSS 全容器化生产部署拓扑与平滑演进路径 | 2026-12-18 |
@@ -18,6 +18,8 @@
 | [009-hr-org-attendance-and-performance.md](009-hr-org-attendance-and-performance.md) | Accepted | 人力组织、外部考勤同步与员工绩效模块（`erp-hr`）架构与跨模块边界 | 2026-12-21 |
 | [010-persistence-and-sql-boundaries.md](010-persistence-and-sql-boundaries.md) | Accepted | 持久层写法与 SQL 边界：MyBatis-Plus 默认路径、`JdbcTemplate` 白名单、参数化与测试守卫 | 2026-12-22 |
 | [011-ai-help-assistant-and-knowledge-bundle.md](011-ai-help-assistant-and-knowledge-bundle.md) | Accepted | ERP 帮助助手（`erp-assistant`）L0 问答架构、构建期帮助知识包（`KnowledgeBundle`）与 OpenAI 兼容 API 接入 | 2026-12-24 |
+| [012-document-time-model-and-query-standards.md](012-document-time-model-and-query-standards.md) | Accepted | 单据时间模型、全库 `DATETIME(3)` 与 `Asia/Shanghai` 规范、缺失里程碑时间补齐矩阵与列表时间查询契约 | 2026-12-25 |
+| [013-document-query-pagination-and-csv-export.md](013-document-query-pagination-and-csv-export.md) | Accepted | 单据统一服务端分页、缺失台账补齐、前端通用查询栏布局与 10,000 条受控 CSV 流式导出规范 | 2026-12-25 |
 
 ## 状态约定
 

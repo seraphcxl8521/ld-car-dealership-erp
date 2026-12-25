@@ -26,6 +26,7 @@ public class CrmCareTask {
     private String followResult;
     private Long appointmentId;
     private LocalDateTime completedAt;
+    private LocalDateTime closedAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)
@@ -63,6 +64,8 @@ public class CrmCareTask {
     public void setAppointmentId(Long appointmentId) { this.appointmentId = appointmentId; }
     public LocalDateTime getCompletedAt() { return completedAt; }
     public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
+    public LocalDateTime getClosedAt() { return closedAt; }
+    public void setClosedAt(LocalDateTime closedAt) { this.closedAt = closedAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

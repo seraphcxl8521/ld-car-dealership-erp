@@ -18,8 +18,10 @@ public class TransferOrder {
     private Long approvalInstanceId;
     private Long totalCostCents;
     private String status;
+    private LocalDateTime approvedAt;
     private LocalDateTime shippedAt;
     private LocalDateTime receivedAt;
+    private LocalDateTime cancelledAt;
     private Long createdBy;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
@@ -44,10 +46,14 @@ public class TransferOrder {
     public void setTotalCostCents(Long totalCostCents) { this.totalCostCents = totalCostCents; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public LocalDateTime getApprovedAt() { return approvedAt; }
+    public void setApprovedAt(LocalDateTime approvedAt) { this.approvedAt = approvedAt; }
     public LocalDateTime getShippedAt() { return shippedAt; }
     public void setShippedAt(LocalDateTime shippedAt) { this.shippedAt = shippedAt; }
     public LocalDateTime getReceivedAt() { return receivedAt; }
     public void setReceivedAt(LocalDateTime receivedAt) { this.receivedAt = receivedAt; }
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public LocalDateTime getCreatedAt() { return createdAt; }

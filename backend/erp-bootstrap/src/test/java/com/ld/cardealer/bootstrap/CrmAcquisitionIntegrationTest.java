@@ -102,8 +102,23 @@ class CrmAcquisitionIntegrationTest {
         // Masked list, PII reveal audit
         JsonNode list = body(get("/api/crm/leads?keyword=" + mobile)
                 .header("Authorization", "Bearer " + sales));
-        assertThat(list).hasSize(1);
-        assertThat(list.get(0).get("maskedMobile").asText()).startsWith("138****");
+        assertThat(list.get("total").asLong()).isEqualTo(1);
+        assertThat(list.get("items")).hasSize(1);
+        assertThat(list.get("items").get(0).get("maskedMobile").asText()).startsWith("138****");
+        org.springframework.test.web.servlet.MvcResult leadExport = mockMvc.perform(
+                        get("/api/crm/leads/export?keyword=" + mobile)
+                                .header("Authorization", "Bearer " + sales))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request()
+                        .asyncStarted())
+                .andReturn();
+        String exportCsv = new String(mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .asyncDispatch(leadExport))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(exportCsv).startsWith("\uFEFF线索编号,客户姓名,手机号")
+                .contains("本店客户", "138****")
+                .doesNotContain(mobile);
         JsonNode pii = body(get("/api/crm/leads/" + leadId + "/pii")
                 .header("Authorization", "Bearer " + sales));
         assertThat(pii.get("mobile").asText()).isEqualTo(mobile);

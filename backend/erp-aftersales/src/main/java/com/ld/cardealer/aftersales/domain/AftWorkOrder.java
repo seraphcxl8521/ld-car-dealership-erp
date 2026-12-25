@@ -31,14 +31,24 @@ public class AftWorkOrder {
     private Long receivableTotalCents;
     private Long paidTotalCents;
     private String status;
+    private LocalDateTime dispatchedAt;
+    private LocalDateTime repairStartedAt;
+    private LocalDateTime promisedFinishAt;
     private Long qcBy;
     private LocalDateTime qcAt;
     private LocalDateTime settledAt;
     private LocalDateTime closedAt;
+    private LocalDateTime cancelledAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
+    @TableField(exist = false)
+    private String customerName;
+    @TableField(exist = false)
+    private Long partCostTotalCents;
+    @TableField(exist = false)
+    private String customerMobileMasked;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -84,6 +94,12 @@ public class AftWorkOrder {
     public void setPaidTotalCents(Long paidTotalCents) { this.paidTotalCents = paidTotalCents; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public LocalDateTime getDispatchedAt() { return dispatchedAt; }
+    public void setDispatchedAt(LocalDateTime dispatchedAt) { this.dispatchedAt = dispatchedAt; }
+    public LocalDateTime getRepairStartedAt() { return repairStartedAt; }
+    public void setRepairStartedAt(LocalDateTime repairStartedAt) { this.repairStartedAt = repairStartedAt; }
+    public LocalDateTime getPromisedFinishAt() { return promisedFinishAt; }
+    public void setPromisedFinishAt(LocalDateTime promisedFinishAt) { this.promisedFinishAt = promisedFinishAt; }
     public Long getQcBy() { return qcBy; }
     public void setQcBy(Long qcBy) { this.qcBy = qcBy; }
     public LocalDateTime getQcAt() { return qcAt; }
@@ -92,8 +108,16 @@ public class AftWorkOrder {
     public void setSettledAt(LocalDateTime settledAt) { this.settledAt = settledAt; }
     public LocalDateTime getClosedAt() { return closedAt; }
     public void setClosedAt(LocalDateTime closedAt) { this.closedAt = closedAt; }
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public String getCustomerName() { return customerName; }
+    public void setCustomerName(String customerName) { this.customerName = customerName; }
+    public Long getPartCostTotalCents() { return partCostTotalCents; }
+    public void setPartCostTotalCents(Long partCostTotalCents) { this.partCostTotalCents = partCostTotalCents; }
+    public String getCustomerMobileMasked() { return customerMobileMasked; }
+    public void setCustomerMobileMasked(String customerMobileMasked) { this.customerMobileMasked = customerMobileMasked; }
 }

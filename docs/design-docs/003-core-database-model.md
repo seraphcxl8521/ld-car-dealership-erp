@@ -2,8 +2,8 @@
 
 - 状态：Accepted
 - 决策日期：2026-12-17
-- 最近更新：2026-12-21
-- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-001](001-modular-monolith-and-multi-tenancy.md)、[ADR-002](002-external-integrations-and-outbox.md)、[SECURITY.md](../SECURITY.md)
+- 最近更新：2026-12-25
+- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-001](001-modular-monolith-and-multi-tenancy.md)、[ADR-002](002-external-integrations-and-outbox.md)、[ADR-012](012-document-time-model-and-query-standards.md)、[SECURITY.md](../SECURITY.md)
 - 与生成物的关系：本文是数据库领域模型设计权威文档；Flyway SQL 迁移脚本落地后，物理表结构快照以自动生成的 [db-schema.md](../generated/db-schema.md) 为准。
 
 ---
@@ -36,7 +36,7 @@
 2. **金额**：全部金额字段统一使用 `BIGINT`（单位：**分**），字段名必须以 `_cents` 结尾（如 `amount_cents`、`unit_cost_cents`），避免元/分混用与浮点误差。
 3. **数量与工时**：整车数量为 `INT`；配件数量与工时支持小数（如机油升数、0.5 工时）统一使用 `DECIMAL(12, 3)`。
 4. **枚举与状态**：统一使用语义化 `VARCHAR(32)`（如 `IN_STOCK`、`SALES_LOCKED`），禁止无意义魔法数字。
-5. **时间**：统一使用 `DATETIME(3)`，应用与数据库会话统一采用 UTC+8（`Asia/Shanghai`）或全局统一 UTC（在 `erp-bootstrap` 初始化时固定，禁止混用）。
+5. **时间**：统一使用 `DATETIME(3)`（纯业务日期使用 `DATE`），应用、Jackson、数据库会话与容器环境全局锁定 `Asia/Shanghai` 时区，禁止使用受 2038 上限与会话时区影响的 `TIMESTAMP`；详见 [ADR-012](012-document-time-model-and-query-standards.md)。
 6. **索引与分库分表预留**：
    - 所有租户表强制带 `tenant_id BIGINT UNSIGNED NOT NULL`，且**所有核心联合索引以 `tenant_id` 为最左前缀**。
    - 门店独立核算表同时带 `store_id BIGINT UNSIGNED NOT NULL`。
@@ -46,10 +46,10 @@
 
 ### 1.3 两类通用字段模板
 
-**统一审计时间戳硬约束（全库零例外）**：全库所有业务表（共 96 张，含主数据、单据、明细、关联表以及不可变流水/审计表）均必须同时具备非空 `created_at`（创建时间）与 `updated_at`（更新时间），统一列定义如下：
+**统一审计时间戳硬约束（全库零例外）**：全库所有业务表（共 96 张，含主数据、单据、明细、关联表以及不可变流水/审计表）均必须同时具备非空 `created_at`（创建时间）与 `updated_at`（更新时间），当前 `V1__init_schema.sql` 已按 [ADR-012](012-document-time-model-and-query-standards.md) 统一为以下列定义：
 
-- `created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'`
-- `updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'`
+- `created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间'`
+- `updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间'`
 
 数据库层通过 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 保证直接 SQL 写入与更新时自动维护；应用层通过 MyBatis-Plus `ErpMetaObjectHandler`（`insertFill` 填充 `createdAt` 与 `updatedAt`，`updateFill` 刷新 `updatedAt`）配合实体 `@TableField(fill = FieldFill.INSERT)` / `@TableField(fill = FieldFill.INSERT_UPDATE)` 形成 ORM 兜底。不可变账本/流水/审计表在只追加、无更新时 `created_at` 与 `updated_at` 两值一致。该约束由 `SchemaInitIntegrationTest` 对全库 96 张业务表逐表门禁校验。
 
@@ -64,15 +64,15 @@
   - `tenant_id BIGINT UNSIGNED NOT NULL`（租户ID；平台表除外）
   - `store_id BIGINT UNSIGNED NOT NULL`（门店ID；仅门店级表）
   - `version INT UNSIGNED NOT NULL DEFAULT 0`（乐观锁版本号）
-  - `created_by BIGINT UNSIGNED NOT NULL`（创建人ID）/ `created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`（创建时间）
-  - `updated_by BIGINT UNSIGNED NOT NULL`（最后修改人ID）/ `updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`（更新时间）
+  - `created_by BIGINT UNSIGNED NOT NULL`（创建人ID）/ `created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`（创建时间）
+  - `updated_by BIGINT UNSIGNED NOT NULL`（最后修改人ID）/ `updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)`（更新时间）
   - `deleted_at DATETIME(3) NULL`（逻辑删除时间，NULL 表示未删除）
   - `delete_token BIGINT UNSIGNED NOT NULL DEFAULT 0`（逻辑删除占位，未删除为 `0`，删除时原子更新为本行 `id`；**所有业务唯一索引必须写成 `UNIQUE (tenant_id, biz_key, delete_token)`**）
 - **B. 不可变账本/流水/审计表（只追加、禁止 UPDATE 业务金额与 DELETE）**：
   - `id BIGINT UNSIGNED PRIMARY KEY`（主键ID）
   - `tenant_id BIGINT UNSIGNED NOT NULL`（租户ID；门店级表同时含 `store_id`，门店ID）
-  - `created_by BIGINT UNSIGNED NOT NULL`（创建人ID）/ `created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`（创建时间）
-  - `updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`（更新时间；与 `created_at` 同样为全库强制列，无更新时两值一致）
+  - `created_by BIGINT UNSIGNED NOT NULL`（创建人ID）/ `created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`（创建时间）
+  - `updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)`（更新时间；与 `created_at` 同样为全库强制列，无更新时两值一致）
   - 不设 `deleted_at` / `delete_token`，冲红通过新增红字/反向冲销记录实现。
 
 ---
@@ -329,7 +329,7 @@ erDiagram
 | `aft_part_stock_batch`（配件FIFO批次表） | 可变 | `store_id`(门店ID), `warehouse_id`(仓库ID), `part_sku_id`(配件SKU ID), `batch_no`(批次号), `source_type`(来源类型：PURCHASE_IN/TRANSFER_IN/RETURN_IN/ADJUST_IN), `source_biz_id`(来源业务ID), `initial_qty`(初始数量), `remaining_qty`(剩余数量), `unit_cost_cents`(不含税入库单价含运费分摊，分), `received_at`(入库时间，FIFO 排序键) | `UK(tenant_id, store_id, batch_no, delete_token)`<br/>`IDX(tenant_id, store_id, warehouse_id, part_sku_id, remaining_qty, received_at)`（FIFO 扣减核心索引） |
 | `aft_part_stock_txn`（配件库存流水表） | 不可变 | `store_id`(门店ID), `warehouse_id`(仓库ID), `part_sku_id`(配件SKU ID), `batch_id`(FIFO批次ID), `txn_type`(流水类型：PURCHASE_IN/PURCHASE_RETURN/WO_ISSUE/WO_RETURN/TRANSFER_OUT/TRANSFER_IN/STOCK_ADJUST), `direction`(出入方向：IN/OUT), `qty`(数量), `unit_cost_cents`(单位成本，分), `total_cost_cents`(总成本，分), `balance_after_qty`(变动后余额数量), `biz_type`(业务类型), `biz_id`(业务ID), `biz_no`(业务单号) | `IDX(tenant_id, store_id, part_sku_id, created_at)`<br/>`IDX(tenant_id, biz_type, biz_id)` |
 | `aft_part_transfer_order`（配件调拨单表） | 可变 | `store_id`(发起/调出门店ID), `transfer_no`(调拨单号), `from_store_id`(调出门店ID), `from_warehouse_id`(调出仓库ID), `to_store_id`(调入门店ID), `to_warehouse_id`(调入仓库ID), `status`(调拨单状态：DRAFT-草稿/APPROVED-已批准/SHIPPED-已发出/RECEIVED-已收货/CANCELLED-已取消), `total_cost_cents`(调拨总成本，分；调出按 FIFO 扣减，调入按调出成本建新批次) | `UK(tenant_id, transfer_no, delete_token)` |
-| `aft_part_stocktake_order`（配件盘点单表） | 可变 | `store_id`(门店ID), `stocktake_no`(盘点单号), `warehouse_id`(仓库ID), `scope_type`(盘点范围：FULL-全盘/CATEGORY-按品类/SPOT-抽盘), `is_blind`(是否盲盘，默认 true), `total_diff_cost_cents`(盘盈盘亏差异总成本，分), `approval_instance_id`(盘点差异审批实例ID), `status`(盘点单状态：IN_PROGRESS-盘点中/PENDING_APPROVAL-待审批/COMPLETED-已完成/CANCELLED-已取消), `finished_at`(盘点完成时间) | `UK(tenant_id, stocktake_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
+| `aft_part_stocktake_order`（配件盘点单表） | 可变 | `store_id`(门店ID), `stocktake_no`(盘点单号), `warehouse_id`(仓库ID), `scope_type`(盘点范围：FULL-全盘/CATEGORY-按品类/SPOT-抽盘), `is_blind`(是否盲盘，默认 true), `total_diff_cost_cents`(盘盈盘亏差异总成本，分), `approval_instance_id`(盘点差异审批实例ID), `status`(盘点单状态：IN_PROGRESS-盘点中/PENDING_APPROVAL-待审批/COMPLETED-已完成/CANCELLED-已取消), `stocktake_date`(盘点基准日期), `completed_at`(盘点完成时间), `approved_at`(盈亏审批通过时间), `cancelled_at`(取消时间) | `UK(tenant_id, stocktake_no, delete_token)`<br/>`IDX(tenant_id, store_id, status, created_at)` |
 | `aft_part_stocktake_item`（配件盘点明细表） | 可变 | `store_id`(门店ID), `stocktake_id`(盘点单ID), `part_sku_id`(配件SKU ID，逻辑关联 `mst_part_sku.id`), `book_qty`(账面数量), `counted_qty`(实盘数量), `diff_qty`(差异数量), `diff_cost_cents`(FIFO 核销差异成本，分), `remark`(备注) | `UK(tenant_id, stocktake_id, part_sku_id, delete_token)` |
 
 ### 3.8 业务财务、单车毛利与支付对账域（`erp-finance`，门店级）
@@ -355,7 +355,7 @@ erDiagram
 | --- | --- | --- | --- |
 | `ext_tenant_config`（租户集成配置表） | 可变 | `store_id`(门店ID，0 表示租户级通用配置), `provider_type`(集成提供方类型：WECOM-企业微信/DINGTALK-钉钉/ESIGN-电子签章/PAYMENT-支付/OCR-识别/OSS-对象存储), `provider_code`(提供方编码), `config_cipher`(AES-GCM 加密配置JSON，存 AppSecret/商户私钥等敏感信息), `public_config_json`(非敏感配置JSON，如 CorpId/AppId), `status`(配置状态：ACTIVE-启用/INACTIVE-停用) | `UK(tenant_id, store_id, provider_type, provider_code, delete_token)` |
 | `ext_callback_log`（外部回调幂等日志表） | 不可变 | `provider`(回调提供方), `event_type`(回调事件类型), `external_event_id`(外部事件ID，用于幂等防重), `biz_no`(关联业务单号), `signature_verified`(回调验签是否通过), `raw_body_hash`(原始回调报文哈希), `process_status`(处理状态：RECEIVED-已接收/PROCESSED-已处理/IGNORED-已忽略/FAILED-处理失败), `error_msg`(失败原因) | `UK(provider, external_event_id)`（全局回调幂等防重）<br/>`IDX(tenant_id, biz_no)` |
-| `ext_esign_contract`（电子签章合同表） | 可变 | `store_id`(门店ID), `contract_no`(合同编号), `contract_type`(合同类型：MAIN-主合同/SUPPLEMENT-补充协议), `biz_type`(业务类型：VEHICLE_SALES-新车销售/AFTERSALES_AUTH-售后维保委托书), `biz_id`(业务ID), `provider`(电子签章服务商，如 ESIGN_VENDOR), `ext_flow_id`(外部签章流程ID), `sign_status`(签署状态：DRAFT-草稿/SENT-已发送/SIGNED-已签署/REJECTED-已拒签/EXPIRED-已过期/VOIDED-已作废), `signed_file_id`(签署完成文件ID，逻辑引用 `mst_file_object.id`，不建物理外键), `signed_at`(签署完成时间) | `UK(tenant_id, contract_no, delete_token)`<br/>`IDX(tenant_id, biz_type, biz_id)`<br/>`IDX(tenant_id, ext_flow_id)` |
+| `ext_esign_contract`（电子签章合同表） | 可变 | `store_id`(门店ID), `contract_no`(合同编号), `contract_type`(合同类型：MAIN-主合同/SUPPLEMENT-补充协议), `biz_type`(业务类型：VEHICLE_SALES-新车销售/AFTERSALES_AUTH-售后维保委托书), `biz_id`(业务ID), `provider`(电子签章服务商，如 ESIGN_VENDOR), `ext_flow_id`(外部签章流程ID), `sign_status`(签署状态：DRAFT-草稿/SENT-已发送/SIGNED-已签署/REJECTED-已拒签/EXPIRED-已过期/VOIDED-已作废), `signed_file_id`(签署完成文件ID，逻辑引用 `mst_file_object.id`，不建物理外键), `sent_at`(发起签署时间), `signed_at`(签署完成时间), `expires_at`(签署截止时间), `voided_at`(作废时间) | `UK(tenant_id, contract_no, delete_token)`<br/>`IDX(tenant_id, biz_type, biz_id)`<br/>`IDX(tenant_id, ext_flow_id)`<br/>`IDX(tenant_id, store_id, signed_at)` |
 | `sys_outbox_event`（事务消息发件箱表） | 可变(仅状态) | `store_id`(门店ID), `event_type`(领域事件类型), `biz_key`(业务幂等键), `payload_json`(事件载荷JSON), `status`(发送状态：PENDING-待发送/PROCESSING-发送中/SENT-已发送/DEAD_LETTER-死信), `retry_count`(已重试次数), `max_retries`(最大重试次数), `next_retry_at`(下次重试时间), `last_error`(最近一次失败原因), `created_at`(创建时间), `updated_at`(更新时间) | `IDX(status, next_retry_at)`（调度器轮询索引）<br/>`IDX(tenant_id, biz_key)` |
 | `sys_audit_log`（全链路审计日志表） | 不可变(按月分区) | `store_id`(门店ID), `category`(审计分类：WRITE-写操作/SENSITIVE_READ-敏感读/AUTH-认证/APPROVAL-审批), `risk_level`(风险级别：HIGH-高/NORMAL-普通/SENSITIVE_READ-敏感读), `operator_id`(操作人用户ID), `operator_name`(操作人姓名), `operator_role_snapshot`(操作时角色快照), `client_type`(客户端类型：PC-管理后台/MINI_APP-小程序/H5-移动端网页/SYSTEM-系统任务), `client_ip`(客户端IP), `user_agent`(客户端User-Agent), `trace_id`(链路追踪ID), `action`(操作动作编码，如 `SALES_ORDER_UPDATE_PRICE`), `target_type`(审计对象类型), `target_id`(审计对象ID), `biz_no`(关联业务单号), `vin`(车架号，可选，支持整车全生命周期追溯), `summary`(可读操作摘要), `changed_fields_json`(字段变更前后Diff JSON), `before_json`(变更前脱敏快照JSON), `after_json`(变更后脱敏快照JSON), `result`(执行结果：SUCCESS-成功/FAIL-失败), `fail_reason`(失败原因), `duration_ms`(操作耗时，毫秒), `actor_type`(操作主体类型：HUMAN-人工/AGENT-代理), `delegated_by_user_id`(委托人工号，Agent 代理操作时记录) | 按 `created_at` 按月 RANGE 分区（复合主键 `(id, created_at)`）<br/>`IDX(tenant_id, target_type, target_id, created_at)`（单据时间轴）<br/>`IDX(tenant_id, vin, created_at)`（VIN 全生命周期追溯）<br/>`IDX(tenant_id, store_id, operator_id, created_at)`<br/>`IDX(tenant_id, category, result, created_at)`（风控筛选）<br/>详见 [ADR-004](004-audit-trail-and-traceability.md) |
 
@@ -374,7 +374,7 @@ erDiagram
 | `crm_care_rule`（关怀规则表） | 可变(租户/门店级) | `store_id`(适用门店ID，0 表示租户级默认), `brand_id`(适用品牌ID，逻辑关联 `mst_brand.id`；NULL 表示通用规则), `fuel_type`(动力类型：ICE/EV/PHEV/ALL), `care_type`(关怀类型：FIRST_MAINTENANCE/REGULAR_MAINTENANCE/INSURANCE_RENEWAL/ANNUAL_INSPECTION/DELIVERY_FOLLOW_UP/SERVICE_FOLLOW_UP/BIRTHDAY_CARE/ANNIVERSARY_CARE/CHURN_WINBACK), `trigger_months`(触发月数), `trigger_km`(触发里程), `advance_days`(提前天数), `auto_touch_channels_json`(自动触达渠道JSON：SMS/WECOM), `msg_template_code`(消息模板编码), `freq_limit_days`(频控天数), `status`(状态：ACTIVE/INACTIVE), `created_at`(创建时间), `updated_at`(更新时间) | `IDX(tenant_id, store_id, care_type, status)` |
 | `crm_care_task`（关怀任务表） | 可变(门店级) | `store_id`(归属门店ID，取最近服务门店或购车门店), `task_no`(关怀任务编号), `rule_id`(关怀规则ID), `care_type`(关怀类型), `cycle_key`(周期防重键), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `vin`(车架号), `due_date`(任务到期日期), `assignee_user_id`(跟进负责人用户ID), `status`(任务状态：PENDING-待联系/CONTACTED-已联系/APPOINTED-已预约/COMPLETED-已完成/CLOSED-已关闭/SKIPPED-已跳过), `follow_result`(跟进结果), `appointment_id`(生成的维保预约单ID), `completed_at`(任务完成时间), `created_at`(创建时间), `updated_at`(更新时间) | `UK(tenant_id, customer_vehicle_id, care_type, cycle_key)`（集团级周期防重）<br/>`IDX(tenant_id, store_id, status, due_date)`<br/>`IDX(tenant_id, assignee_user_id, status)` |
 | `crm_touch_log`（客户触达记录表） | 不可变(门店级) | `store_id`(门店ID), `care_task_id`(关联关怀任务ID), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `channel`(触达渠道：SMS-短信/WECOM_EXTERNAL-企业微信外部联系人/WECHAT_TEMPLATE-微信模板消息), `template_code`(消息模板编码), `content_summary`(发送内容摘要), `send_status`(发送状态：QUEUED-排队中/SENT-已发送/DELIVERED-已送达/FAILED-发送失败/BLOCKED_DND-命中免打扰拦截/BLOCKED_FREQ-命中频控拦截), `ext_msg_id`(第三方消息ID), `fail_reason`(失败原因), `sent_at`(发送时间), `created_at`(创建时间) | `IDX(tenant_id, customer_id, sent_at)`（频控校验核心索引）<br/>`IDX(tenant_id, care_task_id)` |
-| `crm_service_appointment`（维保预约表） | 可变(门店级) | `store_id`(门店ID), `appt_no`(预约单号), `care_task_id`(来源关怀任务ID), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `vin`(车架号), `plate_no`(车牌号), `service_advisor_id`(服务顾问用户ID), `appt_time`(预约到店时间), `service_type`(预约服务类型：MAINTENANCE-保养/REPAIR-维修/INSURANCE-保险), `remark`(备注), `status`(预约状态：CONFIRMED-已确认/ARRIVED-已到店/CANCELLED-已取消/NO_SHOW-未到店), `reception_id`(到店后转接车环检单ID), `created_at`(创建时间), `updated_at`(更新时间) | `UK(tenant_id, appt_no)`<br/>`IDX(tenant_id, store_id, appt_time, status)` |
+| `crm_service_appointment`（维保预约表） | 可变(门店级) | `store_id`(门店ID), `appt_no`(预约单号), `care_task_id`(来源关怀任务ID), `customer_id`(客户ID), `customer_vehicle_id`(客户车辆档案ID), `vin`(车架号), `plate_no`(车牌号), `service_advisor_id`(服务顾问用户ID), `appointed_at`(预约到店时间), `service_type`(预约服务类型：MAINTENANCE-保养/REPAIR-维修/INSURANCE-保险), `remark`(备注), `status`(预约状态：CONFIRMED-已确认/ARRIVED-已到店/CANCELLED-已取消/NO_SHOW-未到店), `reception_id`(到店后转接车环检单ID), `arrived_at`(实际到店核销时间), `cancelled_at`(取消时间), `created_at`(创建时间), `updated_at`(更新时间) | `UK(tenant_id, appt_no)`<br/>`IDX(tenant_id, store_id, appointed_at, status)` |
 | `crm_processed_event`（CRM 已处理事件表） | 不可变(租户共享) | `store_id`(门店ID), `event_type`(领域事件类型), `biz_key`(业务幂等键), `processed_at`(处理完成时间) | `UK(tenant_id, biz_key)` |
 
 ### 3.11 数据分析域（`erp-analytics`，门店级轻汇总表）

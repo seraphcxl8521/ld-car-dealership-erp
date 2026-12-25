@@ -1,17 +1,23 @@
 package com.ld.cardealer.sales.api;
 
 import com.ld.cardealer.common.ApiResponse;
+import com.ld.cardealer.common.PageResult;
+import com.ld.cardealer.sales.application.SalesDocumentQuery;
 import com.ld.cardealer.sales.application.SalesOrderService;
 import com.ld.cardealer.sales.domain.SalesOrder;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/sales-orders")
@@ -24,13 +30,73 @@ public class SalesOrderController {
     }
 
     @GetMapping
-    public ApiResponse<List<SalesOrder>> list() {
-        return ApiResponse.ok(salesOrderService.listCurrentStore());
+    public ApiResponse<PageResult<SalesOrder>> list(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long salesConsultantId,
+            @RequestParam(required = false) String orderMode,
+            @RequestParam(required = false) String paymentMethod,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(salesOrderService.listCurrentStore(SalesDocumentQuery.of(
+                page, size, status, keyword, salesConsultantId, orderMode, paymentMethod,
+                timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<StreamingResponseBody> export(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long salesConsultantId,
+            @RequestParam(required = false) String orderMode,
+            @RequestParam(required = false) String paymentMethod,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return salesOrderService.exportOrders(SalesDocumentQuery.of(
+                null, null, status, keyword, salesConsultantId, orderMode, paymentMethod,
+                timeField, startDate, endDate));
     }
 
     @GetMapping("/{orderId}")
     public ApiResponse<SalesOrderService.OrderViewWithVehicle> detail(@PathVariable long orderId) {
         return ApiResponse.ok(salesOrderService.detail(orderId));
+    }
+
+    @GetMapping("/delivery-records")
+    public ApiResponse<PageResult<Map<String, Object>>> deliveryRecords(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String accountingPeriod,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(salesOrderService.listDeliveries(SalesDocumentQuery.forDelivery(
+                page, size, keyword, accountingPeriod, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/delivery-records/export")
+    public ResponseEntity<StreamingResponseBody> exportDeliveryRecords(
+            @RequestParam(required = false) String accountingPeriod,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return salesOrderService.exportDeliveries(SalesDocumentQuery.forDelivery(
+                null, null, keyword, accountingPeriod, timeField, startDate, endDate));
+    }
+
+    @GetMapping("/{orderId}/contracts")
+    public ApiResponse<List<com.ld.cardealer.infra.integration.ContractFacade.ContractView>> contracts(
+            @PathVariable long orderId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String timeField,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String startDate,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(salesOrderService.listContracts(orderId, timeField, startDate, endDate));
     }
 
     @PostMapping
@@ -46,6 +112,13 @@ public class SalesOrderController {
     @PostMapping("/{orderId}/sign")
     public ApiResponse<SalesOrder> sign(@PathVariable long orderId) {
         return ApiResponse.ok(salesOrderService.sign(orderId));
+    }
+
+    @PostMapping("/{orderId}/contracts/void")
+    public ApiResponse<com.ld.cardealer.infra.integration.ContractFacade.ContractView> voidContract(
+            @PathVariable long orderId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "MAIN") String contractType) {
+        return ApiResponse.ok(salesOrderService.voidContract(orderId, contractType));
     }
 
     @PutMapping("/{orderId}/price")

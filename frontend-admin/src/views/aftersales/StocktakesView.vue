@@ -1,28 +1,88 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import type { AftStocktakeOrder } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+  summary?: Record<string, unknown> | null
+}
 
 const stocktakes = ref<AftStocktakeOrder[]>([])
+const total = ref(0)
 const loading = ref(false)
+const exporting = ref(false)
 const creating = ref(false)
+const createVisible = ref(false)
 const form = reactive({ warehouseId: '5501', scopeType: 'FULL', blind: true })
 const countVisible = ref(false)
 const countTarget = ref<AftStocktakeOrder | null>(null)
 const countItems = ref<Array<{ itemId: string; countedQty: number; remark: string }>>([])
 
+const queryState = useDocumentQuery({
+  defaultTimeField: 'createdAt',
+})
+const filter = queryState.query
+
+const statusOptions = [
+  { label: '盘点中', value: 'IN_PROGRESS' },
+  { label: '待审批', value: 'PENDING_APPROVAL' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+
+const timeFields = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '盘点基准日', value: 'stocktakeDate' },
+  { label: '完成时间', value: 'completedAt' },
+]
+
 async function load() {
   loading.value = true
   try {
-    stocktakes.value = await api<AftStocktakeOrder[]>('/api/aftersales/stocktakes')
+    const params = queryState.buildQueryParams()
+    const page = await api<PageResult<AftStocktakeOrder>>(
+      `/api/aftersales/stocktakes?${params.toString()}`,
+    )
+    stocktakes.value = page.items
+    total.value = page.total
   } catch (error) {
     stocktakes.value = []
+    total.value = 0
     ElMessage.error(error instanceof Error ? error.message : '加载盘点单失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function search() {
+  await queryState.search()
+  await load()
+}
+
+async function reset() {
+  await queryState.reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const params = queryState.buildQueryParams({ includePaging: false })
+    await downloadCsv(`/api/aftersales/stocktakes/export?${params.toString()}`, 'aft_stocktakes.csv')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -38,6 +98,7 @@ async function create() {
       }),
     })
     ElMessage.success('盘点单已创建，库存已冻结')
+    createVisible.value = false
     await load()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '创建失败')
@@ -96,27 +157,28 @@ onMounted(load)
         <h2>配件盘点</h2>
         <p>创建盘点单 → 录入实盘 → 提交审批 → 审批后按 FIFO 盘亏/最新成本盘盈调整。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <div class="head-actions">
+        <el-button @click="load" :loading="loading">刷新</el-button>
+        <el-button type="primary" @click="createVisible = true">创建盘点单</el-button>
+      </div>
     </div>
 
     <el-card>
-      <template #header>创建盘点单</template>
-      <el-form :inline="true" :model="form" @submit.prevent="create">
-        <el-form-item label="仓库 ID"><el-input v-model="form.warehouseId" style="width: 100px" /></el-form-item>
-        <el-form-item label="范围">
-          <el-select v-model="form.scopeType" style="width: 120px">
-            <el-option label="全盘" value="FULL" />
-            <el-option label="按品类" value="CATEGORY" />
-            <el-option label="抽盘" value="SPOT" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="盲盘"><el-switch v-model="form.blind" /></el-form-item>
-        <el-form-item><el-button type="primary" :loading="creating" @click="create">创建盘点单</el-button></el-form-item>
-      </el-form>
-    </el-card>
+      <DocumentFilterBar
+        v-model:keyword="filter.keyword"
+        v-model:status="filter.status"
+        v-model:time-field="filter.timeField"
+        v-model:date-range="filter.dateRange"
+        keyword-placeholder="盘点单号"
+        :status-options="statusOptions"
+        :time-field-options="timeFields"
+        show-export
+        :exporting="exporting"
+        @search="search"
+        @reset="reset"
+        @export="exportCsv"
+      />
 
-    <el-card class="section">
-      <template #header>盘点单列表</template>
       <el-table v-loading="loading" :data="stocktakes" size="small" empty-text="暂无盘点单">
         <el-table-column prop="stocktake_no" label="盘点单号" min-width="170" />
         <el-table-column prop="scope_type" label="范围" width="100" />
@@ -135,7 +197,31 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <DocumentPagination
+        v-model:page="filter.page"
+        v-model:size="filter.size"
+        :total="total"
+        @change="load"
+      />
     </el-card>
+
+    <el-drawer v-model="createVisible" title="创建盘点单" size="480px">
+      <el-form label-width="100px" :model="form" @submit.prevent="create">
+        <el-form-item label="仓库 ID"><el-input v-model="form.warehouseId" /></el-form-item>
+        <el-form-item label="范围">
+          <el-select v-model="form.scopeType" style="width: 100%">
+            <el-option label="全盘" value="FULL" />
+            <el-option label="按品类" value="CATEGORY" />
+            <el-option label="抽盘" value="SPOT" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="盲盘"><el-switch v-model="form.blind" /></el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="creating" @click="create">创建盘点单</el-button>
+          <el-button @click="createVisible = false">取消</el-button>
+        </el-form-item>
+      </el-form>
+    </el-drawer>
 
     <el-dialog v-model="countVisible" title="录入实盘数量" width="640px">
       <el-table :data="countItems" size="small">
@@ -153,5 +239,26 @@ onMounted(load)
 </template>
 
 <style scoped>
-.section { margin-top: var(--space-4); }
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.page-head h2 {
+  margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
+}
+.page-head p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+.head-actions {
+  display: flex;
+  gap: var(--space-2);
+}
 </style>

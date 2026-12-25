@@ -1,28 +1,48 @@
 package com.ld.cardealer.finance.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.domain.AccountingPeriod;
 import com.ld.cardealer.finance.infrastructure.AccountingPeriodMapper;
 import com.ld.cardealer.finance.infrastructure.FinanceQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.period.PeriodPolicy;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class AccountingPeriodService implements PeriodPolicy {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "closedAt", new DocumentTimeQuery.Field("closedAt", "closed_at", DocumentTimeQuery.Kind.DATETIME));
+
+    private static final Set<String> STATUSES = Set.of("OPEN", "CLOSED", "REOPENED");
+
+    public record PeriodQuery(String status, String periodMonth, String keyword,
+                              String timeField, String startDate, String endDate) {
+    }
 
     private final AccountingPeriodMapper accountingPeriodMapper;
     private final AuditService auditService;
@@ -30,17 +50,20 @@ public class AccountingPeriodService implements PeriodPolicy {
     private final ApprovalFacade approvalFacade;
     private final ReconciliationService reconciliationService;
     private final ApplicationEventPublisher eventPublisher;
+    private final DocumentExportService exportService;
 
     public AccountingPeriodService(AccountingPeriodMapper accountingPeriodMapper, AuditService auditService,
                                    FinanceQueryMapper queryMapper, ApprovalFacade approvalFacade,
                                    ReconciliationService reconciliationService,
-                                   ApplicationEventPublisher eventPublisher) {
+                                   ApplicationEventPublisher eventPublisher,
+                                   DocumentExportService exportService) {
         this.accountingPeriodMapper = accountingPeriodMapper;
         this.auditService = auditService;
         this.queryMapper = queryMapper;
         this.approvalFacade = approvalFacade;
         this.reconciliationService = reconciliationService;
         this.eventPublisher = eventPublisher;
+        this.exportService = exportService;
     }
 
     @Override
@@ -100,19 +123,77 @@ public class AccountingPeriodService implements PeriodPolicy {
         }
     }
 
-    public List<AccountingPeriod> listPeriods(String status) {
+    public PageResult<AccountingPeriod> pagePeriods(PageRequest pageRequest, PeriodQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        LambdaQueryWrapper<AccountingPeriod> query = new LambdaQueryWrapper<AccountingPeriod>()
-                .eq(AccountingPeriod::getTenantId, current.tenantId())
-                .orderByDesc(AccountingPeriod::getPeriodMonth)
-                .orderByAsc(AccountingPeriod::getStoreId);
-        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
-            query.eq(AccountingPeriod::getStoreId, current.currentStoreId());
+        long total = countPeriods(current, filter);
+        List<AccountingPeriod> items = total > 0 && pageRequest.offset() < total
+                ? accountingPeriodMapper.selectList(filterQuery(current, filter)
+                        .orderByDesc("period_month")
+                        .orderByAsc("store_id")
+                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
+                : List.of();
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size());
+    }
+
+    public ResponseEntity<StreamingResponseBody> exportPeriods(PeriodQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("status", filter.status());
+        auditFilters.put("periodMonth", filter.periodMonth());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("FINANCE", "FIN_ACCOUNTING_PERIOD", "finance_accounting_periods",
+                auditFilters,
+                List.of("门店ID", "账期", "状态", "关账人ID", "关账时间", "反关账时间",
+                        "反关账原因", "创建时间"),
+                (AccountingPeriod period) -> List.of(
+                        period.getStoreId() == null ? "" : period.getStoreId(),
+                        FinanceQuerySupport.text(period.getPeriodMonth()),
+                        FinanceQuerySupport.text(period.getStatus()),
+                        period.getClosedBy() == null ? "" : period.getClosedBy(),
+                        FinanceQuerySupport.dateTime(period.getClosedAt()),
+                        FinanceQuerySupport.dateTime(period.getReopenedAt()),
+                        FinanceQuerySupport.text(period.getReopenReason()),
+                        FinanceQuerySupport.dateTime(period.getCreatedAt())),
+                () -> countPeriods(current, filter),
+                (page, size) -> accountingPeriodMapper.selectList(filterQuery(current, filter)
+                        .orderByDesc("period_month")
+                        .orderByAsc("store_id")
+                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+    }
+
+    private long countPeriods(TenantContext.CurrentUser current, PeriodQuery filter) {
+        Long count = accountingPeriodMapper.selectCount(filterQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private QueryWrapper<AccountingPeriod> filterQuery(TenantContext.CurrentUser current,
+                                                       PeriodQuery filter) {
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(),
+                        TIME_FIELDS);
+        QueryWrapper<AccountingPeriod> query = new QueryWrapper<>();
+        FinanceQuerySupport.applyTenantAndStoreScope(query, current);
+        FinanceQuerySupport.applyStatus(query, filter.status(), STATUSES);
+        String periodMonth = FinanceQuerySupport.trimToNull(filter.periodMonth());
+        if (periodMonth != null) {
+            query.eq("period_month", periodMonth);
         }
-        if (status != null && !status.isBlank()) {
-            query.eq(AccountingPeriod::getStatus, status.trim().toUpperCase());
+        String keyword = FinanceQuerySupport.trimToNull(filter.keyword());
+        if (keyword != null) {
+            query.like("period_month", keyword);
         }
-        return accountingPeriodMapper.selectList(query);
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            if ("closedAt".equals(resolved.timeField())) {
+                FinanceQuerySupport.applyDateTimeRange(query, resolved, "closed_at");
+            } else {
+                FinanceQuerySupport.applyDateTimeRange(query, resolved, "created_at");
+            }
+        }
+        return query;
     }
 
     private AccountingPeriod createOpen(long storeId, String periodMonth) {
@@ -221,6 +302,7 @@ public class AccountingPeriodService implements PeriodPolicy {
                 return;
             }
             period.setStatus("REOPENED");
+            period.setReopenedAt(LocalDateTime.now());
             period.setReopenApprovalId(event.instanceId());
             accountingPeriodMapper.updateById(period);
             auditService.record("APPROVAL", "ACCOUNTING_PERIOD_REOPENED", "ACCOUNTING_PERIOD",

@@ -25,6 +25,10 @@ public class CrmLead {
     private String status;
     private Boolean isGroupDuplicate;
     private LocalDateTime nextFollowAt;
+    private LocalDateTime firstFollowedAt;
+    private LocalDateTime lastFollowedAt;
+    private LocalDateTime convertedAt;
+    private LocalDateTime lostAt;
     private Long convertedOrderId;
     private String lostReason;
     @TableField(fill = FieldFill.INSERT)
@@ -64,6 +68,14 @@ public class CrmLead {
     public void setIsGroupDuplicate(Boolean isGroupDuplicate) { this.isGroupDuplicate = isGroupDuplicate; }
     public LocalDateTime getNextFollowAt() { return nextFollowAt; }
     public void setNextFollowAt(LocalDateTime nextFollowAt) { this.nextFollowAt = nextFollowAt; }
+    public LocalDateTime getFirstFollowedAt() { return firstFollowedAt; }
+    public void setFirstFollowedAt(LocalDateTime firstFollowedAt) { this.firstFollowedAt = firstFollowedAt; }
+    public LocalDateTime getLastFollowedAt() { return lastFollowedAt; }
+    public void setLastFollowedAt(LocalDateTime lastFollowedAt) { this.lastFollowedAt = lastFollowedAt; }
+    public LocalDateTime getConvertedAt() { return convertedAt; }
+    public void setConvertedAt(LocalDateTime convertedAt) { this.convertedAt = convertedAt; }
+    public LocalDateTime getLostAt() { return lostAt; }
+    public void setLostAt(LocalDateTime lostAt) { this.lostAt = lostAt; }
     public Long getConvertedOrderId() { return convertedOrderId; }
     public void setConvertedOrderId(Long convertedOrderId) { this.convertedOrderId = convertedOrderId; }
     public String getLostReason() { return lostReason; }

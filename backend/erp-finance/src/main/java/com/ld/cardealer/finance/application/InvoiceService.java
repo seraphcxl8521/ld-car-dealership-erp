@@ -1,17 +1,24 @@
 package com.ld.cardealer.finance.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.domain.InvoiceRecord;
 import com.ld.cardealer.finance.infrastructure.InvoiceRecordMapper;
 import com.ld.cardealer.finance.api.PayableReferenceResolver;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.port.VehiclePurchaseQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -21,11 +28,24 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
 public class InvoiceService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "issuedAt", new DocumentTimeQuery.Field("issuedAt", "issued_at", DocumentTimeQuery.Kind.DATETIME),
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
+
+    private static final Set<String> STATUSES =
+            Set.of("ISSUED", "VOIDED", "RED_DASHED", "REGISTERED");
+    private static final Set<String> DIRECTIONS = Set.of("OUTPUT", "INPUT");
+
+    public record InvoiceQuery(String direction, String bizType, String status, String accountingPeriod,
+                               String keyword, String timeField, String startDate, String endDate) {
+    }
 
     public record IssueRequest(String bizType, long bizId, String invoiceType, String buyerName,
                                String buyerTaxNo, String invoiceCode, BigDecimal taxRate,
@@ -48,12 +68,14 @@ public class InvoiceService {
     private final AuditService auditService;
     private final FinancePeriodGuard financePeriodGuard;
     private final PayableReferenceResolver referenceResolver;
+    private final DocumentExportService exportService;
 
     public InvoiceService(InvoiceRecordMapper invoiceRecordMapper, List<TaxInvoiceProvider> providers,
                           List<InvoiceSource> sources, VehiclePurchaseQuery vehiclePurchaseQuery,
                           AuditService auditService,
                           FinancePeriodGuard financePeriodGuard,
-                          PayableReferenceResolver referenceResolver) {
+                          PayableReferenceResolver referenceResolver,
+                          DocumentExportService exportService) {
         this.invoiceRecordMapper = invoiceRecordMapper;
         this.providers = providers;
         this.sources = sources.stream().collect(Collectors.toMap(InvoiceSource::bizType, Function.identity()));
@@ -61,31 +83,133 @@ public class InvoiceService {
         this.auditService = auditService;
         this.financePeriodGuard = financePeriodGuard;
         this.referenceResolver = referenceResolver;
+        this.exportService = exportService;
     }
 
-    public List<Map<String, Object>> list(String direction, String bizType, String status) {
+    public PageResult<Map<String, Object>> page(PageRequest pageRequest, InvoiceQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        LambdaQueryWrapper<InvoiceRecord> query = new LambdaQueryWrapper<InvoiceRecord>()
-                .eq(InvoiceRecord::getTenantId, current.tenantId())
-                .orderByDesc(InvoiceRecord::getCreatedAt)
-                .orderByDesc(InvoiceRecord::getId);
-        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
-            query.eq(InvoiceRecord::getStoreId, current.currentStoreId());
+        long total = count(current, filter);
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (total > 0 && pageRequest.offset() < total) {
+            List<InvoiceRecord> records = invoiceRecordMapper.selectList(filterQuery(current, filter)
+                    .orderByDesc("created_at")
+                    .orderByDesc("id")
+                    .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
+            for (InvoiceRecord record : records) {
+                items.add(toRow(record));
+            }
         }
-        if (direction != null && !direction.isBlank()) {
-            query.eq(InvoiceRecord::getInvoiceDirection, direction);
+        Map<String, Object> summary = summary(current, filter, total);
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
+    }
+
+    public ResponseEntity<StreamingResponseBody> export(InvoiceQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("direction", filter.direction());
+        auditFilters.put("bizType", filter.bizType());
+        auditFilters.put("status", filter.status());
+        auditFilters.put("accountingPeriod", filter.accountingPeriod());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("FINANCE", "FIN_INVOICE_RECORD", "finance_invoices", auditFilters,
+                List.of("发票号", "归属门店", "方向", "业务类型", "业务单据ID", "发票类型",
+                        "发票代码", "购方/销方名称", "购方/销方税号", "不含税金额(元)", "税额(元)",
+                        "含税总额(元)", "状态", "账期", "开票时间", "作废时间", "红冲时间",
+                        "原发票ID", "归档引用", "创建时间"),
+                (InvoiceRecord invoice) -> List.of(
+                        FinanceQuerySupport.text(invoice.getInvoiceNo()),
+                        invoice.getStoreId() == null ? "" : invoice.getStoreId(),
+                        FinanceQuerySupport.text(invoice.getInvoiceDirection()),
+                        FinanceQuerySupport.text(invoice.getBizType()),
+                        invoice.getBizId() == null ? "" : invoice.getBizId(),
+                        FinanceQuerySupport.text(invoice.getInvoiceType()),
+                        FinanceQuerySupport.text(invoice.getInvoiceCode()),
+                        FinanceQuerySupport.text(invoice.getBuyerName()),
+                        FinanceQuerySupport.text(invoice.getBuyerTaxNo()),
+                        FinanceQuerySupport.cents(invoice.getAmountCents()),
+                        FinanceQuerySupport.cents(invoice.getTaxCents()),
+                        FinanceQuerySupport.totalCents(invoice.getAmountCents(), invoice.getTaxCents()),
+                        FinanceQuerySupport.text(invoice.getStatus()),
+                        FinanceQuerySupport.text(invoice.getAccountingPeriod()),
+                        FinanceQuerySupport.dateTime(invoice.getIssuedAt()),
+                        FinanceQuerySupport.dateTime(invoice.getVoidedAt()),
+                        FinanceQuerySupport.dateTime(invoice.getRedDashedAt()),
+                        invoice.getOriginalInvoiceId() == null ? "" : invoice.getOriginalInvoiceId(),
+                        FinanceQuerySupport.text(invoice.getArchiveRef()),
+                        FinanceQuerySupport.dateTime(invoice.getCreatedAt())),
+                () -> count(current, filter),
+                (page, size) -> invoiceRecordMapper.selectList(filterQuery(current, filter)
+                        .orderByDesc("created_at")
+                        .orderByDesc("id")
+                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+    }
+
+    private long count(TenantContext.CurrentUser current, InvoiceQuery filter) {
+        Long count = invoiceRecordMapper.selectCount(filterQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private Map<String, Object> summary(TenantContext.CurrentUser current, InvoiceQuery filter,
+                                        long total) {
+        QueryWrapper<InvoiceRecord> query = baseQuery(current, filter)
+                .select("COALESCE(SUM(amount_cents + tax_cents), 0) AS total_amount_cents",
+                        "COALESCE(SUM(tax_cents), 0) AS total_tax_cents");
+        List<Map<String, Object>> rows = invoiceRecordMapper.selectMaps(query);
+        Map<String, Object> row = rows.isEmpty() ? Map.of() : rows.getFirst();
+        return FinanceQuerySupport.summary(total,
+                "totalAmountCents", FinanceQuerySupport.longValue(row, "total_amount_cents"),
+                "totalTaxCents", FinanceQuerySupport.longValue(row, "total_tax_cents"));
+    }
+
+    private QueryWrapper<InvoiceRecord> filterQuery(TenantContext.CurrentUser current, InvoiceQuery filter) {
+        return baseQuery(current, filter);
+    }
+
+    private QueryWrapper<InvoiceRecord> baseQuery(TenantContext.CurrentUser current, InvoiceQuery filter) {
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(),
+                        TIME_FIELDS, "issuedAt");
+        QueryWrapper<InvoiceRecord> query = new QueryWrapper<>();
+        FinanceQuerySupport.applyTenantAndStoreScope(query, current);
+        FinanceQuerySupport.applyStatus(query, filter.status(), STATUSES);
+        String direction = FinanceQuerySupport.upperToNull(filter.direction());
+        if (direction != null) {
+            if (!DIRECTIONS.contains(direction)) {
+                throw BizException.badRequest("Invalid direction: " + direction);
+            }
+            query.eq("invoice_direction", direction);
         }
-        if (bizType != null && !bizType.isBlank()) {
-            query.eq(InvoiceRecord::getBizType, bizType);
+        String bizType = FinanceQuerySupport.upperToNull(filter.bizType());
+        if (bizType != null) {
+            query.eq("biz_type", bizType);
         }
-        if (status != null && !status.isBlank()) {
-            query.eq(InvoiceRecord::getStatus, status);
+        String accountingPeriod = FinanceQuerySupport.trimToNull(filter.accountingPeriod());
+        if (accountingPeriod != null) {
+            query.eq("accounting_period", accountingPeriod);
         }
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (InvoiceRecord record : invoiceRecordMapper.selectList(query)) {
-            result.add(toRow(record));
+        String keyword = FinanceQuerySupport.trimToNull(filter.keyword());
+        if (keyword != null) {
+            Long numericId = FinanceQuerySupport.parseNumericId(keyword);
+            query.and(w -> {
+                w.like("invoice_no", keyword).or().like("buyer_name", keyword)
+                        .or().like("external_invoice_no", keyword);
+                if (numericId != null) {
+                    w.or().eq("biz_id", numericId);
+                }
+            });
         }
-        return result;
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            if ("createdAt".equals(resolved.timeField())) {
+                FinanceQuerySupport.applyDateTimeRange(query, resolved, "created_at");
+            } else {
+                FinanceQuerySupport.applyDateTimeRange(query, resolved, "issued_at");
+            }
+        }
+        return query;
     }
 
     public Map<String, Object> detail(long id) {
@@ -211,6 +335,7 @@ public class InvoiceService {
             throw BizException.conflict(result.message());
         }
         invoice.setStatus("RED_DASHED");
+        invoice.setRedDashedAt(LocalDateTime.now());
         invoice.setRedFlushReason(request.reason());
         invoice.setActionPeriod(YearMonth.now().toString());
         invoice.setExternalActionNo(result.externalActionNo());
@@ -242,6 +367,7 @@ public class InvoiceService {
             throw BizException.conflict(result.message());
         }
         invoice.setStatus("VOIDED");
+        invoice.setVoidedAt(LocalDateTime.now());
         invoice.setActionReason(request.reason());
         invoice.setActionPeriod(YearMonth.now().toString());
         invoice.setExternalActionNo(result.externalActionNo());
@@ -424,6 +550,8 @@ public class InvoiceService {
         row.put("file_id", record.getFileId());
         row.put("status", record.getStatus());
         row.put("issued_at", record.getIssuedAt());
+        row.put("voided_at", record.getVoidedAt());
+        row.put("red_dashed_at", record.getRedDashedAt());
         row.put("accounting_period", record.getAccountingPeriod());
         row.put("created_at", record.getCreatedAt());
         row.put("invoice_direction", record.getInvoiceDirection());

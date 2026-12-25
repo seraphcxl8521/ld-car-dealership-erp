@@ -79,6 +79,8 @@ class OutboxIntegrationTest {
     void successfulEventIsMarkedSentAndDuplicateDrainIsIdempotent() throws Exception {
         String bizKey = "TEST-OK-" + System.nanoTime();
         long eventId = outboxWriter.append(1001, 1101, "UnknownTestEvent", bizKey, "{\"ok\":true}");
+        jdbcTemplate.update("UPDATE sys_outbox_event SET next_retry_at = ? WHERE id = ?",
+                java.time.LocalDateTime.now().minusSeconds(5), eventId);
         outboxDispatcher.drain();
         String lastError = jdbcTemplate.queryForObject(
                 "SELECT last_error FROM sys_outbox_event WHERE id = ?", String.class, eventId);

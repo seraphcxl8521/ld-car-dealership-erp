@@ -1,6 +1,8 @@
 package com.ld.cardealer.crm.api;
 
 import com.ld.cardealer.common.ApiResponse;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.crm.application.CrmAcquisitionService;
 import com.ld.cardealer.crm.application.CrmCareService;
 import com.ld.cardealer.crm.domain.CrmCampaign;
@@ -12,6 +14,7 @@ import com.ld.cardealer.crm.domain.CrmLeadFollowUp;
 import com.ld.cardealer.crm.domain.CrmServiceAppointment;
 import com.ld.cardealer.crm.domain.CrmTouchLog;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -73,13 +77,34 @@ public class CrmController {
 
     // Leads
     @GetMapping("/leads")
-    public ApiResponse<List<CrmAcquisitionService.LeadView>> leads(
+    public ApiResponse<PageResult<CrmAcquisitionService.LeadView>> leads(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long ownerUserId,
             @RequestParam(required = false) Long channelId,
             @RequestParam(required = false) Long campaignId,
-            @RequestParam(required = false) String keyword) {
-        return ApiResponse.ok(acquisitionService.listLeads(status, ownerUserId, channelId, campaignId, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(acquisitionService.listLeads(PageRequest.of(page, size),
+                new CrmAcquisitionService.LeadQuery(status, ownerUserId, channelId, campaignId,
+                        keyword, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/leads/export")
+    public ResponseEntity<StreamingResponseBody> exportLeads(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long ownerUserId,
+            @RequestParam(required = false) Long channelId,
+            @RequestParam(required = false) Long campaignId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return acquisitionService.exportLeads(new CrmAcquisitionService.LeadQuery(status, ownerUserId,
+                channelId, campaignId, keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/leads/{id}")
@@ -167,11 +192,32 @@ public class CrmController {
 
     // Care tasks
     @GetMapping("/care-tasks")
-    public ApiResponse<List<CrmCareTask>> careTasks(
+    public ApiResponse<PageResult<CrmCareTask>> careTasks(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long storeId,
-            @RequestParam(required = false) Long assigneeUserId) {
-        return ApiResponse.ok(careService.listTasks(status, storeId, assigneeUserId));
+            @RequestParam(required = false) Long assigneeUserId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(careService.listTasks(PageRequest.of(page, size),
+                new CrmCareService.TaskQuery(status, storeId, assigneeUserId, keyword,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/care-tasks/export")
+    public ResponseEntity<StreamingResponseBody> exportCareTasks(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long storeId,
+            @RequestParam(required = false) Long assigneeUserId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return careService.exportTasks(new CrmCareService.TaskQuery(status, storeId, assigneeUserId,
+                keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/care-tasks/{id}")
@@ -207,8 +253,27 @@ public class CrmController {
 
     // Appointments
     @GetMapping("/appointments")
-    public ApiResponse<List<CrmServiceAppointment>> appointments(@RequestParam(required = false) String status) {
-        return ApiResponse.ok(careService.listAppointments(status));
+    public ApiResponse<PageResult<CrmServiceAppointment>> appointments(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(careService.listAppointments(PageRequest.of(page, size),
+                new CrmCareService.AppointmentQuery(status, keyword, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/appointments/export")
+    public ResponseEntity<StreamingResponseBody> exportAppointments(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return careService.exportAppointments(new CrmCareService.AppointmentQuery(status, keyword,
+                timeField, startDate, endDate));
     }
 
     @GetMapping("/appointments/{id}")

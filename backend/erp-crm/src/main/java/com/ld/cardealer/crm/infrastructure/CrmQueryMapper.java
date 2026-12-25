@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -85,4 +86,12 @@ public interface CrmQueryMapper {
     Long countLeadsOwnedByCustomer(@Param("tenantId") long tenantId,
                                    @Param("customerId") long customerId,
                                    @Param("ownerUserId") long ownerUserId);
+
+    @Select("""
+            SELECT DISTINCT care_task_id FROM crm_service_appointment
+            WHERE tenant_id = #{tenantId} AND care_task_id IS NOT NULL
+              AND plate_no LIKE #{pattern}
+            """)
+    List<Long> findCareTaskIdsByPlate(@Param("tenantId") long tenantId,
+                                      @Param("pattern") String pattern);
 }

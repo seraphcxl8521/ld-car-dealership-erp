@@ -2,17 +2,51 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import type { CrmCampaign, CrmChannel, CrmLeadView } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
 
 const router = useRouter()
 const leads = ref<CrmLeadView[]>([])
+const total = ref(0)
 const channels = ref<CrmChannel[]>([])
 const campaigns = ref<CrmCampaign[]>([])
 const loading = ref(false)
 const saving = ref(false)
-const filter = reactive({ status: '', channelId: '', keyword: '' })
+const exporting = ref(false)
+const createVisible = ref(false)
+const {
+  query,
+  search,
+  reset,
+  buildQueryParams,
+} = useDocumentQuery({
+  defaults: { channelId: '', campaignId: '', ownerUserId: '' },
+  defaultTimeField: 'createdAt',
+})
+const statusOptions = [
+  { label: '新建', value: 'NEW' },
+  { label: '跟进中', value: 'FOLLOWING' },
+  { label: '已试驾', value: 'TEST_DRIVEN' },
+  { label: '已成交', value: 'ORDERED' },
+  { label: '已战败', value: 'LOST' },
+]
+const timeFieldOptions = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '下次跟进', value: 'nextFollowAt' },
+  { label: '最近跟进', value: 'lastFollowedAt' },
+  { label: '成交转化', value: 'convertedAt' },
+]
 const form = reactive({
   customerName: '',
   mobile: '',
@@ -30,16 +64,16 @@ const revealMobile = ref('')
 async function load() {
   loading.value = true
   try {
-    const params = new URLSearchParams()
-    if (filter.status) params.set('status', filter.status)
-    if (filter.channelId) params.set('channelId', filter.channelId)
-    if (filter.keyword) params.set('keyword', filter.keyword)
-    const query = params.toString()
-    ;[leads.value, channels.value, campaigns.value] = await Promise.all([
-      api<CrmLeadView[]>(`/api/crm/leads${query ? `?${query}` : ''}`),
+    const queryString = buildQueryParams().toString()
+    const [data, channelList, campaignList] = await Promise.all([
+      api<PageResult<CrmLeadView>>(`/api/crm/leads?${queryString}`),
       api<CrmChannel[]>('/api/crm/channels'),
       api<CrmCampaign[]>('/api/crm/campaigns'),
     ])
+    leads.value = data.items
+    total.value = data.total
+    channels.value = channelList
+    campaigns.value = campaignList
     if (!form.channelId && channels.value.length) {
       form.channelId = channels.value.find((item) => item.channelLevel === 2)?.id ?? channels.value[0].id
     }
@@ -47,6 +81,28 @@ async function load() {
     ElMessage.error(error instanceof Error ? error.message : '加载线索失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const queryString = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(`/api/crm/leads/export${queryString ? `?${queryString}` : ''}`, 'crm_leads.csv')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -76,6 +132,7 @@ async function createLead() {
     }
     form.customerName = ''
     form.mobile = ''
+    createVisible.value = false
     await load()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '创建线索失败')
@@ -179,68 +236,48 @@ onMounted(load)
         <h2>CRM 线索</h2>
         <p>门店线索建档、集团撞单提示、跟进与成交归因。</p>
       </div>
-      <el-button :loading="loading" @click="load">刷新</el-button>
+      <div class="actions">
+        <el-button type="primary" @click="createVisible = true">新建线索</el-button>
+        <el-button :loading="loading" @click="load">刷新</el-button>
+      </div>
     </div>
 
     <el-card>
-      <template #header>新建线索</template>
-      <el-form :inline="true" :model="form" @submit.prevent="createLead">
-        <el-form-item label="姓名">
-          <el-input v-model="form.customerName" placeholder="客户姓名" style="width: 140px" />
-        </el-form-item>
-        <el-form-item label="手机号">
-          <el-input v-model="form.mobile" placeholder="11 位手机号" style="width: 160px" />
-        </el-form-item>
-        <el-form-item label="渠道">
-          <el-select v-model="form.channelId" style="width: 150px">
-            <el-option v-for="c in channels" :key="c.id" :label="c.channelName" :value="c.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="活动">
-          <el-select v-model="form.campaignId" clearable placeholder="可选" style="width: 190px">
-            <el-option v-for="c in campaigns" :key="c.id" :label="c.campaignName" :value="c.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="意向车型 ID">
-          <el-input v-model="form.intentionVehicleSkuId" placeholder="可选" style="width: 120px" />
-        </el-form-item>
-        <el-form-item label="意向级别">
-          <el-select v-model="form.intentionLevel" style="width: 100px">
-            <el-option label="H" value="H" />
-            <el-option label="A" value="A" />
-            <el-option label="B" value="B" />
-            <el-option label="C" value="C" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="saving" :disabled="!form.channelId" @click="createLead">创建线索</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
-    <el-card class="section">
       <template #header>
         <div class="card-head">
           <span>线索列表</span>
-          <el-form :inline="true" :model="filter" class="filter-form" @submit.prevent="load">
-            <el-form-item>
-              <el-select v-model="filter.status" clearable placeholder="状态" style="width: 130px">
-                <el-option label="新建" value="NEW" />
-                <el-option label="跟进中" value="FOLLOWING" />
-                <el-option label="已试驾" value="TEST_DRIVEN" />
-                <el-option label="已成交" value="ORDERED" />
-                <el-option label="已战败" value="LOST" />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-input v-model="filter.keyword" clearable placeholder="姓名/手机号/编号" style="width: 180px" />
-            </el-form-item>
-            <el-form-item>
-              <el-button @click="load">筛选</el-button>
-            </el-form-item>
-          </el-form>
         </div>
       </template>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        keyword-placeholder="姓名/手机号/编号"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportCsv"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-select v-model="query.channelId" clearable placeholder="渠道" style="width: 140px">
+              <el-option v-for="c in channels" :key="c.id" :label="c.channelName" :value="c.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-select v-model="query.campaignId" clearable placeholder="活动" style="width: 160px">
+              <el-option v-for="c in campaigns" :key="c.id" :label="c.campaignName" :value="c.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-input v-model="query.ownerUserId" clearable placeholder="负责人 ID" style="width: 110px" />
+          </el-form-item>
+        </template>
+      </DocumentFilterBar>
       <el-table v-loading="loading" :data="leads" size="small" empty-text="暂无线索">
         <el-table-column prop="lead.leadNo" label="线索编号" min-width="170" />
         <el-table-column prop="lead.customerName" label="客户" min-width="100" />
@@ -262,7 +299,51 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
     </el-card>
+
+    <el-drawer v-model="createVisible" :size="480" title="新建线索">
+      <el-form label-width="86px" @submit.prevent="createLead">
+        <el-form-item label="姓名">
+          <el-input v-model="form.customerName" placeholder="客户姓名" />
+        </el-form-item>
+        <el-form-item label="手机号">
+          <el-input v-model="form.mobile" placeholder="11 位手机号" />
+        </el-form-item>
+        <el-form-item label="渠道">
+          <el-select v-model="form.channelId" style="width: 100%">
+            <el-option v-for="c in channels" :key="c.id" :label="c.channelName" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="活动">
+          <el-select v-model="form.campaignId" clearable placeholder="可选" style="width: 100%">
+            <el-option v-for="c in campaigns" :key="c.id" :label="c.campaignName" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="意向车型 ID">
+          <el-input v-model="form.intentionVehicleSkuId" placeholder="可选" />
+        </el-form-item>
+        <el-form-item label="意向级别">
+          <el-select v-model="form.intentionLevel" style="width: 120px">
+            <el-option label="H" value="H" />
+            <el-option label="A" value="A" />
+            <el-option label="B" value="B" />
+            <el-option label="C" value="C" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" :disabled="!form.channelId" @click="createLead">
+          创建线索
+        </el-button>
+      </template>
+    </el-drawer>
 
     <el-drawer v-model="drawerVisible" :size="480" title="线索详情">
       <template v-if="activeLead">
@@ -341,9 +422,8 @@ onMounted(load)
 </template>
 
 <style scoped>
-.section { margin-top: var(--space-4); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.filter-form { margin: 0; }
+.actions { display: flex; gap: var(--space-2); }
 .action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0; }
 .muted { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 h4 { margin: var(--space-4) 0 var(--space-2); color: var(--color-text-primary); }

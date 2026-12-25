@@ -1,6 +1,9 @@
 package com.ld.cardealer.approval.api;
 
 import com.ld.cardealer.common.ApiResponse;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -8,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.Map;
 
@@ -22,17 +26,46 @@ public class ApprovalController {
     }
 
     @GetMapping("/todo")
-    public ApiResponse<ApprovalFacade.PageResult<ApprovalFacade.ApprovalInstanceView>> todo(
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(approvalFacade.todo(page, size));
+    public ApiResponse<PageResult<ApprovalFacade.ApprovalInstanceView>> todo(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(approvalFacade.todo(PageRequest.of(page, size),
+                new ApprovalFacade.ApprovalQuery("todo", bizType, status, keyword,
+                        timeField, startDate, endDate)));
     }
 
     @GetMapping("/mine")
-    public ApiResponse<ApprovalFacade.PageResult<ApprovalFacade.ApprovalInstanceView>> mine(
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(approvalFacade.mine(page, size));
+    public ApiResponse<PageResult<ApprovalFacade.ApprovalInstanceView>> mine(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(approvalFacade.mine(PageRequest.of(page, size),
+                new ApprovalFacade.ApprovalQuery("mine", bizType, status, keyword,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<StreamingResponseBody> export(
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return approvalFacade.export(new ApprovalFacade.ApprovalQuery(scope, bizType, status,
+                keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/{instanceId}")

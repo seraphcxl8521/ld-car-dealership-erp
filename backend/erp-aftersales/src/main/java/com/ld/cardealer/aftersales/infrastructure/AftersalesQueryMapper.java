@@ -177,20 +177,6 @@ public interface AftersalesQueryMapper {
     Map<String, Object> findPurchaseOrder(@Param("tenantId") long tenantId, @Param("id") long id);
 
     @Select("""
-            SELECT o.*,
-                   (SELECT COALESCE(SUM(i.received_qty), 0) FROM aft_part_purchase_order_item i
-                    WHERE i.po_id = o.id AND i.tenant_id = o.tenant_id) AS received_qty,
-                   (SELECT COALESCE(SUM(i.qty), 0) FROM aft_part_purchase_order_item i
-                    WHERE i.po_id = o.id AND i.tenant_id = o.tenant_id) AS ordered_qty
-            FROM aft_part_purchase_order o
-            WHERE o.tenant_id = #{tenantId}
-              AND (o.store_id = #{storeId} OR o.target_store_id = #{storeId})
-            ORDER BY o.created_at DESC, o.id DESC
-            """)
-    List<Map<String, Object>> listPurchaseOrders(@Param("tenantId") long tenantId,
-                                                 @Param("storeId") long storeId);
-
-    @Select("""
             SELECT i.*
             FROM aft_part_purchase_order_item i
             WHERE i.tenant_id = #{tenantId} AND i.po_id = #{poId} ORDER BY i.id
@@ -200,7 +186,8 @@ public interface AftersalesQueryMapper {
 
     @Select("""
             SELECT r.id, r.receipt_no, r.goods_tax_included_cents, r.freight_allocated_cents,
-                   r.payable_cents, r.received_at, ri.po_item_id, ri.part_sku_id, ri.qty,
+                   r.payable_cents, r.received_at, r.created_at,
+                   ri.po_item_id, ri.part_sku_id, ri.qty,
                    ri.freight_allocated_cents AS item_freight_cents, ri.unit_cost_cents,
                    ri.batch_id, b.batch_no, b.remaining_qty, b.unit_cost_cents AS batch_unit_cost_cents
             FROM aft_part_purchase_receipt r
@@ -213,7 +200,8 @@ public interface AftersalesQueryMapper {
                                                    @Param("poId") long poId);
 
     @Select("""
-            SELECT rt.id, rt.return_no, rt.reason, rt.total_payable_reduction_cents, rt.created_at,
+            SELECT rt.id, rt.return_no, rt.reason, rt.total_payable_reduction_cents,
+                   rt.returned_at, rt.created_at,
                    ri.batch_id, ri.qty, ri.freight_per_unit_cents, ri.payable_reduction_cents,
                    ri.part_sku_id, b.batch_no
             FROM aft_part_purchase_return rt
@@ -392,14 +380,6 @@ public interface AftersalesQueryMapper {
                            @Param("createdAt") LocalDateTime createdAt);
 
     @Select("""
-            SELECT * FROM aft_part_transfer_order
-            WHERE tenant_id = #{tenantId} AND (from_store_id = #{storeId} OR to_store_id = #{storeId})
-            ORDER BY created_at DESC, id DESC
-            """)
-    List<Map<String, Object>> listTransferOrders(@Param("tenantId") long tenantId,
-                                                 @Param("storeId") long storeId);
-
-    @Select("""
             SELECT * FROM aft_part_transfer_order_item
             WHERE tenant_id = #{tenantId} AND transfer_order_id = #{transferOrderId} ORDER BY id
             """)
@@ -446,18 +426,28 @@ public interface AftersalesQueryMapper {
                                             @Param("partSkuId") long partSkuId);
 
     @Update("""
-            UPDATE aft_part_transfer_order SET status = #{status}
+            UPDATE aft_part_transfer_order
+            SET status = #{status},
+                approved_at = CASE WHEN #{status} = 'APPROVED' THEN #{now} ELSE approved_at END,
+                shipped_at = CASE WHEN #{status} = 'SHIPPED' THEN #{now} ELSE shipped_at END,
+                received_at = CASE WHEN #{status} = 'RECEIVED' THEN #{now} ELSE received_at END,
+                cancelled_at = CASE WHEN #{status} = 'CANCELLED' THEN #{now} ELSE cancelled_at END,
+                updated_at = #{now}
             WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
     int updateTransferStatus(@Param("tenantId") long tenantId, @Param("id") long id,
-                             @Param("status") String status);
+                             @Param("status") String status, @Param("now") LocalDateTime now);
 
     @Update("""
-            UPDATE aft_part_transfer_order SET status = #{status}
+            UPDATE aft_part_transfer_order
+            SET status = #{status},
+                approved_at = CASE WHEN #{status} = 'APPROVED' THEN #{now} ELSE approved_at END,
+                cancelled_at = CASE WHEN #{status} = 'CANCELLED' THEN #{now} ELSE cancelled_at END,
+                updated_at = #{now}
             WHERE tenant_id = #{tenantId} AND id = #{id} AND status = 'DRAFT'
             """)
     int updateTransferStatusFromDraft(@Param("tenantId") long tenantId, @Param("id") long id,
-                                      @Param("status") String status);
+                                      @Param("status") String status, @Param("now") LocalDateTime now);
 
     @Update("""
             UPDATE aft_part_transfer_order_item SET shipped_qty = qty
@@ -476,10 +466,10 @@ public interface AftersalesQueryMapper {
             (id, tenant_id, store_id, purchase_scope, target_store_id, source_wo_id,
              po_no, supplier_id, warehouse_id, tax_included_total_cents, freight_cents,
              status, settlement_owner, approval_instance_id, created_by,
-             freight_allocated_cents, created_at, updated_at)
+             freight_allocated_cents, expected_arrival_date, created_at, updated_at)
             VALUES (#{id}, #{tenantId}, #{storeId}, #{scope}, #{targetStoreId}, NULL,
                     #{poNo}, #{supplierId}, #{warehouseId}, #{total}, #{freightCents},
-                    'DRAFT', #{settlementOwner}, NULL, #{createdBy}, 0, #{now}, #{now})
+                    'DRAFT', #{settlementOwner}, NULL, #{createdBy}, 0, #{expectedArrivalDate}, #{now}, #{now})
             """)
     int insertPurchaseOrder(@Param("id") long id, @Param("tenantId") long tenantId,
                             @Param("storeId") long storeId, @Param("scope") String scope,
@@ -488,7 +478,9 @@ public interface AftersalesQueryMapper {
                             @Param("warehouseId") long warehouseId, @Param("total") long total,
                             @Param("freightCents") long freightCents,
                             @Param("settlementOwner") String settlementOwner,
-                            @Param("createdBy") long createdBy, @Param("now") LocalDateTime now);
+                            @Param("createdBy") long createdBy,
+                            @Param("expectedArrivalDate") LocalDate expectedArrivalDate,
+                            @Param("now") LocalDateTime now);
 
     @Insert("""
             INSERT INTO aft_part_purchase_order_item
@@ -514,7 +506,12 @@ public interface AftersalesQueryMapper {
                             @Param("now") LocalDateTime now);
 
     @Update("""
-            UPDATE aft_part_purchase_order SET status = #{status}, updated_at = #{now}
+            UPDATE aft_part_purchase_order
+            SET status = #{status},
+                approved_at = CASE WHEN #{status} = 'APPROVED' THEN #{now} ELSE approved_at END,
+                completed_at = CASE WHEN #{status} = 'COMPLETED' THEN #{now} ELSE completed_at END,
+                cancelled_at = CASE WHEN #{status} = 'CANCELLED' THEN #{now} ELSE cancelled_at END,
+                updated_at = #{now}
             WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
     int updatePurchaseStatus(@Param("tenantId") long tenantId, @Param("id") long id,
@@ -523,6 +520,7 @@ public interface AftersalesQueryMapper {
     @Update("""
             UPDATE aft_part_purchase_order
             SET status = #{status}, freight_allocated_cents = freight_allocated_cents + #{freight},
+                completed_at = CASE WHEN #{status} = 'COMPLETED' THEN #{now} ELSE completed_at END,
                 updated_at = #{now}
             WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
@@ -569,9 +567,9 @@ public interface AftersalesQueryMapper {
     @Insert("""
             INSERT INTO aft_part_purchase_return
             (id, tenant_id, store_id, po_id, receipt_id, supplier_id, return_no, reason,
-             total_payable_reduction_cents, created_by, created_at)
+             total_payable_reduction_cents, returned_at, created_by, created_at)
             VALUES (#{id}, #{tenantId}, #{storeId}, #{poId}, #{receiptId}, #{supplierId}, #{returnNo},
-                    #{reason}, #{totalReduction}, #{createdBy}, #{now})
+                    #{reason}, #{totalReduction}, #{now}, #{createdBy}, #{now})
             """)
     int insertPurchaseReturn(@Param("id") long id, @Param("tenantId") long tenantId,
                              @Param("storeId") long storeId, @Param("poId") long poId,
@@ -606,14 +604,16 @@ public interface AftersalesQueryMapper {
     @Insert("""
             INSERT INTO aft_part_stocktake_order
             (id, tenant_id, store_id, stocktake_no, warehouse_id, scope_type, is_blind,
-             total_diff_cost_cents, approval_instance_id, status, created_at)
+             total_diff_cost_cents, approval_instance_id, status, stocktake_date, created_at)
             VALUES (#{id}, #{tenantId}, #{storeId}, #{stocktakeNo}, #{warehouseId}, #{scopeType},
-                    #{blind}, 0, NULL, 'IN_PROGRESS', #{now})
+                    #{blind}, 0, NULL, 'IN_PROGRESS', #{stocktakeDate}, #{now})
             """)
     int insertStocktakeOrder(@Param("id") long id, @Param("tenantId") long tenantId,
                              @Param("storeId") long storeId, @Param("stocktakeNo") String stocktakeNo,
                              @Param("warehouseId") long warehouseId, @Param("scopeType") String scopeType,
-                             @Param("blind") boolean blind, @Param("now") LocalDateTime now);
+                             @Param("blind") boolean blind,
+                             @Param("stocktakeDate") LocalDate stocktakeDate,
+                             @Param("now") LocalDateTime now);
 
     @Insert("""
             INSERT INTO aft_part_stocktake_item
@@ -630,14 +630,6 @@ public interface AftersalesQueryMapper {
             SELECT * FROM aft_part_stocktake_order WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
     Map<String, Object> findStocktakeOrder(@Param("tenantId") long tenantId, @Param("id") long id);
-
-    @Select("""
-            SELECT * FROM aft_part_stocktake_order
-            WHERE tenant_id = #{tenantId} AND store_id = #{storeId}
-            ORDER BY created_at DESC, id DESC
-            """)
-    List<Map<String, Object>> listStocktakeOrders(@Param("tenantId") long tenantId,
-                                                  @Param("storeId") long storeId);
 
     @Select("""
             SELECT * FROM aft_part_stocktake_item
@@ -682,15 +674,19 @@ public interface AftersalesQueryMapper {
                         @Param("totalDiff") long totalDiff);
 
     @Update("""
-            UPDATE aft_part_stocktake_order SET status = #{status}
+            UPDATE aft_part_stocktake_order
+            SET status = #{status},
+                cancelled_at = CASE WHEN #{status} = 'CANCELLED' THEN #{now} ELSE cancelled_at END,
+                updated_at = #{now}
             WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
     int updateStocktakeStatus(@Param("tenantId") long tenantId, @Param("id") long id,
-                              @Param("status") String status);
+                              @Param("status") String status, @Param("now") LocalDateTime now);
 
     @Update("""
             UPDATE aft_part_stocktake_order
-            SET status = 'COMPLETED', total_diff_cost_cents = #{totalDiff}, finished_at = #{now}
+            SET status = 'COMPLETED', total_diff_cost_cents = #{totalDiff},
+                completed_at = #{now}, approved_at = #{now}, updated_at = #{now}
             WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
     int completeStocktake(@Param("tenantId") long tenantId, @Param("id") long id,
@@ -725,16 +721,28 @@ public interface AftersalesQueryMapper {
                                   @Param("note") String note);
 
     @Update("""
-            UPDATE aft_work_order_reversal SET status = #{status}
+            UPDATE aft_work_order_reversal
+            SET status = #{status},
+                approved_at = CASE WHEN #{status} = 'APPROVED' THEN #{now} ELSE approved_at END,
+                cancelled_at = CASE WHEN #{status} IN ('REJECTED', 'CANCELLED') THEN #{now} ELSE cancelled_at END,
+                updated_at = #{now}
             WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
     int updateReversalStatus(@Param("tenantId") long tenantId, @Param("id") long id,
-                             @Param("status") String status);
+                             @Param("status") String status, @Param("now") LocalDateTime now);
+
+    @Update("""
+            UPDATE aft_work_order_reversal
+            SET approved_at = #{now}, updated_at = #{now}
+            WHERE tenant_id = #{tenantId} AND id = #{id}
+            """)
+    int markReversalApproved(@Param("tenantId") long tenantId, @Param("id") long id,
+                             @Param("now") LocalDateTime now);
 
     @Update("""
             UPDATE aft_work_order_reversal
             SET status = 'COMPLETED', new_receivable_cents = #{newTotal}, refund_cents = #{refund},
-                supplement_cents = #{supplement}, completed_at = #{now}
+                supplement_cents = #{supplement}, completed_at = #{now}, updated_at = #{now}
             WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
     int completeReversal(@Param("tenantId") long tenantId, @Param("id") long id,

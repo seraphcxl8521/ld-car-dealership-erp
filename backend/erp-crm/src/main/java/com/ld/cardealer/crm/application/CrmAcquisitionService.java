@@ -3,6 +3,10 @@ package com.ld.cardealer.crm.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.crm.domain.CrmCampaign;
 import com.ld.cardealer.crm.domain.CrmChannel;
 import com.ld.cardealer.crm.domain.CrmLead;
@@ -14,6 +18,7 @@ import com.ld.cardealer.crm.infrastructure.CrmLeadMapper;
 import com.ld.cardealer.crm.infrastructure.CrmQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.security.LockKeys;
 import com.ld.cardealer.infra.security.LockSupport;
@@ -26,8 +31,10 @@ import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
 import com.ld.cardealer.master.domain.Customer;
 import com.ld.cardealer.master.domain.CustomerVehicle;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.Duration;
 import java.math.BigDecimal;
@@ -45,6 +52,12 @@ import java.util.function.Supplier;
 
 @Service
 public class CrmAcquisitionService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "nextFollowAt", new DocumentTimeQuery.Field("nextFollowAt", "next_follow_at", DocumentTimeQuery.Kind.DATETIME),
+            "lastFollowedAt", new DocumentTimeQuery.Field("lastFollowedAt", "last_followed_at", DocumentTimeQuery.Kind.DATETIME),
+            "convertedAt", new DocumentTimeQuery.Field("convertedAt", "converted_at", DocumentTimeQuery.Kind.DATETIME));
 
     private static final List<String> LEAD_STATUSES = List.of("NEW", "FOLLOWING", "TEST_DRIVEN", "ORDERED", "LOST");
     private static final List<String> ACTIVE_LEAD_STATUSES = List.of("NEW", "FOLLOWING", "TEST_DRIVEN");
@@ -74,6 +87,10 @@ public class CrmAcquisitionService {
     public record FollowUpRequest(String followType, String content, LocalDateTime nextFollowAt) {
     }
 
+    public record LeadQuery(String status, Long ownerUserId, Long channelId, Long campaignId,
+                            String keyword, String timeField, String startDate, String endDate) {
+    }
+
     public record LeadView(CrmLead lead, String maskedMobile, List<DuplicateCandidate> duplicates,
                            List<CrmLeadFollowUp> followUps) {
     }
@@ -99,6 +116,7 @@ public class CrmAcquisitionService {
     private final CrmQueryMapper queryMapper;
     private final PiiCryptoService piiCryptoService;
     private final DistributedLock distributedLock;
+    private final DocumentExportService exportService;
 
     public CrmAcquisitionService(CrmChannelMapper channelMapper, CrmCampaignMapper campaignMapper,
                                  CrmLeadMapper leadMapper, CrmLeadFollowUpMapper followUpMapper,
@@ -106,7 +124,8 @@ public class CrmAcquisitionService {
                                  SalesDealQuery salesDealQuery, StoreStaffQuery storeStaffQuery,
                                  AuditService auditService, CrmQueryMapper queryMapper,
                                  PiiCryptoService piiCryptoService,
-                                 DistributedLock distributedLock) {
+                                 DistributedLock distributedLock,
+                                 DocumentExportService exportService) {
         this.channelMapper = channelMapper;
         this.campaignMapper = campaignMapper;
         this.leadMapper = leadMapper;
@@ -119,6 +138,7 @@ public class CrmAcquisitionService {
         this.queryMapper = queryMapper;
         this.piiCryptoService = piiCryptoService;
         this.distributedLock = distributedLock;
+        this.exportService = exportService;
     }
 
     // ---------- Channels ----------
@@ -326,12 +346,69 @@ public class CrmAcquisitionService {
 
     // ---------- Leads ----------
 
-    public List<LeadView> listLeads(String status, Long ownerUserId, Long channelId, Long campaignId,
-                                    String keyword) {
+    public PageResult<LeadView> listLeads(PageRequest pageRequest, LeadQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
+        long total = leadCount(current, filter);
+        List<LeadView> items = new ArrayList<>();
+        if (total > 0 && pageRequest.offset() < total) {
+            List<CrmLead> leads = leadPage(current, filter, pageRequest.size(), pageRequest.offset());
+            for (CrmLead lead : leads) {
+                items.add(new LeadView(lead, PiiMasking.maskMobile(lead.getMobile()),
+                        duplicateCandidates(lead.getTenantId(), lead.getStoreId(), lead.getMobile()),
+                        followUps(lead.getId())));
+            }
+        }
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size());
+    }
+
+    public ResponseEntity<StreamingResponseBody> exportLeads(LeadQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("status", filter.status());
+        auditFilters.put("ownerUserId", filter.ownerUserId());
+        auditFilters.put("channelId", filter.channelId());
+        auditFilters.put("campaignId", filter.campaignId());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("CRM", "CRM_LEAD", "crm_leads", auditFilters,
+                List.of("线索编号", "客户姓名", "手机号", "渠道ID", "活动ID", "意向级别",
+                        "负责人ID", "状态", "下次跟进时间", "创建时间"),
+                (CrmLead lead) -> List.of(
+                        lead.getLeadNo(),
+                        lead.getCustomerName(),
+                        CsvExportWriter.maskMobile(lead.getMobile()) == null ? ""
+                                : CsvExportWriter.maskMobile(lead.getMobile()),
+                        lead.getChannelId() == null ? "" : lead.getChannelId(),
+                        lead.getCampaignId() == null ? "" : lead.getCampaignId(),
+                        lead.getIntentionLevel() == null ? "" : lead.getIntentionLevel(),
+                        lead.getOwnerUserId() == null ? "" : lead.getOwnerUserId(),
+                        lead.getStatus(),
+                        lead.getNextFollowAt() == null ? "" : lead.getNextFollowAt(),
+                        lead.getCreatedAt() == null ? "" : lead.getCreatedAt()),
+                () -> leadCount(current, filter),
+                (page, size) -> leadPage(current, filter, size, (long) (page - 1) * size));
+    }
+
+    private long leadCount(TenantContext.CurrentUser current, LeadQuery filter) {
+        Long count = leadMapper.selectCount(leadQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private List<CrmLead> leadPage(TenantContext.CurrentUser current, LeadQuery filter,
+                                   int size, long offset) {
+        return leadMapper.selectList(leadQuery(current, filter)
+                .orderByDesc(CrmLead::getCreatedAt)
+                .orderByDesc(CrmLead::getId)
+                .last("LIMIT " + size + " OFFSET " + offset));
+    }
+
+    private LambdaQueryWrapper<CrmLead> leadQuery(TenantContext.CurrentUser current, LeadQuery filter) {
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(), TIME_FIELDS);
         LambdaQueryWrapper<CrmLead> query = new LambdaQueryWrapper<CrmLead>()
-                .eq(CrmLead::getTenantId, current.tenantId())
-                .orderByDesc(CrmLead::getId);
+                .eq(CrmLead::getTenantId, current.tenantId());
         if (current.hasRegionScope()) {
             List<Long> storeIds = visibleStoreIds(current);
             if (storeIds.isEmpty()) {
@@ -343,35 +420,44 @@ public class CrmAcquisitionService {
             query.eq(CrmLead::getStoreId, current.currentStoreId());
         }
         if (current.hasRole("SALES_CONSULTANT") && !current.hasAnyRole("SALES_MANAGER", "STORE_GM", "GROUP_ADMIN")) {
-            if (ownerUserId != null && ownerUserId != current.userId()) {
+            if (filter.ownerUserId() != null && filter.ownerUserId() != current.userId()) {
                 throw BizException.forbidden("Sales consultant can only view own leads");
             }
             query.eq(CrmLead::getOwnerUserId, current.userId());
-        } else if (ownerUserId != null) {
-            query.eq(CrmLead::getOwnerUserId, ownerUserId);
+        } else if (filter.ownerUserId() != null) {
+            query.eq(CrmLead::getOwnerUserId, filter.ownerUserId());
         }
-        if (status != null && !status.isBlank()) {
-            query.eq(CrmLead::getStatus, status);
+        Set<String> statuses = PageRequest.parseStatuses(filter.status(), Set.copyOf(LEAD_STATUSES));
+        if (statuses.size() == 1) {
+            query.eq(CrmLead::getStatus, statuses.iterator().next());
+        } else if (statuses.size() > 1) {
+            query.in(CrmLead::getStatus, statuses);
         }
-        if (channelId != null) {
-            query.eq(CrmLead::getChannelId, channelId);
+        if (filter.channelId() != null) {
+            query.eq(CrmLead::getChannelId, filter.channelId());
         }
-        if (campaignId != null) {
-            query.eq(CrmLead::getCampaignId, campaignId);
+        if (filter.campaignId() != null) {
+            query.eq(CrmLead::getCampaignId, filter.campaignId());
         }
-        if (keyword != null && !keyword.isBlank()) {
-            String k = keyword.trim();
+        if (filter.keyword() != null && !filter.keyword().isBlank()) {
+            String k = filter.keyword().trim();
             query.and(w -> w.like(CrmLead::getCustomerName, k).or().like(CrmLead::getMobile, k)
                     .or().like(CrmLead::getLeadNo, k));
         }
-        List<CrmLead> leads = leadMapper.selectList(query);
-        List<LeadView> result = new ArrayList<>();
-        for (CrmLead lead : leads) {
-            result.add(new LeadView(lead, PiiMasking.maskMobile(lead.getMobile()),
-                    duplicateCandidates(lead.getTenantId(), lead.getStoreId(), lead.getMobile()),
-                    followUps(lead.getId())));
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "nextFollowAt" -> query.ge(CrmLead::getNextFollowAt, range.startInclusive())
+                        .lt(CrmLead::getNextFollowAt, range.endExclusive());
+                case "lastFollowedAt" -> query.ge(CrmLead::getLastFollowedAt, range.startInclusive())
+                        .lt(CrmLead::getLastFollowedAt, range.endExclusive());
+                case "convertedAt" -> query.ge(CrmLead::getConvertedAt, range.startInclusive())
+                        .lt(CrmLead::getConvertedAt, range.endExclusive());
+                default -> query.ge(CrmLead::getCreatedAt, range.startInclusive())
+                        .lt(CrmLead::getCreatedAt, range.endExclusive());
+            }
         }
-        return result;
+        return query;
     }
 
     public LeadView leadDetail(long leadId) {
@@ -567,6 +653,7 @@ public class CrmAcquisitionService {
         }
         lead.setStatus("LOST");
         lead.setLostReason(reason.trim());
+        lead.setLostAt(LocalDateTime.now());
         lead.setUpdatedAt(LocalDateTime.now());
         leadMapper.updateById(lead);
         auditService.record("WRITE", "CRM_LEAD_LOST", "CRM_LEAD", lead.getId(),
@@ -632,6 +719,11 @@ public class CrmAcquisitionService {
         } else if ("NEW".equals(lead.getStatus())) {
             lead.setStatus("FOLLOWING");
         }
+        LocalDateTime followedAt = LocalDateTime.now();
+        if (lead.getFirstFollowedAt() == null) {
+            lead.setFirstFollowedAt(followedAt);
+        }
+        lead.setLastFollowedAt(followedAt);
         lead.setUpdatedAt(LocalDateTime.now());
         leadMapper.updateById(lead);
         auditService.record("WRITE", "CRM_LEAD_FOLLOW_UP_ADDED", "CRM_LEAD", lead.getId(),
@@ -780,6 +872,7 @@ public class CrmAcquisitionService {
         }
         lead.setStatus("ORDERED");
         lead.setConvertedOrderId(orderId);
+        lead.setConvertedAt(LocalDateTime.now());
         lead.setUpdatedAt(LocalDateTime.now());
         leadMapper.updateById(lead);
         auditService.record("WRITE", "CRM_LEAD_CONVERTED", "CRM_LEAD", lead.getId(),

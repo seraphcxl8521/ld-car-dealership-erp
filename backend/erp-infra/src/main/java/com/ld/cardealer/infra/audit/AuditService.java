@@ -157,6 +157,16 @@ public class AuditService {
                 null, null);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordRequiresNew(String category, String action, String targetType, Long targetId,
+                                  String bizNo, String vin, String summary, String result,
+                                  String riskLevel, List<AuditFieldDiff> changedFields,
+                                  TenantContext.CurrentUser user) {
+        insert(category, action, targetType, targetId, bizNo, vin, summary, result,
+                user.tenantId(), user.currentStoreId(), user.userId(), user.userName(),
+                user.actorType(), user.delegatedByUserId(), riskLevel, changedFields);
+    }
+
     private void insert(String category, String action, String targetType, Long targetId,
                         String bizNo, String vin, String summary, String result,
                         long tenantId, long storeId, long operatorId, String operatorName,

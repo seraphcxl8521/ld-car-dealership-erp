@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @TableName("sal_order")
@@ -29,6 +30,12 @@ public class SalesOrder {
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
     private LocalDateTime deliveredAt;
+    private LocalDateTime signedAt;
+    private LocalDateTime depositPaidAt;
+    private LocalDateTime fullPaidAt;
+    private LocalDateTime deliveryApprovedAt;
+    private LocalDate expectedDeliveryDate;
+    private LocalDateTime cancelledAt;
     private Long leadId;
     private Long sourceChannelId;
     private Long sourceCampaignId;
@@ -169,6 +176,19 @@ public class SalesOrder {
     public void setDeliveredAt(LocalDateTime deliveredAt) {
         this.deliveredAt = deliveredAt;
     }
+
+    public LocalDateTime getSignedAt() { return signedAt; }
+    public void setSignedAt(LocalDateTime signedAt) { this.signedAt = signedAt; }
+    public LocalDateTime getDepositPaidAt() { return depositPaidAt; }
+    public void setDepositPaidAt(LocalDateTime depositPaidAt) { this.depositPaidAt = depositPaidAt; }
+    public LocalDateTime getFullPaidAt() { return fullPaidAt; }
+    public void setFullPaidAt(LocalDateTime fullPaidAt) { this.fullPaidAt = fullPaidAt; }
+    public LocalDateTime getDeliveryApprovedAt() { return deliveryApprovedAt; }
+    public void setDeliveryApprovedAt(LocalDateTime deliveryApprovedAt) { this.deliveryApprovedAt = deliveryApprovedAt; }
+    public LocalDate getExpectedDeliveryDate() { return expectedDeliveryDate; }
+    public void setExpectedDeliveryDate(LocalDate expectedDeliveryDate) { this.expectedDeliveryDate = expectedDeliveryDate; }
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
 
     public Long getLeadId() { return leadId; }
     public void setLeadId(Long leadId) { this.leadId = leadId; }

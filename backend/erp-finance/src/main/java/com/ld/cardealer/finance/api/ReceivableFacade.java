@@ -1,22 +1,50 @@
 package com.ld.cardealer.finance.api;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
+import com.ld.cardealer.finance.application.FinanceQuerySupport;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
+import com.ld.cardealer.infra.export.DocumentExportService;
+import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ReceivableFacade {
 
-    private final ReceivableMapper receivableMapper;
+    public static final Map<String, DocumentTimeQuery.Field> TIME_FIELDS = Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "dueDate", new DocumentTimeQuery.Field("dueDate", "due_date", DocumentTimeQuery.Kind.DATE),
+            "paidAt", new DocumentTimeQuery.Field("paidAt", "paid_at", DocumentTimeQuery.Kind.DATETIME));
 
-    public ReceivableFacade(ReceivableMapper receivableMapper) {
+    private static final Set<String> STATUSES =
+            Set.of("UNPAID", "PARTIAL_PAID", "PAID", "REFUNDED", "CLOSED");
+
+    public record ReceivableQuery(String status, String bizType, Boolean overdueOnly, String keyword,
+                                  String timeField, String startDate, String endDate) {
+    }
+
+    private final ReceivableMapper receivableMapper;
+    private final DocumentExportService exportService;
+
+    public ReceivableFacade(ReceivableMapper receivableMapper, DocumentExportService exportService) {
         this.receivableMapper = receivableMapper;
+        this.exportService = exportService;
     }
 
     public Receivable createForOrder(long tenantId, long storeId, long orderId, long amountCents,
@@ -32,6 +60,7 @@ public class ReceivableFacade {
         ar.setReceivableCents(amountCents);
         ar.setReceivedCents(0L);
         ar.setStatus("UNPAID");
+        ar.setDueDate(java.time.LocalDate.now().plusDays(30));
         ar.setCreatedAt(LocalDateTime.now());
         receivableMapper.insert(ar);
         return ar;
@@ -51,6 +80,7 @@ public class ReceivableFacade {
         loan.setReceivableCents(loanCents);
         loan.setReceivedCents(0L);
         loan.setStatus("UNPAID");
+        loan.setDueDate(java.time.LocalDate.now().plusDays(30));
         loan.setCreatedAt(LocalDateTime.now());
         receivableMapper.insert(loan);
         return down;
@@ -82,6 +112,121 @@ public class ReceivableFacade {
                 .eq(Receivable::getBizId, orderId)
                 .eq(Receivable::getStoreId, storeId)
                 .orderByAsc(Receivable::getId));
+    }
+
+    public PageResult<Receivable> page(PageRequest pageRequest, ReceivableQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        long total = count(current, filter);
+        List<Receivable> items = total > 0 && pageRequest.offset() < total
+                ? receivableMapper.selectList(filterQuery(current, filter)
+                        .orderByDesc("created_at")
+                        .orderByDesc("id")
+                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
+                : List.of();
+        Map<String, Object> summary = summary(current, filter, total);
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
+    }
+
+    public ResponseEntity<StreamingResponseBody> export(ReceivableQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("status", filter.status());
+        auditFilters.put("bizType", filter.bizType());
+        auditFilters.put("overdueOnly", filter.overdueOnly());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("FINANCE", "FIN_RECEIVABLE", "finance_receivables", auditFilters,
+                List.of("应收单号", "归属门店", "业务类型", "业务单据ID", "付款方", "费用类别",
+                        "应收金额(元)", "已收金额(元)", "未收金额(元)", "状态", "到期日",
+                        "结清时间", "创建时间"),
+                (Receivable ar) -> List.of(
+                        FinanceQuerySupport.text(ar.getArNo()),
+                        ar.getStoreId() == null ? "" : ar.getStoreId(),
+                        FinanceQuerySupport.text(ar.getBizType()),
+                        ar.getBizId() == null ? "" : ar.getBizId(),
+                        FinanceQuerySupport.text(ar.getPayerName()),
+                        FinanceQuerySupport.text(ar.getFeeCategory()),
+                        FinanceQuerySupport.cents(ar.getReceivableCents()),
+                        FinanceQuerySupport.cents(ar.getReceivedCents()),
+                        FinanceQuerySupport.cents(outstanding(ar)),
+                        FinanceQuerySupport.text(ar.getStatus()),
+                        FinanceQuerySupport.date(ar.getDueDate()),
+                        FinanceQuerySupport.dateTime(ar.getPaidAt()),
+                        FinanceQuerySupport.dateTime(ar.getCreatedAt())),
+                () -> count(current, filter),
+                (page, size) -> receivableMapper.selectList(filterQuery(current, filter)
+                        .orderByDesc("created_at")
+                        .orderByDesc("id")
+                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+    }
+
+    private long count(TenantContext.CurrentUser current, ReceivableQuery filter) {
+        Long count = receivableMapper.selectCount(filterQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private Map<String, Object> summary(TenantContext.CurrentUser current, ReceivableQuery filter,
+                                        long total) {
+        QueryWrapper<Receivable> query = baseQuery(current, filter)
+                .select("COALESCE(SUM(receivable_cents), 0) AS total_receivable_cents",
+                        "COALESCE(SUM(received_cents), 0) AS total_received_cents",
+                        "COALESCE(SUM(receivable_cents - received_cents), 0) AS total_outstanding_cents");
+        List<Map<String, Object>> rows = receivableMapper.selectMaps(query);
+        Map<String, Object> row = rows.isEmpty() ? Map.of() : rows.getFirst();
+        return FinanceQuerySupport.summary(total,
+                "totalReceivableCents", FinanceQuerySupport.longValue(row, "total_receivable_cents"),
+                "totalReceivedCents", FinanceQuerySupport.longValue(row, "total_received_cents"),
+                "totalOutstandingCents", FinanceQuerySupport.longValue(row, "total_outstanding_cents"));
+    }
+
+    private QueryWrapper<Receivable> filterQuery(TenantContext.CurrentUser current,
+                                                 ReceivableQuery filter) {
+        return baseQuery(current, filter);
+    }
+
+    private QueryWrapper<Receivable> baseQuery(TenantContext.CurrentUser current,
+                                               ReceivableQuery filter) {
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(),
+                        TIME_FIELDS);
+        QueryWrapper<Receivable> query = new QueryWrapper<>();
+        FinanceQuerySupport.applyTenantAndStoreScope(query, current);
+        FinanceQuerySupport.applyStatus(query, filter.status(), STATUSES);
+        String bizType = FinanceQuerySupport.upperToNull(filter.bizType());
+        if (bizType != null) {
+            query.eq("biz_type", bizType);
+        }
+        if (Boolean.TRUE.equals(filter.overdueOnly())) {
+            query.apply("due_date < CURRENT_DATE")
+                    .in("status", List.of("UNPAID", "PARTIAL_PAID"));
+        }
+        String keyword = FinanceQuerySupport.trimToNull(filter.keyword());
+        if (keyword != null) {
+            Long numericId = FinanceQuerySupport.parseNumericId(keyword);
+            query.and(w -> {
+                w.like("ar_no", keyword).or().like("payer_name", keyword);
+                if (numericId != null) {
+                    w.or().eq("biz_id", numericId);
+                }
+            });
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "dueDate" -> FinanceQuerySupport.applyDateRange(query, resolved, "due_date");
+                case "paidAt" -> FinanceQuerySupport.applyDateTimeRange(query, resolved, "paid_at");
+                default -> FinanceQuerySupport.applyDateTimeRange(query, resolved, "created_at");
+            }
+        }
+        return query;
+    }
+
+    private static long outstanding(Receivable ar) {
+        long receivable = ar.getReceivableCents() == null ? 0L : ar.getReceivableCents();
+        long received = ar.getReceivedCents() == null ? 0L : ar.getReceivedCents();
+        return receivable - received;
     }
 
     public List<Receivable> syncOrderTotal(long tenantId, long storeId, long orderId,
@@ -141,6 +286,7 @@ public class ReceivableFacade {
         ar.setReceivableCents(amountCents);
         ar.setReceivedCents(0L);
         ar.setStatus("UNPAID");
+        ar.setDueDate(java.time.LocalDate.now().plusDays(30));
         ar.setCreatedAt(LocalDateTime.now());
         receivableMapper.insert(ar);
         return ar;
@@ -159,6 +305,7 @@ public class ReceivableFacade {
         ar.setReceivableCents(amountCents);
         ar.setReceivedCents(0L);
         ar.setStatus("UNPAID");
+        ar.setDueDate(java.time.LocalDate.now().plusDays(30));
         ar.setCreatedAt(LocalDateTime.now());
         receivableMapper.insert(ar);
         return ar;

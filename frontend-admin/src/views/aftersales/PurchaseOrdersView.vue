@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
 
 interface Supplier {
   id: string
@@ -26,6 +30,10 @@ interface PurchaseOrder {
   freight_cents: string
   freight_allocated_cents: string
   status: string
+  approved_at?: string
+  expected_arrival_date?: string
+  completed_at?: string
+  cancelled_at?: string
   created_at: string
   supplier_name?: string
   ordered_qty?: number
@@ -44,10 +52,22 @@ interface PurchaseItem {
   sku_name?: string
 }
 
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+  summary?: Record<string, unknown> | null
+}
+
 const orders = ref<PurchaseOrder[]>([])
+const total = ref(0)
+const summary = ref<Record<string, unknown> | null>(null)
 const suppliers = ref<Supplier[]>([])
 const loading = ref(false)
+const exporting = ref(false)
 const creating = ref(false)
+const createVisible = ref(false)
 const detailVisible = ref(false)
 const selected = ref<{ order: PurchaseOrder; items: PurchaseItem[] } | null>(null)
 const receiveVisible = ref(false)
@@ -57,6 +77,40 @@ const returnVisible = ref(false)
 const returnTarget = ref<PurchaseOrder | null>(null)
 const returnForm = reactive({ reason: '', batchId: '', qty: 1 })
 const receiptRows = ref<Array<Record<string, unknown>>>([])
+
+const queryState = useDocumentQuery({
+  defaultTimeField: 'createdAt',
+  defaults: { supplierId: '' },
+})
+const filter = queryState.query
+
+const statusOptions = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: '待审批', value: 'PENDING_APPROVAL' },
+  { label: '已批准', value: 'APPROVED' },
+  { label: '部分收货', value: 'PARTIAL_RECEIVED' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+
+const timeFields = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '审批通过时间', value: 'approvedAt' },
+  { label: '预计到货日', value: 'expectedArrivalDate' },
+  { label: '完成时间', value: 'completedAt' },
+]
+
+const summaryItems = computed<DocumentSummaryItem[]>(() => {
+  if (!summary.value) return []
+  return [
+    { label: '单数', value: summary.value.totalCount as number | string | undefined },
+    {
+      label: '采购总额',
+      value: summary.value.totalAmountCents as string | undefined,
+      isMoney: true,
+    },
+  ]
+})
 
 const form = reactive({
   purchaseScope: 'STORE',
@@ -75,14 +129,47 @@ const form = reactive({
 async function load() {
   loading.value = true
   try {
-    ;[orders.value, suppliers.value] = await Promise.all([
-      api<PurchaseOrder[]>('/api/aftersales/purchase-orders'),
-      api<Supplier[]>('/api/master/suppliers?status=ACTIVE'),
+    const params = queryState.buildQueryParams()
+    const [page, supplierList] = await Promise.all([
+      api<PageResult<PurchaseOrder>>(`/api/aftersales/purchase-orders?${params.toString()}`),
+      api<Supplier[]>('/api/master/suppliers?status=ACTIVE').catch(() => []),
     ])
+    orders.value = page.items
+    total.value = page.total
+    summary.value = page.summary ?? null
+    suppliers.value = supplierList
   } catch (error) {
+    orders.value = []
+    total.value = 0
+    summary.value = null
     ElMessage.error(error instanceof Error ? error.message : '加载采购单失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function search() {
+  await queryState.search()
+  await load()
+}
+
+async function reset() {
+  await queryState.reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const params = queryState.buildQueryParams({ includePaging: false })
+    await downloadCsv(
+      `/api/aftersales/purchase-orders/export?${params.toString()}`,
+      'aft_purchase_orders.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -110,6 +197,7 @@ async function create() {
       }),
     })
     ElMessage.success('采购单已创建')
+    createVisible.value = false
     await load()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '创建采购单失败')
@@ -231,49 +319,49 @@ onMounted(load)
         <h2>配件采购</h2>
         <p>门店自采与集团集采：提交审批、分批收货、分摊运费并生成应付。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <div class="head-actions">
+        <el-button @click="load" :loading="loading">刷新</el-button>
+        <el-button type="primary" @click="createVisible = true">新建采购单</el-button>
+      </div>
     </div>
 
     <el-card>
-      <template #header>新建采购单</template>
-      <el-form :inline="true" :model="form" @submit.prevent="create">
-        <el-form-item label="采购模式">
-          <el-select v-model="form.purchaseScope" style="width: 150px">
-            <el-option label="门店自采" value="STORE" />
-            <el-option label="集团集采" value="GROUP_CENTRAL" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="目标门店"><el-input v-model="form.targetStoreId" style="width: 100px" /></el-form-item>
-        <el-form-item v-if="form.purchaseScope === 'GROUP_CENTRAL'" label="应付归属">
-          <el-select v-model="form.settlementOwner" style="width: 130px">
-            <el-option label="目标门店" value="TARGET_STORE" />
-            <el-option label="集团" value="GROUP" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="供应商">
-          <el-select v-model="form.supplierId" style="width: 180px">
-            <el-option
-              v-for="supplier in suppliers"
-              :key="supplier.id"
-              :label="`${supplier.supplierName} / ${supplier.supplierCode}`"
-              :value="supplier.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="入库仓"><el-input v-model="form.warehouseId" style="width: 100px" /></el-form-item>
-        <el-form-item label="SKU"><el-input v-model="form.partSkuId" style="width: 100px" /></el-form-item>
-        <el-form-item label="数量"><el-input-number v-model="form.qty" :min="1" /></el-form-item>
-        <el-form-item label="含税单价"><MoneyInput v-model="form.taxIncludedPriceCents" :min="1" :step="100" /></el-form-item>
-        <el-form-item label="不含税单价"><MoneyInput v-model="form.taxExcludedPriceCents" :min="1" :step="100" /></el-form-item>
-        <el-form-item label="运费"><MoneyInput v-model="form.freightCents" :min="0" :step="100" /></el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="creating" @click="create">创建采购单</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
+      <DocumentFilterBar
+        v-model:keyword="filter.keyword"
+        v-model:status="filter.status"
+        v-model:time-field="filter.timeField"
+        v-model:date-range="filter.dateRange"
+        keyword-placeholder="采购单号 / 供应商"
+        :status-options="statusOptions"
+        :time-field-options="timeFields"
+        show-export
+        :exporting="exporting"
+        @search="search"
+        @reset="reset"
+        @export="exportCsv"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-select
+              v-model="filter.supplierId"
+              placeholder="供应商"
+              clearable
+              filterable
+              style="width: 170px"
+            >
+              <el-option
+                v-for="supplier in suppliers"
+                :key="supplier.id"
+                :label="supplier.supplierName"
+                :value="supplier.id"
+              />
+            </el-select>
+          </el-form-item>
+        </template>
+      </DocumentFilterBar>
 
-    <el-card class="section">
-      <template #header>采购单列表</template>
+      <DocumentSummaryBar :items="summaryItems" />
+
       <el-table v-loading="loading" :data="orders" size="small" empty-text="暂无采购单">
         <el-table-column prop="po_no" label="采购单号" min-width="190" />
         <el-table-column prop="purchase_scope" label="模式" width="130" />
@@ -301,7 +389,57 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <DocumentPagination
+        v-model:page="filter.page"
+        v-model:size="filter.size"
+        :total="total"
+        @change="load"
+      />
     </el-card>
+
+    <el-drawer v-model="createVisible" title="新建采购单" size="560px">
+      <el-form label-width="110px" :model="form" @submit.prevent="create">
+        <el-form-item label="采购模式">
+          <el-select v-model="form.purchaseScope" style="width: 100%">
+            <el-option label="门店自采" value="STORE" />
+            <el-option label="集团集采" value="GROUP_CENTRAL" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="目标门店"><el-input v-model="form.targetStoreId" /></el-form-item>
+        <el-form-item v-if="form.purchaseScope === 'GROUP_CENTRAL'" label="应付归属">
+          <el-select v-model="form.settlementOwner" style="width: 100%">
+            <el-option label="目标门店" value="TARGET_STORE" />
+            <el-option label="集团" value="GROUP" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="供应商">
+          <el-select v-model="form.supplierId" style="width: 100%">
+            <el-option
+              v-for="supplier in suppliers"
+              :key="supplier.id"
+              :label="`${supplier.supplierName} / ${supplier.supplierCode}`"
+              :value="supplier.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="入库仓"><el-input v-model="form.warehouseId" /></el-form-item>
+        <el-form-item label="SKU"><el-input v-model="form.partSkuId" /></el-form-item>
+        <el-form-item label="数量"><el-input-number v-model="form.qty" :min="1" /></el-form-item>
+        <el-form-item label="含税单价">
+          <MoneyInput v-model="form.taxIncludedPriceCents" :min="1" :step="100" />
+        </el-form-item>
+        <el-form-item label="不含税单价">
+          <MoneyInput v-model="form.taxExcludedPriceCents" :min="1" :step="100" />
+        </el-form-item>
+        <el-form-item label="运费">
+          <MoneyInput v-model="form.freightCents" :min="0" :step="100" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="creating" @click="create">创建采购单</el-button>
+          <el-button @click="createVisible = false">取消</el-button>
+        </el-form-item>
+      </el-form>
+    </el-drawer>
 
     <el-dialog v-model="detailVisible" title="采购单详情" width="760px">
       <template v-if="selected">
@@ -355,8 +493,27 @@ onMounted(load)
 </template>
 
 <style scoped>
-.section {
-  margin-top: var(--space-4);
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.page-head h2 {
+  margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
+}
+.page-head p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+.head-actions {
+  display: flex;
+  gap: var(--space-2);
 }
 .dialog-table {
   margin-top: var(--space-3);

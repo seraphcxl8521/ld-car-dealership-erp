@@ -16,6 +16,7 @@ public class AccountingPeriod {
     private String status;
     private Long closedBy;
     private LocalDateTime closedAt;
+    private LocalDateTime reopenedAt;
     private Long reopenApprovalId;
     private String reopenReason;
     @TableField(fill = FieldFill.INSERT)
@@ -78,6 +79,9 @@ public class AccountingPeriod {
     public void setClosedAt(LocalDateTime closedAt) {
         this.closedAt = closedAt;
     }
+
+    public LocalDateTime getReopenedAt() { return reopenedAt; }
+    public void setReopenedAt(LocalDateTime reopenedAt) { this.reopenedAt = reopenedAt; }
 
     public Long getReopenApprovalId() {
         return reopenApprovalId;

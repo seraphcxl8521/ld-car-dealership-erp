@@ -184,7 +184,8 @@ class SchemaDocGenerator {
         Map<String, List<ColumnInfo>> columns = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT table_name, column_name, data_type, character_maximum_length,
-                       numeric_precision, numeric_scale, is_nullable, column_default, remarks
+                       numeric_precision, numeric_scale, datetime_precision,
+                       is_nullable, column_default, remarks
                 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 ORDER BY table_name, ordinal_position
@@ -192,9 +193,10 @@ class SchemaDocGenerator {
             Long length = numberAsLong(rs, "character_maximum_length");
             Integer precision = numberAsInt(rs, "numeric_precision");
             Integer scale = numberAsInt(rs, "numeric_scale");
+            Integer datetimePrecision = numberAsInt(rs, "datetime_precision");
             ColumnInfo column = new ColumnInfo(
                     rs.getString("column_name"),
-                    formatType(rs.getString("data_type"), length, precision, scale),
+                    formatType(rs.getString("data_type"), length, precision, scale, datetimePrecision),
                     "YES".equalsIgnoreCase(rs.getString("is_nullable")),
                     rs.getString("column_default"),
                     rs.getString("remarks"));
@@ -236,7 +238,8 @@ class SchemaDocGenerator {
         return indexes;
     }
 
-    private String formatType(String rawType, Long length, Integer precision, Integer scale) {
+    private String formatType(String rawType, Long length, Integer precision, Integer scale,
+                              Integer datetimePrecision) {
         String type = rawType.toLowerCase(Locale.ROOT);
         return switch (type) {
             case "character varying", "varchar" ->
@@ -247,7 +250,8 @@ class SchemaDocGenerator {
             case "integer", "int" -> "INT";
             case "smallint" -> "SMALLINT";
             case "boolean" -> "BOOLEAN";
-            case "timestamp" -> "TIMESTAMP";
+            case "timestamp", "datetime" ->
+                    datetimePrecision == null ? "DATETIME" : "DATETIME(" + datetimePrecision + ")";
             case "numeric", "decimal" -> {
                 if (precision == null) {
                     yield "DECIMAL";

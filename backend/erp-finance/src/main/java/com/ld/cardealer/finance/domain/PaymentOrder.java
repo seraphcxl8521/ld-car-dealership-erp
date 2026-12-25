@@ -24,6 +24,8 @@ public class PaymentOrder {
     private Long voucherFileId;
     private Long confirmedBy;
     private LocalDateTime confirmedAt;
+    private LocalDateTime paidAt;
+    private LocalDateTime expiresAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)
@@ -138,6 +140,11 @@ public class PaymentOrder {
     public void setConfirmedAt(LocalDateTime confirmedAt) {
         this.confirmedAt = confirmedAt;
     }
+
+    public LocalDateTime getPaidAt() { return paidAt; }
+    public void setPaidAt(LocalDateTime paidAt) { this.paidAt = paidAt; }
+    public LocalDateTime getExpiresAt() { return expiresAt; }
+    public void setExpiresAt(LocalDateTime expiresAt) { this.expiresAt = expiresAt; }
 
     public LocalDateTime getCreatedAt() {
         return createdAt;

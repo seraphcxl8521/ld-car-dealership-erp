@@ -1,18 +1,43 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import { useSessionStore } from '../../stores/session'
 import type { ReconciliationBatch, ReconciliationDiff } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
 
 const batches = ref<ReconciliationBatch[]>([])
+const total = ref(0)
 const loading = ref(false)
-const creating = ref(false)
 const exporting = ref(false)
+const exportingBatches = ref(false)
+const creating = ref(false)
 const session = useSessionStore()
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaults: { billDate: '', month: '' },
+  defaultTimeField: 'billDate',
+})
+const statusOptions = [
+  { label: '对账一致', value: 'MATCHED' },
+  { label: '有差异', value: 'HAS_DIFF' },
+  { label: '已核销', value: 'RESOLVED' },
+]
+const timeFieldOptions = [
+  { label: '账单日期', value: 'billDate' },
+  { label: '创建时间', value: 'createdAt' },
+]
 const form = reactive({
   billDate: new Date().toISOString().slice(0, 10),
   payChannel: 'BANK_TRANSFER',
@@ -25,7 +50,11 @@ const form = reactive({
 async function load() {
   loading.value = true
   try {
-    batches.value = await api<ReconciliationBatch[]>('/api/finance/reconciliation-batches')
+    const data = await api<PageResult<ReconciliationBatch>>(
+      `/api/finance/reconciliation-batches?${buildQueryParams().toString()}`,
+    )
+    batches.value = data.items
+    total.value = Number(data.total)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载对账批次失败')
   } finally {
@@ -33,11 +62,42 @@ async function load() {
   }
 }
 
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportBatches() {
+  exportingBatches.value = true
+  try {
+    const queryString = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/finance/reconciliation-batches/export${queryString ? `?${queryString}` : ''}`,
+      'finance_reconciliation_batches.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exportingBatches.value = false
+  }
+}
+
 async function createBatch() {
   creating.value = true
   try {
     const channelBills = form.channelPayOrderNo.trim()
-      ? [{ payOrderNo: form.channelPayOrderNo.trim(), extTradeNo: 'EXT-DEMO', amountCents: form.channelAmountCents }]
+      ? [
+          {
+            payOrderNo: form.channelPayOrderNo.trim(),
+            extTradeNo: 'EXT-DEMO',
+            amountCents: form.channelAmountCents,
+          },
+        ]
       : []
     await api('/api/finance/reconciliation-batches', {
       method: 'POST',
@@ -113,13 +173,20 @@ onMounted(load)
         <h2>日终对账与凭证导出</h2>
         <p>生成日终对账批次、识别长短款差异并核销，导出金蝶 / 用友凭证底稿 CSV。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <el-button :loading="loading" @click="load">刷新</el-button>
     </div>
 
     <el-card>
-      <template #header>生成日终对账批次</template>
+      <template #header>
+        <div class="card-head">
+          <span>生成日终对账批次</span>
+          <el-button type="primary" :loading="creating" @click="createBatch">生成对账批次</el-button>
+        </div>
+      </template>
       <el-form :inline="true" :model="form" @submit.prevent="createBatch">
-        <el-form-item label="账单日期"><el-input v-model="form.billDate" style="width: 140px" /></el-form-item>
+        <el-form-item label="账单日期">
+          <el-input v-model="form.billDate" style="width: 140px" />
+        </el-form-item>
         <el-form-item label="支付渠道">
           <el-select v-model="form.payChannel" style="width: 180px">
             <el-option label="银行转账" value="BANK_TRANSFER" />
@@ -128,10 +195,15 @@ onMounted(load)
             <el-option label="支付宝聚合" value="AGG_ALIPAY" />
           </el-select>
         </el-form-item>
-        <el-form-item label="通道单号"><el-input v-model="form.channelPayOrderNo" placeholder="可选：通道侧支付单号" style="width: 220px" /></el-form-item>
-        <el-form-item label="通道金额"><MoneyInput v-model="form.channelAmountCents" :min="0" /></el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="creating" @click="createBatch">生成对账批次</el-button>
+        <el-form-item label="通道单号">
+          <el-input
+            v-model="form.channelPayOrderNo"
+            placeholder="可选：通道侧支付单号"
+            style="width: 220px"
+          />
+        </el-form-item>
+        <el-form-item label="通道金额">
+          <MoneyInput v-model="form.channelAmountCents" :min="0" />
         </el-form-item>
       </el-form>
     </el-card>
@@ -139,7 +211,9 @@ onMounted(load)
     <el-card class="section">
       <template #header>凭证底稿导出</template>
       <el-form :inline="true" :model="form" @submit.prevent="exportVouchers">
-        <el-form-item label="账期"><el-input v-model="form.exportPeriod" style="width: 120px" /></el-form-item>
+        <el-form-item label="账期">
+          <el-input v-model="form.exportPeriod" style="width: 120px" />
+        </el-form-item>
         <el-form-item label="模板">
           <el-select v-model="form.template" style="width: 140px">
             <el-option label="金蝶 KINGDEE" value="KINGDEE" />
@@ -154,6 +228,38 @@ onMounted(load)
 
     <el-card class="section">
       <template #header>对账批次与差异</template>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exportingBatches"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportBatches"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-input
+              v-model="query.billDate"
+              clearable
+              placeholder="账单日期 YYYY-MM-DD"
+              style="width: 170px"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-input
+              v-model="query.month"
+              clearable
+              placeholder="月份 YYYY-MM"
+              style="width: 130px"
+            />
+          </el-form-item>
+        </template>
+      </DocumentFilterBar>
       <el-table v-loading="loading" :data="batches" size="small" empty-text="暂无对账批次">
         <el-table-column type="expand">
           <template #default="{ row }">
@@ -161,13 +267,19 @@ onMounted(load)
               <el-table-column prop="diffType" label="差异类型" width="160" />
               <el-table-column prop="payOrderNo" label="支付单号" min-width="180" />
               <el-table-column label="通道金额" width="120">
-                <template #default="{ row: diff }"><MoneyText :cents="diff.channelAmountCents" /></template>
+                <template #default="{ row: diff }">
+                  <MoneyText :cents="diff.channelAmountCents" />
+                </template>
               </el-table-column>
               <el-table-column label="本地金额" width="120">
-                <template #default="{ row: diff }"><MoneyText :cents="diff.localAmountCents" /></template>
+                <template #default="{ row: diff }">
+                  <MoneyText :cents="diff.localAmountCents" />
+                </template>
               </el-table-column>
               <el-table-column label="处理状态" width="110">
-                <template #default="{ row: diff }"><StatusTag :status="diff.handleStatus" /></template>
+                <template #default="{ row: diff }">
+                  <StatusTag :status="diff.handleStatus" />
+                </template>
               </el-table-column>
               <el-table-column label="操作" min-width="180">
                 <template #default="{ row: diff }">
@@ -195,9 +307,17 @@ onMounted(load)
         <el-table-column prop="batch.channelCount" label="通道笔数" width="90" />
         <el-table-column prop="batch.diffCount" label="差异笔数" width="90" />
         <el-table-column label="状态" width="130">
-          <template #default="{ row }"><StatusTag :status="row.batch.status" /></template>
+          <template #default="{ row }">
+            <StatusTag :status="row.batch.status" />
+          </template>
         </el-table-column>
       </el-table>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
     </el-card>
   </div>
 </template>
@@ -224,5 +344,12 @@ h2,
 }
 .section {
   margin-top: var(--space-4);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
 }
 </style>

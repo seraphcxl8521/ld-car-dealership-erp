@@ -9,27 +9,49 @@ import com.ld.cardealer.aftersales.domain.AftPartStockTxn;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockBatchMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesDocumentQueryMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.port.PartCatalogQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 @Service
 public class AftersalesTransferService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "shippedAt", new DocumentTimeQuery.Field("shippedAt", "shipped_at", DocumentTimeQuery.Kind.DATETIME),
+            "receivedAt", new DocumentTimeQuery.Field("receivedAt", "received_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> STATUSES = Set.of(
+            "DRAFT", "APPROVED", "SHIPPED", "RECEIVED", "CANCELLED");
+    private static final Set<String> DIRECTIONS = Set.of("OUT", "IN");
+    private static final List<String> EXPORT_HEADERS = List.of(
+            "调拨单号", "调出店", "调出仓", "调入店", "调入仓", "状态", "调拨总成本(元)",
+            "创建时间", "审批通过时间", "发货时间", "收货时间");
 
     public record TransferLine(long partSkuId, int qty) {
     }
@@ -42,6 +64,8 @@ public class AftersalesTransferService {
     }
 
     private final AftersalesQueryMapper queryMapper;
+    private final AftersalesDocumentQueryMapper documentQueryMapper;
+    private final DocumentExportService documentExportService;
     private final PartCatalogQuery partCatalogQuery;
     private final AftPartStockMapper stockMapper;
     private final AftPartStockBatchMapper batchMapper;
@@ -52,6 +76,8 @@ public class AftersalesTransferService {
     private final PayableFacade payableFacade;
 
     public AftersalesTransferService(AftersalesQueryMapper queryMapper,
+                                     AftersalesDocumentQueryMapper documentQueryMapper,
+                                     DocumentExportService documentExportService,
                                      PartCatalogQuery partCatalogQuery,
                                      AftPartStockMapper stockMapper,
                                      AftPartStockBatchMapper batchMapper,
@@ -59,6 +85,8 @@ public class AftersalesTransferService {
                                      ApprovalFacade approvalFacade, AuditService auditService,
                                      ReceivableFacade receivableFacade, PayableFacade payableFacade) {
         this.queryMapper = queryMapper;
+        this.documentQueryMapper = documentQueryMapper;
+        this.documentExportService = documentExportService;
         this.partCatalogQuery = partCatalogQuery;
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
@@ -69,9 +97,116 @@ public class AftersalesTransferService {
         this.payableFacade = payableFacade;
     }
 
-    public List<Map<String, Object>> list() {
+    public PageResult<Map<String, Object>> list(AftersalesDocumentQuery request, String direction) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return queryMapper.listTransferOrders(current.tenantId(), current.currentStoreId());
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        String normalizedDirection = normalizeDirection(direction);
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        long total = Objects.requireNonNullElse(documentQueryMapper.countTransfers(
+                current.tenantId(), current.currentStoreId(), statuses, normalizedDirection, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt")), 0L);
+        List<Map<String, Object>> rows = documentQueryMapper.listTransfers(
+                current.tenantId(), current.currentStoreId(), statuses, normalizedDirection, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
+                request.page().size(), request.page().offset());
+        boolean canViewCost = current.canViewPartCost();
+        if (!canViewCost) {
+            for (Map<String, Object> row : rows) {
+                row.remove("total_cost_cents");
+            }
+        }
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalCount", total);
+        if (canViewCost) {
+            Long cost = documentQueryMapper.sumTransferCost(
+                    current.tenantId(), current.currentStoreId(), statuses, normalizedDirection, likeKeyword,
+                    window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                    window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                    window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"));
+            summary.put("totalCostCents", String.valueOf(cost == null ? 0L : cost));
+        }
+        return PageResult.of(rows, total, request.page().page(), request.page().size(), summary);
+    }
+
+    public ResponseEntity<StreamingResponseBody> export(AftersalesDocumentQuery request, String direction) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        String normalizedDirection = normalizeDirection(direction);
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        boolean canViewCost = current.canViewPartCost();
+        List<String> headers = canViewCost ? EXPORT_HEADERS
+                : EXPORT_HEADERS.stream().filter(header -> !header.equals("调拨总成本(元)")).toList();
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("status", request.status());
+        filters.put("direction", normalizedDirection);
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return documentExportService.export(
+                "AFTERSALES", "AFT_PART_TRANSFER_ORDER", "aft_transfers", filters, headers,
+                row -> transferCsvRow(row, canViewCost),
+                () -> Objects.requireNonNullElse(documentQueryMapper.countTransfers(
+                        current.tenantId(), current.currentStoreId(), statuses, normalizedDirection,
+                        likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                        window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt")), 0L),
+                (page, size) -> documentQueryMapper.listTransfers(
+                        current.tenantId(), current.currentStoreId(), statuses, normalizedDirection,
+                        likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                        window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
+                        size, (long) (page - 1) * size));
+    }
+
+    private String normalizeDirection(String direction) {
+        if (direction == null || direction.isBlank()) {
+            return null;
+        }
+        String normalized = direction.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!DIRECTIONS.contains(normalized)) {
+            throw BizException.badRequest("Unsupported direction: " + direction);
+        }
+        return normalized;
+    }
+
+    private List<?> transferCsvRow(Map<String, Object> row, boolean canViewCost) {
+        List<Object> cells = new ArrayList<>();
+        cells.add(nullToEmpty(row.get("transfer_no")));
+        cells.add(nullToEmpty(row.get("from_store_id")));
+        cells.add(nullToEmpty(row.get("from_warehouse_id")));
+        cells.add(nullToEmpty(row.get("to_store_id")));
+        cells.add(nullToEmpty(row.get("to_warehouse_id")));
+        cells.add(nullToEmpty(row.get("status")));
+        if (canViewCost) {
+            cells.add(CsvExportWriter.formatCents(toLongOrNull(row.get("total_cost_cents"))));
+        }
+        cells.add(nullToEmpty(row.get("created_at")));
+        cells.add(nullToEmpty(row.get("approved_at")));
+        cells.add(nullToEmpty(row.get("shipped_at")));
+        cells.add(nullToEmpty(row.get("received_at")));
+        return cells;
+    }
+
+    private static String nullToEmpty(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static Long toLongOrNull(Object value) {
+        if (value == null) {
+            return null;
+        }
+        return value instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(value));
     }
 
     public TransferView detail(long id) {
@@ -177,7 +312,7 @@ public class AftersalesTransferService {
                     String.valueOf(order.get("transfer_no")), null,
                     "Transfer approval requested " + result.instanceId(), "SUCCESS");
         } else {
-            queryMapper.updateTransferStatus(current.tenantId(), id, "CANCELLED");
+            queryMapper.updateTransferStatus(current.tenantId(), id, "CANCELLED", LocalDateTime.now());
         }
         return detail(id);
     }
@@ -262,7 +397,7 @@ public class AftersalesTransferService {
             });
             queryMapper.markTransferItemShipped(current.tenantId(), ((Number) item.get("id")).longValue());
         }
-        queryMapper.updateTransferStatus(current.tenantId(), id, "SHIPPED");
+        queryMapper.updateTransferStatus(current.tenantId(), id, "SHIPPED", LocalDateTime.now());
         auditService.record("WRITE", "AFT_TRANSFER_SHIPPED", "AFT_TRANSFER", id,
                 String.valueOf(order.get("transfer_no")), null, "Transfer shipped", "SUCCESS");
         return detail(id);
@@ -373,7 +508,7 @@ public class AftersalesTransferService {
             receivableFacade.createForTransfer(current.tenantId(), fromStore, toStore, id, totalCost);
             payableFacade.createForTransfer(current.tenantId(), toStore, fromStore, id, totalCost);
         }
-        queryMapper.updateTransferStatus(current.tenantId(), id, "RECEIVED");
+        queryMapper.updateTransferStatus(current.tenantId(), id, "RECEIVED", now);
         auditService.record("WRITE", "AFT_TRANSFER_RECEIVED", "AFT_TRANSFER", id,
                 String.valueOf(order.get("transfer_no")), null, "Transfer received", "SUCCESS");
         return detail(id);
@@ -386,7 +521,7 @@ public class AftersalesTransferService {
         if (!List.of("DRAFT", "APPROVED").contains(order.get("status"))) {
             throw BizException.conflict("Only DRAFT or APPROVED transfer can be cancelled");
         }
-        queryMapper.updateTransferStatus(current.tenantId(), id, "CANCELLED");
+        queryMapper.updateTransferStatus(current.tenantId(), id, "CANCELLED", LocalDateTime.now());
         auditService.record("WRITE", "AFT_TRANSFER_CANCELLED", "AFT_TRANSFER", id,
                 String.valueOf(order.get("transfer_no")), null,
                 "Transfer cancelled: " + (reason == null ? "" : reason), "SUCCESS");
@@ -404,7 +539,7 @@ public class AftersalesTransferService {
                 List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
         try {
             queryMapper.updateTransferStatusFromDraft(event.tenantId(), event.bizId(),
-                    event.approved() ? "APPROVED" : "CANCELLED");
+                    event.approved() ? "APPROVED" : "CANCELLED", LocalDateTime.now());
         } finally {
             if (previous == null) {
                 TenantContext.clear();

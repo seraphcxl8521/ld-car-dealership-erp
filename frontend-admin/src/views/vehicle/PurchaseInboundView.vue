@@ -1,26 +1,104 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
-import type { PurchaseOrder, VehicleSku, VehicleUnit } from '../../api/types'
+import { api, downloadCsv } from '../../api/client'
+import type { PageResult, PurchaseOrder, VehicleSku, VehicleUnit } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
 
 const vehicleSkus = ref<VehicleSku[]>([])
 const purchases = ref<PurchaseOrder[]>([])
+const total = ref(0)
+const summary = ref<Record<string, unknown> | null>(null)
+const loading = ref(false)
 const saving = ref(false)
+const exporting = ref(false)
+const createVisible = ref(false)
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaultTimeField: 'createdAt',
+})
 const form = reactive({
   vin: '',
   vehicleSkuId: '4001',
   purchasePriceCents: 18000000,
 })
 
+const statusOptions = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: '待审批', value: 'PENDING_APPROVAL' },
+  { label: '已批准', value: 'APPROVED' },
+  { label: '部分收货', value: 'PARTIAL_RECEIVED' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+const timeFieldOptions = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '审批通过时间', value: 'approvedAt' },
+  { label: '预计到车日', value: 'expectedArrivalDate' },
+  { label: '完成时间', value: 'completedAt' },
+]
+const summaryItems = computed<DocumentSummaryItem[]>(() => {
+  if (!summary.value) return []
+  return [
+    { label: '单数', value: summary.value.totalCount as number | string | undefined },
+    {
+      label: '采购总额',
+      value: summary.value.totalAmountCents as string | undefined,
+      isMoney: true,
+    },
+  ]
+})
+
 async function load() {
-  ;[vehicleSkus.value, purchases.value] = await Promise.all([
-    api<VehicleSku[]>('/api/master/vehicle-skus'),
-    api<PurchaseOrder[]>('/api/purchases'),
-  ])
+  loading.value = true
+  try {
+    const queryString = buildQueryParams().toString()
+    const [page, skuList] = await Promise.all([
+      api<PageResult<PurchaseOrder>>(`/api/purchases${queryString ? `?${queryString}` : ''}`),
+      api<VehicleSku[]>('/api/master/vehicle-skus'),
+    ])
+    purchases.value = page.items
+    total.value = page.total
+    summary.value = page.summary ?? null
+    vehicleSkus.value = skuList
+  } catch (error) {
+    purchases.value = []
+    total.value = 0
+    summary.value = null
+    ElMessage.error(error instanceof Error ? error.message : '加载采购单失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const queryString = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/purchases/export${queryString ? `?${queryString}` : ''}`,
+      'veh_purchases.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
+  }
 }
 
 async function submit() {
@@ -32,6 +110,7 @@ async function submit() {
     })
     ElMessage.success(`VIN ${vehicle.vin} 已入库，销售可锁车`)
     form.vin = ''
+    createVisible.value = false
     await load()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '入库失败')
@@ -50,16 +129,58 @@ onMounted(load)
         <h2>采购入库</h2>
         <p>模拟板车到店扫码验收：录入 VIN 后生成在库车辆与采购单。</p>
       </div>
-      <el-tag type="info">PC 扫码模拟</el-tag>
+      <div class="head-actions">
+        <el-tag type="info">PC 扫码模拟</el-tag>
+        <el-button type="primary" @click="createVisible = true">新建</el-button>
+      </div>
     </div>
-    <el-card>
-      <template #header>验收入库</template>
-      <el-form :inline="true" :model="form" @submit.prevent="submit">
+    <el-card class="list-card">
+      <template #header>
+        <div class="card-head">
+          <span>本店采购单</span>
+        </div>
+      </template>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        keyword-placeholder="采购单号/供应商"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportCsv"
+      />
+      <DocumentSummaryBar :items="summaryItems" />
+      <el-table v-loading="loading" :data="purchases" size="small" empty-text="暂无采购单">
+        <el-table-column prop="poNo" label="采购单号" min-width="190" />
+        <el-table-column prop="supplierName" label="供应商" min-width="150" />
+        <el-table-column label="金额" width="140">
+          <template #default="{ row }"><MoneyText :cents="row.totalAmountCents" /></template>
+        </el-table-column>
+        <el-table-column label="状态" width="120">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="创建时间" min-width="180" />
+      </el-table>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
+    </el-card>
+
+    <el-drawer v-model="createVisible" title="新建采购入库" size="480px">
+      <el-form label-position="top" :model="form" @submit.prevent="submit">
         <el-form-item label="VIN">
-          <el-input v-model="form.vin" placeholder="例如 VIN-LYNKCO-03-003" style="width: 240px" />
+          <el-input v-model="form.vin" placeholder="例如 VIN-LYNKCO-03-003" />
         </el-form-item>
         <el-form-item label="车型 SKU">
-          <el-select v-model="form.vehicleSkuId" style="width: 220px">
+          <el-select v-model="form.vehicleSkuId" style="width: 100%">
             <el-option
               v-for="sku in vehicleSkus"
               :key="sku.id"
@@ -77,21 +198,7 @@ onMounted(load)
           </el-button>
         </el-form-item>
       </el-form>
-    </el-card>
-    <el-card class="list-card">
-      <template #header>本店采购单</template>
-      <el-table :data="purchases" size="small">
-        <el-table-column prop="poNo" label="采购单号" min-width="190" />
-        <el-table-column prop="supplierName" label="供应商" min-width="150" />
-        <el-table-column label="金额" width="140">
-          <template #default="{ row }"><MoneyText :cents="row.totalAmountCents" /></template>
-        </el-table-column>
-        <el-table-column label="状态" width="120">
-          <template #default="{ row }"><StatusTag :status="row.status" /></template>
-        </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" min-width="180" />
-      </el-table>
-    </el-card>
+    </el-drawer>
   </div>
 </template>
 
@@ -115,7 +222,14 @@ h2,
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
 .list-card {
   margin-top: var(--space-4);
 }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 </style>

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @TableName("veh_stocktake_order")
@@ -19,9 +20,11 @@ public class StocktakeOrder {
     private Integer gainCount;
     private Integer lossCount;
     private String status;
+    private LocalDate stocktakeDate;
     private Long createdBy;
     private Long completedBy;
     private LocalDateTime completedAt;
+    private LocalDateTime cancelledAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)
@@ -47,12 +50,16 @@ public class StocktakeOrder {
     public void setLossCount(Integer lossCount) { this.lossCount = lossCount; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public LocalDate getStocktakeDate() { return stocktakeDate; }
+    public void setStocktakeDate(LocalDate stocktakeDate) { this.stocktakeDate = stocktakeDate; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public Long getCompletedBy() { return completedBy; }
     public void setCompletedBy(Long completedBy) { this.completedBy = completedBy; }
     public LocalDateTime getCompletedAt() { return completedAt; }
     public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

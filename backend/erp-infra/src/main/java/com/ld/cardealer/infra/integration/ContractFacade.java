@@ -1,5 +1,6 @@
 package com.ld.cardealer.infra.integration;
 
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -10,6 +11,11 @@ import java.util.Map;
 
 @Service
 public class ContractFacade {
+
+    public static final Map<String, DocumentTimeQuery.Field> TIME_FIELDS = Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "signedAt", new DocumentTimeQuery.Field("signedAt", "signed_at", DocumentTimeQuery.Kind.DATETIME),
+            "expiresAt", new DocumentTimeQuery.Field("expiresAt", "expires_at", DocumentTimeQuery.Kind.DATETIME));
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -43,25 +49,36 @@ public class ContractFacade {
     public void createSignedDemoContract(long tenantId, long storeId, long orderId,
                                          String orderNo, String vin) {
         String suffix = Long.toUnsignedString(orderId);
+        LocalDateTime now = LocalDateTime.now();
         jdbcTemplate.update("""
                         INSERT INTO ext_esign_contract
                         (id, tenant_id, store_id, contract_no, contract_type, biz_type, biz_id,
-                         provider, ext_flow_id, sign_status, signed_file_id, signed_at, created_at)
+                         provider, ext_flow_id, sign_status, signed_file_id, sent_at, signed_at, created_at)
                         VALUES (?, ?, ?, ?, 'MAIN', 'VEHICLE_SALES', ?, 'DEMO_ESIGN',
-                                NULL, 'SIGNED', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                                NULL, 'SIGNED', NULL, ?, ?, ?)
                         """,
                 com.baomidou.mybatisplus.core.toolkit.IdWorker.getId(),
-                tenantId, storeId, "CONTRACT-" + orderNo + "-" + suffix, orderId);
+                tenantId, storeId, "CONTRACT-" + orderNo + "-" + suffix, orderId, now, now, now);
     }
 
     public record ContractView(long id, String contractNo, String contractType, String signStatus,
-                               String provider, Long signedFileId, LocalDateTime signedAt) {
+                               String provider, Long signedFileId, LocalDateTime sentAt,
+                               LocalDateTime signedAt, LocalDateTime expiresAt, LocalDateTime voidedAt,
+                               LocalDateTime createdAt) {
     }
 
     public List<ContractView> listForBiz(long storeId, String bizType, long bizId) {
+        return listForBiz(storeId, bizType, bizId, null, null, null);
+    }
+
+    public List<ContractView> listForBiz(long storeId, String bizType, long bizId,
+                                         String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return jdbcTemplate.query("""
-                        SELECT id, contract_no, contract_type, sign_status, provider, signed_file_id, signed_at
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        List<ContractView> contracts = jdbcTemplate.query("""
+                        SELECT id, contract_no, contract_type, sign_status, provider, signed_file_id,
+                               sent_at, signed_at, expires_at, voided_at, created_at
                         FROM ext_esign_contract
                         WHERE tenant_id = ? AND store_id = ? AND biz_type = ? AND biz_id = ?
                         ORDER BY created_at ASC, id ASC
@@ -70,9 +87,30 @@ public class ContractFacade {
                         rs.getLong("id"), rs.getString("contract_no"),
                         rs.getString("contract_type"), rs.getString("sign_status"),
                         rs.getString("provider"), rs.getObject("signed_file_id", Long.class),
+                        rs.getTimestamp("sent_at") == null ? null
+                                : rs.getTimestamp("sent_at").toLocalDateTime(),
                         rs.getTimestamp("signed_at") == null ? null
-                                : rs.getTimestamp("signed_at").toLocalDateTime()),
+                                : rs.getTimestamp("signed_at").toLocalDateTime(),
+                        rs.getTimestamp("expires_at") == null ? null
+                                : rs.getTimestamp("expires_at").toLocalDateTime(),
+                        rs.getTimestamp("voided_at") == null ? null
+                                : rs.getTimestamp("voided_at").toLocalDateTime(),
+                        rs.getTimestamp("created_at") == null ? null
+                                : rs.getTimestamp("created_at").toLocalDateTime()),
                 current.tenantId(), storeId, bizType, bizId);
+        if (!resolved.range().hasBound()) {
+            return contracts;
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        return contracts.stream().filter(contract -> {
+            LocalDateTime value = switch (resolved.timeField()) {
+                case "signedAt" -> contract.signedAt();
+                case "expiresAt" -> contract.expiresAt();
+                default -> contract.createdAt();
+            };
+            return value != null && !value.isBefore(range.startInclusive())
+                    && value.isBefore(range.endExclusive());
+        }).toList();
     }
 
     public ContractView createDemoContract(long storeId, String bizType, long bizId,
@@ -96,11 +134,14 @@ public class ContractFacade {
         jdbcTemplate.update("""
                         INSERT INTO ext_esign_contract
                         (id, tenant_id, store_id, contract_no, contract_type, biz_type, biz_id,
-                         provider, ext_flow_id, sign_status, signed_file_id, signed_at, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 'DEMO_ESIGN', NULL, 'DRAFT', NULL, NULL, ?)
+                         provider, ext_flow_id, sign_status, signed_file_id, sent_at, signed_at,
+                         expires_at, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'DEMO_ESIGN', NULL, 'DRAFT', NULL, ?, NULL, ?, ?)
                         """,
-                id, current.tenantId(), storeId, contractNo, ct, bizType, bizId, LocalDateTime.now());
-        return new ContractView(id, contractNo, ct, "DRAFT", "DEMO_ESIGN", null, null);
+                id, current.tenantId(), storeId, contractNo, ct, bizType, bizId,
+                LocalDateTime.now(), LocalDateTime.now().plusDays(7), LocalDateTime.now());
+        return new ContractView(id, contractNo, ct, "DRAFT", "DEMO_ESIGN", null,
+                LocalDateTime.now(), null, LocalDateTime.now().plusDays(7), null, LocalDateTime.now());
     }
 
     public boolean hasSignedContract(long storeId, String bizType, long bizId, String contractType) {
@@ -126,13 +167,42 @@ public class ContractFacade {
             LocalDateTime now = LocalDateTime.now();
             jdbcTemplate.update("""
                             UPDATE ext_esign_contract
-                            SET sign_status = 'SIGNED', signed_at = ?
+                            SET sign_status = 'SIGNED', sent_at = COALESCE(sent_at, ?), signed_at = ?
                             WHERE tenant_id = ? AND id = ?
                             """,
-                    now, TenantContext.tenantId(), latest.id());
+                    now, now, TenantContext.tenantId(), latest.id());
             return new ContractView(latest.id(), latest.contractNo(), latest.contractType(),
-                    "SIGNED", latest.provider(), latest.signedFileId(), now);
+                    "SIGNED", latest.provider(), latest.signedFileId(),
+                    latest.sentAt() == null ? now : latest.sentAt(), now, latest.expiresAt(),
+                    latest.voidedAt(), latest.createdAt());
         }
         return latest;
+    }
+
+    public ContractView voidLatestDemoContract(long storeId, String bizType, long bizId,
+                                               String contractType) {
+        List<ContractView> contracts = listForBiz(storeId, bizType, bizId).stream()
+                .filter(c -> contractType.equals(c.contractType()))
+                .toList();
+        if (contracts.isEmpty()) {
+            throw com.ld.cardealer.common.BizException.notFound("Contract not found");
+        }
+        ContractView latest = contracts.getLast();
+        if ("SIGNED".equals(latest.signStatus())) {
+            throw com.ld.cardealer.common.BizException.conflict("Signed contract cannot be voided");
+        }
+        if ("VOIDED".equals(latest.signStatus())) {
+            return latest;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        jdbcTemplate.update("""
+                        UPDATE ext_esign_contract
+                        SET sign_status = 'VOIDED', voided_at = ?
+                        WHERE tenant_id = ? AND id = ?
+                        """,
+                now, TenantContext.tenantId(), latest.id());
+        return new ContractView(latest.id(), latest.contractNo(), latest.contractType(),
+                "VOIDED", latest.provider(), latest.signedFileId(),
+                latest.sentAt(), latest.signedAt(), latest.expiresAt(), now, latest.createdAt());
     }
 }

@@ -1,21 +1,47 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import type { CrmCareTask, CrmTouchLog } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
 
 const tasks = ref<CrmCareTask[]>([])
+const total = ref(0)
 const touchLogs = ref<CrmTouchLog[]>([])
 const loading = ref(false)
-const statusFilter = ref('')
+const exporting = ref(false)
 const activeTask = ref<CrmCareTask | null>(null)
 const resultVisible = ref(false)
 const touchVisible = ref(false)
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaults: { storeId: '', assigneeUserId: '' },
+  defaultTimeField: 'dueDate',
+})
+const statusOptions = [
+  { label: '待联系', value: 'PENDING' },
+  { label: '已预约', value: 'APPOINTED' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '已跳过', value: 'SKIPPED' },
+]
+const timeFieldOptions = [
+  { label: '到期日', value: 'dueDate' },
+  { label: '创建时间', value: 'createdAt' },
+  { label: '完成时间', value: 'completedAt' },
+]
 const resultForm = reactive({
   followResult: 'APPOINTED',
   remark: '',
-  apptTime: '',
+  appointedAt: '',
   serviceType: 'MAINTENANCE',
 })
 const touchForm = reactive({
@@ -27,11 +53,14 @@ const touchForm = reactive({
 async function load() {
   loading.value = true
   try {
-    const query = statusFilter.value ? `?status=${statusFilter.value}` : ''
-    ;[tasks.value, touchLogs.value] = await Promise.all([
-      api<CrmCareTask[]>(`/api/crm/care-tasks${query}`),
+    const queryString = buildQueryParams().toString()
+    const [taskPage, logs] = await Promise.all([
+      api<PageResult<CrmCareTask>>(`/api/crm/care-tasks?${queryString}`),
       api<CrmTouchLog[]>('/api/crm/touch-logs'),
     ])
+    tasks.value = taskPage.items
+    total.value = taskPage.total
+    touchLogs.value = logs
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载关怀任务失败')
   } finally {
@@ -39,11 +68,36 @@ async function load() {
   }
 }
 
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const queryString = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/crm/care-tasks/export${queryString ? `?${queryString}` : ''}`,
+      'crm_care_tasks.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
+  }
+}
+
 function openResult(task: CrmCareTask) {
   activeTask.value = task
   resultForm.followResult = 'APPOINTED'
   resultForm.remark = ''
-  resultForm.apptTime = ''
+  resultForm.appointedAt = ''
   resultForm.serviceType = 'MAINTENANCE'
   resultVisible.value = true
 }
@@ -61,7 +115,7 @@ async function submitResult() {
       body: JSON.stringify({
         followResult: resultForm.followResult,
         remark: resultForm.remark,
-        apptTime: resultForm.followResult === 'APPOINTED' ? resultForm.apptTime : null,
+        appointedAt: resultForm.followResult === 'APPOINTED' ? resultForm.appointedAt : null,
         serviceType: resultForm.followResult === 'APPOINTED' ? resultForm.serviceType : null,
       }),
     })
@@ -107,18 +161,35 @@ onMounted(load)
         <p>交车回访、离厂回访与周期提醒；登记结果、一键预约与触达留痕。</p>
       </div>
       <div class="actions">
-        <el-select v-model="statusFilter" clearable placeholder="状态" style="width: 130px" @change="load">
-          <el-option label="待联系" value="PENDING" />
-          <el-option label="已预约" value="APPOINTED" />
-          <el-option label="已完成" value="COMPLETED" />
-          <el-option label="已跳过" value="SKIPPED" />
-        </el-select>
         <el-button :loading="loading" @click="load">刷新</el-button>
       </div>
     </div>
 
     <el-card>
       <template #header>任务列表</template>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        keyword-placeholder="车牌/VIN/客户"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportCsv"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-input v-model="query.storeId" clearable placeholder="门店 ID" style="width: 110px" />
+          </el-form-item>
+          <el-form-item>
+            <el-input v-model="query.assigneeUserId" clearable placeholder="负责人 ID" style="width: 120px" />
+          </el-form-item>
+        </template>
+      </DocumentFilterBar>
       <el-table v-loading="loading" :data="tasks" size="small" empty-text="暂无关怀任务">
         <el-table-column prop="taskNo" label="任务编号" min-width="160" />
         <el-table-column prop="careType" label="类型" min-width="160" />
@@ -135,6 +206,12 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
     </el-card>
 
     <el-card class="section">
@@ -166,7 +243,7 @@ onMounted(load)
         </el-form-item>
         <el-form-item v-if="resultForm.followResult === 'APPOINTED'" label="预约时间">
           <el-date-picker
-            v-model="resultForm.apptTime"
+            v-model="resultForm.appointedAt"
             type="datetime"
             value-format="YYYY-MM-DD HH:mm:ss"
             placeholder="选择到店时间"

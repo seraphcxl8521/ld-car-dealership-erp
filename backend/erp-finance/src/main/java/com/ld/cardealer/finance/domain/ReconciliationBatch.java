@@ -22,6 +22,7 @@ public class ReconciliationBatch {
     private Long localAmountCents;
     private Integer diffCount;
     private String status;
+    private LocalDateTime resolvedAt;
     private Long createdBy;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
@@ -52,6 +53,8 @@ public class ReconciliationBatch {
     public void setDiffCount(Integer diffCount) { this.diffCount = diffCount; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public LocalDateTime getResolvedAt() { return resolvedAt; }
+    public void setResolvedAt(LocalDateTime resolvedAt) { this.resolvedAt = resolvedAt; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public LocalDateTime getCreatedAt() { return createdAt; }

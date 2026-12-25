@@ -2,6 +2,8 @@ package com.ld.cardealer.sales.infrastructure;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 @Mapper
@@ -27,5 +29,4 @@ public interface DeliveryMapper {
             WHERE tenant_id = #{tenantId} AND vehicle_unit_id = #{vehicleUnitId}
             """)
     int markCertificateHandedOver(long tenantId, long vehicleUnitId);
-
 }

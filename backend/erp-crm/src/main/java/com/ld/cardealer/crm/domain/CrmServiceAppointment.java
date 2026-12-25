@@ -19,11 +19,13 @@ public class CrmServiceAppointment {
     private String vin;
     private String plateNo;
     private Long serviceAdvisorId;
-    private LocalDateTime apptTime;
+    private LocalDateTime appointedAt;
     private String serviceType;
     private String remark;
     private String status;
     private Long receptionId;
+    private LocalDateTime arrivedAt;
+    private LocalDateTime cancelledAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)
@@ -49,8 +51,8 @@ public class CrmServiceAppointment {
     public void setPlateNo(String plateNo) { this.plateNo = plateNo; }
     public Long getServiceAdvisorId() { return serviceAdvisorId; }
     public void setServiceAdvisorId(Long serviceAdvisorId) { this.serviceAdvisorId = serviceAdvisorId; }
-    public LocalDateTime getApptTime() { return apptTime; }
-    public void setApptTime(LocalDateTime apptTime) { this.apptTime = apptTime; }
+    public LocalDateTime getAppointedAt() { return appointedAt; }
+    public void setAppointedAt(LocalDateTime appointedAt) { this.appointedAt = appointedAt; }
     public String getServiceType() { return serviceType; }
     public void setServiceType(String serviceType) { this.serviceType = serviceType; }
     public String getRemark() { return remark; }
@@ -59,6 +61,10 @@ public class CrmServiceAppointment {
     public void setStatus(String status) { this.status = status; }
     public Long getReceptionId() { return receptionId; }
     public void setReceptionId(Long receptionId) { this.receptionId = receptionId; }
+    public LocalDateTime getArrivedAt() { return arrivedAt; }
+    public void setArrivedAt(LocalDateTime arrivedAt) { this.arrivedAt = arrivedAt; }
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

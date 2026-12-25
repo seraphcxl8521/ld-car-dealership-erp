@@ -85,6 +85,7 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: local-docker
+      TZ: Asia/Shanghai
       LOCAL_DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-erp_local}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
       LOCAL_DB_USERNAME: root
       LOCAL_DB_PASSWORD: "${MYSQL_ROOT_PASSWORD:-local1234}"
