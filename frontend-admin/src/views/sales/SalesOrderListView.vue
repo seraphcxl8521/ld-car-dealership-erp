@@ -17,22 +17,25 @@ type ActiveTab = 'orders' | 'deliveries'
 
 interface DeliveryRecord {
   id: string
-  orderId: string
-  vehicleUnitId: string
+  tenant_id?: string
+  store_id?: string
+  order_id: string
+  vehicle_unit_id: string
   vin: string
-  customerVehicleId: string
-  deliveredBy: string
-  deliveredAt: string
-  deliveryApprovalId?: string | null
-  certificateHandedOver: boolean
-  accountingPeriod?: string | null
-  createdAt: string
-  orderNo?: string | null
-  customerId?: string | null
-  vehicleSalePriceCents?: string | null
-  paidAmountCents?: string | null
-  customerName?: string | null
-  customerMobile?: string | null
+  customer_vehicle_id: string
+  delivered_by: string
+  delivered_at: string
+  delivery_approval_id?: string | null
+  certificate_handed_over: boolean
+  accounting_period?: string | null
+  created_at: string
+  updated_at?: string
+  order_no?: string | null
+  customer_id?: string | null
+  vehicle_sale_price_cents?: string | null
+  paid_amount_cents?: string | null
+  customer_name?: string | null
+  customer_mobile?: string | null
 }
 
 const router = useRouter()
@@ -467,18 +470,18 @@ watch(
       </DocumentFilterBar>
       <DocumentSummaryBar :items="deliverySummaryItems" />
       <el-table v-loading="loading" :data="deliveries" size="small" empty-text="暂无交车记录">
-        <el-table-column prop="orderNo" label="订单号" min-width="180" />
+        <el-table-column prop="order_no" label="订单号" min-width="180" />
         <el-table-column prop="vin" label="VIN" min-width="150" />
-        <el-table-column prop="customerName" label="客户" min-width="110" />
-        <el-table-column prop="customerMobile" label="手机号" width="130" />
+        <el-table-column prop="customer_name" label="客户" min-width="110" />
+        <el-table-column prop="customer_mobile" label="手机号" width="130" />
         <el-table-column label="合格证" width="100">
-          <template #default="{ row }">{{ row.certificateHandedOver ? '已移交' : '未移交' }}</template>
+          <template #default="{ row }">{{ row.certificate_handed_over ? '已移交' : '未移交' }}</template>
         </el-table-column>
-        <el-table-column prop="accountingPeriod" label="财务账期" width="110" />
-        <el-table-column prop="deliveredAt" label="交车时间" min-width="170" />
+        <el-table-column prop="accounting_period" label="财务账期" width="110" />
+        <el-table-column prop="delivered_at" label="交车时间" min-width="170" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/sales-orders/${row.orderId}`)">
+            <el-button link type="primary" @click="router.push(`/sales-orders/${row.order_id}`)">
               详情
             </el-button>
           </template>

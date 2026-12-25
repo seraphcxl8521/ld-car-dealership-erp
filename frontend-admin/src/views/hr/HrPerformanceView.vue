@@ -32,6 +32,10 @@ interface Plan {
   enableSelfEval: boolean
   gradeRulesJson: string
   status: string
+}
+
+interface PlanView {
+  plan: Plan
   items?: PlanItem[]
 }
 
@@ -98,7 +102,7 @@ const canScore = computed(() =>
   ),
 )
 
-const plans = ref<Plan[]>([])
+const plans = ref<PlanView[]>([])
 const reviews = ref<ReviewView[]>([])
 const total = ref(0)
 const selectedReview = ref<ReviewView | null>(null)
@@ -157,7 +161,7 @@ async function load() {
   try {
     const params = buildQueryParams().toString()
     const [planList, reviewPage] = await Promise.all([
-      api<Plan[]>('/api/hr/performance/plans'),
+      api<PlanView[]>('/api/hr/performance/plans'),
       api<PageResult<ReviewView>>(`/api/hr/performance/reviews?${params}`),
     ])
     plans.value = planList
@@ -214,7 +218,8 @@ function newPlanItem(): PlanItem {
   }
 }
 
-function openPlanDialog(plan?: Plan) {
+function openPlanDialog(view?: PlanView) {
+  const plan = view?.plan
   planForm.id = plan ? String(plan.id) : ''
   planForm.storeId = String(plan?.storeId ?? '1101')
   planForm.jobTitle = plan?.jobTitle ?? ''
@@ -226,8 +231,8 @@ function openPlanDialog(plan?: Plan) {
     plan?.gradeRulesJson ||
     '[{"grade":"S","min":95},{"grade":"A","min":85},{"grade":"B","min":75},{"grade":"C","min":60},{"grade":"D","min":0}]'
   planForm.status = plan?.status ?? 'ACTIVE'
-  planForm.items = plan?.items?.length
-    ? plan.items.map((item) => ({ ...item }))
+  planForm.items = view?.items?.length
+    ? view.items.map((item) => ({ ...item }))
     : [newPlanItem()]
   planDialog.value = true
 }
@@ -264,8 +269,8 @@ async function savePlan() {
   }
 }
 
-function openGenerate(plan?: Plan) {
-  generateForm.planId = String(plan?.id ?? plans.value[0]?.id ?? '')
+function openGenerate(view?: PlanView) {
+  generateForm.planId = String(view?.plan.id ?? plans.value[0]?.plan.id ?? '')
   generateForm.periodKey = '2026-12'
   generateDialog.value = true
 }
@@ -573,18 +578,18 @@ onMounted(load)
       <el-tab-pane label="考核方案" name="plans">
         <el-card>
           <el-table v-loading="loading" :data="plans" size="small" empty-text="暂无考核方案">
-            <el-table-column prop="planCode" label="方案编码" min-width="150" />
-            <el-table-column prop="planName" label="方案名称" min-width="180" />
-            <el-table-column prop="periodType" label="周期" width="100" />
-            <el-table-column prop="storeId" label="适用门店" width="100" />
-            <el-table-column prop="jobTitle" label="适用岗位" width="130" />
+            <el-table-column prop="plan.planCode" label="方案编码" min-width="150" />
+            <el-table-column prop="plan.planName" label="方案名称" min-width="180" />
+            <el-table-column prop="plan.periodType" label="周期" width="100" />
+            <el-table-column prop="plan.storeId" label="适用门店" width="100" />
+            <el-table-column prop="plan.jobTitle" label="适用岗位" width="130" />
             <el-table-column label="自评" width="80">
-              <template #default="{ row }">{{ row.enableSelfEval ? '开启' : '关闭' }}</template>
+              <template #default="{ row }">{{ row.plan.enableSelfEval ? '开启' : '关闭' }}</template>
             </el-table-column>
             <el-table-column label="指标项" width="80">
               <template #default="{ row }">{{ row.items?.length ?? 0 }}</template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="90" />
+            <el-table-column prop="plan.status" label="状态" width="90" />
             <el-table-column v-if="canConfigPlan" label="操作" width="210">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openPlanDialog(row)">编辑</el-button>
@@ -682,7 +687,12 @@ onMounted(load)
       <el-form label-width="100px">
         <el-form-item label="考核方案">
           <el-select v-model="generateForm.planId" style="width: 100%">
-            <el-option v-for="plan in plans" :key="String(plan.id)" :label="plan.planName" :value="String(plan.id)" />
+            <el-option
+              v-for="plan in plans"
+              :key="String(plan.plan.id)"
+              :label="plan.plan.planName"
+              :value="String(plan.plan.id)"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="周期键">
