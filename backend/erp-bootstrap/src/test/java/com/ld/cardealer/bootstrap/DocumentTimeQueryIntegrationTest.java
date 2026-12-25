@@ -181,7 +181,9 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "expectedArrivalDate")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(purchases.isArray()).isTrue();
+        assertThat(purchases.get("items").isArray()).isTrue();
+        assertThat(purchases.get("page").asInt()).isEqualTo(1);
+        assertThat(purchases.get("size").asInt()).isEqualTo(20);
         mockMvc.perform(get("/api/purchases")
                         .header("Authorization", "Bearer " + keeper)
                         .param("timeField", "drop_table"))
@@ -298,7 +300,9 @@ class DocumentTimeQueryIntegrationTest {
                 .header("Authorization", "Bearer " + sales)
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(deliveries.isArray()).isTrue();
+        assertThat(deliveries.get("items").isArray()).isTrue();
+        assertThat(deliveries.get("page").asInt()).isEqualTo(1);
+        assertThat(deliveries.get("size").asInt()).isEqualTo(20);
         mockMvc.perform(get("/api/sales-orders/delivery-records")
                         .header("Authorization", "Bearer " + sales)
                         .param("timeField", "delivered_at"))
@@ -308,7 +312,7 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "createdAt")
                 .param("startDate", today)
                 .param("endDate", today));
-        assertThat(created.isArray()).isTrue();
+        assertThat(created.get("items").isArray()).isTrue();
     }
 
     @Test

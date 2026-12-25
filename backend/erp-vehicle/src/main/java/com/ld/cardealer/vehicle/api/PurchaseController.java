@@ -1,17 +1,20 @@
 package com.ld.cardealer.vehicle.api;
 
 import com.ld.cardealer.common.ApiResponse;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.vehicle.application.PurchaseService;
+import com.ld.cardealer.vehicle.application.VehicleDocumentQuery;
 import com.ld.cardealer.vehicle.domain.PurchaseOrder;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 @RestController
 @RequestMapping("/api/purchases")
@@ -24,11 +27,27 @@ public class PurchaseController {
     }
 
     @GetMapping
-    public ApiResponse<List<PurchaseOrder>> list(
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String timeField,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String startDate,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(purchaseService.listCurrentStore(timeField, startDate, endDate));
+    public ApiResponse<PageResult<PurchaseOrder>> list(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(purchaseService.listCurrentStore(VehicleDocumentQuery.of(
+                page, size, status, keyword, null, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<StreamingResponseBody> export(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return purchaseService.export(VehicleDocumentQuery.of(
+                null, null, status, keyword, null, timeField, startDate, endDate));
     }
 
     @PostMapping("/inbound")

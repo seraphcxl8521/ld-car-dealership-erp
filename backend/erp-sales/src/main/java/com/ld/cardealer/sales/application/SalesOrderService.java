@@ -3,8 +3,11 @@ package com.ld.cardealer.sales.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.api.ReceivablePaidEvent;
 import com.ld.cardealer.finance.api.RefundApprovedEvent;
@@ -19,9 +22,11 @@ import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
 import com.ld.cardealer.infra.event.VehicleLockExpiredEvent;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.integration.ContractFacade;
 import com.ld.cardealer.infra.outbox.OutboxWriter;
 import com.ld.cardealer.infra.period.PeriodGuard;
+import com.ld.cardealer.infra.privacy.PiiCryptoService;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.security.LockKeys;
 import com.ld.cardealer.infra.security.LockSupport;
@@ -30,25 +35,35 @@ import com.ld.cardealer.master.api.VehicleCatalogFacade;
 import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
 import com.ld.cardealer.master.domain.Customer;
+import com.ld.cardealer.master.infrastructure.CustomerMapper;
 import com.ld.cardealer.sales.domain.SalesOrder;
 import com.ld.cardealer.sales.domain.SalesOrderItem;
 import com.ld.cardealer.sales.api.DeliveryGuardFacade;
 import com.ld.cardealer.sales.infrastructure.DeliveryMapper;
 import com.ld.cardealer.sales.infrastructure.SalesOrderItemMapper;
 import com.ld.cardealer.sales.infrastructure.SalesOrderMapper;
+import com.ld.cardealer.sales.infrastructure.SalesDocumentQueryMapper;
 import com.ld.cardealer.vehicle.api.VehicleFacade;
 import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.Duration;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class SalesOrderService {
@@ -62,6 +77,17 @@ public class SalesOrderService {
     public static final java.util.Map<String, DocumentTimeQuery.Field> DELIVERY_TIME_FIELDS = java.util.Map.of(
             "deliveredAt", new DocumentTimeQuery.Field("deliveredAt", "delivered_at", DocumentTimeQuery.Kind.DATETIME),
             "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> ORDER_STATUSES = Set.of(
+            "DRAFT", "PENDING_APPROVAL", "SIGNED", "DEPOSIT_PAID", "FULL_PAID",
+            "DELIVERY_APPROVED", "DELIVERED", "REFUNDING", "CANCELLED");
+    private static final Set<String> ORDER_MODES = Set.of("SPOT", "PRE_ORDER");
+    private static final Set<String> PAYMENT_METHODS = Set.of("FULL", "FINANCE");
+    private static final List<String> ORDER_EXPORT_HEADERS = List.of(
+            "订单号", "VIN", "客户姓名", "客户手机号", "销售顾问ID", "订单模式", "付款方式",
+            "成交总额(元)", "已收总额(元)", "状态", "签约时间", "交车时间", "创建时间");
+    private static final List<String> DELIVERY_EXPORT_HEADERS = List.of(
+            "订单号", "VIN", "客户姓名", "客户手机号", "交车经办人ID", "合格证已移交",
+            "财务账期", "交车时间", "创建时间");
 
     public record CreateOrderRequest(long customerId, long vehicleId, long salePriceCents,
                                      String paymentMethod, Long financeApprovalFileId, Long leadId,
@@ -113,6 +139,10 @@ public class SalesOrderService {
     private final DistributedLock distributedLock;
     private final RefundFacade refundFacade;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final SalesDocumentQueryMapper documentQueryMapper;
+    private final DocumentExportService documentExportService;
+    private final CustomerMapper customerMapper;
+    private final PiiCryptoService piiCryptoService;
 
     public SalesOrderService(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper,
                              CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
@@ -126,7 +156,11 @@ public class SalesOrderService {
                              @Value("${demo.lock-minutes:1440}") int lockMinutes,
                              DistributedLock distributedLock,
                              RefundFacade refundFacade,
-                             org.springframework.context.ApplicationEventPublisher eventPublisher) {
+                             org.springframework.context.ApplicationEventPublisher eventPublisher,
+                             SalesDocumentQueryMapper documentQueryMapper,
+                             DocumentExportService documentExportService,
+                             CustomerMapper customerMapper,
+                             PiiCryptoService piiCryptoService) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
         this.customerFacade = customerFacade;
@@ -147,6 +181,10 @@ public class SalesOrderService {
         this.distributedLock = distributedLock;
         this.refundFacade = refundFacade;
         this.eventPublisher = eventPublisher;
+        this.documentQueryMapper = documentQueryMapper;
+        this.documentExportService = documentExportService;
+        this.customerMapper = customerMapper;
+        this.piiCryptoService = piiCryptoService;
     }
 
     @Transactional
@@ -278,29 +316,106 @@ public class SalesOrderService {
         return order;
     }
 
-    public List<SalesOrder> listCurrentStore() {
-        return listCurrentStore(null, null, null);
+    public PageResult<SalesOrder> listCurrentStore(SalesDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), ORDER_STATUSES).stream().toList();
+        String orderMode = normalizeEnum(request.orderMode(), ORDER_MODES, "orderMode");
+        String paymentMethod = normalizeEnum(request.paymentMethod(), PAYMENT_METHODS, "paymentMethod");
+        SalesDocumentQuery.TimeWindow window = SalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
+        Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
+        long total = Objects.requireNonNullElse(documentQueryMapper.countOrders(
+                current.tenantId(), current.currentStoreId(), statuses,
+                request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
+                effectiveCustomerIds,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
+                window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate")), 0L);
+        List<SalesOrder> items = documentQueryMapper.listOrders(
+                current.tenantId(), current.currentStoreId(), statuses,
+                request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
+                effectiveCustomerIds,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
+                window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate"),
+                request.page().size(), request.page().offset());
+        Map<String, Object> amounts = documentQueryMapper.sumOrderAmounts(
+                current.tenantId(), current.currentStoreId(), statuses,
+                request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
+                effectiveCustomerIds,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
+                window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate"));
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalCount", total);
+        summary.put("totalAmountCents", String.valueOf(toLong(amounts, "total_amount_cents")));
+        summary.put("paidAmountCents", String.valueOf(toLong(amounts, "paid_amount_cents")));
+        return PageResult.of(items, total, request.page().page(), request.page().size(), summary);
     }
 
-    public List<SalesOrder> listCurrentStore(String timeField, String startDate, String endDate) {
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
-        LambdaQueryWrapper<SalesOrder> query = new LambdaQueryWrapper<SalesOrder>()
-                .eq(SalesOrder::getStoreId, TenantContext.storeId());
-        DocumentTimeQuery.Range range = resolved.range();
-        if (range.hasBound()) {
-            switch (resolved.timeField()) {
-                case "signedAt" -> query.ge(SalesOrder::getSignedAt, range.startInclusive())
-                        .lt(SalesOrder::getSignedAt, range.endExclusive());
-                case "deliveredAt" -> query.ge(SalesOrder::getDeliveredAt, range.startInclusive())
-                        .lt(SalesOrder::getDeliveredAt, range.endExclusive());
-                case "expectedDeliveryDate" -> query.ge(SalesOrder::getExpectedDeliveryDate, range.dateStart())
-                        .le(SalesOrder::getExpectedDeliveryDate, range.dateEnd());
-                default -> query.ge(SalesOrder::getCreatedAt, range.startInclusive())
-                        .lt(SalesOrder::getCreatedAt, range.endExclusive());
-            }
-        }
-        return salesOrderMapper.selectList(query.orderByDesc(SalesOrder::getId));
+    public ResponseEntity<StreamingResponseBody> exportOrders(SalesDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), ORDER_STATUSES).stream().toList();
+        String orderMode = normalizeEnum(request.orderMode(), ORDER_MODES, "orderMode");
+        String paymentMethod = normalizeEnum(request.paymentMethod(), PAYMENT_METHODS, "paymentMethod");
+        SalesDocumentQuery.TimeWindow window = SalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
+        Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("status", request.status());
+        filters.put("salesConsultantId", request.salesConsultantId());
+        filters.put("orderMode", orderMode);
+        filters.put("paymentMethod", paymentMethod);
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return documentExportService.export(
+                "SALES", "SALES_ORDER", "sales_orders", filters, ORDER_EXPORT_HEADERS,
+                order -> orderCsvRow(order, customerInfo(current.tenantId(), order.getCustomerId())),
+                () -> Objects.requireNonNullElse(documentQueryMapper.countOrders(
+                        current.tenantId(), current.currentStoreId(), statuses,
+                        request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
+                        effectiveCustomerIds,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
+                        window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                        window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate")), 0L),
+                (page, size) -> documentQueryMapper.listOrders(
+                        current.tenantId(), current.currentStoreId(), statuses,
+                        request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
+                        effectiveCustomerIds,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
+                        window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                        window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate"),
+                        size, (long) (page - 1) * size));
+    }
+
+    private List<?> orderCsvRow(SalesOrder order, Map<Long, Customer> customers) {
+        Customer customer = order.getCustomerId() == null ? null : customers.get(order.getCustomerId());
+        List<Object> cells = new ArrayList<>();
+        cells.add(nullToEmpty(order.getOrderNo()));
+        cells.add(nullToEmpty(order.getVin()));
+        cells.add(customer == null ? "" : nullToEmpty(customer.getCustomerName()));
+        cells.add(customer == null ? "" : CsvExportWriter.maskMobile(decryptMobile(customer)));
+        cells.add(order.getSalesConsultantId() == null ? "" : String.valueOf(order.getSalesConsultantId()));
+        cells.add(nullToEmpty(order.getOrderMode()));
+        cells.add(nullToEmpty(order.getPaymentMethod()));
+        cells.add(CsvExportWriter.formatCents(order.getVehicleSalePriceCents()));
+        cells.add(CsvExportWriter.formatCents(order.getPaidAmountCents()));
+        cells.add(nullToEmpty(order.getStatus()));
+        cells.add(formatDateTime(order.getSignedAt()));
+        cells.add(formatDateTime(order.getDeliveredAt()));
+        cells.add(formatDateTime(order.getCreatedAt()));
+        return cells;
     }
 
     public OrderViewWithVehicle detail(long orderId) {
@@ -316,23 +431,186 @@ public class SalesOrderService {
                 approvalFacade.findSpecialDelivery(current.currentStoreId(), orderId));
     }
 
-    public List<Map<String, Object>> listDeliveries(String timeField, String startDate, String endDate) {
+    public PageResult<Map<String, Object>> listDeliveries(SalesDocumentQuery request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, DELIVERY_TIME_FIELDS, "deliveredAt");
-        List<Map<String, Object>> rows =
-                deliveryMapper.listByStore(current.tenantId(), current.currentStoreId());
-        if (!resolved.range().hasBound()) {
-            return rows;
+        SalesDocumentQuery.TimeWindow window = SalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(),
+                DELIVERY_TIME_FIELDS, "deliveredAt");
+        String likeKeyword = request.likeKeyword();
+        List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
+        Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
+        long total = Objects.requireNonNullElse(documentQueryMapper.countDeliveries(
+                current.tenantId(), current.currentStoreId(), request.accountingPeriod(),
+                likeKeyword, effectiveCustomerIds,
+                window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt")), 0L);
+        List<Map<String, Object>> rows = documentQueryMapper.listDeliveries(
+                current.tenantId(), current.currentStoreId(), request.accountingPeriod(),
+                likeKeyword, effectiveCustomerIds,
+                window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                request.page().size(), request.page().offset());
+        Map<Long, Customer> customers = loadCustomers(current.tenantId(),
+                rows.stream().map(row -> toLongOrNull(row.get("customer_id"))).toList());
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>(row);
+            Customer customer = item.get("customer_id") == null ? null
+                    : customers.get(toLongOrNull(item.get("customer_id")));
+            item.put("customer_name", customer == null ? null : customer.getCustomerName());
+            item.put("customer_mobile", customer == null ? null
+                    : CsvExportWriter.maskMobile(decryptMobile(customer)));
+            items.add(item);
         }
-        DocumentTimeQuery.Range range = resolved.range();
-        return rows.stream().filter(row -> {
-            Object raw = row.get(resolved.field().column());
-            LocalDateTime value = raw instanceof LocalDateTime dt ? dt
-                    : raw instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null;
-            return value != null && !value.isBefore(range.startInclusive())
-                    && value.isBefore(range.endExclusive());
-        }).toList();
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalCount", total);
+        return PageResult.of(items, total, request.page().page(), request.page().size(), summary);
+    }
+
+    public ResponseEntity<StreamingResponseBody> exportDeliveries(SalesDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        SalesDocumentQuery.TimeWindow window = SalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(),
+                DELIVERY_TIME_FIELDS, "deliveredAt");
+        String likeKeyword = request.likeKeyword();
+        List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
+        Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("accountingPeriod", request.accountingPeriod());
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return documentExportService.export(
+                "SALES", "SAL_DELIVERY_RECORD", "sales_deliveries", filters,
+                DELIVERY_EXPORT_HEADERS,
+                row -> deliveryCsvRow(row),
+                () -> Objects.requireNonNullElse(documentQueryMapper.countDeliveries(
+                        current.tenantId(), current.currentStoreId(), request.accountingPeriod(),
+                        likeKeyword, effectiveCustomerIds,
+                        window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt")), 0L),
+                (page, size) -> {
+                    List<Map<String, Object>> batch = documentQueryMapper.listDeliveries(
+                            current.tenantId(), current.currentStoreId(), request.accountingPeriod(),
+                            likeKeyword, effectiveCustomerIds,
+                            window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                            window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                            size, (long) (page - 1) * size);
+                    Map<Long, Customer> customers = loadCustomers(current.tenantId(),
+                            batch.stream().map(row -> toLongOrNull(row.get("customer_id"))).toList());
+                    for (Map<String, Object> row : batch) {
+                        Customer customer = row.get("customer_id") == null ? null
+                                : customers.get(toLongOrNull(row.get("customer_id")));
+                        row.put("customer_name", customer == null ? null : customer.getCustomerName());
+                        row.put("customer_mobile", customer == null ? null
+                                : CsvExportWriter.maskMobile(decryptMobile(customer)));
+                    }
+                    return batch;
+                });
+    }
+
+    private List<?> deliveryCsvRow(Map<String, Object> row) {
+        List<Object> cells = new ArrayList<>();
+        cells.add(nullToEmpty(row.get("order_no")));
+        cells.add(nullToEmpty(row.get("vin")));
+        cells.add(nullToEmpty(row.get("customer_name")));
+        cells.add(nullToEmpty(row.get("customer_mobile")));
+        cells.add(nullToEmpty(row.get("delivered_by")));
+        cells.add(Boolean.TRUE.equals(row.get("certificate_handed_over")) ? "是" : "否");
+        cells.add(nullToEmpty(row.get("accounting_period")));
+        cells.add(formatDateTime(row.get("delivered_at")));
+        cells.add(formatDateTime(row.get("created_at")));
+        return cells;
+    }
+
+    private List<Long> matchingCustomerIds(long tenantId, String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return List.of();
+        }
+        String trimmed = keyword.trim();
+        Set<Long> matchedIds = new HashSet<>();
+        for (Customer customer : customerMapper.selectList(new LambdaQueryWrapper<Customer>()
+                .eq(Customer::getTenantId, tenantId)
+                .like(Customer::getCustomerName, trimmed))) {
+            if (customer.getId() != null) {
+                matchedIds.add(customer.getId());
+            }
+        }
+        for (Customer customer : customerFacade.findByMobile(tenantId, trimmed)) {
+            if (customer.getId() != null) {
+                matchedIds.add(customer.getId());
+            }
+        }
+        return new ArrayList<>(matchedIds);
+    }
+
+    private Map<Long, Customer> loadCustomers(long tenantId, List<Long> customerIds) {
+        List<Long> ids = customerIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Customer> result = new LinkedHashMap<>();
+        for (Customer customer : customerMapper.selectList(new LambdaQueryWrapper<Customer>()
+                .eq(Customer::getTenantId, tenantId)
+                .in(Customer::getId, ids))) {
+            result.put(customer.getId(), customer);
+        }
+        return result;
+    }
+
+    private Map<Long, Customer> customerInfo(long tenantId, Long customerId) {
+        return loadCustomers(tenantId, customerId == null ? List.of() : List.of(customerId));
+    }
+
+    private String decryptMobile(Customer customer) {
+        if (customer == null || customer.getMobile() == null) {
+            return null;
+        }
+        return piiCryptoService.decrypt(customer.getMobile());
+    }
+
+    private static String normalizeEnum(String raw, Set<String> allowed, String fieldName) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!allowed.contains(normalized)) {
+            throw BizException.badRequest("Unsupported " + fieldName + ": " + raw);
+        }
+        return normalized;
+    }
+
+    private static long toLong(Map<String, Object> row, String key) {
+        if (row == null) {
+            return 0L;
+        }
+        Object value = row.get(key);
+        return value == null ? 0L : toLongOrNull(value);
+    }
+
+    private static Long toLongOrNull(Object value) {
+        if (value == null) {
+            return null;
+        }
+        return value instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(value));
+    }
+
+    private static String nullToEmpty(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static String formatDateTime(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof LocalDateTime dt) {
+            return dt.toString().replace('T', ' ');
+        }
+        if (value instanceof Timestamp ts) {
+            return ts.toLocalDateTime().toString().replace('T', ' ');
+        }
+        return String.valueOf(value).replace('T', ' ');
     }
 
     public List<ContractFacade.ContractView> listContracts(long orderId) {

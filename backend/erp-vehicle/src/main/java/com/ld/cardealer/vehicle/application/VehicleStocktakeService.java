@@ -4,7 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.vehicle.domain.StocktakeOrder;
 import com.ld.cardealer.vehicle.domain.StocktakeOrderItem;
@@ -12,8 +15,11 @@ import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import com.ld.cardealer.vehicle.infrastructure.StocktakeOrderItemMapper;
 import com.ld.cardealer.vehicle.infrastructure.StocktakeOrderMapper;
 import com.ld.cardealer.vehicle.infrastructure.VehicleMapper;
+import com.ld.cardealer.vehicle.infrastructure.VehicleDocumentQueryMapper;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
 import java.time.LocalDate;
@@ -21,6 +27,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class VehicleStocktakeService {
@@ -30,6 +38,10 @@ public class VehicleStocktakeService {
             "stocktakeDate", new DocumentTimeQuery.Field("stocktakeDate",
                     "stocktake_date", DocumentTimeQuery.Kind.DATE),
             "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> STATUSES = Set.of("IN_PROGRESS", "COMPLETED", "CANCELLED");
+    private static final List<String> EXPORT_HEADERS = List.of(
+            "盘点单号", "是否盲盘", "账面数量", "实盘数量", "盘盈", "盘亏",
+            "状态", "盘点基准日", "完成时间", "创建时间");
 
     public record CountRequest(List<String> countedVins) {
     }
@@ -42,41 +54,91 @@ public class VehicleStocktakeService {
     private final StocktakeOrderItemMapper itemMapper;
     private final VehicleMapper vehicleMapper;
     private final AuditService auditService;
+    private final VehicleDocumentQueryMapper documentQueryMapper;
+    private final DocumentExportService documentExportService;
 
     public VehicleStocktakeService(StocktakeOrderMapper stocktakeMapper,
                                    StocktakeOrderItemMapper itemMapper,
-                                   VehicleMapper vehicleMapper, AuditService auditService) {
+                                   VehicleMapper vehicleMapper, AuditService auditService,
+                                   VehicleDocumentQueryMapper documentQueryMapper,
+                                   DocumentExportService documentExportService) {
         this.stocktakeMapper = stocktakeMapper;
         this.itemMapper = itemMapper;
         this.vehicleMapper = vehicleMapper;
         this.auditService = auditService;
+        this.documentQueryMapper = documentQueryMapper;
+        this.documentExportService = documentExportService;
     }
 
-    public List<StocktakeOrder> list() {
-        return list(null, null, null);
-    }
-
-    public List<StocktakeOrder> list(String timeField, String startDate, String endDate) {
+    public PageResult<StocktakeOrder> list(VehicleDocumentQuery request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
-        LambdaQueryWrapper<StocktakeOrder> query = new LambdaQueryWrapper<StocktakeOrder>()
-                .eq(StocktakeOrder::getTenantId, current.tenantId())
-                .eq(StocktakeOrder::getStoreId, current.currentStoreId());
-        DocumentTimeQuery.Range range = resolved.range();
-        if (range.hasBound()) {
-            switch (resolved.timeField()) {
-                case "stocktakeDate" -> query.ge(StocktakeOrder::getStocktakeDate, range.dateStart())
-                        .le(StocktakeOrder::getStocktakeDate, range.dateEnd());
-                case "completedAt" -> query.ge(StocktakeOrder::getCompletedAt, range.startInclusive())
-                        .lt(StocktakeOrder::getCompletedAt, range.endExclusive());
-                default -> query.ge(StocktakeOrder::getCreatedAt, range.startInclusive())
-                        .lt(StocktakeOrder::getCreatedAt, range.endExclusive());
-            }
-        }
-        return stocktakeMapper.selectList(query
-                .orderByDesc(StocktakeOrder::getCreatedAt)
-                .orderByDesc(StocktakeOrder::getId));
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        long total = Objects.requireNonNullElse(documentQueryMapper.countStocktakes(
+                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L);
+        List<StocktakeOrder> items = documentQueryMapper.listStocktakes(
+                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
+                request.page().size(), request.page().offset());
+        return PageResult.of(items, total, request.page().page(), request.page().size());
+    }
+
+    public ResponseEntity<StreamingResponseBody> export(VehicleDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("status", request.status());
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return documentExportService.export(
+                "VEHICLE", "VEH_STOCKTAKE_ORDER", "veh_stocktakes", filters, EXPORT_HEADERS,
+                this::stocktakeCsvRow,
+                () -> Objects.requireNonNullElse(documentQueryMapper.countStocktakes(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L),
+                (page, size) -> documentQueryMapper.listStocktakes(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
+                        size, (long) (page - 1) * size));
+    }
+
+    private List<?> stocktakeCsvRow(StocktakeOrder order) {
+        List<Object> cells = new ArrayList<>();
+        cells.add(nullToEmpty(order.getStocktakeNo()));
+        cells.add(Boolean.TRUE.equals(order.getIsBlind()) ? "是" : "否");
+        cells.add(order.getBookCount() == null ? "" : order.getBookCount());
+        cells.add(order.getCountedCount() == null ? "" : order.getCountedCount());
+        cells.add(order.getGainCount() == null ? "" : order.getGainCount());
+        cells.add(order.getLossCount() == null ? "" : order.getLossCount());
+        cells.add(nullToEmpty(order.getStatus()));
+        cells.add(order.getStocktakeDate() == null ? "" : order.getStocktakeDate().toString());
+        cells.add(formatDateTime(order.getCompletedAt()));
+        cells.add(formatDateTime(order.getCreatedAt()));
+        return cells;
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static String formatDateTime(LocalDateTime value) {
+        return value == null ? "" : value.toString().replace('T', ' ');
     }
 
     public StocktakeView detail(long stocktakeId) {

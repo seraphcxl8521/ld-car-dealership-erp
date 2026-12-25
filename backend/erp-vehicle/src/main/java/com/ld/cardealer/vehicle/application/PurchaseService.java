@@ -3,13 +3,17 @@ package com.ld.cardealer.vehicle.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
 import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.domain.Payable;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.cost.VehicleCostRecorder;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.VehicleCatalogFacade;
@@ -19,15 +23,21 @@ import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import com.ld.cardealer.vehicle.infrastructure.PurchaseItemMapper;
 import com.ld.cardealer.vehicle.infrastructure.PurchaseMapper;
 import com.ld.cardealer.vehicle.infrastructure.VehicleMapper;
+import com.ld.cardealer.vehicle.infrastructure.VehicleDocumentQueryMapper;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -40,6 +50,10 @@ public class PurchaseService {
             "expectedArrivalDate", new DocumentTimeQuery.Field("expectedArrivalDate",
                     "expected_arrival_date", DocumentTimeQuery.Kind.DATE),
             "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> STATUSES = Set.of(
+            "DRAFT", "PENDING_APPROVAL", "APPROVED", "PARTIAL_RECEIVED", "COMPLETED", "CANCELLED");
+    private static final List<String> EXPORT_HEADERS = List.of(
+            "采购单号", "供应商", "采购总额(元)", "状态", "审批通过时间", "预计到车日", "完成时间", "创建时间");
 
     public record InboundRequest(String vin, long vehicleSkuId, long purchasePriceCents) {
     }
@@ -71,12 +85,16 @@ public class PurchaseService {
     private final VehicleCostRecorder vehicleCostRecorder;
     private final ApprovalFacade approvalFacade;
     private final PayableFacade payableFacade;
+    private final VehicleDocumentQueryMapper documentQueryMapper;
+    private final DocumentExportService documentExportService;
 
     public PurchaseService(PurchaseMapper purchaseMapper, PurchaseItemMapper purchaseItemMapper,
                            VehicleMapper vehicleMapper, AuditService auditService,
                            VehicleCatalogFacade vehicleCatalogFacade,
                            VehicleCostRecorder vehicleCostRecorder,
-                           ApprovalFacade approvalFacade, PayableFacade payableFacade) {
+                           ApprovalFacade approvalFacade, PayableFacade payableFacade,
+                           VehicleDocumentQueryMapper documentQueryMapper,
+                           DocumentExportService documentExportService) {
         this.purchaseMapper = purchaseMapper;
         this.purchaseItemMapper = purchaseItemMapper;
         this.vehicleMapper = vehicleMapper;
@@ -85,36 +103,97 @@ public class PurchaseService {
         this.vehicleCostRecorder = vehicleCostRecorder;
         this.approvalFacade = approvalFacade;
         this.payableFacade = payableFacade;
+        this.documentQueryMapper = documentQueryMapper;
+        this.documentExportService = documentExportService;
     }
 
-    public List<PurchaseOrder> listCurrentStore() {
-        return listCurrentStore(null, null, null);
-    }
-
-    public List<PurchaseOrder> listCurrentStore(String timeField, String startDate, String endDate) {
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
-        LambdaQueryWrapper<PurchaseOrder> query = new LambdaQueryWrapper<PurchaseOrder>()
-                .eq(PurchaseOrder::getStoreId, TenantContext.storeId());
-        applyTimeFilter(query, resolved);
-        return purchaseMapper.selectList(query.orderByDesc(PurchaseOrder::getId));
-    }
-
-    private void applyTimeFilter(LambdaQueryWrapper<PurchaseOrder> query, DocumentTimeQuery.Resolved resolved) {
-        DocumentTimeQuery.Range range = resolved.range();
-        if (!range.hasBound()) {
-            return;
+    public PageResult<PurchaseOrder> listCurrentStore(VehicleDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        long total = Objects.requireNonNullElse(documentQueryMapper.countPurchases(
+                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L);
+        List<PurchaseOrder> items = documentQueryMapper.listPurchases(
+                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
+                request.page().size(), request.page().offset());
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalCount", total);
+        if (current.canViewVehicleCost()) {
+            Long amount = documentQueryMapper.sumPurchaseAmount(
+                    current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                    window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                    window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                    window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                    window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"));
+            summary.put("totalAmountCents", String.valueOf(amount == null ? 0L : amount));
         }
-        switch (resolved.timeField()) {
-            case "approvedAt" -> query.ge(PurchaseOrder::getApprovedAt, range.startInclusive())
-                    .lt(PurchaseOrder::getApprovedAt, range.endExclusive());
-            case "expectedArrivalDate" -> query.ge(PurchaseOrder::getExpectedArrivalDate, range.dateStart())
-                    .le(PurchaseOrder::getExpectedArrivalDate, range.dateEnd());
-            case "completedAt" -> query.ge(PurchaseOrder::getCompletedAt, range.startInclusive())
-                    .lt(PurchaseOrder::getCompletedAt, range.endExclusive());
-            default -> query.ge(PurchaseOrder::getCreatedAt, range.startInclusive())
-                    .lt(PurchaseOrder::getCreatedAt, range.endExclusive());
+        return PageResult.of(items, total, request.page().page(), request.page().size(), summary);
+    }
+
+    public ResponseEntity<StreamingResponseBody> export(VehicleDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        boolean canViewCost = current.canViewVehicleCost();
+        List<String> headers = canViewCost ? EXPORT_HEADERS
+                : EXPORT_HEADERS.stream().filter(header -> !header.equals("采购总额(元)")).toList();
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("status", request.status());
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return documentExportService.export(
+                "VEHICLE", "VEH_PURCHASE_ORDER", "veh_purchases", filters, headers,
+                order -> purchaseCsvRow(order, canViewCost),
+                () -> Objects.requireNonNullElse(documentQueryMapper.countPurchases(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                        window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L),
+                (page, size) -> documentQueryMapper.listPurchases(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                        window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
+                        size, (long) (page - 1) * size));
+    }
+
+    private List<?> purchaseCsvRow(PurchaseOrder order, boolean canViewCost) {
+        List<Object> cells = new ArrayList<>();
+        cells.add(nullToEmpty(order.getPoNo()));
+        cells.add(nullToEmpty(order.getSupplierName()));
+        if (canViewCost) {
+            cells.add(CsvExportWriter.formatCents(order.getTotalAmountCents()));
         }
+        cells.add(nullToEmpty(order.getStatus()));
+        cells.add(formatDateTime(order.getApprovedAt()));
+        cells.add(order.getExpectedArrivalDate() == null ? "" : order.getExpectedArrivalDate().toString());
+        cells.add(formatDateTime(order.getCompletedAt()));
+        cells.add(formatDateTime(order.getCreatedAt()));
+        return cells;
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static String formatDateTime(LocalDateTime value) {
+        return value == null ? "" : value.toString().replace('T', ' ');
     }
 
     public PurchaseDetail detail(long poId) {

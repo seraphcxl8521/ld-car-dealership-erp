@@ -1,43 +1,233 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
-import type { VehicleTransferOrder, VehicleUnit } from '../../api/types'
+import { api, downloadCsv } from '../../api/client'
+import type { PageResult, VehicleTransferOrder, VehicleUnit } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+type ActiveTab = 'transfers' | 'stocktakes'
+
+interface VehicleStocktakeOrder {
+  id: string
+  stocktakeNo: string
+  isBlind: boolean
+  bookCount?: number | null
+  countedCount?: number | null
+  gainCount?: number | null
+  lossCount?: number | null
+  status: string
+  stocktakeDate?: string
+  completedAt?: string
+  cancelledAt?: string
+  createdAt: string
+}
+
+const route = useRoute()
+const router = useRouter()
+const activeTab = ref<ActiveTab>(route.query.tab === 'stocktakes' ? 'stocktakes' : 'transfers')
 
 const transfers = ref<VehicleTransferOrder[]>([])
+const transferTotal = ref(0)
+const transferSummary = ref<Record<string, unknown> | null>(null)
+const stocktakes = ref<VehicleStocktakeOrder[]>([])
+const stocktakeTotal = ref(0)
 const vehicles = ref<VehicleUnit[]>([])
 const loading = ref(false)
+const exporting = ref(false)
 const creating = ref(false)
-const form = reactive({ toStoreId: '1102', vehicleId: '', blindCountVins: '' })
-const stocktakes = ref<Array<Record<string, unknown>>>([])
-const selectedStocktake = ref<string | null>(null)
-const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
+const creatingStocktake = ref(false)
+const createVisible = ref(false)
+const stocktakeVisible = ref(false)
+const activeStocktake = ref<VehicleStocktakeOrder | null>(null)
+const countVins = ref('')
 
-async function load() {
+const transferQuery = useDocumentQuery({
+  defaultTimeField: 'createdAt',
+  defaults: { direction: '' },
+})
+const stocktakeQuery = useDocumentQuery({
+  defaultTimeField: 'createdAt',
+})
+const transferFilter = transferQuery.query
+const stocktakeFilter = stocktakeQuery.query
+
+const form = reactive({ toStoreId: '1102', vehicleId: '' })
+
+const transferStatusOptions = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: '待审批', value: 'PENDING_APPROVAL' },
+  { label: '已批准', value: 'APPROVED' },
+  { label: '已发车', value: 'SHIPPED' },
+  { label: '已收车', value: 'RECEIVED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+const transferTimeFields = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '发车时间', value: 'shippedAt' },
+  { label: '收车时间', value: 'receivedAt' },
+]
+const stocktakeStatusOptions = [
+  { label: '盘点中', value: 'IN_PROGRESS' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+const stocktakeTimeFields = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '盘点基准日', value: 'stocktakeDate' },
+  { label: '完成时间', value: 'completedAt' },
+]
+
+const transferSummaryItems = computed<DocumentSummaryItem[]>(() => {
+  if (!transferSummary.value) return []
+  return [
+    { label: '单数', value: transferSummary.value.totalCount as number | string | undefined },
+    {
+      label: '调拨总成本',
+      value: transferSummary.value.totalCostCents as string | undefined,
+      isMoney: true,
+    },
+  ]
+})
+
+const snapshots: Partial<Record<ActiveTab, Record<string, unknown>>> = {}
+
+function captureSnapshot(tab: ActiveTab): Record<string, unknown> {
+  const state = tab === 'transfers' ? transferFilter : stocktakeFilter
+  const snapshot: Record<string, unknown> = {
+    page: state.page,
+    size: state.size,
+    keyword: state.keyword,
+    status: state.status,
+    timeField: state.timeField,
+    dateRange: state.dateRange ? [...state.dateRange] : null,
+  }
+  if (tab === 'transfers') {
+    snapshot.direction = transferFilter.direction
+  }
+  return snapshot
+}
+
+function restoreSnapshot(tab: ActiveTab, snapshot: Record<string, unknown>) {
+  const state = (tab === 'transfers' ? transferFilter : stocktakeFilter) as unknown as Record<
+    string,
+    unknown
+  >
+  for (const [key, value] of Object.entries(snapshot)) {
+    state[key] = value
+  }
+}
+
+async function loadTransfers() {
   loading.value = true
   try {
-    const params = new URLSearchParams()
-    if (filter.timeField) params.set('timeField', filter.timeField)
-    if (filter.dateRange.length === 2) {
-      params.set('startDate', filter.dateRange[0])
-      params.set('endDate', filter.dateRange[1])
-    }
-    const query = params.toString()
-    ;[transfers.value, vehicles.value, stocktakes.value] = await Promise.all([
-      api<VehicleTransferOrder[]>(`/api/vehicle-operations/transfers${query ? `?${query}` : ''}`),
-      api<VehicleUnit[]>('/api/vehicles'),
-      api<Array<Record<string, unknown>>>('/api/vehicle-operations/stocktakes'),
-    ])
+    const queryString = transferQuery.buildQueryParams().toString()
+    const result = await api<PageResult<VehicleTransferOrder>>(
+      `/api/vehicle-operations/transfers${queryString ? `?${queryString}` : ''}`,
+    )
+    transfers.value = result.items
+    transferTotal.value = result.total
+    transferSummary.value = result.summary ?? null
+  } catch (error) {
+    transfers.value = []
+    transferTotal.value = 0
+    transferSummary.value = null
+    ElMessage.error(error instanceof Error ? error.message : '加载整车调拨数据失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadStocktakes() {
+  loading.value = true
+  try {
+    const queryString = stocktakeQuery.buildQueryParams().toString()
+    const result = await api<PageResult<VehicleStocktakeOrder>>(
+      `/api/vehicle-operations/stocktakes${queryString ? `?${queryString}` : ''}`,
+    )
+    stocktakes.value = result.items
+    stocktakeTotal.value = result.total
+  } catch (error) {
+    stocktakes.value = []
+    stocktakeTotal.value = 0
+    ElMessage.error(error instanceof Error ? error.message : '加载整车盲盘数据失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadVehicles() {
+  try {
+    vehicles.value = await api<VehicleUnit[]>('/api/vehicles')
     const available = vehicles.value.find((item) => item.status === 'IN_STOCK')
     if (available && !form.vehicleId) {
       form.vehicleId = available.id
     }
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '加载整车调拨数据失败')
+    ElMessage.error(error instanceof Error ? error.message : '加载在库车辆失败')
+  }
+}
+
+async function loadActive() {
+  if (activeTab.value === 'transfers') {
+    await loadTransfers()
+  } else {
+    await loadStocktakes()
+  }
+}
+
+async function handleTransferSearch() {
+  await transferQuery.search()
+  await loadTransfers()
+}
+
+async function handleTransferReset() {
+  await transferQuery.reset()
+  await loadTransfers()
+}
+
+async function handleStocktakeSearch() {
+  await stocktakeQuery.search()
+  await loadStocktakes()
+}
+
+async function handleStocktakeReset() {
+  await stocktakeQuery.reset()
+  await loadStocktakes()
+}
+
+async function exportTransfers() {
+  exporting.value = true
+  try {
+    const queryString = transferQuery.buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/vehicle-operations/transfers/export${queryString ? `?${queryString}` : ''}`,
+      'veh_transfers.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
   } finally {
-    loading.value = false
+    exporting.value = false
+  }
+}
+
+async function exportStocktakes() {
+  exporting.value = true
+  try {
+    const queryString = stocktakeQuery.buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/vehicle-operations/stocktakes/export${queryString ? `?${queryString}` : ''}`,
+      'veh_stocktakes.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -52,7 +242,8 @@ async function createTransfer() {
       }),
     })
     ElMessage.success('整车调拨单已创建')
-    await load()
+    createVisible.value = false
+    await loadTransfers()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '创建调拨单失败')
   } finally {
@@ -64,7 +255,7 @@ async function action(row: VehicleTransferOrder, name: string) {
   try {
     await api(`/api/vehicle-operations/transfers/${row.id}/${name}`, { method: 'POST' })
     ElMessage.success('操作成功')
-    await load()
+    await loadTransfers()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '操作失败')
   }
@@ -74,54 +265,87 @@ async function markDamage(vinId: string, status: string) {
   try {
     await api(`/api/vehicles/${vinId}/damage?status=${status}`, { method: 'POST' })
     ElMessage.success('车辆质损状态已更新')
-    await load()
+    await loadVehicles()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '更新质损状态失败')
   }
 }
 
 async function createStocktake() {
+  creatingStocktake.value = true
   try {
-    const result = await api<{ order: { id: string } }>('/api/vehicle-operations/stocktakes', {
+    const result = await api<{ order: VehicleStocktakeOrder }>('/api/vehicle-operations/stocktakes', {
       method: 'POST',
     })
-    selectedStocktake.value = result.order.id
     ElMessage.success('盲盘单已创建，账面 VIN 已隐蔽')
-    await load()
+    countVins.value = ''
+    activeStocktake.value = result.order
+    activeTab.value = 'stocktakes'
+    stocktakeVisible.value = true
+    await loadStocktakes()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '创建盲盘单失败')
+  } finally {
+    creatingStocktake.value = false
   }
 }
 
+function openStocktake(row: VehicleStocktakeOrder) {
+  activeStocktake.value = row
+  countVins.value = ''
+  stocktakeVisible.value = true
+}
+
 async function countStocktake() {
-  if (!selectedStocktake.value) return
-  const vins = form.blindCountVins.split(/[\n,]/).map((item) => item.trim()).filter(Boolean)
+  if (!activeStocktake.value) return
+  const vins = countVins.value
+    .split(/[\n,]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
   try {
-    await api(`/api/vehicle-operations/stocktakes/${selectedStocktake.value}/count`, {
+    await api(`/api/vehicle-operations/stocktakes/${activeStocktake.value.id}/count`, {
       method: 'POST',
       body: JSON.stringify({ countedVins: vins }),
     })
     ElMessage.success('实盘 VIN 已保存')
-    await load()
+    await loadStocktakes()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '保存实盘失败')
   }
 }
 
 async function completeStocktake() {
-  if (!selectedStocktake.value) return
+  if (!activeStocktake.value) return
   try {
-    await api(`/api/vehicle-operations/stocktakes/${selectedStocktake.value}/complete`, {
+    await api(`/api/vehicle-operations/stocktakes/${activeStocktake.value.id}/complete`, {
       method: 'POST',
     })
     ElMessage.success('盲盘已完成，盘盈盘亏结果已输出')
-    await load()
+    stocktakeVisible.value = false
+    await loadStocktakes()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '完成盘点失败')
   }
 }
 
-onMounted(load)
+watch(activeTab, async (tab, oldTab) => {
+  if (!oldTab || oldTab === tab) return
+  snapshots[oldTab] = captureSnapshot(oldTab)
+  await router.replace({ path: route.path, query: { ...route.query, tab } })
+  await nextTick()
+  const snapshot = snapshots[tab]
+  const target = tab === 'transfers' ? transferQuery : stocktakeQuery
+  if (snapshot) {
+    restoreSnapshot(tab, snapshot)
+    await target.syncUrl()
+  }
+  await nextTick()
+  await loadActive()
+})
+
+onMounted(async () => {
+  await Promise.all([loadVehicles(), loadActive()])
+})
 </script>
 
 <template>
@@ -131,17 +355,176 @@ onMounted(load)
         <h2>整车跨店调拨</h2>
         <p>创建调拨单、提交门店审批、调出方发车、调入方收车并生成集团内部往来。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <div class="head-actions">
+        <el-button type="primary" @click="createVisible = true">新建调拨</el-button>
+        <el-button :loading="creatingStocktake" @click="createStocktake">创建盲盘单</el-button>
+        <el-button :loading="loading" @click="loadActive">刷新</el-button>
+      </div>
     </div>
 
-    <el-card>
-      <template #header>创建调拨单与质损隔离</template>
-      <el-form :inline="true" :model="form" @submit.prevent="createTransfer">
+    <el-tabs v-model="activeTab" class="doc-tabs">
+      <el-tab-pane label="整车调拨" name="transfers" />
+      <el-tab-pane label="整车盲盘" name="stocktakes" />
+    </el-tabs>
+
+    <template v-if="activeTab === 'transfers'">
+      <el-card>
+        <DocumentFilterBar
+          v-model:keyword="transferFilter.keyword"
+          v-model:status="transferFilter.status"
+          v-model:time-field="transferFilter.timeField"
+          v-model:date-range="transferFilter.dateRange"
+          keyword-placeholder="调拨单号/VIN"
+          :status-options="transferStatusOptions"
+          :time-field-options="transferTimeFields"
+          :show-export="true"
+          :exporting="exporting"
+          @search="handleTransferSearch"
+          @reset="handleTransferReset"
+          @export="exportTransfers"
+        >
+          <template #extra>
+            <el-form-item>
+              <el-select
+                v-model="transferFilter.direction"
+                placeholder="调拨方向"
+                clearable
+                style="width: 130px"
+              >
+                <el-option label="调出" value="OUT" />
+                <el-option label="调入" value="IN" />
+              </el-select>
+            </el-form-item>
+          </template>
+        </DocumentFilterBar>
+        <DocumentSummaryBar :items="transferSummaryItems" />
+        <el-table v-loading="loading" :data="transfers" size="small" empty-text="暂无整车调拨单">
+          <el-table-column prop="transferNo" label="调拨单号" min-width="170" />
+          <el-table-column prop="fromStoreId" label="调出店" width="90" />
+          <el-table-column prop="toStoreId" label="调入店" width="90" />
+          <el-table-column label="调拨成本" width="140">
+            <template #default="{ row }"><MoneyText :cents="row.totalCostCents" /></template>
+          </el-table-column>
+          <el-table-column label="状态" width="130">
+            <template #default="{ row }"><StatusTag :status="row.status" /></template>
+          </el-table-column>
+          <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+          <el-table-column label="操作" min-width="240">
+            <template #default="{ row }">
+              <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="action(row, 'submit')">
+                提交审批
+              </el-button>
+              <el-button v-if="row.status === 'APPROVED'" link type="primary" @click="action(row, 'ship')">
+                调出方发车
+              </el-button>
+              <el-button v-if="row.status === 'SHIPPED'" link type="success" @click="action(row, 'receive')">
+                调入方收车
+              </el-button>
+              <el-button
+                v-if="['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(row.status)"
+                link
+                type="danger"
+                @click="action(row, 'cancel')"
+              >
+                取消
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <DocumentPagination
+          v-model:page="transferFilter.page"
+          v-model:size="transferFilter.size"
+          :total="transferTotal"
+          @change="loadTransfers"
+        />
+      </el-card>
+
+      <el-card class="section">
+        <template #header>车辆质损隔离</template>
+        <el-table :data="vehicles" size="small" empty-text="暂无在库车辆">
+          <el-table-column prop="vin" label="VIN" min-width="170" />
+          <el-table-column label="库存状态" width="120">
+            <template #default="{ row }"><StatusTag :status="row.status" /></template>
+          </el-table-column>
+          <el-table-column label="质损状态" width="130">
+            <template #default="{ row }"><StatusTag :status="row.damageStatus" /></template>
+          </el-table-column>
+          <el-table-column label="操作" width="230">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.damageStatus !== 'DAMAGED_LOCKED'"
+                link
+                type="danger"
+                @click="markDamage(row.id, 'DAMAGED_LOCKED')"
+              >
+                标记质损
+              </el-button>
+              <el-button
+                v-if="row.damageStatus === 'DAMAGED_LOCKED'"
+                link
+                type="success"
+                @click="markDamage(row.id, 'REPAIRED')"
+              >
+                修复解禁
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+    </template>
+
+    <el-card v-else>
+      <DocumentFilterBar
+        v-model:keyword="stocktakeFilter.keyword"
+        v-model:status="stocktakeFilter.status"
+        v-model:time-field="stocktakeFilter.timeField"
+        v-model:date-range="stocktakeFilter.dateRange"
+        keyword-placeholder="盘点单号"
+        :status-options="stocktakeStatusOptions"
+        :time-field-options="stocktakeTimeFields"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleStocktakeSearch"
+        @reset="handleStocktakeReset"
+        @export="exportStocktakes"
+      />
+      <el-table v-loading="loading" :data="stocktakes" size="small" empty-text="暂无盘点单">
+        <el-table-column prop="stocktakeNo" label="盘点单号" min-width="180" />
+        <el-table-column label="盲盘" width="80">
+          <template #default="{ row }">{{ row.isBlind ? '是' : '否' }}</template>
+        </el-table-column>
+        <el-table-column prop="bookCount" label="账面数" width="90" />
+        <el-table-column prop="countedCount" label="实盘数" width="90" />
+        <el-table-column prop="gainCount" label="盘盈" width="80" />
+        <el-table-column prop="lossCount" label="盘亏" width="80" />
+        <el-table-column label="状态" width="120">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column prop="stocktakeDate" label="盘点基准日" width="130" />
+        <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+        <el-table-column label="操作" width="120">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openStocktake(row)">
+              {{ row.status === 'IN_PROGRESS' ? '录入实盘' : '查看' }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <DocumentPagination
+        v-model:page="stocktakeFilter.page"
+        v-model:size="stocktakeFilter.size"
+        :total="stocktakeTotal"
+        @change="loadStocktakes"
+      />
+    </el-card>
+
+    <el-drawer v-model="createVisible" title="新建整车调拨单" size="480px">
+      <el-form label-position="top" :model="form" @submit.prevent="createTransfer">
         <el-form-item label="调入门店">
-          <el-input v-model="form.toStoreId" style="width: 110px" />
+          <el-input v-model="form.toStoreId" />
         </el-form-item>
         <el-form-item label="在库车辆">
-          <el-select v-model="form.vehicleId" style="width: 240px">
+          <el-select v-model="form.vehicleId" style="width: 100%">
             <el-option
               v-for="vehicle in vehicles.filter((item) => item.status === 'IN_STOCK')"
               :key="vehicle.id"
@@ -154,116 +537,37 @@ onMounted(load)
           <el-button type="primary" :loading="creating" @click="createTransfer">创建调拨单</el-button>
         </el-form-item>
       </el-form>
-    </el-card>
+    </el-drawer>
 
-    <el-card class="section">
-      <template #header>
-        <div class="card-head">
-          <span>调拨单列表</span>
-          <div class="filter-row">
-            <el-select v-model="filter.timeField" style="width: 140px" @change="load">
-              <el-option label="创建时间" value="createdAt" />
-              <el-option label="发车时间" value="shippedAt" />
-              <el-option label="收车时间" value="receivedAt" />
-            </el-select>
-            <el-date-picker
-              v-model="filter.dateRange"
-              type="daterange"
-              value-format="YYYY-MM-DD"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              style="width: 260px"
-              @change="load"
-            />
-            <el-button @click="load">筛选</el-button>
-          </div>
+    <el-drawer
+      v-model="stocktakeVisible"
+      :title="activeStocktake ? `盘点单 ${activeStocktake.stocktakeNo}` : '盘点单'"
+      size="520px"
+    >
+      <template v-if="activeStocktake">
+        <div class="drawer-row">
+          <StatusTag :status="activeStocktake.status" />
+          <span>账面数：{{ activeStocktake.bookCount ?? '隐蔽' }}</span>
+          <span>实盘数：{{ activeStocktake.countedCount ?? 0 }}</span>
+          <span>盘盈：{{ activeStocktake.gainCount ?? 0 }}</span>
+          <span>盘亏：{{ activeStocktake.lossCount ?? 0 }}</span>
         </div>
-      </template>
-      <el-table v-loading="loading" :data="transfers" size="small" empty-text="暂无整车调拨单">
-        <el-table-column prop="transferNo" label="调拨单号" min-width="170" />
-        <el-table-column prop="fromStoreId" label="调出店" width="90" />
-        <el-table-column prop="toStoreId" label="调入店" width="90" />
-        <el-table-column label="调拨成本" width="140">
-          <template #default="{ row }"><MoneyText :cents="row.totalCostCents" /></template>
-        </el-table-column>
-        <el-table-column label="状态" width="130">
-          <template #default="{ row }"><StatusTag :status="row.status" /></template>
-        </el-table-column>
-        <el-table-column label="操作" min-width="240">
-          <template #default="{ row }">
-            <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="action(row, 'submit')">
-              提交审批
-            </el-button>
-            <el-button v-if="row.status === 'APPROVED'" link type="primary" @click="action(row, 'ship')">
-              调出方发车
-            </el-button>
-            <el-button v-if="row.status === 'SHIPPED'" link type="success" @click="action(row, 'receive')">
-              调入方收车
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-
-    <el-card class="section">
-      <template #header>车辆质损隔离</template>
-      <el-table :data="vehicles" size="small">
-        <el-table-column prop="vin" label="VIN" min-width="170" />
-        <el-table-column label="库存状态" width="120">
-          <template #default="{ row }"><StatusTag :status="row.status" /></template>
-        </el-table-column>
-        <el-table-column label="质损状态" width="130">
-          <template #default="{ row }"><StatusTag :status="row.damageStatus" /></template>
-        </el-table-column>
-        <el-table-column label="操作" width="230">
-          <template #default="{ row }">
-            <el-button
-              v-if="row.damageStatus !== 'DAMAGED_LOCKED'"
-              link
-              type="danger"
-              @click="markDamage(row.id, 'DAMAGED_LOCKED')"
-            >
-              标记质损
-            </el-button>
-            <el-button
-              v-if="row.damageStatus === 'DAMAGED_LOCKED'"
-              link
-              type="success"
-              @click="markDamage(row.id, 'REPAIRED')"
-            >
-              修复解禁
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-
-    <el-card class="section">
-      <template #header>整车盲盘</template>
-      <div class="row">
-        <el-button type="primary" @click="createStocktake">创建盲盘单</el-button>
-        <el-select v-model="selectedStocktake" placeholder="选择盘点单" style="width: 240px">
-          <el-option
-            v-for="item in stocktakes"
-            :key="String(item.id)"
-            :label="`${item.stocktake_no} / ${item.status}`"
-            :value="String(item.id)"
+        <template v-if="activeStocktake.status === 'IN_PROGRESS'">
+          <el-input
+            v-model="countVins"
+            type="textarea"
+            :rows="4"
+            class="count-input"
+            placeholder="录入实盘 VIN（逗号或换行分隔）"
           />
-        </el-select>
-      </div>
-      <el-input
-        v-model="form.blindCountVins"
-        type="textarea"
-        :rows="2"
-        class="count-input"
-        placeholder="录入实盘 VIN（逗号或换行分隔）"
-      />
-      <div class="row">
-        <el-button @click="countStocktake">录入实盘 VIN</el-button>
-        <el-button type="success" @click="completeStocktake">完成盘点并输出差异</el-button>
-      </div>
-    </el-card>
+          <div class="drawer-row">
+            <el-button type="primary" @click="countStocktake">录入实盘 VIN</el-button>
+            <el-button type="success" @click="completeStocktake">完成盘点并输出差异</el-button>
+          </div>
+        </template>
+        <p v-else class="drawer-hint">盘点单已结束，仅支持查看结果。</p>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -287,18 +591,27 @@ h2,
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
 .section {
   margin-top: var(--space-4);
 }
-.row {
+.drawer-row {
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
   align-items: center;
+  margin-bottom: var(--space-3);
 }
 .count-input {
   margin: var(--space-3) 0;
 }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.drawer-hint {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
 </style>
