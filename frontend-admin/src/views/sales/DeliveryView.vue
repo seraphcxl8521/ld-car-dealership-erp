@@ -30,8 +30,10 @@ const financeDeferred = computed(() =>
     (ar) => ar.feeCategory === 'LOAN_BALANCE' && ar.status !== 'PAID'))
 const specialDeliveryApproved = computed(() =>
   detail.value?.specialDelivery?.approved === true)
+const alreadyDelivered = computed(() => detail.value?.order.status === 'DELIVERED')
 const readyForDelivery = computed(() =>
-  vehicle.value?.pdiStatus === 'PASSED'
+  !alreadyDelivered.value
+  && vehicle.value?.pdiStatus === 'PASSED'
   && (detail.value?.order.paymentMethod === 'FINANCE'
     ? allReceivablesPaid.value || (financeDeferred.value && specialDeliveryApproved.value)
     : allReceivablesPaid.value)
@@ -123,7 +125,15 @@ onMounted(load)
         </el-descriptions-item>
       </el-descriptions>
       <el-alert
-        v-if="!readyForDelivery"
+        v-if="alreadyDelivered"
+        class="alert"
+        type="success"
+        title="订单已交车"
+        description="车辆已完成交付，无需重复确认。"
+        :closable="false"
+      />
+      <el-alert
+        v-else-if="!readyForDelivery"
         class="alert"
         type="warning"
         title="交车条件未满足"
@@ -147,6 +157,7 @@ onMounted(load)
         登记合格证已赎回
       </el-button>
       <el-button
+        v-if="!alreadyDelivered"
         type="success"
         class="deliver-btn"
         :loading="delivering"

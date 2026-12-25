@@ -43,14 +43,18 @@ const financeDeferred = computed(() =>
     (ar) => ar.feeCategory === 'LOAN_BALANCE' && ar.status !== 'PAID'))
 const specialDeliveryApproved = computed(() =>
   detail.value?.specialDelivery?.approved === true)
+const deliverableStatuses = ['SIGNED', 'DEPOSIT_PAID', 'FULL_PAID', 'DELIVERY_APPROVED']
+const isDelivered = computed(() => detail.value?.order.status === 'DELIVERED')
 const canRequestSpecialDelivery = computed(() =>
-  !detail.value?.specialDelivery
+  !isDelivered.value
+  && !detail.value?.specialDelivery
   && (certDeferred.value
     || (detail.value?.order.paymentMethod === 'FINANCE' && financeDeferred.value)))
 const currentTask = computed(() =>
   (detail.value?.specialDelivery?.tasks ?? []).find((task) => task.action === 'PENDING'))
 const canDeliver = computed(() =>
-  vehicle.value?.pdiStatus === 'PASSED'
+  deliverableStatuses.includes(detail.value?.order.status ?? '')
+  && vehicle.value?.pdiStatus === 'PASSED'
   && (detail.value?.order.paymentMethod === 'FINANCE'
     ? allReceivablesPaid.value || (financeDeferred.value && specialDeliveryApproved.value)
     : allReceivablesPaid.value)
@@ -309,6 +313,7 @@ onMounted(load)
             申请交车特批
           </el-button>
           <el-button
+            v-if="!isDelivered"
             class="full deliver"
             type="success"
             :disabled="!canDeliver"
@@ -316,6 +321,14 @@ onMounted(load)
           >
             进入交车确认
           </el-button>
+          <el-alert
+            v-if="isDelivered"
+            class="full"
+            type="success"
+            title="订单已交车"
+            description="车辆已完成交付，无需重复确认。"
+            :closable="false"
+          />
         </el-card>
       </el-col>
     </el-row>
