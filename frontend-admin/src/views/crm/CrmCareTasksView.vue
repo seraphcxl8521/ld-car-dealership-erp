@@ -49,6 +49,8 @@ const touchForm = reactive({
   templateCode: 'CARE_FOLLOW',
   contentSummary: '关怀提醒',
 })
+const closedStatuses = ['COMPLETED', 'CLOSED', 'SKIPPED']
+const isTaskClosed = (task: CrmCareTask) => closedStatuses.includes(task.status)
 
 async function load() {
   loading.value = true
@@ -94,6 +96,7 @@ async function exportCsv() {
 }
 
 function openResult(task: CrmCareTask) {
+  if (isTaskClosed(task)) return
   activeTask.value = task
   resultForm.followResult = 'APPOINTED'
   resultForm.remark = ''
@@ -201,7 +204,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="操作" min-width="200">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openResult(row)">登记结果</el-button>
+            <el-button v-if="!isTaskClosed(row)" link type="primary" @click="openResult(row)">登记结果</el-button>
             <el-button link type="primary" @click="openTouch(row)">触达</el-button>
           </template>
         </el-table-column>
