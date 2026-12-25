@@ -23,13 +23,13 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 
 帮助助手默认在未配置外部模型时使用离线知识检索；需要在线 AI 回答时，设置部署级 `ERP_AI_ENABLED`、`ERP_AI_BASE_URL`、`ERP_AI_API_KEY`、`ERP_AI_MODEL`（OpenAI 兼容 API，详见 [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)）。
 
-`make build-knowledge` 的校验失败会直接中止构建：缺任一必选操作手册、业务模块、租户路由，或知识内容出现非必要英文时，`make verify`、`make demo-up`、`make docker-build` 都不会通过。
+`make build-knowledge` 的校验失败会直接中止构建：缺任一必选操作手册、业务模块、租户路由，或知识内容出现非必要英文时，`make verify`、`make demo-up`、`make docker-build` 都不会通过。每次发布前都会重新生成知识包，不复用旧产物；知识包合并为单个 gzip 压缩 JSON（`knowledge-bundle.json.gz`）加 `manifest.json`，生成到 `backend/erp-assistant/src/main/resources/knowledge-bundle/`，产物已加入 `.gitignore`，不提交 Git。
 
 ## 当前实现范围
 
 - **后端 Demo**：15 个 Maven 模块（`erp-common`、`erp-infra`、`erp-approval`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-crm`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-analytics`、`erp-hr`、`erp-assistant`、`erp-bootstrap`）；完整目标架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 - **ERP 帮助助手**：`erp-assistant` 提供 L0 只读使用问答（操作指引、字段与规则口径、拦截排查）；构建期由 `docs/help/` 手册、产品规格、`GLOSSARY.md`、前端路由与后端守卫生成确定性 `KnowledgeBundle`，运行时基于知识包检索并通过 OpenAI 兼容接口流式回答；PC 端右下角提供“ERP 帮助助手”抽屉，支持多轮问答、权限感知站内跳转、会话历史与点踩反馈；未配置 `ERP_AI_API_KEY` 或外部模型故障时自动降级为离线检索。
-- **帮助知识库**：`docs/help/` 当前 15 篇操作手册覆盖租户后台全部业务模块——销售交车、特批、整车采购/调拨/盘点、售后与配件、财务收付/对账/关账/发票/应付/退款、权限、客户主档与目录限价、CRM、经营与财务分析、HR、审批中心、审计与 VIN 追溯、平台运营、帮助助手自身；产品规格只收录 `Approved` 且剔除“二期规划/尚未实现”内容；公开知识内容默认简体中文，只保留业务必需缩写。构建产物当前为 234 个知识切片、32 条租户路由、53 条术语、28 条不支持项、165 条拦截规则。
+- **帮助知识库**：`docs/help/` 当前 15 篇操作手册覆盖租户后台全部业务模块——销售交车、特批、整车采购/调拨/盘点、售后与配件、财务收付/对账/关账/发票/应付/退款、权限、客户主档与目录限价、CRM、经营与财务分析、HR、审批中心、审计与 VIN 追溯、平台运营、帮助助手自身；每个操作步骤写明实际操作涉及的页面、菜单、按钮或表单入口，且与当前界面一致；产品规格只收录 `Approved` 且剔除“二期规划/尚未实现”内容；公开知识内容默认简体中文，只保留业务必需缩写。知识包合并为单个 gzip 压缩 JSON（当前约 69 KB，232 个知识切片、32 条租户路由、53 条术语、28 条不支持项、165 条拦截规则），切片与回答保留换行和步骤编号，回答中的页面名称在权限内可点击跳转。
 - **平台运营**：`/platform/login`（Demo 账号 `platform-admin`）支持租户开通（初始化首店、11 个内置角色、集团管理员）、套餐与配额、暂停/恢复、限时技术支持授权与只读代登（`IMPERSONATED` 审计）；租户端 `/support-grants` 由 `GROUP_ADMIN` 签发/撤销授权。
 - **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车确认、售后工单、配件库存、配件调拨、配件盘点、配件采购、应付管理、发票管理、账期管理、退款复核、日终对账、审批中心、CRM 线索、CRM 关怀任务、CRM 预约、CRM 渠道 ROI、经营分析、财务分析、部门与员工、考勤与同步、绩效考核、平台运营页面与 ERP 帮助助手抽屉。
 - **数据库**：H2（MySQL 兼容模式）+ Flyway；96 张业务表按业务域分节压平为单一 `V1` 基线，全部带中文表备注与字段注释，全库 96 张表均具备 `created_at` / `updated_at` 与 `extra_json`；当前未上线，原 `V2`~`V20` 增量已全部并入 `V1`，`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`。

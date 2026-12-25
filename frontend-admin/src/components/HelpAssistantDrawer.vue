@@ -20,6 +20,7 @@ import {
   type AssistantStreamDone,
 } from '../api/assistant'
 import { ApiError } from '../api/client'
+import { splitAssistantContent } from '../utils/assistantContent'
 
 interface ChatBubble {
   id: string
@@ -245,6 +246,9 @@ async function ask(text?: string) {
         onDone(done: AssistantStreamDone) {
           finalMessageId = done.messageId
           assistantBubble.id = done.messageId
+          if (typeof done.content === 'string') {
+            assistantBubble.content = done.content
+          }
           assistantBubble.fallbackMode = done.fallbackMode
           assistantBubble.model = done.model
           assistantBubble.streaming = false
@@ -328,8 +332,12 @@ async function confirmDownFeedback() {
 }
 
 function navigateTo(routeItem: AssistantRoute) {
+  navigateToPath(routeItem.path)
+}
+
+function navigateToPath(path: string) {
   open.value = false
-  void router.push(routeItem.path)
+  void router.push(path)
 }
 
 function cancelStreaming() {
@@ -415,7 +423,19 @@ onBeforeUnmount(() => cancelStreaming())
             :class="bubble.role === 'USER' ? 'bubble-row-user' : 'bubble-row-assistant'"
           >
             <div class="bubble" :class="bubble.role === 'USER' ? 'bubble-user' : 'bubble-assistant'">
-              <div class="bubble-content">{{ bubble.content }}</div>
+              <div class="bubble-content">
+                <template v-for="(segment, segIndex) in splitAssistantContent(bubble.content)" :key="segIndex">
+                  <button
+                    v-if="!bubble.streaming && segment.type === 'link' && segment.path"
+                    type="button"
+                    class="content-link"
+                    @click="navigateToPath(segment.path)"
+                  >
+                    {{ segment.text }}
+                  </button>
+                  <template v-else>{{ segment.text }}</template>
+                </template>
+              </div>
               <div v-if="bubble.role === 'ASSISTANT' && bubble.streaming && !bubble.content" class="bubble-typing">
                 正在整理帮助内容…
               </div>
@@ -698,6 +718,20 @@ onBeforeUnmount(() => cancelStreaming())
 .bubble-content {
   white-space: pre-wrap;
   word-break: break-word;
+}
+.content-link {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-accent-default);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.content-link:hover {
+  color: var(--color-accent-hover);
 }
 .bubble-typing {
   margin-top: var(--space-2);

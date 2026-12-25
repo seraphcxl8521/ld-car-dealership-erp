@@ -1,6 +1,7 @@
 package com.ld.cardealer.assistant.knowledge;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.assistant.config.AssistantProperties;
 import jakarta.annotation.PostConstruct;
@@ -8,18 +9,22 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
+import java.util.zip.GZIPInputStream;
 
 @Component
 public class KnowledgeBundleLoader {
 
     private static final Logger log = LoggerFactory.getLogger(KnowledgeBundleLoader.class);
+    private static final String BUNDLE_FILE = "knowledge-bundle.json.gz";
+    private static final String MANIFEST_FILE = "manifest.json";
 
     private final ObjectMapper objectMapper;
     private final AssistantProperties properties;
@@ -60,30 +65,28 @@ public class KnowledgeBundleLoader {
         if (current.manifest() == null || current.manifest().sha256() == null) {
             return List.of();
         }
-        return current.manifest().sha256().entrySet().stream()
-                .filter(entry -> current.rawArtifacts().containsKey(entry.getKey()))
-                .filter(entry -> !entry.getValue().equals(KnowledgeSearchService.sha256(
-                        current.rawArtifacts().get(entry.getKey()))))
-                .map(java.util.Map.Entry::getKey)
-                .sorted()
-                .toList();
+        if (!current.manifest().sha256().equals(KnowledgeSearchService.sha256(current.payloadText()))) {
+            return List.of(current.manifest().bundleFile() == null ? BUNDLE_FILE : current.manifest().bundleFile());
+        }
+        return List.of();
     }
 
     private KnowledgeBundle readBundle() throws IOException {
         Path external = externalDirectory();
-        KnowledgeModels.Manifest manifest = readJson(external, "manifest.json", new TypeReference<>() {});
-        List<KnowledgeModels.Chunk> chunks = readJson(external, "chunks.json", new TypeReference<>() {});
-        List<KnowledgeModels.Route> routes = readJson(external, "routes.json", new TypeReference<>() {});
-        List<KnowledgeModels.GlossaryTerm> glossary = readJson(external, "glossary.json", new TypeReference<>() {});
-        List<KnowledgeModels.UnsupportedItem> unsupported = readJson(external, "unsupported.json", new TypeReference<>() {});
-        List<KnowledgeModels.GuardRule> guards = readJsonOrDefault(external, "guards.json", new TypeReference<>() {}, List.of());
-        java.util.Map<String, String> raw = new java.util.LinkedHashMap<>();
-        for (String file : List.of("chunks.json", "routes.json", "glossary.json", "unsupported.json", "guards.json")) {
-            String content = readText(external, file);
-            if (content != null) {
-                raw.put(file, content);
-            }
+        KnowledgeModels.Manifest manifest = readManifest(external);
+        String bundleFile = manifest.bundleFile() == null || manifest.bundleFile().isBlank()
+                ? BUNDLE_FILE : manifest.bundleFile();
+        byte[] compressed = readBytes(external, bundleFile);
+        if (compressed == null) {
+            throw new IOException("Missing knowledge bundle artifact: " + bundleFile);
         }
+        String payloadText = gunzip(compressed);
+        JsonNode root = objectMapper.readTree(payloadText);
+        List<KnowledgeModels.Chunk> chunks = readList(root, "chunks", new TypeReference<>() {});
+        List<KnowledgeModels.Route> routes = readList(root, "routes", new TypeReference<>() {});
+        List<KnowledgeModels.GlossaryTerm> glossary = readList(root, "glossary", new TypeReference<>() {});
+        List<KnowledgeModels.UnsupportedItem> unsupported = readList(root, "unsupported", new TypeReference<>() {});
+        List<KnowledgeModels.GuardRule> guards = readList(root, "guards", new TypeReference<>() {});
         return new KnowledgeBundle(
                 manifest,
                 List.copyOf(chunks),
@@ -91,9 +94,31 @@ public class KnowledgeBundleLoader {
                 List.copyOf(glossary),
                 List.copyOf(unsupported),
                 List.copyOf(guards),
-                Collections.unmodifiableMap(raw),
+                payloadText,
                 external != null
         );
+    }
+
+    private KnowledgeModels.Manifest readManifest(Path external) throws IOException {
+        String content = readText(external, MANIFEST_FILE);
+        if (content == null) {
+            throw new IOException("Missing knowledge bundle artifact: " + MANIFEST_FILE);
+        }
+        return objectMapper.readValue(content, KnowledgeModels.Manifest.class);
+    }
+
+    private <T> List<T> readList(JsonNode root, String field, TypeReference<List<T>> type) throws IOException {
+        JsonNode node = root.get(field);
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        return objectMapper.convertValue(node, type);
+    }
+
+    private String gunzip(byte[] compressed) throws IOException {
+        try (GZIPInputStream stream = new GZIPInputStream(new ByteArrayInputStream(compressed))) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     private Path externalDirectory() {
@@ -109,20 +134,19 @@ public class KnowledgeBundleLoader {
         return dir;
     }
 
-    private <T> T readJson(Path external, String name, TypeReference<T> type) throws IOException {
-        T value = readJsonOrDefault(external, name, type, null);
-        if (value == null) {
-            throw new IOException("Missing knowledge bundle artifact: " + name);
+    private byte[] readBytes(Path external, String name) throws IOException {
+        if (external != null) {
+            Path candidate = external.resolve(name);
+            if (Files.isRegularFile(candidate)) {
+                return Files.readAllBytes(candidate);
+            }
         }
-        return value;
-    }
-
-    private <T> T readJsonOrDefault(Path external, String name, TypeReference<T> type, T fallback) throws IOException {
-        String content = readText(external, name);
-        if (content == null) {
-            return fallback;
+        try (InputStream stream = getClass().getResourceAsStream("/knowledge-bundle/" + name)) {
+            if (stream == null) {
+                return null;
+            }
+            return stream.readAllBytes();
         }
-        return objectMapper.readValue(content, type);
     }
 
     private String readText(Path external, String name) throws IOException {
@@ -132,12 +156,8 @@ public class KnowledgeBundleLoader {
                 return Files.readString(candidate);
             }
         }
-        try (InputStream stream = getClass().getResourceAsStream("/knowledge-bundle/" + name)) {
-            if (stream == null) {
-                return null;
-            }
-            return new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        }
+        byte[] bytes = readBytes(null, name);
+        return bytes == null ? null : new String(bytes, StandardCharsets.UTF_8);
     }
 
     public record KnowledgeBundle(
@@ -147,7 +167,7 @@ public class KnowledgeBundleLoader {
             List<KnowledgeModels.GlossaryTerm> glossary,
             List<KnowledgeModels.UnsupportedItem> unsupported,
             List<KnowledgeModels.GuardRule> guards,
-            java.util.Map<String, String> rawArtifacts,
+            String payloadText,
             boolean external
     ) {
         public List<KnowledgeModels.Chunk> helpChunks() {

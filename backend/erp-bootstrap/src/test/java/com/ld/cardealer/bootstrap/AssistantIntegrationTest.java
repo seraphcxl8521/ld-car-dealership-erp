@@ -94,6 +94,17 @@ class AssistantIntegrationTest {
     }
 
     @Test
+    void offlineAnswerKeepsStepNumbersAndLineBreaks() throws Exception {
+        String sales = login(1001, "sales-a1");
+        String body = chatStream(sales, """
+                {"question":"怎么新建客户主档？","currentPath":"/master/customers"}
+                """);
+        assertThat(body).contains("1. 进入“[客户主档](/master/customers)”，点击“新建客户”。");
+        assertThat(body).contains("2. 填写姓名、手机号，身份证号可选");
+        assertThat(body).contains("\\n2. 填写姓名");
+    }
+
+    @Test
     void ac2SalesConsultantCannotSeeFinancePeriodRoute() throws Exception {
         String sales = login(1001, "sales-a1");
         long userId = userId(1001, "sales-a1");
@@ -299,6 +310,50 @@ class AssistantIntegrationTest {
             properties.setApiKey(previousKey);
             properties.setFirstTokenTimeoutSeconds(previousFirstToken);
             properties.setTimeoutSeconds(previousTimeout);
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void mockLlmAnswerOnlyLinksPermittedRoutesAndReturnsFinalContent() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            String answer = "1. 进入“[客户主档](/master/customers)”，点击“新建客户”。\\n"
+                    + "2. 进入“[账期管理](/finance/periods)”，查看账期。\\n"
+                    + "3. 查看客户主档。";
+            String event = "data: " + objectMapper.writeValueAsString(Map.of(
+                    "choices", List.of(Map.of(
+                            "delta", Map.of("content", answer),
+                            "finish_reason", "stop"
+                    ))
+            )) + "\n\ndata: [DONE]\n\n";
+            byte[] response = event.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, response.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(response);
+            }
+        });
+        server.start();
+        String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+        String previousBase = properties.getBaseUrl();
+        String previousKey = properties.getApiKey();
+        try {
+            properties.setBaseUrl(baseUrl);
+            properties.setApiKey("mock-key");
+            String sales = login(1001, "sales-a1");
+            String body = chatStream(sales, """
+                    {"question":"怎么新建客户主档？","currentPath":"/master/customers"}
+                    """);
+            assertThat(body).contains("event:done", "\"content\"");
+            assertThat(body).contains("[客户主档](/master/customers)");
+            assertThat(body).contains("进入“账期管理”");
+            assertThat(body).contains("查看客户主档");
+            assertThat(body).contains("\\n2. 进入");
+            assertThat(body).doesNotContain("[账期管理](/finance/periods)");
+        } finally {
+            properties.setBaseUrl(previousBase);
+            properties.setApiKey(previousKey);
             server.stop(0);
         }
     }

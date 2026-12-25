@@ -22,7 +22,7 @@ test('admin navigates phase 2 management pages and generates reconciliation batc
 
   await page.goto(`${BASE_URL}/iam/users`)
   await expect(page.getByRole('heading', { name: '员工角色与踢下线管理', exact: true })).toBeVisible()
-  await expect(page.getByText('admin-a')).toBeVisible()
+  await expect(page.getByText('admin-a', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '踢下线' }).first()).toBeVisible()
 
   await page.goto(`${BASE_URL}/master/catalog`)
