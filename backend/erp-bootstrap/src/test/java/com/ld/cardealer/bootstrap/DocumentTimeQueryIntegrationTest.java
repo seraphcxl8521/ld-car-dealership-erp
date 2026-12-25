@@ -191,7 +191,9 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "closedAt")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(workOrders.isArray()).isTrue();
+        assertThat(workOrders.get("items").isArray()).isTrue();
+        assertThat(workOrders.get("page").asInt()).isEqualTo(1);
+        assertThat(workOrders.get("size").asInt()).isEqualTo(20);
     }
 
     @Test

@@ -10,10 +10,14 @@ import com.ld.cardealer.aftersales.infrastructure.AftReceptionMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderLaborMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesDocumentQueryMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
@@ -26,8 +30,12 @@ import com.ld.cardealer.infra.outbox.OutboxWriter;
 import com.ld.cardealer.infra.port.AppointmentLookup;
 import com.ld.cardealer.infra.port.PartCatalogQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
+import com.ld.cardealer.master.domain.Customer;
+import com.ld.cardealer.master.infrastructure.CustomerMapper;
+import com.ld.cardealer.infra.privacy.PiiMasking;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
@@ -35,6 +43,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -43,6 +53,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class AftersalesService {
@@ -58,6 +70,17 @@ public class AftersalesService {
             "arrivedAt", new DocumentTimeQuery.Field("arrivedAt", "arrived_at", DocumentTimeQuery.Kind.DATETIME));
 
     private static final List<String> READ_ONLY_STATUSES = List.of("SETTLED", "CLOSED", "CANCELLED");
+    private static final Set<String> WORK_ORDER_STATUSES = Set.of(
+            "RECEPTION", "ESTIMATED", "DISPATCHED", "IN_REPAIR", "QC_PASSED",
+            "SETTLED", "CLOSED", "CANCELLED");
+    private static final Set<String> RECEPTION_STATUSES = Set.of("DRAFT", "CONVERTED", "CANCELLED");
+    private static final List<String> WORK_ORDER_EXPORT_HEADERS = List.of(
+            "工单号", "接车单号", "VIN", "车牌号", "客户姓名", "客户手机号", "服务顾问ID",
+            "维修类型", "状态", "工时费(元)", "配件费(元)", "优惠(元)", "应收总额(元)",
+            "实收总额(元)", "配件成本(元)", "创建时间", "结算时间", "关闭时间");
+    private static final List<String> RECEPTION_EXPORT_HEADERS = List.of(
+            "接车单号", "VIN", "车牌号", "客户ID", "服务顾问ID", "进厂里程(km)",
+            "进厂油量(%)", "客户诉求", "状态", "到店时间", "转工单时间", "创建时间");
 
     public record LaborCatalogItem(String laborCode, String laborName, BigDecimal stdHours,
                                    long hourPriceCents) {
@@ -117,6 +140,9 @@ public class AftersalesService {
     private final CustomerFacade customerFacade;
     private final CustomerVehicleFacade customerVehicleFacade;
     private final AftersalesQueryMapper queryMapper;
+    private final AftersalesDocumentQueryMapper documentQueryMapper;
+    private final CustomerMapper customerMapper;
+    private final DocumentExportService documentExportService;
     private final PartCatalogQuery partCatalogQuery;
     private final OutboxWriter outboxWriter;
     private final ObjectMapper objectMapper;
@@ -130,6 +156,9 @@ public class AftersalesService {
                              AuditService auditService, CustomerFacade customerFacade,
                              CustomerVehicleFacade customerVehicleFacade,
                              AftersalesQueryMapper queryMapper, PartCatalogQuery partCatalogQuery,
+                             AftersalesDocumentQueryMapper documentQueryMapper,
+                             CustomerMapper customerMapper,
+                             DocumentExportService documentExportService,
                              OutboxWriter outboxWriter, ObjectMapper objectMapper,
                              ObjectProvider<AppointmentLookup> appointmentLookupProvider,
                              @Value("${demo.aftersales.addendum-esign-threshold-cents:50000}")
@@ -146,6 +175,9 @@ public class AftersalesService {
         this.customerFacade = customerFacade;
         this.customerVehicleFacade = customerVehicleFacade;
         this.queryMapper = queryMapper;
+        this.documentQueryMapper = documentQueryMapper;
+        this.customerMapper = customerMapper;
+        this.documentExportService = documentExportService;
         this.partCatalogQuery = partCatalogQuery;
         this.outboxWriter = outboxWriter;
         this.objectMapper = objectMapper;
@@ -254,27 +286,59 @@ public class AftersalesService {
         return reception;
     }
 
-    public List<AftReception> listReceptions() {
-        return listReceptions(null, null, null);
+    public PageResult<AftReception> listReceptions(AftersalesDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = statuses(request.status(), RECEPTION_STATUSES);
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), RECEPTION_TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        long total = Objects.requireNonNullElse(documentQueryMapper.countReceptions(
+                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("arrivedAt"), window.dateTimeEnd("arrivedAt")), 0L);
+        List<AftReception> items = documentQueryMapper.listReceptions(
+                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("arrivedAt"), window.dateTimeEnd("arrivedAt"),
+                request.page().size(), request.page().offset());
+        return PageResult.of(items, total, request.page().page(), request.page().size());
     }
 
-    public List<AftReception> listReceptions(String timeField, String startDate, String endDate) {
+    public ResponseEntity<StreamingResponseBody> exportReceptions(AftersalesDocumentQuery request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, RECEPTION_TIME_FIELDS);
-        LambdaQueryWrapper<AftReception> query = new LambdaQueryWrapper<AftReception>()
-                .eq(AftReception::getStoreId, current.currentStoreId());
-        DocumentTimeQuery.Range range = resolved.range();
-        if (range.hasBound()) {
-            if ("arrivedAt".equals(resolved.timeField())) {
-                query.ge(AftReception::getArrivedAt, range.startInclusive())
-                        .lt(AftReception::getArrivedAt, range.endExclusive());
-            } else {
-                query.ge(AftReception::getCreatedAt, range.startInclusive())
-                        .lt(AftReception::getCreatedAt, range.endExclusive());
-            }
-        }
-        return receptionMapper.selectList(query.orderByDesc(AftReception::getId));
+        List<String> statuses = statuses(request.status(), RECEPTION_STATUSES);
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), RECEPTION_TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        return documentExportService.export(
+                "AFTERSALES", "AFT_RECEPTION", "aft_receptions", exportFilters(request),
+                RECEPTION_EXPORT_HEADERS,
+                this::receptionCsvRow,
+                () -> Objects.requireNonNullElse(documentQueryMapper.countReceptions(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("arrivedAt"), window.dateTimeEnd("arrivedAt")), 0L),
+                (page, size) -> documentQueryMapper.listReceptions(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("arrivedAt"), window.dateTimeEnd("arrivedAt"),
+                        size, (long) (page - 1) * size));
+    }
+
+    private List<?> receptionCsvRow(AftReception reception) {
+        return List.of(
+                nullToEmpty(reception.getReceptionNo()),
+                nullToEmpty(reception.getVin()),
+                nullToEmpty(reception.getPlateNo()),
+                reception.getCustomerId() == null ? "" : String.valueOf(reception.getCustomerId()),
+                reception.getServiceAdvisorId() == null ? "" : String.valueOf(reception.getServiceAdvisorId()),
+                reception.getMileageKm() == null ? "" : String.valueOf(reception.getMileageKm()),
+                reception.getFuelLevelPct() == null ? "" : String.valueOf(reception.getFuelLevelPct()),
+                nullToEmpty(reception.getCustomerComplaint()),
+                nullToEmpty(reception.getStatus()),
+                formatDateTime(reception.getArrivedAt()),
+                formatDateTime(reception.getConvertedAt()),
+                formatDateTime(reception.getCreatedAt()));
     }
 
     @Transactional
@@ -464,30 +528,214 @@ public class AftersalesService {
         wo.setReceivableTotalCents(subtotal - discount);
     }
 
-    public List<AftWorkOrder> listWorkOrders() {
-        return listWorkOrders(null, null, null);
+    public PageResult<AftWorkOrder> listWorkOrders(AftersalesDocumentQuery request,
+                                                   Long serviceAdvisorId, String orderType) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = statuses(request.status(), WORK_ORDER_STATUSES);
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), WORK_ORDER_TIME_FIELDS);
+        List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
+        String likeKeyword = request.likeKeyword();
+        long total = Objects.requireNonNullElse(documentQueryMapper.countWorkOrders(
+                current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId, orderType,
+                likeKeyword, customerIds.isEmpty() ? null : customerIds,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("settledAt"), window.dateTimeEnd("settledAt"),
+                window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
+                window.dateTimeStart("promisedFinishAt"), window.dateTimeEnd("promisedFinishAt")), 0L);
+        List<AftWorkOrder> items = documentQueryMapper.listWorkOrders(
+                current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId, orderType,
+                likeKeyword, customerIds.isEmpty() ? null : customerIds,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("settledAt"), window.dateTimeEnd("settledAt"),
+                window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
+                window.dateTimeStart("promisedFinishAt"), window.dateTimeEnd("promisedFinishAt"),
+                request.page().size(), request.page().offset());
+        enrichWorkOrderCustomers(items);
+        Map<String, Object> summary = workOrderSummary(current, total, statuses, serviceAdvisorId,
+                orderType, likeKeyword, customerIds, window);
+        return PageResult.of(items, total, request.page().page(), request.page().size(), summary);
     }
 
-    public List<AftWorkOrder> listWorkOrders(String timeField, String startDate, String endDate) {
+    public ResponseEntity<StreamingResponseBody> exportWorkOrders(AftersalesDocumentQuery request,
+                                                                  Long serviceAdvisorId,
+                                                                  String orderType) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, WORK_ORDER_TIME_FIELDS);
-        LambdaQueryWrapper<AftWorkOrder> query = new LambdaQueryWrapper<AftWorkOrder>()
-                .eq(AftWorkOrder::getStoreId, current.currentStoreId());
-        DocumentTimeQuery.Range range = resolved.range();
-        if (range.hasBound()) {
-            switch (resolved.timeField()) {
-                case "settledAt" -> query.ge(AftWorkOrder::getSettledAt, range.startInclusive())
-                        .lt(AftWorkOrder::getSettledAt, range.endExclusive());
-                case "closedAt" -> query.ge(AftWorkOrder::getClosedAt, range.startInclusive())
-                        .lt(AftWorkOrder::getClosedAt, range.endExclusive());
-                case "promisedFinishAt" -> query.ge(AftWorkOrder::getPromisedFinishAt, range.startInclusive())
-                        .lt(AftWorkOrder::getPromisedFinishAt, range.endExclusive());
-                default -> query.ge(AftWorkOrder::getCreatedAt, range.startInclusive())
-                        .lt(AftWorkOrder::getCreatedAt, range.endExclusive());
+        List<String> statuses = statuses(request.status(), WORK_ORDER_STATUSES);
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), WORK_ORDER_TIME_FIELDS);
+        List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
+        String likeKeyword = request.likeKeyword();
+        List<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
+        boolean canViewCost = current.canViewPartCost();
+        List<String> headers = canViewCost
+                ? WORK_ORDER_EXPORT_HEADERS
+                : WORK_ORDER_EXPORT_HEADERS.stream().filter(header -> !header.equals("配件成本(元)")).toList();
+        Map<String, Object> filters = exportFilters(request);
+        filters.put("serviceAdvisorId", serviceAdvisorId);
+        filters.put("orderType", orderType);
+        return documentExportService.export(
+                "AFTERSALES", "AFT_WORK_ORDER", "aft_work_orders", filters, headers,
+                order -> workOrderCsvRow(order, canViewCost),
+                () -> Objects.requireNonNullElse(documentQueryMapper.countWorkOrders(
+                        current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId,
+                        orderType, likeKeyword, effectiveCustomerIds,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("settledAt"), window.dateTimeEnd("settledAt"),
+                        window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
+                        window.dateTimeStart("promisedFinishAt"),
+                        window.dateTimeEnd("promisedFinishAt")), 0L),
+                (page, size) -> {
+                    List<AftWorkOrder> batch = documentQueryMapper.listWorkOrders(
+                            current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId,
+                            orderType, likeKeyword, effectiveCustomerIds,
+                            window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                            window.dateTimeStart("settledAt"), window.dateTimeEnd("settledAt"),
+                            window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
+                            window.dateTimeStart("promisedFinishAt"),
+                            window.dateTimeEnd("promisedFinishAt"),
+                            size, (long) (page - 1) * size);
+                    enrichWorkOrderCustomers(batch);
+                    if (canViewCost) {
+                        enrichWorkOrderCosts(batch);
+                    }
+                    return batch;
+                });
+    }
+
+    private Map<String, Object> workOrderSummary(TenantContext.CurrentUser current, long total,
+                                                 List<String> statuses, Long serviceAdvisorId,
+                                                 String orderType, String likeKeyword,
+                                                 List<Long> customerIds,
+                                                 AftersalesDocumentQuery.TimeWindow window) {
+        Map<String, Object> totals = documentQueryMapper.summarizeWorkOrders(
+                current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId, orderType,
+                likeKeyword, customerIds.isEmpty() ? null : customerIds,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("settledAt"), window.dateTimeEnd("settledAt"),
+                window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
+                window.dateTimeStart("promisedFinishAt"), window.dateTimeEnd("promisedFinishAt"));
+        long receivable = totals == null ? 0L : toLong(totals.get("receivable_total_cents"));
+        long paid = totals == null ? 0L : toLong(totals.get("paid_total_cents"));
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalCount", total);
+        summary.put("receivableTotalCents", String.valueOf(receivable));
+        summary.put("paidTotalCents", String.valueOf(paid));
+        return summary;
+    }
+
+    private List<?> workOrderCsvRow(AftWorkOrder order, boolean canViewCost) {
+        List<Object> row = new ArrayList<>();
+        row.add(nullToEmpty(order.getWoNo()));
+        row.add(order.getReceptionId() == null ? "" : String.valueOf(order.getReceptionId()));
+        row.add(nullToEmpty(order.getVin()));
+        row.add(nullToEmpty(order.getPlateNo()));
+        row.add(nullToEmpty(order.getCustomerName()));
+        row.add(nullToEmpty(order.getCustomerMobileMasked()));
+        row.add(order.getServiceAdvisorId() == null ? "" : String.valueOf(order.getServiceAdvisorId()));
+        row.add(nullToEmpty(order.getRepairType()));
+        row.add(nullToEmpty(order.getStatus()));
+        row.add(CsvExportWriter.formatCents(order.getLaborTotalCents()));
+        row.add(CsvExportWriter.formatCents(order.getPartTotalCents()));
+        row.add(CsvExportWriter.formatCents(order.getDiscountCents()));
+        row.add(CsvExportWriter.formatCents(order.getReceivableTotalCents()));
+        row.add(CsvExportWriter.formatCents(order.getPaidTotalCents()));
+        if (canViewCost) {
+            row.add(CsvExportWriter.formatCents(order.getPartCostTotalCents()));
+        }
+        row.add(formatDateTime(order.getCreatedAt()));
+        row.add(formatDateTime(order.getSettledAt()));
+        row.add(formatDateTime(order.getClosedAt()));
+        return row;
+    }
+
+    private void enrichWorkOrderCustomers(List<AftWorkOrder> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return;
+        }
+        List<Long> customerIds = orders.stream().map(AftWorkOrder::getCustomerId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (customerIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Customer> customers = new LinkedHashMap<>();
+        for (Long customerId : customerIds) {
+            Customer customer = customerMapper.selectById(customerId);
+            if (customer != null) {
+                customerFacade.decryptPii(customer);
+                customers.put(customerId, customer);
             }
         }
-        return workOrderMapper.selectList(query.orderByDesc(AftWorkOrder::getId));
+        for (AftWorkOrder order : orders) {
+            if (order.getCustomerId() != null) {
+                Customer customer = customers.get(order.getCustomerId());
+                if (customer != null) {
+                    order.setCustomerName(customer.getCustomerName());
+                    order.setCustomerMobileMasked(PiiMasking.maskMobile(customer.getMobile()));
+                }
+            }
+        }
+    }
+
+    private void enrichWorkOrderCosts(List<AftWorkOrder> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return;
+        }
+        List<Long> woIds = orders.stream().map(AftWorkOrder::getId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (woIds.isEmpty()) {
+            return;
+        }
+        long tenantId = orders.getFirst().getTenantId();
+        Map<Long, Long> costs = new LinkedHashMap<>();
+        for (Map<String, Object> row : documentQueryMapper.sumWorkOrderPartCosts(tenantId, woIds)) {
+            costs.put(toLong(row.get("wo_id")), toLong(row.get("cost_total_cents")));
+        }
+        for (AftWorkOrder order : orders) {
+            order.setPartCostTotalCents(costs.getOrDefault(order.getId(), 0L));
+        }
+    }
+
+    private List<Long> matchingCustomerIds(long tenantId, String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return List.of();
+        }
+        String trimmed = keyword.trim();
+        List<Customer> matched = new ArrayList<>(customerMapper.selectList(
+                new LambdaQueryWrapper<Customer>()
+                        .eq(Customer::getTenantId, tenantId)
+                        .like(Customer::getCustomerName, trimmed)));
+        matched.addAll(customerFacade.findByMobile(tenantId, trimmed));
+        return matched.stream().map(Customer::getId).filter(Objects::nonNull).distinct().toList();
+    }
+
+    private List<String> statuses(String raw, Set<String> allowed) {
+        return PageRequest.parseStatuses(raw, allowed).stream().toList();
+    }
+
+    private Map<String, Object> exportFilters(AftersalesDocumentQuery request) {
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("status", request.status());
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return filters;
+    }
+
+    private static long toLong(Object value) {
+        if (value == null) {
+            return 0L;
+        }
+        return value instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(value));
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static String formatDateTime(LocalDateTime value) {
+        return value == null ? "" : value.toString().replace('T', ' ');
     }
 
     public DetailView detail(long woId) {

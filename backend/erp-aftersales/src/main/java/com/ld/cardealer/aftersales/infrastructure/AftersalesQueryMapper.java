@@ -177,20 +177,6 @@ public interface AftersalesQueryMapper {
     Map<String, Object> findPurchaseOrder(@Param("tenantId") long tenantId, @Param("id") long id);
 
     @Select("""
-            SELECT o.*,
-                   (SELECT COALESCE(SUM(i.received_qty), 0) FROM aft_part_purchase_order_item i
-                    WHERE i.po_id = o.id AND i.tenant_id = o.tenant_id) AS received_qty,
-                   (SELECT COALESCE(SUM(i.qty), 0) FROM aft_part_purchase_order_item i
-                    WHERE i.po_id = o.id AND i.tenant_id = o.tenant_id) AS ordered_qty
-            FROM aft_part_purchase_order o
-            WHERE o.tenant_id = #{tenantId}
-              AND (o.store_id = #{storeId} OR o.target_store_id = #{storeId})
-            ORDER BY o.created_at DESC, o.id DESC
-            """)
-    List<Map<String, Object>> listPurchaseOrders(@Param("tenantId") long tenantId,
-                                                 @Param("storeId") long storeId);
-
-    @Select("""
             SELECT i.*
             FROM aft_part_purchase_order_item i
             WHERE i.tenant_id = #{tenantId} AND i.po_id = #{poId} ORDER BY i.id
@@ -392,14 +378,6 @@ public interface AftersalesQueryMapper {
                            @Param("totalCostCents") long totalCostCents,
                            @Param("fromBatchId") long fromBatchId,
                            @Param("createdAt") LocalDateTime createdAt);
-
-    @Select("""
-            SELECT * FROM aft_part_transfer_order
-            WHERE tenant_id = #{tenantId} AND (from_store_id = #{storeId} OR to_store_id = #{storeId})
-            ORDER BY created_at DESC, id DESC
-            """)
-    List<Map<String, Object>> listTransferOrders(@Param("tenantId") long tenantId,
-                                                 @Param("storeId") long storeId);
 
     @Select("""
             SELECT * FROM aft_part_transfer_order_item
@@ -652,14 +630,6 @@ public interface AftersalesQueryMapper {
             SELECT * FROM aft_part_stocktake_order WHERE tenant_id = #{tenantId} AND id = #{id}
             """)
     Map<String, Object> findStocktakeOrder(@Param("tenantId") long tenantId, @Param("id") long id);
-
-    @Select("""
-            SELECT * FROM aft_part_stocktake_order
-            WHERE tenant_id = #{tenantId} AND store_id = #{storeId}
-            ORDER BY created_at DESC, id DESC
-            """)
-    List<Map<String, Object>> listStocktakeOrders(@Param("tenantId") long tenantId,
-                                                  @Param("storeId") long storeId);
 
     @Select("""
             SELECT * FROM aft_part_stocktake_item

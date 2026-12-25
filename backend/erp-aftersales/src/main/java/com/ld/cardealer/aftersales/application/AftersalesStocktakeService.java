@@ -9,29 +9,39 @@ import com.ld.cardealer.aftersales.domain.AftPartStockTxn;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockBatchMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesDocumentQueryMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
 import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.application.FinancePeriodGuard;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.port.PartCatalogQuery;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.security.LockKeys;
 import com.ld.cardealer.infra.security.LockSupport;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class AftersalesStocktakeService {
@@ -41,6 +51,11 @@ public class AftersalesStocktakeService {
             "stocktakeDate", new DocumentTimeQuery.Field("stocktakeDate",
                     "stocktake_date", DocumentTimeQuery.Kind.DATE),
             "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> STATUSES = Set.of(
+            "IN_PROGRESS", "PENDING_APPROVAL", "COMPLETED", "CANCELLED");
+    private static final List<String> EXPORT_HEADERS = List.of(
+            "盘点单号", "仓库", "盘点范围", "是否盲盘", "状态", "差异成本(元)",
+            "盘点基准日", "创建时间", "完成时间", "审批通过时间");
 
     public record CreateStocktakeRequest(long warehouseId, String scopeType, boolean blind,
                                          LocalDate stocktakeDate) {
@@ -59,6 +74,8 @@ public class AftersalesStocktakeService {
     }
 
     private final AftersalesQueryMapper queryMapper;
+    private final AftersalesDocumentQueryMapper documentQueryMapper;
+    private final DocumentExportService documentExportService;
     private final PartCatalogQuery partCatalogQuery;
     private final AftPartStockMapper stockMapper;
     private final AftPartStockBatchMapper batchMapper;
@@ -69,6 +86,8 @@ public class AftersalesStocktakeService {
     private final FinancePeriodGuard financePeriodGuard;
 
     public AftersalesStocktakeService(AftersalesQueryMapper queryMapper,
+                                      AftersalesDocumentQueryMapper documentQueryMapper,
+                                      DocumentExportService documentExportService,
                                       PartCatalogQuery partCatalogQuery,
                                       AftPartStockMapper stockMapper,
                                       AftPartStockBatchMapper batchMapper,
@@ -77,6 +96,8 @@ public class AftersalesStocktakeService {
                                       DistributedLock distributedLock,
                                       FinancePeriodGuard financePeriodGuard) {
         this.queryMapper = queryMapper;
+        this.documentQueryMapper = documentQueryMapper;
+        this.documentExportService = documentExportService;
         this.partCatalogQuery = partCatalogQuery;
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
@@ -87,36 +108,78 @@ public class AftersalesStocktakeService {
         this.financePeriodGuard = financePeriodGuard;
     }
 
-    public List<Map<String, Object>> list() {
-        return list(null, null, null);
+    public PageResult<Map<String, Object>> list(AftersalesDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        long total = Objects.requireNonNullElse(documentQueryMapper.countStocktakes(
+                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L);
+        List<Map<String, Object>> rows = documentQueryMapper.listStocktakes(
+                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
+                request.page().size(), request.page().offset());
+        return PageResult.of(rows, total, request.page().page(), request.page().size());
     }
 
-    public List<Map<String, Object>> list(String timeField, String startDate, String endDate) {
+    public ResponseEntity<StreamingResponseBody> export(AftersalesDocumentQuery request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
-        List<Map<String, Object>> rows =
-                queryMapper.listStocktakeOrders(current.tenantId(), current.currentStoreId());
-        if (resolved.range().hasBound()) {
-            DocumentTimeQuery.Range range = resolved.range();
-            rows = rows.stream().filter(row -> {
-                Object raw = row.get(resolved.field().column());
-                if (raw == null) {
-                    return false;
-                }
-                if (resolved.field().kind() == DocumentTimeQuery.Kind.DATE) {
-                    LocalDate value = raw instanceof LocalDate d ? d
-                            : raw instanceof java.sql.Date d ? d.toLocalDate()
-                            : raw instanceof LocalDateTime dt ? dt.toLocalDate() : null;
-                    return value != null && !value.isBefore(range.dateStart()) && !value.isAfter(range.dateEnd());
-                }
-                LocalDateTime value = raw instanceof LocalDateTime dt ? dt
-                        : raw instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null;
-                return value != null && !value.isBefore(range.startInclusive())
-                        && value.isBefore(range.endExclusive());
-            }).toList();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("status", request.status());
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return documentExportService.export(
+                "AFTERSALES", "AFT_PART_STOCKTAKE_ORDER", "aft_stocktakes", filters, EXPORT_HEADERS,
+                this::stocktakeCsvRow,
+                () -> Objects.requireNonNullElse(documentQueryMapper.countStocktakes(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L),
+                (page, size) -> documentQueryMapper.listStocktakes(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
+                        size, (long) (page - 1) * size));
+    }
+
+    private List<?> stocktakeCsvRow(Map<String, Object> row) {
+        List<Object> cells = new ArrayList<>();
+        cells.add(nullToEmpty(row.get("stocktake_no")));
+        cells.add(nullToEmpty(row.get("warehouse_id")));
+        cells.add(nullToEmpty(row.get("scope_type")));
+        cells.add(Boolean.TRUE.equals(row.get("is_blind")) ? "是" : "否");
+        cells.add(nullToEmpty(row.get("status")));
+        cells.add(CsvExportWriter.formatCents(toLongOrNull(row.get("total_diff_cost_cents"))));
+        cells.add(nullToEmpty(row.get("stocktake_date")));
+        cells.add(nullToEmpty(row.get("created_at")));
+        cells.add(nullToEmpty(row.get("completed_at")));
+        cells.add(nullToEmpty(row.get("approved_at")));
+        return cells;
+    }
+
+    private static String nullToEmpty(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static Long toLongOrNull(Object value) {
+        if (value == null) {
+            return null;
         }
-        return rows;
+        return value instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(value));
     }
 
     public StocktakeView detail(long id) {
