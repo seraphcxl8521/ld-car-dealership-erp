@@ -1,9 +1,12 @@
 package com.ld.cardealer.finance.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.domain.PaymentOrder;
 import com.ld.cardealer.finance.domain.PaymentTxn;
 import com.ld.cardealer.finance.domain.ReconciliationBatch;
@@ -18,17 +21,24 @@ import com.ld.cardealer.finance.infrastructure.FinanceQueryMapper;
 import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ReconciliationService {
@@ -49,6 +59,12 @@ public class ReconciliationService {
     public record BatchView(ReconciliationBatch batch, List<ReconciliationDiff> diffs) {
     }
 
+    private static final Set<String> STATUSES = Set.of("MATCHED", "HAS_DIFF", "RESOLVED");
+
+    public record ReconciliationQuery(String status, LocalDate billDate, String month,
+                                      String timeField, String startDate, String endDate) {
+    }
+
     private final ReconciliationBatchMapper batchMapper;
     private final ReconciliationDiffMapper diffMapper;
     private final PaymentOrderMapper paymentOrderMapper;
@@ -58,12 +74,14 @@ public class ReconciliationService {
     private final FinanceQueryMapper queryMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final FinancePeriodGuard financePeriodGuard;
+    private final DocumentExportService exportService;
 
     public ReconciliationService(ReconciliationBatchMapper batchMapper, ReconciliationDiffMapper diffMapper,
                                  PaymentOrderMapper paymentOrderMapper, PaymentTxnMapper paymentTxnMapper,
                                  AuditService auditService, ReceivableMapper receivableMapper,
                                  FinanceQueryMapper queryMapper, ApplicationEventPublisher eventPublisher,
-                                 FinancePeriodGuard financePeriodGuard) {
+                                 FinancePeriodGuard financePeriodGuard,
+                                 DocumentExportService exportService) {
         this.batchMapper = batchMapper;
         this.diffMapper = diffMapper;
         this.paymentOrderMapper = paymentOrderMapper;
@@ -73,43 +91,93 @@ public class ReconciliationService {
         this.queryMapper = queryMapper;
         this.eventPublisher = eventPublisher;
         this.financePeriodGuard = financePeriodGuard;
+        this.exportService = exportService;
     }
 
-    public List<BatchView> list(LocalDate billDate, String month) {
-        return list(billDate, month, null, null, null);
-    }
-
-    public List<BatchView> list(LocalDate billDate, String month,
-                                String timeField, String startDate, String endDate) {
+    public PageResult<BatchView> page(PageRequest pageRequest, ReconciliationQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
+        long total = count(current, filter);
+        List<BatchView> items = new ArrayList<>();
+        if (total > 0 && pageRequest.offset() < total) {
+            List<ReconciliationBatch> batches = batchMapper.selectList(filterQuery(current, filter)
+                    .orderByDesc("bill_date")
+                    .orderByDesc("id")
+                    .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
+            for (ReconciliationBatch batch : batches) {
+                items.add(toView(batch));
+            }
+        }
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size());
+    }
+
+    public ResponseEntity<StreamingResponseBody> export(ReconciliationQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("status", filter.status());
+        auditFilters.put("billDate", filter.billDate());
+        auditFilters.put("month", filter.month());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("FINANCE", "FIN_RECONCILIATION_BATCH", "finance_reconciliation_batches",
+                auditFilters,
+                List.of("批次号", "归属门店", "支付渠道", "账单日期", "通道笔数", "通道金额(元)",
+                        "本地笔数", "本地金额(元)", "差异笔数", "状态", "差异全部处理时间", "创建时间"),
+                (ReconciliationBatch batch) -> List.of(
+                        FinanceQuerySupport.text(batch.getBatchNo()),
+                        batch.getStoreId() == null ? "" : batch.getStoreId(),
+                        FinanceQuerySupport.text(batch.getPayChannel()),
+                        FinanceQuerySupport.date(batch.getBillDate()),
+                        batch.getChannelCount() == null ? "" : batch.getChannelCount(),
+                        FinanceQuerySupport.cents(batch.getChannelAmountCents()),
+                        batch.getLocalCount() == null ? "" : batch.getLocalCount(),
+                        FinanceQuerySupport.cents(batch.getLocalAmountCents()),
+                        batch.getDiffCount() == null ? "" : batch.getDiffCount(),
+                        FinanceQuerySupport.text(batch.getStatus()),
+                        FinanceQuerySupport.dateTime(batch.getResolvedAt()),
+                        FinanceQuerySupport.dateTime(batch.getCreatedAt())),
+                () -> count(current, filter),
+                (page, size) -> batchMapper.selectList(filterQuery(current, filter)
+                        .orderByDesc("bill_date")
+                        .orderByDesc("id")
+                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+    }
+
+    private long count(TenantContext.CurrentUser current, ReconciliationQuery filter) {
+        Long count = batchMapper.selectCount(filterQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private QueryWrapper<ReconciliationBatch> filterQuery(TenantContext.CurrentUser current,
+                                                          ReconciliationQuery filter) {
         DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS, "billDate");
-        LambdaQueryWrapper<ReconciliationBatch> query = new LambdaQueryWrapper<ReconciliationBatch>()
-                .eq(ReconciliationBatch::getTenantId, current.tenantId())
-                .orderByDesc(ReconciliationBatch::getBillDate)
-                .orderByDesc(ReconciliationBatch::getId);
-        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
-            query.eq(ReconciliationBatch::getStoreId, current.currentStoreId());
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(),
+                        TIME_FIELDS, "billDate");
+        QueryWrapper<ReconciliationBatch> query = new QueryWrapper<>();
+        FinanceQuerySupport.applyTenantAndStoreScope(query, current);
+        FinanceQuerySupport.applyStatus(query, filter.status(), STATUSES);
+        if (filter.billDate() != null) {
+            query.eq("bill_date", filter.billDate());
         }
-        if (billDate != null) {
-            query.eq(ReconciliationBatch::getBillDate, billDate);
-        }
-        if (month != null && !month.isBlank()) {
-            YearMonth ym = YearMonth.parse(month);
-            query.ge(ReconciliationBatch::getBillDate, ym.atDay(1))
-                    .le(ReconciliationBatch::getBillDate, ym.atEndOfMonth());
+        String month = FinanceQuerySupport.trimToNull(filter.month());
+        if (month != null) {
+            YearMonth ym;
+            try {
+                ym = YearMonth.parse(month);
+            } catch (Exception ex) {
+                throw BizException.badRequest("month must use YYYY-MM");
+            }
+            query.ge("bill_date", ym.atDay(1)).le("bill_date", ym.atEndOfMonth());
         }
         DocumentTimeQuery.Range range = resolved.range();
         if (range.hasBound()) {
             if ("createdAt".equals(resolved.timeField())) {
-                query.ge(ReconciliationBatch::getCreatedAt, range.startInclusive())
-                        .lt(ReconciliationBatch::getCreatedAt, range.endExclusive());
+                FinanceQuerySupport.applyDateTimeRange(query, resolved, "created_at");
             } else {
-                query.ge(ReconciliationBatch::getBillDate, range.dateStart())
-                        .le(ReconciliationBatch::getBillDate, range.dateEnd());
+                FinanceQuerySupport.applyDateRange(query, resolved, "bill_date");
             }
         }
-        return batchMapper.selectList(query).stream().map(this::toView).toList();
+        return query;
     }
 
     public BatchView detail(long batchId) {

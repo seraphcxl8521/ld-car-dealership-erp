@@ -273,19 +273,22 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "createdAt")
                 .param("startDate", today)
                 .param("endDate", today));
-        assertThat(orders.isArray()).isTrue();
+        assertThat(orders.has("items")).isTrue();
+        assertThat(orders.get("items").isArray()).isTrue();
         JsonNode txns = body(get("/api/finance/payment-txns")
                 .header("Authorization", "Bearer " + cashier)
                 .param("timeField", "occurredAt")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(txns.isArray()).isTrue();
+        assertThat(txns.has("items")).isTrue();
+        assertThat(txns.get("items").isArray()).isTrue();
         JsonNode receivables = body(get("/api/finance/receivables")
                 .header("Authorization", "Bearer " + cashier)
                 .param("timeField", "dueDate")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(receivables.isArray()).isTrue();
+        assertThat(receivables.has("items")).isTrue();
+        assertThat(receivables.get("items").isArray()).isTrue();
         mockMvc.perform(get("/api/finance/payment-txns")
                         .header("Authorization", "Bearer " + cashier)
                         .param("timeField", "created_at"))
@@ -382,7 +385,8 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "dueDate")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(receivable.isArray()).isTrue();
+        assertThat(receivable.has("items")).isTrue();
+        assertThat(receivable.get("items").isArray()).isTrue();
     }
 
     private void insertSalesOrder(long id, String orderNo, LocalDateTime createdAt) {

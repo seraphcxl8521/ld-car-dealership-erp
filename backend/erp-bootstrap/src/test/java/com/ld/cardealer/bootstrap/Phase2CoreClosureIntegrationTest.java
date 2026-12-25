@@ -246,7 +246,7 @@ class Phase2CoreClosureIntegrationTest {
         JsonNode refundRow = body(get("/api/finance/refunds")
                 .header("Authorization", "Bearer " + cashier));
         JsonNode refund = null;
-        for (JsonNode item : refundRow) {
+        for (JsonNode item : refundRow.get("items")) {
             if (item.get("bizId").asLong() == orderId) {
                 refund = item;
             }

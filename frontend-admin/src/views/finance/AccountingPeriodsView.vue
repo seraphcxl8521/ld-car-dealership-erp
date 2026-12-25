@@ -1,33 +1,76 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import type { AccountingPeriod } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
 
 const periods = ref<AccountingPeriod[]>([])
+const total = ref(0)
 const loading = ref(false)
+const exporting = ref(false)
 const acting = ref<string | null>(null)
-const form = reactive({ periodMonth: '', reopenReason: '' })
-const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaults: { periodMonth: '' },
+  defaultTimeField: 'createdAt',
+})
+const statusOptions = [
+  { label: '开放', value: 'OPEN' },
+  { label: '已关账', value: 'CLOSED' },
+  { label: '已反关账', value: 'REOPENED' },
+]
+const timeFieldOptions = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '关账时间', value: 'closedAt' },
+]
 
 async function load() {
   loading.value = true
   try {
-    const params = new URLSearchParams()
-    if (filter.timeField) params.set('timeField', filter.timeField)
-    if (filter.dateRange.length === 2) {
-      params.set('startDate', filter.dateRange[0])
-      params.set('endDate', filter.dateRange[1])
-    }
-    const query = params.toString()
-    periods.value = await api<AccountingPeriod[]>(
-      `/api/finance/accounting-periods${query ? `?${query}` : ''}`,
+    const data = await api<PageResult<AccountingPeriod>>(
+      `/api/finance/accounting-periods?${buildQueryParams().toString()}`,
     )
+    periods.value = data.items
+    total.value = Number(data.total)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载账期失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const queryString = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/finance/accounting-periods/export${queryString ? `?${queryString}` : ''}`,
+      'finance_accounting_periods.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -45,7 +88,7 @@ async function closePeriod(period: AccountingPeriod) {
 }
 
 async function reopenPeriod(period: AccountingPeriod) {
-  const reason = window.prompt('请输入反关账原因', form.reopenReason || '账务调整')
+  const reason = window.prompt('请输入反关账原因', '账务调整')
   if (!reason?.trim()) return
   acting.value = period.id
   try {
@@ -73,54 +116,75 @@ onMounted(load)
         <p>存在待出纳复核或 OPEN 对账差异时禁止关账；历史账期反关账需集团财务审批。</p>
       </div>
       <div class="actions">
-        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
-          <el-option label="创建时间" value="createdAt" />
-          <el-option label="关账时间" value="closedAt" />
-        </el-select>
-        <el-date-picker
-          v-model="filter.dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          style="width: 240px"
-          @change="load"
-        />
-        <el-button @click="load" :loading="loading">刷新</el-button>
+        <el-button :loading="loading" @click="load">刷新</el-button>
       </div>
     </div>
-    <el-table v-loading="loading" :data="periods" size="small" empty-text="暂无账期">
-      <el-table-column prop="storeId" label="门店" width="100" />
-      <el-table-column prop="periodMonth" label="账期" width="120" />
-      <el-table-column label="状态" width="130">
-        <template #default="{ row }"><StatusTag :status="row.status" /></template>
-      </el-table-column>
-      <el-table-column prop="closedAt" label="关账时间" min-width="180" />
-      <el-table-column prop="reopenReason" label="反关账原因" min-width="180" />
-      <el-table-column label="操作" width="200">
-        <template #default="{ row }">
-          <el-button
-            v-if="['OPEN', 'REOPENED'].includes(row.status)"
-            link
-            type="primary"
-            :loading="acting === row.id"
-            @click="closePeriod(row)"
-          >
-            关账
-          </el-button>
-          <el-button
-            v-if="row.status === 'CLOSED'"
-            link
-            type="warning"
-            :loading="acting === row.id"
-            @click="reopenPeriod(row)"
-          >
-            申请反关账
-          </el-button>
+
+    <el-card>
+      <template #header>账期列表</template>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        keyword-placeholder="账期 YYYY-MM"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportCsv"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-input
+              v-model="query.periodMonth"
+              clearable
+              placeholder="精确账期 YYYY-MM"
+              style="width: 150px"
+            />
+          </el-form-item>
         </template>
-      </el-table-column>
-    </el-table>
+      </DocumentFilterBar>
+      <el-table v-loading="loading" :data="periods" size="small" empty-text="暂无账期">
+        <el-table-column prop="storeId" label="门店" width="100" />
+        <el-table-column prop="periodMonth" label="账期" width="120" />
+        <el-table-column label="状态" width="130">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column prop="closedAt" label="关账时间" min-width="180" />
+        <el-table-column prop="reopenReason" label="反关账原因" min-width="180" />
+        <el-table-column label="操作" width="200">
+          <template #default="{ row }">
+            <el-button
+              v-if="['OPEN', 'REOPENED'].includes(row.status)"
+              link
+              type="primary"
+              :loading="acting === row.id"
+              @click="closePeriod(row)"
+            >
+              关账
+            </el-button>
+            <el-button
+              v-if="row.status === 'CLOSED'"
+              link
+              type="warning"
+              :loading="acting === row.id"
+              @click="reopenPeriod(row)"
+            >
+              申请反关账
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
+    </el-card>
   </div>
 </template>
 
@@ -144,5 +208,10 @@ h2,
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
-.actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
 </style>

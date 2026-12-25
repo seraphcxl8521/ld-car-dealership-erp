@@ -1,33 +1,173 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import type { PaymentOrder } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+  summary?: Record<string, string | number | null | undefined>
+}
+
+interface ReceivableRow {
+  id: string
+  storeId: string
+  arNo: string
+  bizType: string
+  bizId: string
+  payerName: string
+  feeCategory: string
+  receivableCents: string
+  receivedCents: string
+  status: string
+  dueDate?: string
+  paidAt?: string
+  createdAt: string
+}
+
+interface PaymentTxnRow {
+  id: string
+  storeId: string
+  txnNo: string
+  direction: string
+  payChannel: string
+  payOrderId: string
+  arId?: string
+  payableId?: string
+  amountCents: string
+  operatorId: string
+  occurredAt: string
+  accountingPeriod?: string
+  createdAt: string
+}
+
+const activeTab = ref<'queue' | 'receivables' | 'payments' | 'txns'>('queue')
 
 const queue = ref<PaymentOrder[]>([])
-const loading = ref(false)
+const queueLoading = ref(false)
 const confirming = ref<string | null>(null)
 const rejecting = ref<string | null>(null)
-const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
+const queueFilter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
-async function load() {
-  loading.value = true
+const receivables = ref<ReceivableRow[]>([])
+const receivableTotal = ref(0)
+const receivableLoading = ref(false)
+const receivableExporting = ref(false)
+const receivableSummary = ref<Record<string, string | number | null | undefined>>({})
+const {
+  query: arQuery,
+  search: arSearch,
+  reset: arReset,
+  buildQueryParams: arParams,
+} = useDocumentQuery({
+  defaults: { bizType: '', overdueOnly: false },
+  defaultTimeField: 'createdAt',
+})
+const arStatusOptions = [
+  { label: '未收', value: 'UNPAID' },
+  { label: '部分收款', value: 'PARTIAL_PAID' },
+  { label: '已结清', value: 'PAID' },
+  { label: '已退款', value: 'REFUNDED' },
+  { label: '已关闭', value: 'CLOSED' },
+]
+const arBizTypeOptions = [
+  { label: '整车销售', value: 'VEHICLE_SALES' },
+  { label: '维保工单', value: 'WORK_ORDER' },
+  { label: '跨店调拨', value: 'TRANSFER' },
+  { label: '对账补单', value: 'RECONCILIATION_SUPPLEMENT' },
+]
+const arTimeFieldOptions = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '到期日', value: 'dueDate' },
+  { label: '结清时间', value: 'paidAt' },
+]
+
+const payments = ref<PaymentOrder[]>([])
+const paymentTotal = ref(0)
+const paymentLoading = ref(false)
+const paymentExporting = ref(false)
+const paymentSummary = ref<Record<string, string | number | null | undefined>>({})
+const {
+  query: payQuery,
+  search: paySearch,
+  reset: payReset,
+  buildQueryParams: payParams,
+} = useDocumentQuery({
+  defaults: { payChannel: '' },
+  defaultTimeField: 'createdAt',
+})
+const payStatusOptions = [
+  { label: '初始化', value: 'INIT' },
+  { label: '支付中', value: 'PAYING' },
+  { label: '待出纳复核', value: 'PENDING_CASHIER_CONFIRM' },
+  { label: '已入账', value: 'SUCCESS' },
+  { label: '已驳回', value: 'REJECTED' },
+  { label: '失败', value: 'FAILED' },
+  { label: '已关闭', value: 'CLOSED' },
+]
+const payChannelOptions = [
+  { label: '银行转账', value: 'BANK_TRANSFER' },
+  { label: 'POS 刷卡', value: 'POS' },
+  { label: '微信聚合', value: 'AGG_WECHAT' },
+  { label: '支付宝聚合', value: 'AGG_ALIPAY' },
+  { label: '现金', value: 'CASH' },
+]
+const payTimeFieldOptions = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '确认时间', value: 'confirmedAt' },
+  { label: '支付成功时间', value: 'paidAt' },
+]
+
+const txns = ref<PaymentTxnRow[]>([])
+const txnTotal = ref(0)
+const txnLoading = ref(false)
+const txnExporting = ref(false)
+const txnSummary = ref<Record<string, string | number | null | undefined>>({})
+const {
+  query: txnQuery,
+  search: txnSearch,
+  reset: txnReset,
+  buildQueryParams: txnParams,
+} = useDocumentQuery({
+  defaults: { direction: '', payChannel: '', accountingPeriod: '' },
+  defaultTimeField: 'occurredAt',
+})
+const txnDirectionOptions = [
+  { label: '收款', value: 'IN' },
+  { label: '付款/退款', value: 'OUT' },
+]
+const txnTimeFieldOptions = [
+  { label: '发生时间', value: 'occurredAt' },
+  { label: '创建时间', value: 'createdAt' },
+]
+
+async function loadQueue() {
+  queueLoading.value = true
   try {
     const params = new URLSearchParams()
-    if (filter.timeField) params.set('timeField', filter.timeField)
-    if (filter.dateRange.length === 2) {
-      params.set('startDate', filter.dateRange[0])
-      params.set('endDate', filter.dateRange[1])
+    if (queueFilter.timeField) params.set('timeField', queueFilter.timeField)
+    if (queueFilter.dateRange.length === 2) {
+      params.set('startDate', queueFilter.dateRange[0])
+      params.set('endDate', queueFilter.dateRange[1])
     }
     const query = params.toString()
-    queue.value = await api<PaymentOrder[]>(`/api/finance/cashier-queue${query ? `?${query}` : ''}`)
+    queue.value = await api<PaymentOrder[]>(
+      `/api/finance/cashier-queue${query ? `?${query}` : ''}`,
+    )
   } catch (error) {
     queue.value = []
     ElMessage.error(error instanceof Error ? error.message : '加载失败')
   } finally {
-    loading.value = false
+    queueLoading.value = false
   }
 }
 
@@ -36,7 +176,7 @@ async function confirm(row: PaymentOrder) {
   try {
     await api<PaymentOrder>(`/api/finance/payments/${row.id}/confirm`, { method: 'POST' })
     ElMessage.success('已确认到账，销售订单将推进为已结清')
-    await load()
+    await loadQueue()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '复核失败')
   } finally {
@@ -54,7 +194,7 @@ async function reject(row: PaymentOrder) {
       body: JSON.stringify({ reason: reason.trim() }),
     })
     ElMessage.success('已驳回该线下收款单')
-    await load()
+    await loadQueue()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '驳回失败')
   } finally {
@@ -62,68 +202,428 @@ async function reject(row: PaymentOrder) {
   }
 }
 
-onMounted(load)
+async function loadReceivables() {
+  receivableLoading.value = true
+  try {
+    const data = await api<PageResult<ReceivableRow>>(
+      `/api/finance/receivables?${arParams().toString()}`,
+    )
+    receivables.value = data.items
+    receivableTotal.value = Number(data.total)
+    receivableSummary.value = data.summary ?? {}
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载应收单失败')
+  } finally {
+    receivableLoading.value = false
+  }
+}
+
+async function handleArSearch() {
+  await arSearch()
+  await loadReceivables()
+}
+
+async function handleArReset() {
+  await arReset()
+  await loadReceivables()
+}
+
+async function exportReceivables() {
+  receivableExporting.value = true
+  try {
+    const query = arParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/finance/receivables/export${query ? `?${query}` : ''}`,
+      'finance_receivables.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    receivableExporting.value = false
+  }
+}
+
+async function loadPayments() {
+  paymentLoading.value = true
+  try {
+    const data = await api<PageResult<PaymentOrder>>(
+      `/api/finance/payment-orders?${payParams().toString()}`,
+    )
+    payments.value = data.items
+    paymentTotal.value = Number(data.total)
+    paymentSummary.value = data.summary ?? {}
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载支付单失败')
+  } finally {
+    paymentLoading.value = false
+  }
+}
+
+async function handlePaySearch() {
+  await paySearch()
+  await loadPayments()
+}
+
+async function handlePayReset() {
+  await payReset()
+  await loadPayments()
+}
+
+async function exportPayments() {
+  paymentExporting.value = true
+  try {
+    const query = payParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/finance/payment-orders/export${query ? `?${query}` : ''}`,
+      'finance_payment_orders.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    paymentExporting.value = false
+  }
+}
+
+async function loadTxns() {
+  txnLoading.value = true
+  try {
+    const data = await api<PageResult<PaymentTxnRow>>(
+      `/api/finance/payment-txns?${txnParams().toString()}`,
+    )
+    txns.value = data.items
+    txnTotal.value = Number(data.total)
+    txnSummary.value = data.summary ?? {}
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载资金流水失败')
+  } finally {
+    txnLoading.value = false
+  }
+}
+
+async function handleTxnSearch() {
+  await txnSearch()
+  await loadTxns()
+}
+
+async function handleTxnReset() {
+  await txnReset()
+  await loadTxns()
+}
+
+async function exportTxns() {
+  txnExporting.value = true
+  try {
+    const query = txnParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/finance/payment-txns/export${query ? `?${query}` : ''}`,
+      'finance_payment_txns.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    txnExporting.value = false
+  }
+}
+
+function receivableOutstanding(row: ReceivableRow) {
+  return Number(row.receivableCents) - Number(row.receivedCents)
+}
+
+function arSummaryItems() {
+  const s = receivableSummary.value
+  return [
+    { label: '当前筛选', value: s.totalCount ?? 0 },
+    { label: '应收总额', value: s.totalReceivableCents, isMoney: true },
+    { label: '已收总额', value: s.totalReceivedCents, isMoney: true },
+    { label: '未收总额', value: s.totalOutstandingCents, isMoney: true },
+  ]
+}
+
+function paySummaryItems() {
+  const s = paymentSummary.value
+  return [
+    { label: '当前筛选', value: s.totalCount ?? 0 },
+    { label: '支付总额', value: s.totalAmountCents, isMoney: true },
+  ]
+}
+
+function txnSummaryItems() {
+  const s = txnSummary.value
+  return [
+    { label: '流水笔数', value: s.totalCount ?? 0 },
+    { label: '实收合计', value: s.totalInCents, isMoney: true },
+    { label: '实付合计', value: s.totalOutCents, isMoney: true },
+  ]
+}
+
+async function handleTabChange(name: string | number) {
+  if (name === 'queue') {
+    await loadQueue()
+    return
+  }
+  if (name === 'receivables') {
+    await arReset()
+    await loadReceivables()
+    return
+  }
+  if (name === 'payments') {
+    await payReset()
+    await loadPayments()
+    return
+  }
+  await txnReset()
+  await loadTxns()
+}
+
+onMounted(() => {
+  void loadQueue()
+})
 </script>
 
 <template>
   <div>
     <div class="page-head">
       <div>
-        <h2>出纳复核</h2>
-        <p>线下公户转账只有出纳确认后，才写入实收流水并推进销售订单。</p>
-      </div>
-      <div class="actions">
-        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
-          <el-option label="创建时间" value="createdAt" />
-          <el-option label="复核时间" value="confirmedAt" />
-          <el-option label="支付成功时间" value="paidAt" />
-        </el-select>
-        <el-date-picker
-          v-model="filter.dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          style="width: 240px"
-          @change="load"
-        />
-        <el-button @click="load" :loading="loading">刷新队列</el-button>
+        <h2>收款与资金</h2>
+        <p>线下转账出纳复核、应收单台账、支付单台账与实收实付资金流水统一查询。</p>
       </div>
     </div>
-    <el-table v-loading="loading" :data="queue" empty-text="当前没有待复核收款单">
-      <el-table-column prop="payOrderNo" label="收款单号" min-width="200" />
-      <el-table-column prop="bizId" label="订单 ID" min-width="170" />
-      <el-table-column prop="payChannel" label="渠道" width="130" />
-      <el-table-column label="金额" width="140">
-        <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
-      </el-table-column>
-      <el-table-column label="状态" width="150">
-        <template #default="{ row }"><StatusTag :status="row.status" /></template>
-      </el-table-column>
-      <el-table-column prop="voucherNote" label="回单说明" min-width="200" />
-      <el-table-column label="操作" width="190">
-        <template #default="{ row }">
-          <el-button
-            type="primary"
-            size="small"
-            :loading="confirming === row.id"
-            @click="confirm(row)"
-          >
-            确认到账
-          </el-button>
-          <el-button
-            type="danger"
-            plain
-            size="small"
-            :loading="rejecting === row.id"
-            @click="reject(row)"
-          >
-            驳回
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+
+    <el-tabs v-model="activeTab" @tab-change="handleTabChange">
+      <el-tab-pane label="出纳待复核" name="queue">
+        <div class="tab-toolbar">
+          <el-select v-model="queueFilter.timeField" style="width: 140px" @change="loadQueue">
+            <el-option label="创建时间" value="createdAt" />
+            <el-option label="复核时间" value="confirmedAt" />
+            <el-option label="支付成功时间" value="paidAt" />
+          </el-select>
+          <el-date-picker
+            v-model="queueFilter.dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 260px"
+            @change="loadQueue"
+          />
+          <el-button @click="loadQueue" :loading="queueLoading">刷新队列</el-button>
+        </div>
+        <el-table
+          v-loading="queueLoading"
+          :data="queue"
+          size="small"
+          empty-text="当前没有待复核收款单"
+        >
+          <el-table-column prop="payOrderNo" label="收款单号" min-width="200" />
+          <el-table-column prop="bizId" label="订单 ID" min-width="170" />
+          <el-table-column prop="payChannel" label="渠道" width="130" />
+          <el-table-column label="金额" width="140">
+            <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
+          </el-table-column>
+          <el-table-column label="状态" width="150">
+            <template #default="{ row }"><StatusTag :status="row.status" /></template>
+          </el-table-column>
+          <el-table-column prop="voucherNote" label="回单说明" min-width="200" />
+          <el-table-column label="操作" width="190">
+            <template #default="{ row }">
+              <el-button
+                type="primary"
+                size="small"
+                :loading="confirming === row.id"
+                @click="confirm(row)"
+              >
+                确认到账
+              </el-button>
+              <el-button
+                type="danger"
+                plain
+                size="small"
+                :loading="rejecting === row.id"
+                @click="reject(row)"
+              >
+                驳回
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="应收单台账" name="receivables">
+        <DocumentFilterBar
+          v-model:keyword="arQuery.keyword"
+          v-model:status="arQuery.status"
+          v-model:time-field="arQuery.timeField"
+          v-model:date-range="arQuery.dateRange"
+          keyword-placeholder="应收单号/业务单号/客户"
+          :status-options="arStatusOptions"
+          :time-field-options="arTimeFieldOptions"
+          :show-export="true"
+          :exporting="receivableExporting"
+          @search="handleArSearch"
+          @reset="handleArReset"
+          @export="exportReceivables"
+        >
+          <template #extra>
+            <el-form-item>
+              <el-select v-model="arQuery.bizType" clearable placeholder="业务类型" style="width: 150px">
+                <el-option
+                  v-for="option in arBizTypeOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-checkbox v-model="arQuery.overdueOnly">仅看逾期</el-checkbox>
+            </el-form-item>
+          </template>
+        </DocumentFilterBar>
+        <DocumentSummaryBar :items="arSummaryItems()" />
+        <el-table v-loading="receivableLoading" :data="receivables" size="small" empty-text="暂无应收单">
+          <el-table-column prop="arNo" label="应收单号" min-width="200" />
+          <el-table-column prop="bizType" label="业务类型" width="140" />
+          <el-table-column prop="bizId" label="业务单据 ID" min-width="150" />
+          <el-table-column prop="payerName" label="付款方" min-width="130" />
+          <el-table-column prop="feeCategory" label="费用类别" width="140" />
+          <el-table-column label="应收金额" width="130">
+            <template #default="{ row }"><MoneyText :cents="row.receivableCents" /></template>
+          </el-table-column>
+          <el-table-column label="已收" width="120">
+            <template #default="{ row }"><MoneyText :cents="row.receivedCents" /></template>
+          </el-table-column>
+          <el-table-column label="未收" width="120">
+            <template #default="{ row }"><MoneyText :cents="receivableOutstanding(row)" /></template>
+          </el-table-column>
+          <el-table-column label="状态" width="120">
+            <template #default="{ row }"><StatusTag :status="row.status" /></template>
+          </el-table-column>
+          <el-table-column prop="dueDate" label="到期日" width="120" />
+        </el-table>
+        <DocumentPagination
+          v-model:page="arQuery.page"
+          v-model:size="arQuery.size"
+          :total="receivableTotal"
+          @change="loadReceivables"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane label="支付单台账" name="payments">
+        <DocumentFilterBar
+          v-model:keyword="payQuery.keyword"
+          v-model:status="payQuery.status"
+          v-model:time-field="payQuery.timeField"
+          v-model:date-range="payQuery.dateRange"
+          keyword-placeholder="支付单号/凭证备注"
+          :status-options="payStatusOptions"
+          :time-field-options="payTimeFieldOptions"
+          :show-export="true"
+          :exporting="paymentExporting"
+          @search="handlePaySearch"
+          @reset="handlePayReset"
+          @export="exportPayments"
+        >
+          <template #extra>
+            <el-form-item>
+              <el-select v-model="payQuery.payChannel" clearable placeholder="支付渠道" style="width: 140px">
+                <el-option
+                  v-for="option in payChannelOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </el-form-item>
+          </template>
+        </DocumentFilterBar>
+        <DocumentSummaryBar :items="paySummaryItems()" />
+        <el-table v-loading="paymentLoading" :data="payments" size="small" empty-text="暂无支付单">
+          <el-table-column prop="payOrderNo" label="支付单号" min-width="200" />
+          <el-table-column prop="bizType" label="业务类型" width="140" />
+          <el-table-column prop="bizId" label="业务单据 ID" min-width="150" />
+          <el-table-column prop="payChannel" label="渠道" width="130" />
+          <el-table-column label="金额" width="140">
+            <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
+          </el-table-column>
+          <el-table-column label="状态" width="150">
+            <template #default="{ row }"><StatusTag :status="row.status" /></template>
+          </el-table-column>
+          <el-table-column prop="voucherNote" label="回单说明" min-width="180" />
+          <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+        </el-table>
+        <DocumentPagination
+          v-model:page="payQuery.page"
+          v-model:size="payQuery.size"
+          :total="paymentTotal"
+          @change="loadPayments"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane label="实收实付流水" name="txns">
+        <DocumentFilterBar
+          v-model:keyword="txnQuery.keyword"
+          v-model:time-field="txnQuery.timeField"
+          v-model:date-range="txnQuery.dateRange"
+          keyword-placeholder="流水号/单号"
+          :time-field-options="txnTimeFieldOptions"
+          :show-export="true"
+          :exporting="txnExporting"
+          @search="handleTxnSearch"
+          @reset="handleTxnReset"
+          @export="exportTxns"
+        >
+          <template #extra>
+            <el-form-item>
+              <el-select v-model="txnQuery.direction" clearable placeholder="资金方向" style="width: 130px">
+                <el-option
+                  v-for="option in txnDirectionOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-select v-model="txnQuery.payChannel" clearable placeholder="支付渠道" style="width: 130px">
+                <el-option
+                  v-for="option in payChannelOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-input
+                v-model="txnQuery.accountingPeriod"
+                clearable
+                placeholder="账期 YYYY-MM"
+                style="width: 130px"
+              />
+            </el-form-item>
+          </template>
+        </DocumentFilterBar>
+        <DocumentSummaryBar :items="txnSummaryItems()" />
+        <el-table v-loading="txnLoading" :data="txns" size="small" empty-text="暂无资金流水">
+          <el-table-column prop="txnNo" label="流水号" min-width="200" />
+          <el-table-column prop="direction" label="方向" width="80" />
+          <el-table-column prop="payChannel" label="渠道" width="130" />
+          <el-table-column label="金额" width="140">
+            <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
+          </el-table-column>
+          <el-table-column prop="accountingPeriod" label="账期" width="100" />
+          <el-table-column prop="payOrderId" label="支付单 ID" min-width="170" />
+          <el-table-column prop="occurredAt" label="发生时间" min-width="170" />
+        </el-table>
+        <DocumentPagination
+          v-model:page="txnQuery.page"
+          v-model:size="txnQuery.size"
+          :total="txnTotal"
+          @change="loadTxns"
+        />
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
 
@@ -136,11 +636,12 @@ onMounted(load)
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
-.actions {
+.tab-toolbar {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+  margin-bottom: var(--space-3);
 }
 h2,
 .page-head h2 {
