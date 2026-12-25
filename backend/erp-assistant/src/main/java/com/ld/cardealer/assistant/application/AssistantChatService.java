@@ -42,6 +42,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class AssistantChatService {
@@ -268,7 +270,8 @@ public class AssistantChatService {
                         "fallbackMode", reply.fallbackMode(),
                         "model", reply.model() == null ? "" : reply.model(),
                         "latencyMs", latencyMs,
-                        "mode", "LLM".equals(reply.fallbackMode()) ? "online" : "offline"
+                        "mode", "LLM".equals(reply.fallbackMode()) ? "online" : "offline",
+                        "content", reply.content()
                 ));
                 emitter.complete();
             } catch (Exception ex) {
@@ -345,6 +348,7 @@ public class AssistantChatService {
         prompt.append("4. 遇到系统不支持清单中的能力，明确说明系统边界和现有替代路径。\n");
         prompt.append("5. 回答简洁，优先步骤与排查；不确定时明确说“当前帮助文档暂未覆盖或系统暂不支持”。\n");
         prompt.append("6. 默认使用简体中文回答，只有业务必需的缩写或专有名称保留英文（如 PDI、VIN、FIFO、CRM、ERP、SKU、ROI）。\n");
+        prompt.append("7. 提到页面入口时使用 Markdown 链接 [页面名称](/path)，只能使用下面列出的入口。\n");
         prompt.append(PRIVACY_HINT).append(" 用户消息中如出现手机号、身份证号等敏感信息，不要复述。\n\n");
         prompt.append("当前页面路径：").append(currentPath == null ? "未知" : currentPath).append('\n');
         prompt.append("当前用户角色：").append(String.join(", ", current.roleCodes())).append('\n');
@@ -393,7 +397,7 @@ public class AssistantChatService {
                     messages, tools,
                     delta -> {
                         emitted.append(delta);
-                        deltaConsumer.accept(delta);
+                        deltaConsumer.accept(sanitizeRouteLinks(delta, offline.allPermittedRoutes()));
                     });
             promptTokens += result.promptTokens();
             completionTokens += result.completionTokens();
@@ -402,11 +406,15 @@ public class AssistantChatService {
                 if (content.isBlank()) {
                     throw new OpenAiCompatClient.LlmException("Empty LLM response");
                 }
+                String sanitized = sanitizeRouteLinks(sanitizeLlmOutput(content), offline.allPermittedRoutes());
+                sanitized = linkPageNames(sanitized, offline.allPermittedRoutes());
+                List<AssistantModels.RouteView> linkedRoutes = mergeRouteViews(
+                        offline.routes(), mentionedRoutes(sanitized, offline.allPermittedRoutes()));
                 AssistantModels.ReferenceView[] refs = offline.references().toArray(new AssistantModels.ReferenceView[0]);
                 return new AssistantReply(
-                        sanitizeLlmOutput(content),
+                        sanitized,
                         List.of(refs),
-                        offline.routes(),
+                        linkedRoutes,
                         properties.effectiveModel(),
                         promptTokens,
                         completionTokens,
@@ -554,6 +562,7 @@ public class AssistantChatService {
         } else {
             content.append("根据帮助手册，可以按以下要点操作：\n\n");
         }
+        StringBuilder body = new StringBuilder();
         int index = 1;
         for (KnowledgeModels.SearchHit hit : hits) {
             KnowledgeModels.Chunk chunk = hit.chunk();
@@ -565,16 +574,128 @@ public class AssistantChatService {
                     chunk.source()
             ));
             content.append(index++).append(". ").append(chunk.docTitle())
-                    .append(" · ").append(chunk.sectionTitle()).append("\n")
-                    .append(excerpt(chunk.content(), 260)).append("\n\n");
+                    .append(" · ").append(chunk.sectionTitle()).append("\n");
+            body.append(excerpt(chunk.content(), 600)).append("\n\n");
         }
         int matchedModule = hits.get(0).chunk().module() != null ? 1 : 0;
         List<KnowledgeModels.Route> routes = relevantRoutes(
                 allPermitted, question + " " + hits.get(0).chunk().sectionTitle() + " " + hits.get(0).chunk().module(),
                 module, matchedModule);
-        content.append("当前为离线检索模式，以上内容摘自内置帮助手册；若入口未显示，说明当前角色无该页面权限。");
-        return new OfflineReply(content.toString(), List.copyOf(references), toRouteViews(routes),
+        List<KnowledgeModels.Route> mentioned = mentionedRoutes(body.toString(), allPermitted);
+        List<KnowledgeModels.Route> linkedRoutes = mergeRoutes(routes, mentioned);
+        String linkedBody = linkPageNames(body.toString(), linkedRoutes);
+        String linkedContent = content.toString() + linkedBody
+                + "当前为离线检索模式，以上内容摘自内置帮助手册；若入口未显示，说明当前角色无该页面权限。";
+        return new OfflineReply(linkedContent, List.copyOf(references), toRouteViews(linkedRoutes),
                 null, guard, allPermitted, true);
+    }
+
+    private List<KnowledgeModels.Route> mergeRoutes(List<KnowledgeModels.Route> primary,
+                                                    List<KnowledgeModels.Route> secondary) {
+        Map<String, KnowledgeModels.Route> merged = new LinkedHashMap<>();
+        for (KnowledgeModels.Route route : primary) {
+            merged.putIfAbsent(route.path(), route);
+        }
+        for (KnowledgeModels.Route route : secondary) {
+            merged.putIfAbsent(route.path(), route);
+        }
+        return merged.values().stream().limit(6).toList();
+    }
+
+    private List<AssistantModels.RouteView> mergeRouteViews(List<AssistantModels.RouteView> primary,
+                                                            List<KnowledgeModels.Route> secondary) {
+        Map<String, AssistantModels.RouteView> merged = new LinkedHashMap<>();
+        for (AssistantModels.RouteView route : primary) {
+            merged.putIfAbsent(route.path(), route);
+        }
+        for (KnowledgeModels.Route route : secondary) {
+            merged.putIfAbsent(route.path(),
+                    new AssistantModels.RouteView(route.path(), route.title(), route.module()));
+        }
+        return merged.values().stream().limit(6).toList();
+    }
+
+    private List<KnowledgeModels.Route> mentionedRoutes(String content, List<KnowledgeModels.Route> permitted) {
+        if (content == null || content.isEmpty() || permitted == null || permitted.isEmpty()) {
+            return List.of();
+        }
+        List<KnowledgeModels.Route> matched = new ArrayList<>();
+        for (KnowledgeModels.Route route : permitted) {
+            if (route.title() != null && !route.title().isBlank() && content.contains(route.title())) {
+                matched.add(route);
+            }
+        }
+        return matched;
+    }
+
+    private String linkPageNames(String content, List<KnowledgeModels.Route> routes) {
+        if (content == null || content.isEmpty() || routes == null || routes.isEmpty()) {
+            return content;
+        }
+        List<KnowledgeModels.Route> sorted = new ArrayList<>();
+        for (KnowledgeModels.Route route : routes) {
+            if (route.title() != null && !route.title().isBlank()
+                    && route.path() != null && !route.path().isBlank()) {
+                sorted.add(route);
+            }
+        }
+        sorted.sort(Comparator.comparingInt((KnowledgeModels.Route route) -> route.title().length()).reversed());
+        if (sorted.isEmpty()) {
+            return content;
+        }
+        String result = content;
+        Map<String, String> placeholders = new LinkedHashMap<>();
+        for (int index = 0; index < sorted.size(); index += 1) {
+            KnowledgeModels.Route route = sorted.get(index);
+            String title = route.title();
+            String marker = "[" + title + "](" + route.path() + ")";
+            String placeholder = "\uE000LINK" + index + "\uE001";
+            if (result.contains(marker)) {
+                result = result.replace(marker, placeholder);
+                placeholders.put(placeholder, marker);
+                continue;
+            }
+            String quoted = "“" + title + "”";
+            if (result.contains(quoted)) {
+                result = result.replace(quoted, "“" + placeholder + "”");
+                placeholders.put(placeholder, marker);
+                continue;
+            }
+            Pattern pattern = Pattern.compile(
+                    "(?<![\\[“])"
+                            + Pattern.quote(title)
+                            + "(?![\\]”]\\()");
+            String replaced = pattern.matcher(result).replaceAll(Matcher.quoteReplacement(placeholder));
+            if (!replaced.equals(result)) {
+                result = replaced;
+                placeholders.put(placeholder, marker);
+            }
+        }
+        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
+            result = result.replace(entry.getKey(), entry.getValue());
+        }
+        return result;
+    }
+
+    private String sanitizeRouteLinks(String content, List<KnowledgeModels.Route> permitted) {
+        if (content == null || content.isEmpty()) {
+            return content;
+        }
+        Set<String> allowedPaths = new LinkedHashSet<>();
+        if (permitted != null) {
+            for (KnowledgeModels.Route route : permitted) {
+                allowedPaths.add(route.path());
+            }
+        }
+        Matcher matcher = Pattern.compile("\\[([^\\]]+)\\]\\((/[^)\\s]*)\\)").matcher(content);
+        StringBuffer buffer = new StringBuffer();
+        while (matcher.find()) {
+            String replacement = allowedPaths.contains(matcher.group(2))
+                    ? matcher.group(0) : matcher.group(1);
+            matcher.appendReplacement(buffer, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(buffer);
+        return buffer.toString();
     }
 
     private List<KnowledgeModels.Route> relevantRoutes(List<KnowledgeModels.Route> permitted, String question,
@@ -899,8 +1020,15 @@ public class AssistantChatService {
         if (content == null) {
             return "";
         }
-        String normalized = content.replaceAll("\\s+", " ").trim();
-        return normalized.length() <= maxLength ? normalized : normalized.substring(0, maxLength) + "…";
+        String normalized = content
+                .replaceAll("\\r\\n?", "\\n")
+                .replaceAll("[ \\t]+", " ")
+                .replaceAll("\\n{3,}", "\\n\\n")
+                .trim();
+        if (normalized.length() <= maxLength) {
+            return normalized;
+        }
+        return normalized.substring(0, maxLength).trim() + "…";
     }
 
     private String truncate(String value, int maxLength) {

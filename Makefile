@@ -72,7 +72,7 @@ demo-status:
 	@echo ""
 	@curl -fsS http://localhost:5173 >/dev/null && echo "frontend up on 5173" || echo "frontend down"
 
-verify-backend: check-env
+verify-backend: check-env build-knowledge
 	cd backend && JAVA_HOME="$(JAVA_HOME)" $(MVN) -q test
 
 verify-frontend: check-env

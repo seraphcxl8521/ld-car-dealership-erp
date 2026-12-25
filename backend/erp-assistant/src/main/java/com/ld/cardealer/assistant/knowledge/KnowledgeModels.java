@@ -17,8 +17,10 @@ public final class KnowledgeModels {
             int glossaryCount,
             int unsupportedCount,
             int guardCount,
-            List<String> files,
-            java.util.Map<String, String> sha256
+            String bundleFile,
+            int bundleBytes,
+            int payloadBytes,
+            String sha256
     ) {
     }
 
@@ -31,8 +33,7 @@ public final class KnowledgeModels {
             String module,
             String source,
             int priority,
-            String content,
-            List<String> keywords
+            String content
     ) {
         public String referenceId() {
             return docId + "#" + sectionId;
@@ -52,8 +53,7 @@ public final class KnowledgeModels {
             String id,
             String term,
             String english,
-            String description,
-            List<String> keywords
+            String description
     ) {
     }
 

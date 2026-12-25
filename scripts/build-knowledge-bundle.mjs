@@ -8,9 +8,10 @@
  *   3. frontend-admin/src/ (static routes + role mapping, no source bodies)
  *   4. backend guards / error messages (business-facing summaries)
  *
- * Output: backend/erp-assistant/src/main/resources/knowledge-bundle/
+ * Output: backend/erp-assistant/src/main/resources/knowledge-bundle/knowledge-bundle.json.gz
  */
 import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -149,6 +150,8 @@ const ENGLISH_REPLACEMENTS = [
   [/\bDeliverVehicle\b/g, '交车放行'],
   [/\bYYYY-MM\b/g, '年-月'],
   [/\bYYYY-MM-DD\b/g, '年-月-日'],
+  [/\bH\/A\/B\/C\b/g, '高、中高、中、低'],
+  [/\bA\/B\/C\b/g, '高、中、低'],
 ]
 
 function findDisallowedLatin(text) {
@@ -194,23 +197,28 @@ function sanitizeForBusiness(text, { keepCodeBlocks = false } = {}) {
   output = output.replace(/\|/g, ' ')
   output = output.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
   output = output.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+  output = output.replace(/`([^`]+)`/g, (_, inner) =>
+    /[\u4e00-\u9fa5]{2,}/.test(inner) ? inner : ' ')
+  output = output.replace(/([A-Za-z0-9])[（(]([^）)\n]{1,40})[）)]/g, (_, prefix, inner) => {
+    if (/[\u4e00-\u9fa5]{2,}/.test(inner)) return `${prefix}（${inner}）`
+    return prefix
+  })
   output = output.replace(/[（(][^）)\n]{0,60}[）)]/g, (group) => {
     if (/[\u4e00-\u9fa5]{2,}/.test(group) && !/`/.test(group)) return group
     return ''
   })
-  output = output.replace(/`([^`]+)`/g, (_, inner) =>
-    /[\u4e00-\u9fa5]{2,}/.test(inner) ? inner : ' ')
-  for (const pattern of TECHNICAL_TOKENS) {
-    output = output.replace(pattern, ' ')
-  }
   output = output.replace(/\b[a-z]+(?:[A-Z][a-z0-9]+)+\b/g, ' ')
   output = output.replace(/\berp-[a-z0-9-]+\b/gi, ' ')
   for (const [pattern, replacement] of ENGLISH_REPLACEMENTS) {
     output = output.replace(pattern, replacement)
   }
-  output = output.replace(/\b[A-Za-z][A-Za-z'-]*(?:[ \t]+[A-Za-z][A-Za-z'-]*){1,}\b/g, ' ')
   output = output.replace(/[A-Za-z][A-Za-z0-9'-]*/g, (token) =>
     ALLOWED_LATIN.has(token.toUpperCase()) ? token : ' ')
+  output = output.replace(/\bH\s*\/\s*A\s*\/\s*B\s*\/\s*C\b/g, '高、中高、中、低')
+  output = output.replace(/\bA\s*\/\s*B\s*\/\s*C\b/g, '高、中、低')
+  for (const pattern of TECHNICAL_TOKENS) {
+    output = output.replace(pattern, ' ')
+  }
   output = output.replace(/\b[A-Z][A-Z0-9_]{2,}\b/g, (token) =>
     ALLOWED_LATIN.has(token.toUpperCase()) ? token : ' ')
   output = output.replace(/`/g, '')
@@ -285,25 +293,6 @@ function splitByHeading(markdown, maxChars) {
   return chunks
 }
 
-function extractKeywords(title, body) {
-  const text = `${title} ${body}`
-  const words = new Set()
-  const tokens = text.match(/[\u4e00-\u9fa5]{2,8}|[a-zA-Z0-9]{2,32}/g) ?? []
-  for (const token of tokens) {
-    if (/^[a-zA-Z0-9]+$/.test(token)) {
-      words.add(token.toLowerCase())
-    } else if (token.length <= 8) {
-      for (let i = 0; i < token.length - 1; i += 1) {
-        words.add(token.slice(i, i + 2))
-      }
-    } else {
-      for (let i = 0; i < token.length - 1; i += 1) {
-        words.add(token.slice(i, i + 2))
-      }
-    }
-  }
-  return [...words].sort(stableCompare).slice(0, 80)
-}
 
 function moduleTagForFile(fileName) {
   const matched = HELP_MODULE_PREFIXES.find(([prefix]) => fileName.startsWith(prefix))
@@ -382,7 +371,6 @@ async function buildHelpChunks() {
         source: 'help',
         priority: 3,
         content: body,
-        keywords: extractKeywords(sectionTitle, body),
       })
     })
   }
@@ -423,7 +411,6 @@ async function buildSpecChunks() {
         source: 'spec',
         priority: 2,
         content: cleaned,
-        keywords: extractKeywords(sectionTitle, cleaned),
       })
     }
   }
@@ -567,7 +554,6 @@ async function buildGlossary() {
         term: termId,
         english,
         description,
-        keywords: extractKeywords(termId, description),
       })
     }
   }
@@ -1069,9 +1055,24 @@ async function main() {
   await rm(OUT_DIR, { recursive: true, force: true })
   await mkdir(OUT_DIR, { recursive: true })
 
-  const manifestBase = {
+  const payload = {
+    schemaVersion: 2,
     version: '1.0.0',
     generator: 'scripts/build-knowledge-bundle.mjs',
+    chunks,
+    routes,
+    glossary,
+    unsupported,
+    guards,
+  }
+  const payloadText = JSON.stringify(payload)
+  const compressed = gzipSync(Buffer.from(payloadText, 'utf8'), { level: 9, mtime: 0 })
+  const bundleFile = 'knowledge-bundle.json.gz'
+  await writeFile(path.join(OUT_DIR, bundleFile), compressed)
+  const manifest = {
+    version: '1.0.0',
+    generator: 'scripts/build-knowledge-bundle.mjs',
+    bundleFile,
     chunkCount: chunks.length,
     helpDocCount: help.docs.length,
     specDocCount: spec.docs.length,
@@ -1079,31 +1080,16 @@ async function main() {
     glossaryCount: glossary.length,
     unsupportedCount: unsupported.length,
     guardCount: guards.length,
-  }
-  const artifacts = {
-    'chunks.json': JSON.stringify(chunks, null, 2) + '\n',
-    'routes.json': JSON.stringify(routes, null, 2) + '\n',
-    'glossary.json': JSON.stringify(glossary, null, 2) + '\n',
-    'unsupported.json': JSON.stringify(unsupported, null, 2) + '\n',
-    'guards.json': JSON.stringify(guards, null, 2) + '\n',
-  }
-  for (const [name, content] of Object.entries(artifacts)) {
-    await writeFile(path.join(OUT_DIR, name), content, 'utf8')
-  }
-  const hashes = {}
-  for (const name of Object.keys(artifacts).sort(stableCompare)) {
-    hashes[name] = sha256(artifacts[name])
-  }
-  const manifest = {
-    ...manifestBase,
-    files: Object.keys(artifacts).sort(stableCompare),
-    sha256: hashes,
+    bundleBytes: compressed.length,
+    payloadBytes: Buffer.byteLength(payloadText, 'utf8'),
+    sha256: sha256(payloadText),
   }
   const manifestText = JSON.stringify(manifest, null, 2) + '\n'
   await writeFile(path.join(OUT_DIR, 'manifest.json'), manifestText, 'utf8')
 
   console.log(`KnowledgeBundle written to ${path.relative(ROOT, OUT_DIR)}`)
   console.log(`chunks=${chunks.length} helpDocs=${help.docs.length} routes=${routes.length} glossary=${glossary.length} unsupported=${unsupported.length} guards=${guards.length}`)
+  console.log(`bundleBytes=${compressed.length} payloadBytes=${manifest.payloadBytes}`)
   console.log(`manifest.sha256=${sha256(manifestText)}`)
 }
 

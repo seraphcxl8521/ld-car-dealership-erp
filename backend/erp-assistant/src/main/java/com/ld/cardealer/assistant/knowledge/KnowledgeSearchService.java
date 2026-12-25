@@ -174,8 +174,7 @@ public class KnowledgeSearchService {
                         rule.module(),
                         "guard",
                         3,
-                        rule.answer(),
-                        rule.triggers()
+                        rule.answer()
                 );
             }
         }

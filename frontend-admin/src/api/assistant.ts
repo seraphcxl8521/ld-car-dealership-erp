@@ -70,6 +70,7 @@ export interface AssistantStreamDone {
   model: string
   latencyMs: number
   mode: 'online' | 'offline'
+  content?: string
 }
 
 export interface AssistantStreamHandlers {

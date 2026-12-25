@@ -17,3 +17,4 @@ docs/*
 !docs/product-specs/*
 **/.env
 **/.env.*
+backend/erp-assistant/src/main/resources/knowledge-bundle

@@ -56,7 +56,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | `docs/help/*.md` | 面向 4S 店一线岗位的操作手册，**必须覆盖租户后台全部业务模块**：销售与交车、特批、整车采购/调拨/盘点、售后工单与配件、财务收付/对账/关账/发票/应付/退款、账号权限与门店切换、客户主档与目录限价、CRM 线索/关怀/预约/渠道 ROI、经营与财务分析、HR 组织/考勤/绩效、审批中心、操作审计与 VIN 追溯、平台运营（租户/套餐/技术支持授权）、帮助助手自身 | 保留步骤、角色前提与常见排查；正文以简体中文为主 | 最高（首选回答依据） |
 | `docs/product-specs/*.md` + `GLOSSARY.md` | 仅收录 `Approved` 产品规格的业务规则、统计口径、术语定义与各模块不支持边界；剔除 `Draft` 占位与“二期规划/尚未实现”内容 | 自动剥离内部表名、SQL、字段名与内部实现细节；正文以简体中文为主 | 次高（规则与不支持项兜底） |
-| `frontend-admin/src/` | 静态解析路由路径、页面标题、菜单分组与所需角色/权限码 | 生成结构化 `routes.json`，不携带任何源码正文 | 结构化事实索引 |
+| `frontend-admin/src/` | 静态解析路由路径、页面标题、菜单分组与所需角色/权限码 | 生成结构化路由索引，不携带任何源码正文 | 结构化事实索引 |
 | 后端守卫与错误码元数据 | 交车守卫、关账守卫、审批触发类型等关键业务阻断原因清单 | 转换为面向用户的业务原因与解决路径，不含类名/堆栈 | 排错事实索引 |
 
 #### 3.2.1 知识源完整性与发布更新约束（强制）
@@ -69,16 +69,23 @@ flowchart TD
 2. 构建脚本内置覆盖门禁，任一不满足即退出失败并阻断发布：
    - 必选帮助手册清单（当前 15 篇）缺一不可；
    - 每个业务模块至少有一篇帮助手册覆盖；
-   - 租户后台每条静态路由必须进入 `routes.json`，且不得混入平台端路由或出现重复路径；
+   - 租户后台每条静态路由必须进入知识包路由索引，且不得混入平台端路由或出现重复路径；
    - `Approved` 规格、术语表和拦截规则必须非空；
    - 每条租户路由必须显式声明可见角色，禁止用空角色表示“所有人可见”。
 3. 构建脚本内置语言门禁：知识库公开内容（章节标题、正文、术语解释、不支持项、拦截说明）默认使用简体中文；仅保留业务必需的缩写与专有名称（如 PDI、VIN、FIFO、CRM、ERP、SKU、SPU、4S、ROI、HR、CSV、OSS 等），其余英文一律替换或移除，校验不通过即构建失败。
-4. 每次发布后核对 `manifest.json` 的 `helpDocCount`、`specDocCount`、`routeCount`、`glossaryCount`、`unsupportedCount`、`guardCount` 与源码事实一致；连续两次构建的 `manifest.json` 哈希必须一致。
+4. 每次发布后核对 `manifest.json` 的 `helpDocCount`、`specDocCount`、`routeCount`、`glossaryCount`、`unsupportedCount`、`guardCount` 与源码事实一致；连续两次构建的 `manifest.json` 与压缩知识包哈希必须一致。
 
 - **打包与发布路径**：
-  1. 构建脚本将产物（`manifest.json`、分块 Markdown、`routes.json`、`glossary.json`、`unsupported.json`、`guards.json`）输出至 `backend/erp-assistant/src/main/resources/knowledge-bundle/`，随 `mvn package` 打包进 `app.jar`；
-  2. `deploy/docker/backend.Dockerfile` 同步演进为在构建阶段生成或复制已生成的知识包（通过 `Makefile` 统一 `build-knowledge` 目标，确保本地 `demo-up`、CI 测试与生产镜像行为一致）；
+  1. 构建脚本将知识内容合并为单个 gzip 压缩 JSON（`knowledge-bundle.json.gz`，包含切片、路由、术语、不支持项和拦截规则）并输出 `manifest.json` 到 `backend/erp-assistant/src/main/resources/knowledge-bundle/`；产物是构建生成物，加入 `.gitignore`，不提交 Git；
+  2. `deploy/docker/backend.Dockerfile` 在构建阶段生成并复制知识包（通过 `Makefile` 统一 `build-knowledge` 目标，确保本地 `demo-up`、`verify`、E2E 与生产镜像行为一致）；
   3. 预留可选外部目录覆盖配置 `erp.ai.knowledge-dir`（默认空，使用 classpath 内置包），支持后续热更新帮助文案而无需重建镜像。
+
+#### 3.2.2 知识存储与体积控制
+
+- 知识包只保留检索和回答需要的字段，不再存储 `keywords` 等运行时重新计算的数据；BM25 索引在应用启动时从正文和章节标题分词生成。
+- 知识内容使用单个 gzip 压缩 JSON 文件随应用打包，减少文件数量和体积；`manifest.json` 记录压缩前后大小、计数和未压缩 JSON 的 SHA-256，加载时校验。
+- 当前规模（15 篇手册、10 篇 Approved 规格、232 条切片）压缩后约 69 KB；后续若知识量增长到数万切片或需要多租户知识隔离，再评估 SQLite 或数据库存储，不提前引入额外基础设施。
+- 切片正文和助手回答均保留换行与步骤编号；回答提到当前用户有权限的页面名称时，渲染为可点击的站内链接，入口仅来自服务端授权路由。
 
 ### 3.3 零向量库轻量检索 + 受控 Tool-Calling
 
