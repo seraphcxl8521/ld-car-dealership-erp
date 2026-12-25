@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api/client'
-import type { SalesOrder, VehicleUnit } from '../api/types'
+import type { PageResult, SalesOrder, VehicleUnit } from '../api/types'
 import { useSessionStore } from '../stores/session'
 import StatusTag from '../components/StatusTag.vue'
 import { isSalesConsultantOnly } from '../utils/access'
@@ -20,7 +20,7 @@ onMounted(async () => {
   try {
     ;[vehicles.value, orders.value] = await Promise.all([
       api<VehicleUnit[]>('/api/vehicles'),
-      api<SalesOrder[]>('/api/sales-orders'),
+      api<PageResult<SalesOrder>>('/api/sales-orders?page=1&size=100').then((res) => res.items),
     ])
   } catch {
     vehicles.value = []

@@ -181,7 +181,9 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "expectedArrivalDate")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(purchases.isArray()).isTrue();
+        assertThat(purchases.get("items").isArray()).isTrue();
+        assertThat(purchases.get("page").asInt()).isEqualTo(1);
+        assertThat(purchases.get("size").asInt()).isEqualTo(20);
         mockMvc.perform(get("/api/purchases")
                         .header("Authorization", "Bearer " + keeper)
                         .param("timeField", "drop_table"))
@@ -191,7 +193,9 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "closedAt")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(workOrders.isArray()).isTrue();
+        assertThat(workOrders.get("items").isArray()).isTrue();
+        assertThat(workOrders.get("page").asInt()).isEqualTo(1);
+        assertThat(workOrders.get("size").asInt()).isEqualTo(20);
     }
 
     @Test
@@ -269,19 +273,22 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "createdAt")
                 .param("startDate", today)
                 .param("endDate", today));
-        assertThat(orders.isArray()).isTrue();
+        assertThat(orders.has("items")).isTrue();
+        assertThat(orders.get("items").isArray()).isTrue();
         JsonNode txns = body(get("/api/finance/payment-txns")
                 .header("Authorization", "Bearer " + cashier)
                 .param("timeField", "occurredAt")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(txns.isArray()).isTrue();
+        assertThat(txns.has("items")).isTrue();
+        assertThat(txns.get("items").isArray()).isTrue();
         JsonNode receivables = body(get("/api/finance/receivables")
                 .header("Authorization", "Bearer " + cashier)
                 .param("timeField", "dueDate")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(receivables.isArray()).isTrue();
+        assertThat(receivables.has("items")).isTrue();
+        assertThat(receivables.get("items").isArray()).isTrue();
         mockMvc.perform(get("/api/finance/payment-txns")
                         .header("Authorization", "Bearer " + cashier)
                         .param("timeField", "created_at"))
@@ -296,7 +303,9 @@ class DocumentTimeQueryIntegrationTest {
                 .header("Authorization", "Bearer " + sales)
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(deliveries.isArray()).isTrue();
+        assertThat(deliveries.get("items").isArray()).isTrue();
+        assertThat(deliveries.get("page").asInt()).isEqualTo(1);
+        assertThat(deliveries.get("size").asInt()).isEqualTo(20);
         mockMvc.perform(get("/api/sales-orders/delivery-records")
                         .header("Authorization", "Bearer " + sales)
                         .param("timeField", "delivered_at"))
@@ -306,7 +315,7 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "createdAt")
                 .param("startDate", today)
                 .param("endDate", today));
-        assertThat(created.isArray()).isTrue();
+        assertThat(created.get("items").isArray()).isTrue();
     }
 
     @Test
@@ -376,7 +385,8 @@ class DocumentTimeQueryIntegrationTest {
                 .param("timeField", "dueDate")
                 .param("startDate", "2026-01-01")
                 .param("endDate", "2027-12-31"));
-        assertThat(receivable.isArray()).isTrue();
+        assertThat(receivable.has("items")).isTrue();
+        assertThat(receivable.get("items").isArray()).isTrue();
     }
 
     private void insertSalesOrder(long id, String orderNo, LocalDateTime createdAt) {

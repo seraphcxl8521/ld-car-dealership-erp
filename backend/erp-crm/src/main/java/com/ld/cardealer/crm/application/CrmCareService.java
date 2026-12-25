@@ -3,7 +3,10 @@ package com.ld.cardealer.crm.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
 import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.crm.domain.CrmCareRule;
 import com.ld.cardealer.crm.domain.CrmCareTask;
 import com.ld.cardealer.crm.domain.CrmServiceAppointment;
@@ -15,6 +18,8 @@ import com.ld.cardealer.crm.infrastructure.CrmTouchLogMapper;
 import com.ld.cardealer.crm.infrastructure.CrmQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
+import com.ld.cardealer.infra.export.DocumentExportService;
+import com.ld.cardealer.infra.privacy.PiiCryptoService;
 import com.ld.cardealer.infra.port.CrmReferenceQuery;
 import com.ld.cardealer.infra.port.StoreStaffQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -22,8 +27,10 @@ import com.ld.cardealer.master.api.CustomerFacade;
 import com.ld.cardealer.master.api.CustomerVehicleFacade;
 import com.ld.cardealer.master.domain.Customer;
 import com.ld.cardealer.master.domain.CustomerVehicle;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -32,8 +39,11 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class CrmCareService {
@@ -81,6 +91,24 @@ public class CrmCareService {
     public record RescheduleRequest(LocalDateTime appointedAt) {
     }
 
+    public record TaskQuery(String status, Long storeId, Long assigneeUserId, String keyword,
+                            String timeField, String startDate, String endDate) {
+    }
+
+    public record AppointmentQuery(String status, String keyword,
+                                   String timeField, String startDate, String endDate) {
+    }
+
+    private record CustomerInfo(String customerName, String mobile) {
+    }
+
+    private record CareTaskExportRow(CrmCareTask task, String customerName, String mobile) {
+    }
+
+    private record AppointmentExportRow(CrmServiceAppointment appointment, String customerName,
+                                        String mobile) {
+    }
+
     private final CrmCareRuleMapper ruleMapper;
     private final CrmCareTaskMapper taskMapper;
     private final CrmTouchLogMapper touchLogMapper;
@@ -92,13 +120,17 @@ public class CrmCareService {
     private final CrmMessageProvider messageProvider;
     private final AuditService auditService;
     private final CrmQueryMapper queryMapper;
+    private final PiiCryptoService piiCryptoService;
+    private final DocumentExportService exportService;
 
     public CrmCareService(CrmCareRuleMapper ruleMapper, CrmCareTaskMapper taskMapper,
                           CrmTouchLogMapper touchLogMapper, CrmServiceAppointmentMapper appointmentMapper,
                           CustomerFacade customerFacade, CustomerVehicleFacade customerVehicleFacade,
                           StoreStaffQuery storeStaffQuery, CrmReferenceQuery crmReferenceQuery,
                           CrmMessageProvider messageProvider,
-                          AuditService auditService, CrmQueryMapper queryMapper) {
+                          AuditService auditService, CrmQueryMapper queryMapper,
+                          PiiCryptoService piiCryptoService,
+                          DocumentExportService exportService) {
         this.ruleMapper = ruleMapper;
         this.taskMapper = taskMapper;
         this.touchLogMapper = touchLogMapper;
@@ -110,6 +142,8 @@ public class CrmCareService {
         this.messageProvider = messageProvider;
         this.auditService = auditService;
         this.queryMapper = queryMapper;
+        this.piiCryptoService = piiCryptoService;
+        this.exportService = exportService;
     }
 
     // ---------- Rules ----------
@@ -243,32 +277,97 @@ public class CrmCareService {
 
     // ---------- Tasks ----------
 
-    public List<CrmCareTask> listTasks(String status, Long storeId, Long assigneeUserId) {
-        return listTasks(status, storeId, assigneeUserId, null, null, null);
+    private static final Set<String> TASK_STATUS_SET = Set.copyOf(TASK_STATUSES);
+    private static final Set<String> APPOINTMENT_STATUS_SET =
+            Set.of("CONFIRMED", "ARRIVED", "CANCELLED", "NO_SHOW");
+
+    public PageResult<CrmCareTask> listTasks(PageRequest pageRequest, TaskQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        long total = taskCount(current, filter);
+        List<CrmCareTask> items = total > 0 && pageRequest.offset() < total
+                ? taskPage(current, filter, pageRequest.size(), pageRequest.offset())
+                : List.of();
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size());
     }
 
-    public List<CrmCareTask> listTasks(String status, Long storeId, Long assigneeUserId,
-                                       String timeField, String startDate, String endDate) {
+    public ResponseEntity<StreamingResponseBody> exportTasks(TaskQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TASK_TIME_FIELDS, "dueDate");
-        LambdaQueryWrapper<CrmCareTask> query = new LambdaQueryWrapper<CrmCareTask>()
-                .eq(CrmCareTask::getTenantId, current.tenantId())
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("status", filter.status());
+        auditFilters.put("storeId", filter.storeId());
+        auditFilters.put("assigneeUserId", filter.assigneeUserId());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("CRM", "CRM_CARE_TASK", "crm_care_tasks", auditFilters,
+                List.of("任务编号", "关怀类型", "周期键", "VIN", "到期日", "负责人ID", "状态",
+                        "跟进结果", "客户姓名", "手机号", "完成时间", "创建时间"),
+                (CareTaskExportRow row) -> {
+                    CrmCareTask task = row.task();
+                    return List.of(
+                            task.getTaskNo(),
+                            task.getCareType(),
+                            task.getCycleKey(),
+                            task.getVin(),
+                            task.getDueDate() == null ? "" : task.getDueDate(),
+                            task.getAssigneeUserId() == null ? "" : task.getAssigneeUserId(),
+                            task.getStatus(),
+                            task.getFollowResult() == null ? "" : task.getFollowResult(),
+                            row.customerName() == null ? "" : row.customerName(),
+                            CsvExportWriter.maskMobile(row.mobile()) == null ? ""
+                                    : CsvExportWriter.maskMobile(row.mobile()),
+                            task.getCompletedAt() == null ? "" : task.getCompletedAt(),
+                            task.getCreatedAt() == null ? "" : task.getCreatedAt());
+                },
+                () -> taskCount(current, filter),
+                (page, size) -> {
+                    List<CrmCareTask> tasks = taskPage(current, filter, size, (long) (page - 1) * size);
+                    Map<Long, CustomerInfo> customers = customerInfoMap(current.tenantId(),
+                            tasks.stream().map(CrmCareTask::getCustomerId).toList());
+                    List<CareTaskExportRow> rows = new ArrayList<>();
+                    for (CrmCareTask task : tasks) {
+                        CustomerInfo info = customers.get(task.getCustomerId());
+                        rows.add(new CareTaskExportRow(task,
+                                info == null ? null : info.customerName(),
+                                info == null ? null : info.mobile()));
+                    }
+                    return rows;
+                });
+    }
+
+    private long taskCount(TenantContext.CurrentUser current, TaskQuery filter) {
+        Long count = taskMapper.selectCount(taskQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private List<CrmCareTask> taskPage(TenantContext.CurrentUser current, TaskQuery filter,
+                                       int size, long offset) {
+        return taskMapper.selectList(taskQuery(current, filter)
                 .orderByAsc(CrmCareTask::getDueDate)
-                .orderByDesc(CrmCareTask::getId);
+                .orderByDesc(CrmCareTask::getId)
+                .last("LIMIT " + size + " OFFSET " + offset));
+    }
+
+    private LambdaQueryWrapper<CrmCareTask> taskQuery(TenantContext.CurrentUser current, TaskQuery filter) {
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(),
+                        TASK_TIME_FIELDS, "dueDate");
+        LambdaQueryWrapper<CrmCareTask> query = new LambdaQueryWrapper<CrmCareTask>()
+                .eq(CrmCareTask::getTenantId, current.tenantId());
         if (current.hasRegionScope()) {
             List<Long> storeIds = current.permittedStoreIds();
             if (storeIds.isEmpty()) {
                 query.eq(CrmCareTask::getStoreId, -1L);
-            } else if (storeId != null) {
-                query.eq(CrmCareTask::getStoreId, storeIds.contains(storeId) ? storeId : -1L);
+            } else if (filter.storeId() != null) {
+                query.eq(CrmCareTask::getStoreId, storeIds.contains(filter.storeId()) ? filter.storeId() : -1L);
             } else {
                 query.in(CrmCareTask::getStoreId, storeIds);
             }
         } else if (!current.hasAllTenantScope()) {
             query.eq(CrmCareTask::getStoreId, current.currentStoreId());
-        } else if (storeId != null) {
-            query.eq(CrmCareTask::getStoreId, storeId);
+        } else if (filter.storeId() != null) {
+            query.eq(CrmCareTask::getStoreId, filter.storeId());
         }
         if (current.hasRole("SALES_CONSULTANT")
                 && !current.hasAnyRole("SALES_MANAGER", "STORE_GM", "GROUP_ADMIN", "SERVICE_ADVISOR")) {
@@ -280,12 +379,16 @@ public class CrmCareService {
             query.and(w -> w.eq(CrmCareTask::getAssigneeUserId, current.userId())
                     .or(x -> x.eq(CrmCareTask::getStatus, "PENDING")
                             .isNull(CrmCareTask::getAssigneeUserId)));
-        } else if (assigneeUserId != null) {
-            query.eq(CrmCareTask::getAssigneeUserId, assigneeUserId);
+        } else if (filter.assigneeUserId() != null) {
+            query.eq(CrmCareTask::getAssigneeUserId, filter.assigneeUserId());
         }
-        if (status != null && !status.isBlank()) {
-            query.eq(CrmCareTask::getStatus, status);
+        Set<String> statuses = PageRequest.parseStatuses(filter.status(), TASK_STATUS_SET);
+        if (statuses.size() == 1) {
+            query.eq(CrmCareTask::getStatus, statuses.iterator().next());
+        } else if (statuses.size() > 1) {
+            query.in(CrmCareTask::getStatus, statuses);
         }
+        applyTaskKeyword(current, query, filter.keyword());
         DocumentTimeQuery.Range range = resolved.range();
         if (range.hasBound()) {
             switch (resolved.timeField()) {
@@ -297,7 +400,41 @@ public class CrmCareService {
                         .le(CrmCareTask::getDueDate, range.dateEnd());
             }
         }
-        return taskMapper.selectList(query);
+        return query;
+    }
+
+    private void applyTaskKeyword(TenantContext.CurrentUser current,
+                                  LambdaQueryWrapper<CrmCareTask> query, String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return;
+        }
+        String k = keyword.trim();
+        String pattern = "%" + k + "%";
+        List<Long> customerIds = customerFacade.findIdsByKeyword(current.tenantId(), k);
+        List<Long> plateTaskIds = queryMapper.findCareTaskIdsByPlate(current.tenantId(), pattern);
+        query.and(w -> {
+            w.like(CrmCareTask::getTaskNo, k).or().like(CrmCareTask::getVin, k);
+            if (!customerIds.isEmpty()) {
+                w.or().in(CrmCareTask::getCustomerId, customerIds);
+            }
+            if (!plateTaskIds.isEmpty()) {
+                w.or().in(CrmCareTask::getId, plateTaskIds);
+            }
+        });
+    }
+
+    private Map<Long, CustomerInfo> customerInfoMap(long tenantId, List<Long> ids) {
+        List<Long> distinct = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, CustomerInfo> result = new HashMap<>();
+        for (Customer customer : customerFacade.findByIds(tenantId, distinct)) {
+            String mobile = customer.getMobile() == null ? null
+                    : piiCryptoService.decrypt(customer.getMobile());
+            result.put(customer.getId(), new CustomerInfo(customer.getCustomerName(), mobile));
+        }
+        return result;
     }
 
     public CrmCareTask taskDetail(long taskId) {
@@ -616,19 +753,81 @@ public class CrmCareService {
 
     // ---------- Appointments ----------
 
-    public List<CrmServiceAppointment> listAppointments(String status) {
-        return listAppointments(status, null, null, null);
+    public PageResult<CrmServiceAppointment> listAppointments(PageRequest pageRequest,
+                                                             AppointmentQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        long total = appointmentCount(current, filter);
+        List<CrmServiceAppointment> items = total > 0 && pageRequest.offset() < total
+                ? appointmentPage(current, filter, pageRequest.size(), pageRequest.offset())
+                : List.of();
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size());
     }
 
-    public List<CrmServiceAppointment> listAppointments(String status,
-                                                        String timeField, String startDate, String endDate) {
+    public ResponseEntity<StreamingResponseBody> exportAppointments(AppointmentQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, APPOINTMENT_TIME_FIELDS, "appointedAt");
-        LambdaQueryWrapper<CrmServiceAppointment> query = new LambdaQueryWrapper<CrmServiceAppointment>()
-                .eq(CrmServiceAppointment::getTenantId, current.tenantId())
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("status", filter.status());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("CRM", "CRM_APPOINTMENT", "crm_appointments", auditFilters,
+                List.of("预约单号", "客户姓名", "手机号", "VIN", "车牌", "预约时间", "服务类型",
+                        "状态", "服务顾问ID", "创建时间"),
+                (AppointmentExportRow row) -> {
+                    CrmServiceAppointment appointment = row.appointment();
+                    return List.of(
+                            appointment.getApptNo(),
+                            row.customerName() == null ? "" : row.customerName(),
+                            CsvExportWriter.maskMobile(row.mobile()) == null ? ""
+                                    : CsvExportWriter.maskMobile(row.mobile()),
+                            appointment.getVin(),
+                            appointment.getPlateNo() == null ? "" : appointment.getPlateNo(),
+                            appointment.getAppointedAt() == null ? "" : appointment.getAppointedAt(),
+                            appointment.getServiceType(),
+                            appointment.getStatus(),
+                            appointment.getServiceAdvisorId() == null ? ""
+                                    : appointment.getServiceAdvisorId(),
+                            appointment.getCreatedAt() == null ? "" : appointment.getCreatedAt());
+                },
+                () -> appointmentCount(current, filter),
+                (page, size) -> {
+                    List<CrmServiceAppointment> appointments =
+                            appointmentPage(current, filter, size, (long) (page - 1) * size);
+                    Map<Long, CustomerInfo> customers = customerInfoMap(current.tenantId(),
+                            appointments.stream().map(CrmServiceAppointment::getCustomerId).toList());
+                    List<AppointmentExportRow> rows = new ArrayList<>();
+                    for (CrmServiceAppointment appointment : appointments) {
+                        CustomerInfo info = customers.get(appointment.getCustomerId());
+                        rows.add(new AppointmentExportRow(appointment,
+                                info == null ? null : info.customerName(),
+                                info == null ? null : info.mobile()));
+                    }
+                    return rows;
+                });
+    }
+
+    private long appointmentCount(TenantContext.CurrentUser current, AppointmentQuery filter) {
+        Long count = appointmentMapper.selectCount(appointmentQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private List<CrmServiceAppointment> appointmentPage(TenantContext.CurrentUser current,
+                                                        AppointmentQuery filter,
+                                                        int size, long offset) {
+        return appointmentMapper.selectList(appointmentQuery(current, filter)
                 .orderByAsc(CrmServiceAppointment::getAppointedAt)
-                .orderByDesc(CrmServiceAppointment::getId);
+                .orderByDesc(CrmServiceAppointment::getId)
+                .last("LIMIT " + size + " OFFSET " + offset));
+    }
+
+    private LambdaQueryWrapper<CrmServiceAppointment> appointmentQuery(
+            TenantContext.CurrentUser current, AppointmentQuery filter) {
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(),
+                        APPOINTMENT_TIME_FIELDS, "appointedAt");
+        LambdaQueryWrapper<CrmServiceAppointment> query = new LambdaQueryWrapper<CrmServiceAppointment>()
+                .eq(CrmServiceAppointment::getTenantId, current.tenantId());
         if (current.hasRegionScope()) {
             List<Long> storeIds = current.permittedStoreIds();
             if (storeIds.isEmpty()) {
@@ -643,8 +842,23 @@ public class CrmCareService {
                 && !current.hasAnyRole("SALES_MANAGER", "STORE_GM", "GROUP_ADMIN", "SERVICE_ADVISOR")) {
             query.eq(CrmServiceAppointment::getServiceAdvisorId, current.userId());
         }
-        if (status != null && !status.isBlank()) {
-            query.eq(CrmServiceAppointment::getStatus, status);
+        Set<String> statuses = PageRequest.parseStatuses(filter.status(), APPOINTMENT_STATUS_SET);
+        if (statuses.size() == 1) {
+            query.eq(CrmServiceAppointment::getStatus, statuses.iterator().next());
+        } else if (statuses.size() > 1) {
+            query.in(CrmServiceAppointment::getStatus, statuses);
+        }
+        if (filter.keyword() != null && !filter.keyword().isBlank()) {
+            String k = filter.keyword().trim();
+            List<Long> customerIds = customerFacade.findIdsByKeyword(current.tenantId(), k);
+            query.and(w -> {
+                w.like(CrmServiceAppointment::getApptNo, k)
+                        .or().like(CrmServiceAppointment::getVin, k)
+                        .or().like(CrmServiceAppointment::getPlateNo, k);
+                if (!customerIds.isEmpty()) {
+                    w.or().in(CrmServiceAppointment::getCustomerId, customerIds);
+                }
+            });
         }
         DocumentTimeQuery.Range range = resolved.range();
         if (range.hasBound()) {
@@ -656,7 +870,7 @@ public class CrmCareService {
                         .lt(CrmServiceAppointment::getAppointedAt, range.endExclusive());
             }
         }
-        return appointmentMapper.selectList(query);
+        return query;
     }
 
     public CrmServiceAppointment appointmentDetail(long id) {

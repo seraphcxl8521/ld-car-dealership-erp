@@ -1,7 +1,9 @@
 package com.ld.cardealer.finance.api;
 
 import com.ld.cardealer.common.ApiResponse;
-import com.ld.cardealer.finance.api.VehicleMarginFacade;
+import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.application.AccountingPeriodService;
 import com.ld.cardealer.finance.application.InvoiceService;
 import com.ld.cardealer.finance.application.PaymentService;
@@ -9,9 +11,11 @@ import com.ld.cardealer.finance.application.PayableService;
 import com.ld.cardealer.finance.application.ReconciliationService;
 import com.ld.cardealer.finance.application.RefundService;
 import com.ld.cardealer.finance.application.VoucherExportService;
-import com.ld.cardealer.finance.domain.RefundOrder;
 import com.ld.cardealer.finance.domain.AccountingPeriod;
 import com.ld.cardealer.finance.domain.PaymentOrder;
+import com.ld.cardealer.finance.domain.PaymentTxn;
+import com.ld.cardealer.finance.domain.Receivable;
+import com.ld.cardealer.finance.domain.RefundOrder;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +26,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/finance")
@@ -65,19 +72,59 @@ public class PaymentController {
     }
 
     @GetMapping("/payment-orders")
-    public ApiResponse<List<PaymentOrder>> paymentOrders(
+    public ApiResponse<PageResult<PaymentOrder>> paymentOrders(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String payChannel,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(paymentService.listPaymentOrders(timeField, startDate, endDate));
+        return ApiResponse.ok(paymentService.pagePaymentOrders(PageRequest.of(page, size),
+                new PaymentService.PaymentOrderQuery(status, payChannel, keyword,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/payment-orders/export")
+    public ResponseEntity<StreamingResponseBody> exportPaymentOrders(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String payChannel,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return paymentService.exportPaymentOrders(new PaymentService.PaymentOrderQuery(status,
+                payChannel, keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/payment-txns")
-    public ApiResponse<List<com.ld.cardealer.finance.domain.PaymentTxn>> paymentTxns(
+    public ApiResponse<PageResult<PaymentTxn>> paymentTxns(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String payChannel,
+            @RequestParam(required = false) String accountingPeriod,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(paymentService.listPaymentTxns(timeField, startDate, endDate));
+        return ApiResponse.ok(paymentService.pagePaymentTxns(PageRequest.of(page, size),
+                new PaymentService.PaymentTxnQuery(direction, payChannel, accountingPeriod,
+                        keyword, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/payment-txns/export")
+    public ResponseEntity<StreamingResponseBody> exportPaymentTxns(
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String payChannel,
+            @RequestParam(required = false) String accountingPeriod,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return paymentService.exportPaymentTxns(new PaymentService.PaymentTxnQuery(direction,
+                payChannel, accountingPeriod, keyword, timeField, startDate, endDate));
     }
 
     @PostMapping("/transfers")
@@ -105,14 +152,30 @@ public class PaymentController {
     }
 
     @GetMapping("/accounting-periods")
-    public ApiResponse<java.util.List<AccountingPeriod>> accountingPeriods(
+    public ApiResponse<PageResult<AccountingPeriod>> accountingPeriods(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String periodMonth,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(accountingPeriodService.listPeriods(
-                status, timeField, startDate, endDate, periodMonth));
+        return ApiResponse.ok(accountingPeriodService.pagePeriods(PageRequest.of(page, size),
+                new AccountingPeriodService.PeriodQuery(status, periodMonth, keyword,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/accounting-periods/export")
+    public ResponseEntity<StreamingResponseBody> exportAccountingPeriods(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String periodMonth,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return accountingPeriodService.exportPeriods(new AccountingPeriodService.PeriodQuery(
+                status, periodMonth, keyword, timeField, startDate, endDate));
     }
 
     @PostMapping("/accounting-periods/{periodMonth}/reopen")
@@ -131,19 +194,61 @@ public class PaymentController {
     }
 
     @GetMapping("/payables")
-    public ApiResponse<List<java.util.Map<String, Object>>> payables(
+    public ApiResponse<PageResult<Map<String, Object>>> payables(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long supplierId,
+            @RequestParam(required = false) Boolean overdueOnly,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(payableService.list(timeField, startDate, endDate));
+        return ApiResponse.ok(payableService.page(PageRequest.of(page, size),
+                new PayableService.PayableQuery(status, supplierId, overdueOnly, keyword,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/payables/export")
+    public ResponseEntity<StreamingResponseBody> exportPayables(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long supplierId,
+            @RequestParam(required = false) Boolean overdueOnly,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return payableService.export(new PayableService.PayableQuery(status, supplierId,
+                overdueOnly, keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/receivables")
-    public ApiResponse<List<com.ld.cardealer.finance.domain.Receivable>> receivables(
+    public ApiResponse<PageResult<Receivable>> receivables(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) Boolean overdueOnly,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(receivableFacade.list(timeField, startDate, endDate));
+        return ApiResponse.ok(receivableFacade.page(PageRequest.of(page, size),
+                new ReceivableFacade.ReceivableQuery(status, bizType, overdueOnly, keyword,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/receivables/export")
+    public ResponseEntity<StreamingResponseBody> exportReceivables(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) Boolean overdueOnly,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return receivableFacade.export(new ReceivableFacade.ReceivableQuery(status, bizType,
+                overdueOnly, keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/payables/{id}")
@@ -158,14 +263,34 @@ public class PaymentController {
     }
 
     @GetMapping("/invoices")
-    public ApiResponse<List<java.util.Map<String, Object>>> invoices(
+    public ApiResponse<PageResult<Map<String, Object>>> invoices(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String direction,
             @RequestParam(required = false) String bizType,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String accountingPeriod,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(invoiceService.list(direction, bizType, status, timeField, startDate, endDate));
+        return ApiResponse.ok(invoiceService.page(PageRequest.of(page, size),
+                new InvoiceService.InvoiceQuery(direction, bizType, status, accountingPeriod,
+                        keyword, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/invoices/export")
+    public ResponseEntity<StreamingResponseBody> exportInvoices(
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String accountingPeriod,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return invoiceService.export(new InvoiceService.InvoiceQuery(direction, bizType, status,
+                accountingPeriod, keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/invoices/{id}")
@@ -216,11 +341,30 @@ public class PaymentController {
     }
 
     @GetMapping("/refunds")
-    public ApiResponse<java.util.List<RefundOrder>> refunds(
+    public ApiResponse<PageResult<RefundOrder>> refunds(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(refundService.list(timeField, startDate, endDate));
+        return ApiResponse.ok(refundService.page(PageRequest.of(page, size),
+                new RefundService.RefundQuery(status, bizType, keyword,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/refunds/export")
+    public ResponseEntity<StreamingResponseBody> exportRefunds(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return refundService.export(new RefundService.RefundQuery(status, bizType, keyword,
+                timeField, startDate, endDate));
     }
 
     @GetMapping("/refunds/{id}")
@@ -243,15 +387,30 @@ public class PaymentController {
     }
 
     @GetMapping("/reconciliation-batches")
-    public ApiResponse<java.util.List<ReconciliationService.BatchView>> reconciliationBatches(
+    public ApiResponse<PageResult<ReconciliationService.BatchView>> reconciliationBatches(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String billDate,
             @RequestParam(required = false) String month,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(reconciliationService.list(
-                billDate == null || billDate.isBlank() ? null : java.time.LocalDate.parse(billDate), month,
-                timeField, startDate, endDate));
+        return ApiResponse.ok(reconciliationService.page(PageRequest.of(page, size),
+                new ReconciliationService.ReconciliationQuery(status, parseBillDate(billDate), month,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/reconciliation-batches/export")
+    public ResponseEntity<StreamingResponseBody> exportReconciliationBatches(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String billDate,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return reconciliationService.export(new ReconciliationService.ReconciliationQuery(status,
+                parseBillDate(billDate), month, timeField, startDate, endDate));
     }
 
     @PostMapping("/reconciliation-batches")
@@ -286,5 +445,16 @@ public class PaymentController {
     }
 
     public record RefundReviewRequest(Boolean approve, String reason) {
+    }
+
+    private LocalDate parseBillDate(String billDate) {
+        if (billDate == null || billDate.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(billDate.trim());
+        } catch (Exception ex) {
+            throw BizException.badRequest("billDate must use YYYY-MM-DD");
+        }
     }
 }

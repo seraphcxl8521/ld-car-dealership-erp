@@ -43,6 +43,12 @@ public class AftWorkOrder {
     private LocalDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
+    @TableField(exist = false)
+    private String customerName;
+    @TableField(exist = false)
+    private Long partCostTotalCents;
+    @TableField(exist = false)
+    private String customerMobileMasked;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -108,4 +114,10 @@ public class AftWorkOrder {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public String getCustomerName() { return customerName; }
+    public void setCustomerName(String customerName) { this.customerName = customerName; }
+    public Long getPartCostTotalCents() { return partCostTotalCents; }
+    public void setPartCostTotalCents(Long partCostTotalCents) { this.partCostTotalCents = partCostTotalCents; }
+    public String getCustomerMobileMasked() { return customerMobileMasked; }
+    public void setCustomerMobileMasked(String customerMobileMasked) { this.customerMobileMasked = customerMobileMasked; }
 }

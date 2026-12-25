@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
 
 interface PlanItem {
@@ -78,6 +81,13 @@ interface ReviewView {
   plan?: Plan
 }
 
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
+
 const session = useSessionStore()
 const roles = computed(() => new Set(session.user?.roles ?? []))
 const canConfigPlan = computed(() => ['GROUP_ADMIN', 'HR_ADMIN'].some((role) => roles.value.has(role)))
@@ -90,14 +100,14 @@ const canScore = computed(() =>
 
 const plans = ref<Plan[]>([])
 const reviews = ref<ReviewView[]>([])
+const total = ref(0)
 const selectedReview = ref<ReviewView | null>(null)
 const loading = ref(false)
+const exporting = ref(false)
 const activeTab = ref('reviews')
-const reviewFilter = reactive({
-  periodKey: '',
-  status: '',
-  timeField: 'createdAt',
-  dateRange: [] as string[],
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaults: { periodKey: '', employeeId: '' },
+  defaultTimeField: 'createdAt',
 })
 
 const planDialog = ref(false)
@@ -136,32 +146,56 @@ const statusLabels: Record<string, string> = {
   PENDING_APPROVAL: '待定档审批',
   CONFIRMED: '已定档',
 }
+const statusOptions = Object.entries(statusLabels).map(([value, label]) => ({ value, label }))
+const timeFieldOptions = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '定档确认时间', value: 'confirmedAt' },
+]
 
 async function load() {
   loading.value = true
   try {
-    const params = new URLSearchParams()
-    if (reviewFilter.periodKey) params.set('periodKey', reviewFilter.periodKey)
-    if (reviewFilter.status) params.set('status', reviewFilter.status)
-    if (reviewFilter.timeField) params.set('timeField', reviewFilter.timeField)
-    if (reviewFilter.dateRange.length === 2) {
-      params.set('startDate', reviewFilter.dateRange[0])
-      params.set('endDate', reviewFilter.dateRange[1])
-    }
-    const [planList, reviewList] = await Promise.all([
+    const params = buildQueryParams().toString()
+    const [planList, reviewPage] = await Promise.all([
       api<Plan[]>('/api/hr/performance/plans'),
-      api<ReviewView[]>(`/api/hr/performance/reviews?${params.toString()}`),
+      api<PageResult<ReviewView>>(`/api/hr/performance/reviews?${params}`),
     ])
     plans.value = planList
-    reviews.value = reviewList
+    reviews.value = reviewPage.items
+    total.value = reviewPage.total
     if (selectedReview.value) {
-      const refreshed = reviewList.find((item) => String(item.review.id) === String(selectedReview.value?.review.id))
+      const refreshed = reviews.value.find((item) => String(item.review.id) === String(selectedReview.value?.review.id))
       selectedReview.value = refreshed ?? null
     }
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载绩效数据失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const params = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/hr/performance/reviews/export${params ? `?${params}` : ''}`,
+      'hr_performance_reviews.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -385,29 +419,31 @@ onMounted(load)
           <template #header>
             <div class="card-head">
               <span>绩效考核单</span>
-              <div class="head-actions">
-                <el-input v-model="reviewFilter.periodKey" size="small" placeholder="周期如 2026-12" style="width: 150px" />
-                <el-select v-model="reviewFilter.timeField" size="small" style="width: 130px">
-                  <el-option label="创建时间" value="createdAt" />
-                  <el-option label="定档确认时间" value="confirmedAt" />
-                </el-select>
-                <el-date-picker
-                  v-model="reviewFilter.dateRange"
-                  type="daterange"
-                  size="small"
-                  value-format="YYYY-MM-DD"
-                  range-separator="至"
-                  start-placeholder="开始日期"
-                  end-placeholder="结束日期"
-                  style="width: 240px"
-                />
-                <el-select v-model="reviewFilter.status" clearable size="small" placeholder="状态" style="width: 150px">
-                  <el-option v-for="(label, key) in statusLabels" :key="key" :label="label" :value="key" />
-                </el-select>
-                <el-button size="small" @click="load">查询</el-button>
-              </div>
             </div>
           </template>
+          <DocumentFilterBar
+            v-model:keyword="query.keyword"
+            v-model:status="query.status"
+            v-model:time-field="query.timeField"
+            v-model:date-range="query.dateRange"
+            keyword-placeholder="员工姓名"
+            :status-options="statusOptions"
+            :time-field-options="timeFieldOptions"
+            :show-export="true"
+            :exporting="exporting"
+            @search="handleSearch"
+            @reset="handleReset"
+            @export="exportCsv"
+          >
+            <template #extra>
+              <el-form-item>
+                <el-input v-model="query.periodKey" clearable placeholder="周期如 2026-12" style="width: 140px" />
+              </el-form-item>
+              <el-form-item>
+                <el-input v-model="query.employeeId" clearable placeholder="员工 ID" style="width: 110px" />
+              </el-form-item>
+            </template>
+          </DocumentFilterBar>
           <el-table v-loading="loading" :data="reviews" size="small" empty-text="暂无考核单" @row-click="selectReview">
             <el-table-column prop="review.reviewNo" label="考核单号" min-width="180" />
             <el-table-column label="员工" width="120">
@@ -478,6 +514,12 @@ onMounted(load)
               </template>
             </el-table-column>
           </el-table>
+          <DocumentPagination
+            v-model:page="query.page"
+            v-model:size="query.size"
+            :total="total"
+            @change="load"
+          />
         </el-card>
 
         <el-card v-if="selectedReview" class="section">

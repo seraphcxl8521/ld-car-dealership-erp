@@ -5,10 +5,14 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
 import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.security.LockKeys;
@@ -22,17 +26,24 @@ import com.ld.cardealer.vehicle.domain.VehicleUnit;
 import com.ld.cardealer.vehicle.infrastructure.TransferOrderItemMapper;
 import com.ld.cardealer.vehicle.infrastructure.TransferOrderMapper;
 import com.ld.cardealer.vehicle.infrastructure.VehicleMapper;
+import com.ld.cardealer.vehicle.infrastructure.VehicleDocumentQueryMapper;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 @Service
@@ -42,6 +53,12 @@ public class VehicleTransferService {
             "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
             "shippedAt", new DocumentTimeQuery.Field("shippedAt", "shipped_at", DocumentTimeQuery.Kind.DATETIME),
             "receivedAt", new DocumentTimeQuery.Field("receivedAt", "received_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> STATUSES = Set.of(
+            "DRAFT", "PENDING_APPROVAL", "APPROVED", "SHIPPED", "RECEIVED", "CANCELLED");
+    private static final Set<String> DIRECTIONS = Set.of("OUT", "IN");
+    private static final List<String> EXPORT_HEADERS = List.of(
+            "调拨单号", "调出店", "调入店", "调拨成本(元)", "状态",
+            "审批通过时间", "发车时间", "收车时间", "创建时间");
 
     public record CreateTransferRequest(long toStoreId, List<Long> vehicleUnitIds) {
     }
@@ -59,13 +76,17 @@ public class VehicleTransferService {
     private final AuditService auditService;
     private final DistributedLock distributedLock;
     private final VehicleFacade vehicleFacade;
+    private final VehicleDocumentQueryMapper documentQueryMapper;
+    private final DocumentExportService documentExportService;
 
     public VehicleTransferService(TransferOrderMapper transferOrderMapper,
                                   TransferOrderItemMapper transferItemMapper,
                                   VehicleMapper vehicleMapper, VehicleCatalogFacade vehicleCatalogFacade,
                                   ApprovalFacade approvalFacade, ReceivableFacade receivableFacade,
                                   PayableFacade payableFacade, AuditService auditService,
-                                  DistributedLock distributedLock, VehicleFacade vehicleFacade) {
+                                  DistributedLock distributedLock, VehicleFacade vehicleFacade,
+                                  VehicleDocumentQueryMapper documentQueryMapper,
+                                  DocumentExportService documentExportService) {
         this.transferOrderMapper = transferOrderMapper;
         this.transferItemMapper = transferItemMapper;
         this.vehicleMapper = vehicleMapper;
@@ -76,34 +97,107 @@ public class VehicleTransferService {
         this.auditService = auditService;
         this.distributedLock = distributedLock;
         this.vehicleFacade = vehicleFacade;
+        this.documentQueryMapper = documentQueryMapper;
+        this.documentExportService = documentExportService;
     }
 
-    public List<TransferOrder> list() {
-        return list(null, null, null);
-    }
-
-    public List<TransferOrder> list(String timeField, String startDate, String endDate) {
+    public PageResult<TransferOrder> list(VehicleDocumentQuery request) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
-        LambdaQueryWrapper<TransferOrder> wrapper = new LambdaQueryWrapper<TransferOrder>()
-                .eq(TransferOrder::getTenantId, current.tenantId())
-                .and(query -> query.eq(TransferOrder::getFromStoreId, current.currentStoreId())
-                        .or().eq(TransferOrder::getToStoreId, current.currentStoreId()));
-        DocumentTimeQuery.Range range = resolved.range();
-        if (range.hasBound()) {
-            switch (resolved.timeField()) {
-                case "shippedAt" -> wrapper.ge(TransferOrder::getShippedAt, range.startInclusive())
-                        .lt(TransferOrder::getShippedAt, range.endExclusive());
-                case "receivedAt" -> wrapper.ge(TransferOrder::getReceivedAt, range.startInclusive())
-                        .lt(TransferOrder::getReceivedAt, range.endExclusive());
-                default -> wrapper.ge(TransferOrder::getCreatedAt, range.startInclusive())
-                        .lt(TransferOrder::getCreatedAt, range.endExclusive());
-            }
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        String direction = normalizeDirection(request.direction());
+        VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        long total = Objects.requireNonNullElse(documentQueryMapper.countTransfers(
+                current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt")), 0L);
+        List<TransferOrder> items = documentQueryMapper.listTransfers(
+                current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
+                request.page().size(), request.page().offset());
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalCount", total);
+        if (current.canViewVehicleCost()) {
+            Long cost = documentQueryMapper.sumTransferCost(
+                    current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
+                    window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                    window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                    window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"));
+            summary.put("totalCostCents", String.valueOf(cost == null ? 0L : cost));
         }
-        return transferOrderMapper.selectList(wrapper
-                .orderByDesc(TransferOrder::getCreatedAt)
-                .orderByDesc(TransferOrder::getId));
+        return PageResult.of(items, total, request.page().page(), request.page().size(), summary);
+    }
+
+    public ResponseEntity<StreamingResponseBody> export(VehicleDocumentQuery request) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), STATUSES).stream().toList();
+        String direction = normalizeDirection(request.direction());
+        VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        String likeKeyword = request.likeKeyword();
+        boolean canViewCost = current.canViewVehicleCost();
+        List<String> headers = canViewCost ? EXPORT_HEADERS
+                : EXPORT_HEADERS.stream().filter(header -> !header.equals("调拨成本(元)")).toList();
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("status", request.status());
+        filters.put("direction", direction);
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return documentExportService.export(
+                "VEHICLE", "VEH_TRANSFER_ORDER", "veh_transfers", filters, headers,
+                order -> transferCsvRow(order, canViewCost),
+                () -> Objects.requireNonNullElse(documentQueryMapper.countTransfers(
+                        current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                        window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt")), 0L),
+                (page, size) -> documentQueryMapper.listTransfers(
+                        current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                        window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
+                        size, (long) (page - 1) * size));
+    }
+
+    private String normalizeDirection(String direction) {
+        if (direction == null || direction.isBlank()) {
+            return null;
+        }
+        String normalized = direction.trim().toUpperCase(Locale.ROOT);
+        if (!DIRECTIONS.contains(normalized)) {
+            throw BizException.badRequest("Unsupported direction: " + direction);
+        }
+        return normalized;
+    }
+
+    private List<?> transferCsvRow(TransferOrder order, boolean canViewCost) {
+        List<Object> cells = new ArrayList<>();
+        cells.add(nullToEmpty(order.getTransferNo()));
+        cells.add(order.getFromStoreId() == null ? "" : String.valueOf(order.getFromStoreId()));
+        cells.add(order.getToStoreId() == null ? "" : String.valueOf(order.getToStoreId()));
+        if (canViewCost) {
+            cells.add(CsvExportWriter.formatCents(order.getTotalCostCents()));
+        }
+        cells.add(nullToEmpty(order.getStatus()));
+        cells.add(formatDateTime(order.getApprovedAt()));
+        cells.add(formatDateTime(order.getShippedAt()));
+        cells.add(formatDateTime(order.getReceivedAt()));
+        cells.add(formatDateTime(order.getCreatedAt()));
+        return cells;
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static String formatDateTime(LocalDateTime value) {
+        return value == null ? "" : value.toString().replace('T', ' ');
     }
 
     public TransferView detail(long transferId) {

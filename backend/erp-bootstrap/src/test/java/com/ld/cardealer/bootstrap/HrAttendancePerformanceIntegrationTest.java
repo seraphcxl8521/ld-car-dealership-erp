@@ -409,9 +409,24 @@ class HrAttendancePerformanceIntegrationTest {
         }
         JsonNode reviews = body(get("/api/hr/performance/reviews")
                 .header("Authorization", "Bearer " + sales));
-        for (JsonNode review : reviews) {
+        for (JsonNode review : reviews.get("items")) {
             assertThat(review.get("review").get("employeeId").asLong()).isEqualTo(5101L);
         }
+        JsonNode filteredReviews = body(get("/api/hr/performance/reviews?keyword=张")
+                .header("Authorization", "Bearer " + sales));
+        assertThat(filteredReviews.get("total").asLong()).isLessThanOrEqualTo(reviews.get("total").asLong());
+        org.springframework.test.web.servlet.MvcResult reviewExport = mockMvc.perform(
+                        get("/api/hr/performance/reviews/export")
+                                .header("Authorization", "Bearer " + sales))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request()
+                        .asyncStarted())
+                .andReturn();
+        String reviewsCsv = new String(mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .asyncDispatch(reviewExport))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(reviewsCsv).startsWith("\uFEFF考核单号,员工姓名,周期类型");
         mockMvc.perform(get("/api/hr/attendance")
                         .header("Authorization", "Bearer " + sales)
                         .param("employeeId", "5102"))

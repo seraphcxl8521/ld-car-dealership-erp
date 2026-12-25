@@ -19,6 +19,7 @@
 | [010-persistence-and-sql-boundaries.md](010-persistence-and-sql-boundaries.md) | Accepted | 持久层写法与 SQL 边界：MyBatis-Plus 默认路径、`JdbcTemplate` 白名单、参数化与测试守卫 | 2026-12-22 |
 | [011-ai-help-assistant-and-knowledge-bundle.md](011-ai-help-assistant-and-knowledge-bundle.md) | Accepted | ERP 帮助助手（`erp-assistant`）L0 问答架构、构建期帮助知识包（`KnowledgeBundle`）与 OpenAI 兼容 API 接入 | 2026-12-24 |
 | [012-document-time-model-and-query-standards.md](012-document-time-model-and-query-standards.md) | Accepted | 单据时间模型、全库 `DATETIME(3)` 与 `Asia/Shanghai` 规范、缺失里程碑时间补齐矩阵与列表时间查询契约 | 2026-12-25 |
+| [013-document-query-pagination-and-csv-export.md](013-document-query-pagination-and-csv-export.md) | Accepted | 单据统一服务端分页、缺失台账补齐、前端通用查询栏布局与 10,000 条受控 CSV 流式导出规范 | 2026-12-25 |
 
 ## 状态约定
 

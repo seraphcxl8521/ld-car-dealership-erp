@@ -669,3 +669,11 @@ export interface AuditLogPage {
   page: number
   size: number
 }
+
+export interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+  summary?: Record<string, string | number | null | undefined>
+}

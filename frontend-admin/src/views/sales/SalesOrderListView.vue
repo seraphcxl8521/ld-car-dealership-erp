@@ -1,23 +1,72 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
-import type { CrmLeadView, Customer, SalesOrder, VehicleUnit } from '../../api/types'
+import { api, downloadCsv } from '../../api/client'
+import type { CrmLeadView, Customer, IamUser, PageResult, SalesOrder, VehicleUnit } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
+
+type ActiveTab = 'orders' | 'deliveries'
+
+interface DeliveryRecord {
+  id: string
+  orderId: string
+  vehicleUnitId: string
+  vin: string
+  customerVehicleId: string
+  deliveredBy: string
+  deliveredAt: string
+  deliveryApprovalId?: string | null
+  certificateHandedOver: boolean
+  accountingPeriod?: string | null
+  createdAt: string
+  orderNo?: string | null
+  customerId?: string | null
+  vehicleSalePriceCents?: string | null
+  paidAmountCents?: string | null
+  customerName?: string | null
+  customerMobile?: string | null
+}
 
 const router = useRouter()
 const route = useRoute()
 const session = useSessionStore()
+const activeTab = ref<ActiveTab>(route.query.tab === 'deliveries' ? 'deliveries' : 'orders')
+
 const orders = ref<SalesOrder[]>([])
+const orderTotal = ref(0)
+const orderSummary = ref<Record<string, unknown> | null>(null)
+const deliveries = ref<DeliveryRecord[]>([])
+const deliveryTotal = ref(0)
+const deliverySummary = ref<Record<string, unknown> | null>(null)
+
 const customers = ref<Customer[]>([])
 const vehicles = ref<VehicleUnit[]>([])
 const leads = ref<CrmLeadView[]>([])
+const users = ref<IamUser[]>([])
+const loading = ref(false)
+const exporting = ref(false)
 const saving = ref(false)
-const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
+const createVisible = ref(false)
+
+const orderQuery = useDocumentQuery({
+  defaultTimeField: 'createdAt',
+  defaults: { salesConsultantId: '', orderMode: '', paymentMethod: '' },
+})
+const deliveryQuery = useDocumentQuery({
+  defaultTimeField: 'deliveredAt',
+  defaults: { accountingPeriod: '' },
+})
+const orderFilter = orderQuery.query
+const deliveryFilter = deliveryQuery.query
+
 const form = reactive({
   customerId: '6001',
   leadId: '',
@@ -27,19 +76,140 @@ const form = reactive({
   financeApprovalFileId: '',
 })
 
-async function load() {
-  const params = new URLSearchParams()
-  if (filter.timeField) params.set('timeField', filter.timeField)
-  if (filter.dateRange.length === 2) {
-    params.set('startDate', filter.dateRange[0])
-    params.set('endDate', filter.dateRange[1])
+const orderStatusOptions = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: '待审批', value: 'PENDING_APPROVAL' },
+  { label: '已签约', value: 'SIGNED' },
+  { label: '已付定金', value: 'DEPOSIT_PAID' },
+  { label: '已结清', value: 'FULL_PAID' },
+  { label: '放车审批通过', value: 'DELIVERY_APPROVED' },
+  { label: '已交车', value: 'DELIVERED' },
+  { label: '退款中', value: 'REFUNDING' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+const orderTimeFields = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '签约时间', value: 'signedAt' },
+  { label: '交车时间', value: 'deliveredAt' },
+  { label: '约定交车日', value: 'expectedDeliveryDate' },
+]
+const deliveryTimeFields = [
+  { label: '交车时间', value: 'deliveredAt' },
+  { label: '创建时间', value: 'createdAt' },
+]
+const orderModeOptions = [
+  { label: '现车', value: 'SPOT' },
+  { label: '期货', value: 'PRE_ORDER' },
+]
+const paymentMethodOptions = [
+  { label: '全款', value: 'FULL' },
+  { label: '按揭', value: 'FINANCE' },
+]
+
+const orderSummaryItems = computed<DocumentSummaryItem[]>(() => {
+  if (!orderSummary.value) return []
+  return [
+    { label: '单数', value: orderSummary.value.totalCount as number | string | undefined },
+    {
+      label: '成交总额',
+      value: orderSummary.value.totalAmountCents as string | undefined,
+      isMoney: true,
+    },
+    {
+      label: '已收总额',
+      value: orderSummary.value.paidAmountCents as string | undefined,
+      isMoney: true,
+    },
+  ]
+})
+
+const deliverySummaryItems = computed<DocumentSummaryItem[]>(() => {
+  if (!deliverySummary.value) return []
+  return [
+    { label: '单数', value: deliverySummary.value.totalCount as number | string | undefined },
+  ]
+})
+
+const snapshots: Partial<Record<ActiveTab, Record<string, unknown>>> = {}
+
+function captureSnapshot(tab: ActiveTab): Record<string, unknown> {
+  const state = tab === 'orders' ? orderFilter : deliveryFilter
+  const snapshot: Record<string, unknown> = {
+    page: state.page,
+    size: state.size,
+    keyword: state.keyword,
+    status: state.status,
+    timeField: state.timeField,
+    dateRange: state.dateRange ? [...state.dateRange] : null,
   }
-  const query = params.toString()
-  ;[orders.value, customers.value, vehicles.value, leads.value] = await Promise.all([
-    api<SalesOrder[]>(`/api/sales-orders${query ? `?${query}` : ''}`),
-    api<Customer[]>('/api/master/customers'),
-    api<VehicleUnit[]>('/api/vehicles'),
-    api<CrmLeadView[]>('/api/crm/leads').catch(() => []),
+  if (tab === 'orders') {
+    snapshot.salesConsultantId = orderFilter.salesConsultantId
+    snapshot.orderMode = orderFilter.orderMode
+    snapshot.paymentMethod = orderFilter.paymentMethod
+  } else {
+    snapshot.accountingPeriod = deliveryFilter.accountingPeriod
+  }
+  return snapshot
+}
+
+function restoreSnapshot(tab: ActiveTab, snapshot: Record<string, unknown>) {
+  const state = (tab === 'orders' ? orderFilter : deliveryFilter) as unknown as Record<
+    string,
+    unknown
+  >
+  for (const [key, value] of Object.entries(snapshot)) {
+    state[key] = value
+  }
+}
+
+async function loadOrders() {
+  loading.value = true
+  try {
+    const queryString = orderQuery.buildQueryParams().toString()
+    const result = await api<PageResult<SalesOrder>>(
+      `/api/sales-orders${queryString ? `?${queryString}` : ''}`,
+    )
+    orders.value = result.items
+    orderTotal.value = result.total
+    orderSummary.value = result.summary ?? null
+  } catch (error) {
+    orders.value = []
+    orderTotal.value = 0
+    orderSummary.value = null
+    ElMessage.error(error instanceof Error ? error.message : '加载销售订单失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadDeliveries() {
+  loading.value = true
+  try {
+    const queryString = deliveryQuery.buildQueryParams().toString()
+    const result = await api<PageResult<DeliveryRecord>>(
+      `/api/sales-orders/delivery-records${queryString ? `?${queryString}` : ''}`,
+    )
+    deliveries.value = result.items
+    deliveryTotal.value = result.total
+    deliverySummary.value = result.summary ?? null
+  } catch (error) {
+    deliveries.value = []
+    deliveryTotal.value = 0
+    deliverySummary.value = null
+    ElMessage.error(error instanceof Error ? error.message : '加载交车记录失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadReference() {
+  ;[customers.value, vehicles.value, leads.value, users.value] = await Promise.all([
+    api<Customer[]>('/api/master/customers').catch(() => []),
+    api<VehicleUnit[]>('/api/vehicles').catch(() => []),
+    api<PageResult<CrmLeadView>>('/api/crm/leads?page=1&size=100')
+      .then((res) => res.items)
+      .catch(() => []),
+    api<IamUser[]>('/api/iam/users').catch(() => []),
   ])
   const available = vehicles.value.find((item) => item.status === 'IN_STOCK')
   if (available && !form.vehicleId) {
@@ -50,6 +220,64 @@ async function load() {
   }
   if (route.query.customerId) {
     form.customerId = String(route.query.customerId)
+  }
+}
+
+async function loadActive() {
+  if (activeTab.value === 'orders') {
+    await loadOrders()
+  } else {
+    await loadDeliveries()
+  }
+}
+
+async function handleOrderSearch() {
+  await orderQuery.search()
+  await loadOrders()
+}
+
+async function handleOrderReset() {
+  await orderQuery.reset()
+  await loadOrders()
+}
+
+async function handleDeliverySearch() {
+  await deliveryQuery.search()
+  await loadDeliveries()
+}
+
+async function handleDeliveryReset() {
+  await deliveryQuery.reset()
+  await loadDeliveries()
+}
+
+async function exportOrders() {
+  exporting.value = true
+  try {
+    const queryString = orderQuery.buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/sales-orders/export${queryString ? `?${queryString}` : ''}`,
+      'sales_orders.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function exportDeliveries() {
+  exporting.value = true
+  try {
+    const queryString = deliveryQuery.buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/sales-orders/delivery-records/export${queryString ? `?${queryString}` : ''}`,
+      'sales_deliveries.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -64,6 +292,7 @@ async function submit() {
       }),
     })
     ElMessage.success(`订单 ${order.orderNo} 已创建并锁车`)
+    createVisible.value = false
     await router.push(`/sales-orders/${order.id}`)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '建单失败')
@@ -72,10 +301,28 @@ async function submit() {
   }
 }
 
-onMounted(load)
+watch(activeTab, async (tab, oldTab) => {
+  if (!oldTab || oldTab === tab) return
+  snapshots[oldTab] = captureSnapshot(oldTab)
+  await router.replace({ path: route.path, query: { ...route.query, tab } })
+  await nextTick()
+  const snapshot = snapshots[tab]
+  const target = tab === 'orders' ? orderQuery : deliveryQuery
+  if (snapshot) {
+    restoreSnapshot(tab, snapshot)
+    await target.syncUrl()
+  }
+  await nextTick()
+  await loadActive()
+})
+
+onMounted(async () => {
+  await Promise.all([loadReference(), loadActive()])
+})
+
 watch(
   () => route.query.store,
-  () => load(),
+  () => loadActive(),
 )
 </script>
 
@@ -86,12 +333,169 @@ watch(
         <h2>销售订单</h2>
         <p>选择可售现车创建订单，服务端同时锁车并生成应收。</p>
       </div>
+      <el-button
+        v-if="!session.user?.roles.includes('STORE_FINANCE')"
+        type="primary"
+        @click="createVisible = true"
+      >
+        新建订单
+      </el-button>
     </div>
-    <el-card v-if="!session.user?.roles.includes('STORE_FINANCE')">
-      <template #header>新建现车订单</template>
-      <el-form :inline="true" :model="form" @submit.prevent="submit">
+
+    <el-tabs v-model="activeTab" class="doc-tabs">
+      <el-tab-pane label="销售订单" name="orders" />
+      <el-tab-pane label="交车记录" name="deliveries" />
+    </el-tabs>
+
+    <el-card v-if="activeTab === 'orders'">
+      <DocumentFilterBar
+        v-model:keyword="orderFilter.keyword"
+        v-model:status="orderFilter.status"
+        v-model:time-field="orderFilter.timeField"
+        v-model:date-range="orderFilter.dateRange"
+        keyword-placeholder="订单号/VIN/客户/手机号"
+        :status-options="orderStatusOptions"
+        :time-field-options="orderTimeFields"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleOrderSearch"
+        @reset="handleOrderReset"
+        @export="exportOrders"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-select
+              v-model="orderFilter.salesConsultantId"
+              placeholder="销售顾问"
+              clearable
+              filterable
+              style="width: 150px"
+            >
+              <el-option
+                v-for="user in users"
+                :key="user.id"
+                :label="user.real_name || user.username"
+                :value="user.id"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-select
+              v-model="orderFilter.orderMode"
+              placeholder="订单模式"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                v-for="option in orderModeOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-select
+              v-model="orderFilter.paymentMethod"
+              placeholder="付款方式"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                v-for="option in paymentMethodOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+        </template>
+      </DocumentFilterBar>
+      <DocumentSummaryBar :items="orderSummaryItems" />
+      <el-table v-loading="loading" :data="orders" size="small" empty-text="暂无销售订单">
+        <el-table-column prop="orderNo" label="订单号" min-width="190" />
+        <el-table-column prop="vin" label="VIN" min-width="140" />
+        <el-table-column label="成交价" width="140">
+          <template #default="{ row }"><MoneyText :cents="row.vehicleSalePriceCents" /></template>
+        </el-table-column>
+        <el-table-column label="已收" width="130">
+          <template #default="{ row }"><MoneyText :cents="row.paidAmountCents" /></template>
+        </el-table-column>
+        <el-table-column label="状态" width="130">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+        <el-table-column label="操作" width="100">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="router.push(`/sales-orders/${row.id}`)">
+              详情
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <DocumentPagination
+        v-model:page="orderFilter.page"
+        v-model:size="orderFilter.size"
+        :total="orderTotal"
+        @change="loadOrders"
+      />
+    </el-card>
+
+    <el-card v-else>
+      <DocumentFilterBar
+        v-model:keyword="deliveryFilter.keyword"
+        v-model:time-field="deliveryFilter.timeField"
+        v-model:date-range="deliveryFilter.dateRange"
+        keyword-placeholder="订单号/VIN/客户"
+        :time-field-options="deliveryTimeFields"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleDeliverySearch"
+        @reset="handleDeliveryReset"
+        @export="exportDeliveries"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-input
+              v-model="deliveryFilter.accountingPeriod"
+              placeholder="财务账期 YYYY-MM"
+              clearable
+              style="width: 160px"
+            />
+          </el-form-item>
+        </template>
+      </DocumentFilterBar>
+      <DocumentSummaryBar :items="deliverySummaryItems" />
+      <el-table v-loading="loading" :data="deliveries" size="small" empty-text="暂无交车记录">
+        <el-table-column prop="orderNo" label="订单号" min-width="180" />
+        <el-table-column prop="vin" label="VIN" min-width="150" />
+        <el-table-column prop="customerName" label="客户" min-width="110" />
+        <el-table-column prop="customerMobile" label="手机号" width="130" />
+        <el-table-column label="合格证" width="100">
+          <template #default="{ row }">{{ row.certificateHandedOver ? '已移交' : '未移交' }}</template>
+        </el-table-column>
+        <el-table-column prop="accountingPeriod" label="财务账期" width="110" />
+        <el-table-column prop="deliveredAt" label="交车时间" min-width="170" />
+        <el-table-column label="操作" width="100">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="router.push(`/sales-orders/${row.orderId}`)">
+              详情
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <DocumentPagination
+        v-model:page="deliveryFilter.page"
+        v-model:size="deliveryFilter.size"
+        :total="deliveryTotal"
+        @change="loadDeliveries"
+      />
+    </el-card>
+
+    <el-drawer v-model="createVisible" title="新建现车订单" size="520px">
+      <el-form label-position="top" :model="form" @submit.prevent="submit">
         <el-form-item label="客户">
-          <el-select v-model="form.customerId" style="width: 200px">
+          <el-select v-model="form.customerId" style="width: 100%">
             <el-option
               v-for="customer in customers"
               :key="customer.id"
@@ -101,7 +505,12 @@ watch(
           </el-select>
         </el-form-item>
         <el-form-item label="关联线索">
-          <el-select v-model="form.leadId" clearable placeholder="可选：门店活跃线索" style="width: 220px">
+          <el-select
+            v-model="form.leadId"
+            clearable
+            placeholder="可选：门店活跃线索"
+            style="width: 100%"
+          >
             <el-option
               v-for="item in leads.filter((row) => ['NEW', 'FOLLOWING', 'TEST_DRIVEN'].includes(row.lead.status))"
               :key="item.lead.id"
@@ -111,7 +520,7 @@ watch(
           </el-select>
         </el-form-item>
         <el-form-item label="现车">
-          <el-select v-model="form.vehicleId" style="width: 220px">
+          <el-select v-model="form.vehicleId" style="width: 100%">
             <el-option
               v-for="vehicle in vehicles.filter((item) => item.status === 'IN_STOCK')"
               :key="vehicle.id"
@@ -124,67 +533,19 @@ watch(
           <MoneyInput v-model="form.salePriceCents" :min="1" :step="10000" />
         </el-form-item>
         <el-form-item label="付款方式">
-          <el-select v-model="form.paymentMethod" style="width: 160px">
+          <el-select v-model="form.paymentMethod" style="width: 100%">
             <el-option label="全款" value="FULL" />
             <el-option label="按揭" value="FINANCE" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="form.paymentMethod === 'FINANCE'" label="批复函文件 ID">
-          <el-input v-model="form.financeApprovalFileId" placeholder="可选：文件 ID" style="width: 160px" />
+          <el-input v-model="form.financeApprovalFileId" placeholder="可选：文件 ID" />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" :loading="saving" @click="submit">
-            建单并锁车
-          </el-button>
+          <el-button type="primary" :loading="saving" @click="submit">建单并锁车</el-button>
         </el-form-item>
       </el-form>
-    </el-card>
-    <el-card class="list-card">
-      <template #header>
-        <div class="card-head">
-          <span>订单列表</span>
-          <div class="filter-row">
-            <el-select v-model="filter.timeField" style="width: 150px" @change="load">
-              <el-option label="创建时间" value="createdAt" />
-              <el-option label="签约时间" value="signedAt" />
-              <el-option label="交车时间" value="deliveredAt" />
-              <el-option label="约定交车日" value="expectedDeliveryDate" />
-            </el-select>
-            <el-date-picker
-              v-model="filter.dateRange"
-              type="daterange"
-              value-format="YYYY-MM-DD"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              style="width: 260px"
-              @change="load"
-            />
-            <el-button @click="load">筛选</el-button>
-          </div>
-        </div>
-      </template>
-      <el-table :data="orders" size="small">
-        <el-table-column prop="orderNo" label="订单号" min-width="190" />
-        <el-table-column prop="vin" label="VIN" min-width="140" />
-        <el-table-column label="成交价" width="140">
-          <template #default="{ row }"><MoneyText :cents="row.vehicleSalePriceCents" /></template>
-        </el-table-column>
-        <el-table-column label="已收" width="130">
-          <template #default="{ row }"><MoneyText :cents="row.paidAmountCents" /></template>
-        </el-table-column>
-        <el-table-column label="状态" width="130">
-          <template #default="{ row }"><StatusTag :status="row.status" /></template>
-        </el-table-column>
-        <el-table-column label="操作" width="100">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/sales-orders/${row.id}`)">
-              详情
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+    </el-drawer>
   </div>
 </template>
 
@@ -208,9 +569,4 @@ h2,
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
-.list-card {
-  margin-top: var(--space-4);
-}
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

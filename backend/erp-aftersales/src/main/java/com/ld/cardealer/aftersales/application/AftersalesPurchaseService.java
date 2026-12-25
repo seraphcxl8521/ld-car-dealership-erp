@@ -9,21 +9,29 @@ import com.ld.cardealer.aftersales.domain.AftPartStockTxn;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockBatchMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
+import com.ld.cardealer.aftersales.infrastructure.AftersalesDocumentQueryMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.CsvExportWriter;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.domain.Payable;
 import com.ld.cardealer.finance.application.FinancePeriodGuard;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.port.PartCatalogQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.api.SupplierFacade;
+import com.ld.cardealer.master.domain.Supplier;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,6 +42,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class AftersalesPurchaseService {
@@ -50,6 +60,12 @@ public class AftersalesPurchaseService {
     public static final java.util.Map<String, DocumentTimeQuery.Field> RETURN_TIME_FIELDS = java.util.Map.of(
             "returnedAt", new DocumentTimeQuery.Field("returnedAt", "returned_at", DocumentTimeQuery.Kind.DATETIME),
             "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> PURCHASE_STATUSES = Set.of(
+            "DRAFT", "PENDING_APPROVAL", "APPROVED", "PARTIAL_RECEIVED", "COMPLETED", "CANCELLED");
+    private static final List<String> EXPORT_HEADERS = List.of(
+            "采购单号", "采购模式", "供应商", "发起门店", "目标门店", "状态", "含税金额(元)",
+            "运费(元)", "不含税成本(元)", "应付归属", "订购数量", "已收数量", "预计到货日",
+            "创建时间", "审批通过时间", "完成时间");
 
     public record CreateLine(long partSkuId, int qty, BigDecimal taxRate,
                              long taxIncludedPriceCents, long taxExcludedPriceCents) {
@@ -83,6 +99,8 @@ public class AftersalesPurchaseService {
     }
 
     private final AftersalesQueryMapper queryMapper;
+    private final AftersalesDocumentQueryMapper documentQueryMapper;
+    private final DocumentExportService documentExportService;
     private final PartCatalogQuery partCatalogQuery;
     private final AftPartStockMapper stockMapper;
     private final AftPartStockBatchMapper batchMapper;
@@ -94,6 +112,8 @@ public class AftersalesPurchaseService {
     private final AuditService auditService;
 
     public AftersalesPurchaseService(AftersalesQueryMapper queryMapper,
+                                     AftersalesDocumentQueryMapper documentQueryMapper,
+                                     DocumentExportService documentExportService,
                                      PartCatalogQuery partCatalogQuery,
                                      AftPartStockMapper stockMapper,
                                      AftPartStockBatchMapper batchMapper,
@@ -102,6 +122,8 @@ public class AftersalesPurchaseService {
                                      FinancePeriodGuard financePeriodGuard,
                                      AuditService auditService) {
         this.queryMapper = queryMapper;
+        this.documentQueryMapper = documentQueryMapper;
+        this.documentExportService = documentExportService;
         this.partCatalogQuery = partCatalogQuery;
         this.stockMapper = stockMapper;
         this.batchMapper = batchMapper;
@@ -113,22 +135,175 @@ public class AftersalesPurchaseService {
         this.auditService = auditService;
     }
 
-    public List<Map<String, Object>> list() {
-        return list(null, null, null);
+    public PageResult<Map<String, Object>> list(AftersalesDocumentQuery request, Long supplierId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), PURCHASE_STATUSES).stream().toList();
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        List<Long> supplierIds = matchingSupplierIds(request.keyword());
+        String likeKeyword = request.likeKeyword();
+        long total = Objects.requireNonNullElse(documentQueryMapper.countPurchaseOrders(
+                current.tenantId(), current.currentStoreId(), statuses, supplierId, likeKeyword,
+                supplierIds.isEmpty() ? null : supplierIds,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L);
+        List<Map<String, Object>> rows = documentQueryMapper.listPurchaseOrders(
+                current.tenantId(), current.currentStoreId(), statuses, supplierId, likeKeyword,
+                supplierIds.isEmpty() ? null : supplierIds,
+                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
+                request.page().size(), request.page().offset());
+        enrichSupplierNames(current.tenantId(), rows);
+        Map<String, Object> summary = purchaseSummary(current, total, statuses, supplierId,
+                likeKeyword, supplierIds, window);
+        return PageResult.of(rows, total, request.page().page(), request.page().size(), summary);
     }
 
-    public List<Map<String, Object>> list(String timeField, String startDate, String endDate) {
+    public ResponseEntity<StreamingResponseBody> export(AftersalesDocumentQuery request, Long supplierId) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
-        List<Map<String, Object>> rows = queryMapper.listPurchaseOrders(
-                current.tenantId(), current.currentStoreId());
-        if (resolved.range().hasBound()) {
-            DocumentTimeQuery.Range range = resolved.range();
-            rows = rows.stream().filter(row -> matchesTimeRange(row, resolved, range)).toList();
+        List<String> statuses = PageRequest.parseStatuses(request.status(), PURCHASE_STATUSES).stream().toList();
+        AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
+                request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
+        List<Long> supplierIds = matchingSupplierIds(request.keyword());
+        String likeKeyword = request.likeKeyword();
+        List<Long> effectiveSupplierIds = supplierIds.isEmpty() ? null : supplierIds;
+        boolean canViewCost = current.canViewPartCost();
+        List<String> headers = canViewCost ? EXPORT_HEADERS
+                : EXPORT_HEADERS.stream().filter(header -> !header.equals("不含税成本(元)")).toList();
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("status", request.status());
+        filters.put("supplierId", supplierId);
+        filters.put("keyword", request.keyword());
+        filters.put("timeField", request.timeField());
+        filters.put("startDate", request.startDate());
+        filters.put("endDate", request.endDate());
+        return documentExportService.export(
+                "AFTERSALES", "AFT_PART_PURCHASE_ORDER", "aft_purchase_orders", filters, headers,
+                row -> purchaseCsvRow(row, canViewCost),
+                () -> Objects.requireNonNullElse(documentQueryMapper.countPurchaseOrders(
+                        current.tenantId(), current.currentStoreId(), statuses, supplierId,
+                        likeKeyword, effectiveSupplierIds,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                        window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L),
+                (page, size) -> {
+                    List<Map<String, Object>> batch = documentQueryMapper.listPurchaseOrders(
+                            current.tenantId(), current.currentStoreId(), statuses, supplierId,
+                            likeKeyword, effectiveSupplierIds,
+                            window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                            window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                            window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                            window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
+                            size, (long) (page - 1) * size);
+                    enrichSupplierNames(current.tenantId(), batch);
+                    if (canViewCost) {
+                        enrichPurchaseCosts(current.tenantId(), batch);
+                    }
+                    return batch;
+                });
+    }
+
+    private Map<String, Object> purchaseSummary(TenantContext.CurrentUser current, long total,
+                                                List<String> statuses, Long supplierId,
+                                                String likeKeyword, List<Long> supplierIds,
+                                                AftersalesDocumentQuery.TimeWindow window) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalCount", total);
+        if (current.canViewPartCost()) {
+            Long amount = documentQueryMapper.sumPurchaseAmount(
+                    current.tenantId(), current.currentStoreId(), statuses, supplierId,
+                    likeKeyword, supplierIds.isEmpty() ? null : supplierIds,
+                    window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                    window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                    window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                    window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"));
+            summary.put("totalAmountCents", String.valueOf(amount == null ? 0L : amount));
         }
-        enrichSupplierNames(current.tenantId(), rows);
-        return rows;
+        return summary;
+    }
+
+    private List<?> purchaseCsvRow(Map<String, Object> row, boolean canViewCost) {
+        List<Object> cells = new ArrayList<>();
+        cells.add(nullToEmpty(row.get("po_no")));
+        cells.add(nullToEmpty(row.get("purchase_scope")));
+        cells.add(nullToEmpty(row.get("supplier_name")));
+        cells.add(nullToEmpty(row.get("store_id")));
+        cells.add(nullToEmpty(row.get("target_store_id")));
+        cells.add(nullToEmpty(row.get("status")));
+        cells.add(CsvExportWriter.formatCents(toLongOrNull(row.get("tax_included_total_cents"))));
+        cells.add(CsvExportWriter.formatCents(toLongOrNull(row.get("freight_cents"))));
+        if (canViewCost) {
+            cells.add(CsvExportWriter.formatCents(toLongOrNull(row.get("cost_total_cents"))));
+        }
+        cells.add(nullToEmpty(row.get("settlement_owner")));
+        cells.add(nullToEmpty(row.get("ordered_qty")));
+        cells.add(nullToEmpty(row.get("received_qty")));
+        cells.add(nullToEmpty(row.get("expected_arrival_date")));
+        cells.add(nullToEmpty(row.get("created_at")));
+        cells.add(nullToEmpty(row.get("approved_at")));
+        cells.add(nullToEmpty(row.get("completed_at")));
+        return cells;
+    }
+
+    private void enrichPurchaseCosts(long tenantId, List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        List<Long> poIds = rows.stream().map(row -> toLongOrNull(row.get("id")))
+                .filter(Objects::nonNull).distinct().toList();
+        if (poIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Long> costs = new LinkedHashMap<>();
+        for (Map<String, Object> row : documentQueryMapper.sumPurchaseCosts(tenantId, poIds)) {
+            costs.put(toLong(row.get("po_id")), toLong(row.get("cost_total_cents")));
+        }
+        for (Map<String, Object> row : rows) {
+            Long id = toLongOrNull(row.get("id"));
+            if (id != null) {
+                row.put("cost_total_cents", costs.getOrDefault(id, 0L));
+            }
+        }
+    }
+
+    private List<Long> matchingSupplierIds(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return List.of();
+        }
+        String trimmed = keyword.trim();
+        return supplierFacade.list(null).stream()
+                .filter(supplier -> containsIgnoreCase(supplier.getSupplierName(), trimmed)
+                        || containsIgnoreCase(supplier.getSupplierCode(), trimmed))
+                .map(Supplier::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    private static boolean containsIgnoreCase(String value, String keyword) {
+        return value != null && value.toLowerCase(java.util.Locale.ROOT)
+                .contains(keyword.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private static String nullToEmpty(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static Long toLongOrNull(Object value) {
+        if (value == null) {
+            return null;
+        }
+        return value instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(value));
+    }
+
+    private static long toLong(Object value) {
+        Long parsed = toLongOrNull(value);
+        return parsed == null ? 0L : parsed;
     }
 
     private boolean matchesTimeRange(Map<String, Object> row, DocumentTimeQuery.Resolved resolved,

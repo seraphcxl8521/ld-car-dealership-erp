@@ -1,10 +1,13 @@
 package com.ld.cardealer.vehicle.api;
 
 import com.ld.cardealer.common.ApiResponse;
+import com.ld.cardealer.common.PageResult;
+import com.ld.cardealer.vehicle.application.VehicleDocumentQuery;
 import com.ld.cardealer.vehicle.application.VehicleStocktakeService;
 import com.ld.cardealer.vehicle.application.VehicleTransferService;
 import com.ld.cardealer.vehicle.domain.StocktakeOrder;
 import com.ld.cardealer.vehicle.domain.TransferOrder;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -12,8 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 @RestController
 @RequestMapping("/api/vehicle-operations")
@@ -29,11 +31,29 @@ public class VehicleTransferController {
     }
 
     @GetMapping("/transfers")
-    public ApiResponse<List<TransferOrder>> transfers(
+    public ApiResponse<PageResult<TransferOrder>> transfers(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(transferService.list(timeField, startDate, endDate));
+        return ApiResponse.ok(transferService.list(VehicleDocumentQuery.of(
+                page, size, status, keyword, direction, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/transfers/export")
+    public ResponseEntity<StreamingResponseBody> exportTransfers(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return transferService.export(VehicleDocumentQuery.of(
+                null, null, status, keyword, direction, timeField, startDate, endDate));
     }
 
     @PostMapping("/transfers")
@@ -69,11 +89,27 @@ public class VehicleTransferController {
     }
 
     @GetMapping("/stocktakes")
-    public ApiResponse<List<StocktakeOrder>> stocktakes(
+    public ApiResponse<PageResult<StocktakeOrder>> stocktakes(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(stocktakeService.list(timeField, startDate, endDate));
+        return ApiResponse.ok(stocktakeService.list(VehicleDocumentQuery.of(
+                page, size, status, keyword, null, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/stocktakes/export")
+    public ResponseEntity<StreamingResponseBody> exportStocktakes(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return stocktakeService.export(VehicleDocumentQuery.of(
+                null, null, status, keyword, null, timeField, startDate, endDate));
     }
 
     @PostMapping("/stocktakes")

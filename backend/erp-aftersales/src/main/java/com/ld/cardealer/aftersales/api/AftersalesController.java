@@ -1,6 +1,7 @@
 package com.ld.cardealer.aftersales.api;
 
 import com.ld.cardealer.aftersales.application.AftersalesInventoryService;
+import com.ld.cardealer.aftersales.application.AftersalesDocumentQuery;
 import com.ld.cardealer.aftersales.application.AftersalesPurchaseService;
 import com.ld.cardealer.aftersales.application.AftersalesReversalService;
 import com.ld.cardealer.aftersales.application.AftersalesService;
@@ -9,8 +10,10 @@ import com.ld.cardealer.aftersales.application.AftersalesTransferService;
 import com.ld.cardealer.aftersales.domain.AftReception;
 import com.ld.cardealer.aftersales.domain.AftWorkOrder;
 import com.ld.cardealer.common.ApiResponse;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.infra.integration.ContractFacade;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.List;
 import java.util.Map;
@@ -62,11 +66,27 @@ public class AftersalesController {
     }
 
     @GetMapping("/receptions")
-    public ApiResponse<List<AftReception>> listReceptions(
+    public ApiResponse<PageResult<AftReception>> listReceptions(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(aftersalesService.listReceptions(timeField, startDate, endDate));
+        return ApiResponse.ok(aftersalesService.listReceptions(AftersalesDocumentQuery.of(
+                page, size, status, keyword, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/receptions/export")
+    public ResponseEntity<StreamingResponseBody> exportReceptions(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return aftersalesService.exportReceptions(AftersalesDocumentQuery.of(
+                null, null, status, keyword, timeField, startDate, endDate));
     }
 
     @PostMapping("/work-orders")
@@ -76,11 +96,33 @@ public class AftersalesController {
     }
 
     @GetMapping("/work-orders")
-    public ApiResponse<List<AftWorkOrder>> listWorkOrders(
+    public ApiResponse<PageResult<AftWorkOrder>> listWorkOrders(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long serviceAdvisorId,
+            @RequestParam(required = false) String orderType,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(aftersalesService.listWorkOrders(timeField, startDate, endDate));
+        return ApiResponse.ok(aftersalesService.listWorkOrders(AftersalesDocumentQuery.of(
+                page, size, status, keyword, timeField, startDate, endDate),
+                serviceAdvisorId, orderType));
+    }
+
+    @GetMapping("/work-orders/export")
+    public ResponseEntity<StreamingResponseBody> exportWorkOrders(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long serviceAdvisorId,
+            @RequestParam(required = false) String orderType,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return aftersalesService.exportWorkOrders(AftersalesDocumentQuery.of(
+                null, null, status, keyword, timeField, startDate, endDate),
+                serviceAdvisorId, orderType);
     }
 
     @GetMapping("/work-orders/{woId}")
@@ -228,11 +270,29 @@ public class AftersalesController {
     }
 
     @GetMapping("/transfers")
-    public ApiResponse<List<Map<String, Object>>> transfers(
+    public ApiResponse<PageResult<Map<String, Object>>> transfers(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(transferService.list(timeField, startDate, endDate));
+        return ApiResponse.ok(transferService.list(AftersalesDocumentQuery.of(
+                page, size, status, keyword, timeField, startDate, endDate), direction));
+    }
+
+    @GetMapping("/transfers/export")
+    public ResponseEntity<StreamingResponseBody> exportTransfers(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return transferService.export(AftersalesDocumentQuery.of(
+                null, null, status, keyword, timeField, startDate, endDate), direction);
     }
 
     @PostMapping("/transfers")
@@ -273,11 +333,27 @@ public class AftersalesController {
     }
 
     @GetMapping("/stocktakes")
-    public ApiResponse<List<Map<String, Object>>> stocktakes(
+    public ApiResponse<PageResult<Map<String, Object>>> stocktakes(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(stocktakeService.list(timeField, startDate, endDate));
+        return ApiResponse.ok(stocktakeService.list(AftersalesDocumentQuery.of(
+                page, size, status, keyword, timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/stocktakes/export")
+    public ResponseEntity<StreamingResponseBody> exportStocktakes(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return stocktakeService.export(AftersalesDocumentQuery.of(
+                null, null, status, keyword, timeField, startDate, endDate));
     }
 
     @PostMapping("/stocktakes")
@@ -330,11 +406,29 @@ public class AftersalesController {
     }
 
     @GetMapping("/purchase-orders")
-    public ApiResponse<List<Map<String, Object>>> purchaseOrders(
+    public ApiResponse<PageResult<Map<String, Object>>> purchaseOrders(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long supplierId,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(purchaseService.list(timeField, startDate, endDate));
+        return ApiResponse.ok(purchaseService.list(AftersalesDocumentQuery.of(
+                page, size, status, keyword, timeField, startDate, endDate), supplierId));
+    }
+
+    @GetMapping("/purchase-orders/export")
+    public ResponseEntity<StreamingResponseBody> exportPurchaseOrders(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long supplierId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return purchaseService.export(AftersalesDocumentQuery.of(
+                null, null, status, keyword, timeField, startDate, endDate), supplierId);
     }
 
     @PostMapping("/purchase-orders")

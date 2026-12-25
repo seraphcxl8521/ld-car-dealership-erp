@@ -1,15 +1,64 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import type { AftTransferOrder } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+  summary?: Record<string, unknown> | null
+}
 
 const transfers = ref<AftTransferOrder[]>([])
+const total = ref(0)
+const summary = ref<Record<string, unknown> | null>(null)
 const loading = ref(false)
+const exporting = ref(false)
 const creating = ref(false)
-const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
+const createVisible = ref(false)
+
+const queryState = useDocumentQuery({
+  defaultTimeField: 'createdAt',
+  defaults: { direction: '' },
+})
+const filter = queryState.query
+
+const statusOptions = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: '已批准', value: 'APPROVED' },
+  { label: '已发货', value: 'SHIPPED' },
+  { label: '已收货', value: 'RECEIVED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+
+const directionOptions = [
+  { label: '调出', value: 'OUT' },
+  { label: '调入', value: 'IN' },
+]
+
+const timeFields = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '发货时间', value: 'shippedAt' },
+  { label: '收货时间', value: 'receivedAt' },
+]
+
+const summaryItems = computed<DocumentSummaryItem[]>(() => {
+  if (!summary.value) return []
+  return [
+    { label: '单数', value: summary.value.totalCount as number | string | undefined },
+    { label: '调拨成本', value: summary.value.totalCostCents as string | undefined, isMoney: true },
+  ]
+})
+
 const form = reactive({
   fromStoreId: '1102',
   fromWarehouseId: '5502',
@@ -22,19 +71,42 @@ const form = reactive({
 async function load() {
   loading.value = true
   try {
-    const params = new URLSearchParams()
-    if (filter.timeField) params.set('timeField', filter.timeField)
-    if (filter.dateRange.length === 2) {
-      params.set('startDate', filter.dateRange[0])
-      params.set('endDate', filter.dateRange[1])
-    }
-    const query = params.toString()
-    transfers.value = await api<AftTransferOrder[]>(`/api/aftersales/transfers${query ? `?${query}` : ''}`)
+    const params = queryState.buildQueryParams()
+    const page = await api<PageResult<AftTransferOrder>>(
+      `/api/aftersales/transfers?${params.toString()}`,
+    )
+    transfers.value = page.items
+    total.value = page.total
+    summary.value = page.summary ?? null
   } catch (error) {
     transfers.value = []
+    total.value = 0
+    summary.value = null
     ElMessage.error(error instanceof Error ? error.message : '加载调拨单失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function search() {
+  await queryState.search()
+  await load()
+}
+
+async function reset() {
+  await queryState.reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const params = queryState.buildQueryParams({ includePaging: false })
+    await downloadCsv(`/api/aftersales/transfers/export?${params.toString()}`, 'aft_transfers.csv')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -52,6 +124,7 @@ async function create() {
       }),
     })
     ElMessage.success('调拨单已创建')
+    createVisible.value = false
     await load()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '创建失败')
@@ -80,46 +153,43 @@ onMounted(load)
         <h2>配件调拨</h2>
         <p>跨门店配件调拨：发起 → 审批 → 调出店发货 → 调入店收货，保持集团成本守恒。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <div class="head-actions">
+        <el-button @click="load" :loading="loading">刷新</el-button>
+        <el-button type="primary" @click="createVisible = true">发起调拨</el-button>
+      </div>
     </div>
 
     <el-card>
-      <template #header>发起调拨</template>
-      <el-form :inline="true" :model="form" @submit.prevent="create">
-        <el-form-item label="调出店"><el-input v-model="form.fromStoreId" style="width: 90px" /></el-form-item>
-        <el-form-item label="调出仓"><el-input v-model="form.fromWarehouseId" style="width: 90px" /></el-form-item>
-        <el-form-item label="调入店"><el-input v-model="form.toStoreId" style="width: 90px" /></el-form-item>
-        <el-form-item label="调入仓"><el-input v-model="form.toWarehouseId" style="width: 90px" /></el-form-item>
-        <el-form-item label="配件 SKU"><el-input v-model="form.partSkuId" style="width: 100px" /></el-form-item>
-        <el-form-item label="数量"><el-input-number v-model="form.qty" :min="1" /></el-form-item>
-        <el-form-item><el-button type="primary" :loading="creating" @click="create">创建调拨单</el-button></el-form-item>
-      </el-form>
-    </el-card>
-
-    <el-card class="section">
-      <template #header>
-        <div class="card-head">
-          <span>调拨单列表</span>
-          <div class="filter-row">
-            <el-select v-model="filter.timeField" style="width: 140px" @change="load">
-              <el-option label="创建时间" value="createdAt" />
-              <el-option label="发货时间" value="shippedAt" />
-              <el-option label="收货时间" value="receivedAt" />
+      <DocumentFilterBar
+        v-model:keyword="filter.keyword"
+        v-model:status="filter.status"
+        v-model:time-field="filter.timeField"
+        v-model:date-range="filter.dateRange"
+        keyword-placeholder="调拨单号"
+        :status-options="statusOptions"
+        :time-field-options="timeFields"
+        show-export
+        :exporting="exporting"
+        @search="search"
+        @reset="reset"
+        @export="exportCsv"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-select v-model="filter.direction" placeholder="方向" clearable style="width: 120px">
+              <el-option
+                v-for="option in directionOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
             </el-select>
-            <el-date-picker
-              v-model="filter.dateRange"
-              type="daterange"
-              value-format="YYYY-MM-DD"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              style="width: 260px"
-              @change="load"
-            />
-            <el-button @click="load">筛选</el-button>
-          </div>
-        </div>
-      </template>
+          </el-form-item>
+        </template>
+      </DocumentFilterBar>
+
+      <DocumentSummaryBar :items="summaryItems" />
+
       <el-table v-loading="loading" :data="transfers" size="small" empty-text="暂无调拨单">
         <el-table-column prop="transfer_no" label="调拨单号" min-width="170" />
         <el-table-column prop="from_store_id" label="调出店" width="90" />
@@ -139,12 +209,52 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <DocumentPagination
+        v-model:page="filter.page"
+        v-model:size="filter.size"
+        :total="total"
+        @change="load"
+      />
     </el-card>
+
+    <el-drawer v-model="createVisible" title="发起调拨" size="520px">
+      <el-form label-width="100px" :model="form" @submit.prevent="create">
+        <el-form-item label="调出店"><el-input v-model="form.fromStoreId" /></el-form-item>
+        <el-form-item label="调出仓"><el-input v-model="form.fromWarehouseId" /></el-form-item>
+        <el-form-item label="调入店"><el-input v-model="form.toStoreId" /></el-form-item>
+        <el-form-item label="调入仓"><el-input v-model="form.toWarehouseId" /></el-form-item>
+        <el-form-item label="配件 SKU"><el-input v-model="form.partSkuId" /></el-form-item>
+        <el-form-item label="数量"><el-input-number v-model="form.qty" :min="1" /></el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="creating" @click="create">创建调拨单</el-button>
+          <el-button @click="createVisible = false">取消</el-button>
+        </el-form-item>
+      </el-form>
+    </el-drawer>
   </div>
 </template>
 
 <style scoped>
-.section { margin-top: var(--space-4); }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.page-head h2 {
+  margin: 0 0 4px;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
+}
+.page-head p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+.head-actions {
+  display: flex;
+  gap: var(--space-2);
+}
 </style>

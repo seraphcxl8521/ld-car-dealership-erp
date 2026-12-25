@@ -1,10 +1,22 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+  summary?: Record<string, string | number | null | undefined>
+}
 
 interface Invoice {
   id: string
@@ -27,9 +39,11 @@ interface Invoice {
   receipt_no?: string
 }
 
-const direction = ref<'OUTPUT' | 'INPUT'>('OUTPUT')
 const invoices = ref<Invoice[]>([])
+const total = ref(0)
+const summary = ref<Record<string, string | number | null | undefined>>({})
 const loading = ref(false)
+const exporting = ref(false)
 const issueVisible = ref(false)
 const inputVisible = ref(false)
 const actionVisible = ref(false)
@@ -48,22 +62,79 @@ const inputForm = reactive({
   archiveRef: '',
 })
 const reason = ref('')
-const filter = reactive({ timeField: 'issuedAt', dateRange: [] as string[] })
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaults: { direction: 'OUTPUT', bizType: '', accountingPeriod: '' },
+  defaultTimeField: 'issuedAt',
+})
+const directionOptions = [
+  { label: '销项发票', value: 'OUTPUT' },
+  { label: '进项发票', value: 'INPUT' },
+]
+const statusOptions = [
+  { label: '已开具', value: 'ISSUED' },
+  { label: '已红冲', value: 'RED_DASHED' },
+  { label: '已作废', value: 'VOIDED' },
+  { label: '已登记', value: 'REGISTERED' },
+]
+const bizTypeOptions = [
+  { label: '维保工单', value: 'WORK_ORDER' },
+  { label: '整车销售', value: 'VEHICLE_SALES' },
+  { label: '配件采购收货', value: 'PART_PURCHASE_RECEIPT' },
+  { label: '整车采购', value: 'VEHICLE_PURCHASE' },
+]
+const timeFieldOptions = [
+  { label: '开票时间', value: 'issuedAt' },
+  { label: '创建时间', value: 'createdAt' },
+]
 
 async function load() {
   loading.value = true
   try {
-    const params = new URLSearchParams({ direction: direction.value, timeField: filter.timeField })
-    if (filter.dateRange.length === 2) {
-      params.set('startDate', filter.dateRange[0])
-      params.set('endDate', filter.dateRange[1])
-    }
-    invoices.value = await api<Invoice[]>(`/api/finance/invoices?${params.toString()}`)
+    const data = await api<PageResult<Invoice>>(
+      `/api/finance/invoices?${buildQueryParams().toString()}`,
+    )
+    invoices.value = data.items
+    total.value = Number(data.total)
+    summary.value = data.summary ?? {}
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载发票失败')
   } finally {
     loading.value = false
   }
+}
+
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const queryString = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/finance/invoices/export${queryString ? `?${queryString}` : ''}`,
+      'finance_invoices.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
+  }
+}
+
+function summaryItems() {
+  const s = summary.value
+  return [
+    { label: '发票张数', value: s.totalCount ?? 0 },
+    { label: '含税总额', value: s.totalAmountCents, isMoney: true },
+    { label: '税额', value: s.totalTaxCents, isMoney: true },
+  ]
 }
 
 async function issue() {
@@ -151,64 +222,103 @@ onMounted(load)
         <p>销项发票开具、整张红冲、当期作废、重开；进项发票只登记归档。</p>
       </div>
       <div class="actions">
-        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
-          <el-option label="开票时间" value="issuedAt" />
-          <el-option label="创建时间" value="createdAt" />
-        </el-select>
-        <el-date-picker
-          v-model="filter.dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          style="width: 240px"
-          @change="load"
-        />
-        <el-radio-group v-model="direction" @change="load">
-          <el-radio-button value="OUTPUT">销项发票</el-radio-button>
-          <el-radio-button value="INPUT">进项发票</el-radio-button>
-        </el-radio-group>
-        <el-button v-if="direction === 'OUTPUT'" type="primary" @click="issueVisible = true">开具发票</el-button>
+        <el-button v-if="query.direction === 'OUTPUT'" type="primary" @click="issueVisible = true">
+          开具发票
+        </el-button>
         <el-button v-else type="primary" @click="inputVisible = true">登记进项发票</el-button>
-        <el-button @click="load" :loading="loading">刷新</el-button>
+        <el-button :loading="loading" @click="load">刷新</el-button>
       </div>
     </div>
 
-    <el-table v-loading="loading" :data="invoices" size="small" empty-text="暂无发票">
-      <el-table-column prop="invoice_no" label="发票号" min-width="210" />
-      <el-table-column prop="biz_type" label="业务类型" width="150" />
-      <el-table-column label="业务单号" min-width="150">
-        <template #default="{ row }">{{ bizNo(row) }}</template>
-      </el-table-column>
-      <el-table-column prop="buyer_name" label="购方/销方" min-width="140" />
-      <el-table-column label="不含税金额" width="130">
-        <template #default="{ row }"><MoneyText :cents="row.amount_cents" /></template>
-      </el-table-column>
-      <el-table-column label="税额" width="110">
-        <template #default="{ row }"><MoneyText :cents="row.tax_cents" /></template>
-      </el-table-column>
-      <el-table-column prop="accounting_period" label="账期" width="100" />
-      <el-table-column label="状态" width="120">
-        <template #default="{ row }"><StatusTag :status="row.status" /></template>
-      </el-table-column>
-      <el-table-column label="操作" width="260">
-        <template #default="{ row }">
-          <template v-if="direction === 'OUTPUT' && row.status === 'ISSUED'">
-            <el-button link type="warning" @click="openAction(row, 'red-flush')">红冲</el-button>
-            <el-button link type="danger" @click="openAction(row, 'void')">作废</el-button>
-          </template>
-          <el-button
-            v-if="direction === 'OUTPUT' && ['RED_DASHED', 'VOIDED'].includes(row.status)"
-            link
-            type="primary"
-            @click="openAction(row, 'reissue')"
-          >
-            重开
-          </el-button>
+    <el-card>
+      <template #header>发票列表</template>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        keyword-placeholder="发票号/抬头/业务单号"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportCsv"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-select v-model="query.direction" style="width: 130px" @change="handleSearch">
+              <el-option
+                v-for="option in directionOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-select v-model="query.bizType" clearable placeholder="业务类型" style="width: 150px">
+              <el-option
+                v-for="option in bizTypeOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-input
+              v-model="query.accountingPeriod"
+              clearable
+              placeholder="账期 YYYY-MM"
+              style="width: 130px"
+            />
+          </el-form-item>
         </template>
-      </el-table-column>
-    </el-table>
+      </DocumentFilterBar>
+      <DocumentSummaryBar :items="summaryItems()" />
+      <el-table v-loading="loading" :data="invoices" size="small" empty-text="暂无发票">
+        <el-table-column prop="invoice_no" label="发票号" min-width="210" />
+        <el-table-column prop="biz_type" label="业务类型" width="150" />
+        <el-table-column label="业务单号" min-width="150">
+          <template #default="{ row }">{{ bizNo(row) }}</template>
+        </el-table-column>
+        <el-table-column prop="buyer_name" label="购方/销方" min-width="140" />
+        <el-table-column label="不含税金额" width="130">
+          <template #default="{ row }"><MoneyText :cents="row.amount_cents" /></template>
+        </el-table-column>
+        <el-table-column label="税额" width="110">
+          <template #default="{ row }"><MoneyText :cents="row.tax_cents" /></template>
+        </el-table-column>
+        <el-table-column prop="accounting_period" label="账期" width="100" />
+        <el-table-column label="状态" width="120">
+          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        </el-table-column>
+        <el-table-column label="操作" width="260">
+          <template #default="{ row }">
+            <template v-if="query.direction === 'OUTPUT' && row.status === 'ISSUED'">
+              <el-button link type="warning" @click="openAction(row, 'red-flush')">红冲</el-button>
+              <el-button link type="danger" @click="openAction(row, 'void')">作废</el-button>
+            </template>
+            <el-button
+              v-if="query.direction === 'OUTPUT' && ['RED_DASHED', 'VOIDED'].includes(row.status)"
+              link
+              type="primary"
+              @click="openAction(row, 'reissue')"
+            >
+              重开
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
+    </el-card>
 
     <el-dialog v-model="issueVisible" title="开具销项发票" width="480px">
       <el-form label-width="110px">
@@ -226,7 +336,9 @@ onMounted(load)
             <el-option label="机动车统一发票" value="MOTOR_VEHICLE_UNIFIED" />
           </el-select>
         </el-form-item>
-        <el-form-item label="税率"><el-input-number v-model="issueForm.taxRate" :step="0.01" :min="0" :max="0.99" /></el-form-item>
+        <el-form-item label="税率">
+          <el-input-number v-model="issueForm.taxRate" :step="0.01" :min="0" :max="0.99" />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="issueVisible = false">取消</el-button>
@@ -251,7 +363,11 @@ onMounted(load)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="actionVisible" :title="actionType === 'red-flush' ? '红冲发票' : actionType === 'void' ? '作废发票' : '重开发票'" width="460px">
+    <el-dialog
+      v-model="actionVisible"
+      :title="actionType === 'red-flush' ? '红冲发票' : actionType === 'void' ? '作废发票' : '重开发票'"
+      width="460px"
+    >
       <el-form v-if="actionType !== 'reissue'" label-width="90px">
         <el-form-item label="原因"><el-input v-model="reason" type="textarea" /></el-form-item>
       </el-form>

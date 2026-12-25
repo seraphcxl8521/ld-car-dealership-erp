@@ -77,32 +77,37 @@ function buildHeaders(session: ReturnType<typeof useSessionStore>, options: Requ
   return headers
 }
 
+async function fetchWithAuth(
+  path: string,
+  options: RequestInit = {},
+  retried = false,
+): Promise<Response> {
+  const session = useSessionStore()
+  const headers = buildHeaders(session, options, session.token)
+  const response = await fetch(path, { ...options, headers })
+  if (response.status === 401 && !retried && !SKIP_REFRESH_PATHS.has(path) && session.refreshToken) {
+    try {
+      const nextToken = await sharedRefresh()
+      const retryHeaders = buildHeaders(session, options, nextToken)
+      return await fetchWithAuth(path, { ...options, headers: retryHeaders }, true)
+    } catch (refreshError) {
+      if (refreshError instanceof ApiError || isRefreshError(refreshError)) {
+        handleRefreshFailure()
+        return response
+      }
+      throw refreshError
+    }
+  }
+  return response
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},
   retried = false,
 ): Promise<T> {
-  const session = useSessionStore()
-  const headers = buildHeaders(session, options, session.token)
-  const response = await fetch(path, { ...options, headers })
+  const response = await fetchWithAuth(path, options, retried)
   const body = (await response.json().catch(() => undefined)) as ApiEnvelope<T> | undefined
-  if (response.status === 401 && !retried && !SKIP_REFRESH_PATHS.has(path) && session.refreshToken) {
-    try {
-      const nextToken = await sharedRefresh()
-      const retryHeaders = buildHeaders(session, options, nextToken)
-      return await api<T>(path, { ...options, headers: retryHeaders }, true)
-    } catch (refreshError) {
-      if (refreshError instanceof ApiError || isRefreshError(refreshError)) {
-        handleRefreshFailure()
-        throw new ApiError(
-          response.status,
-          body?.code ?? response.status,
-          body?.message ?? `HTTP ${response.status}`,
-        )
-      }
-      throw refreshError
-    }
-  }
   if (!response.ok || !body || body.code !== 0) {
     throw new ApiError(
       response.status,
@@ -111,6 +116,60 @@ export async function api<T>(
     )
   }
   return body.data
+}
+
+function parseFilename(disposition: string | null, fallback: string): string {
+  if (!disposition) return fallback
+  const encoded = disposition.match(/filename\*\s*=\s*([^;]+)/i)?.[1]?.trim().replace(/^"|"$/g, '')
+  if (encoded) {
+    const value = encoded.replace(/^UTF-8''/i, '')
+    try {
+      const decoded = decodeURIComponent(value)
+      if (decoded) return decoded
+    } catch {
+      if (value) return value
+    }
+  }
+  const plain = disposition.match(/filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;]+)/i)
+  const value = (plain?.[1] ?? plain?.[2] ?? '').trim()
+  return value || fallback
+}
+
+export async function downloadCsv(path: string, fallbackFilename = 'export.csv'): Promise<void> {
+  const response = await fetchWithAuth(path, {
+    headers: { Accept: 'text/csv, application/json' },
+  })
+  if (!response.ok) {
+    const body = (await response.json().catch(() => undefined)) as
+      | { code?: number; message?: string }
+      | undefined
+    throw new ApiError(
+      response.status,
+      body?.code ?? response.status,
+      body?.message ?? `HTTP ${response.status}`,
+    )
+  }
+  const contentType = response.headers.get('Content-Type') ?? ''
+  if (contentType.includes('application/json')) {
+    const body = (await response.json().catch(() => undefined)) as
+      | { code?: number; message?: string }
+      | undefined
+    throw new ApiError(response.status, body?.code ?? response.status, body?.message ?? '导出失败')
+  }
+  const blob = await response.blob()
+  const filename = parseFilename(response.headers.get('Content-Disposition'), fallbackFilename)
+  const url = URL.createObjectURL(blob)
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 function isRefreshError(error: unknown): boolean {

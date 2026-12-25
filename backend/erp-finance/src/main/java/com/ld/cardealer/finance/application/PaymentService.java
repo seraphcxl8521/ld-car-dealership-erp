@@ -1,10 +1,13 @@
 package com.ld.cardealer.finance.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.api.ReceivablePaidEvent;
 import com.ld.cardealer.finance.api.VehicleMarginFacade;
@@ -16,15 +19,21 @@ import com.ld.cardealer.finance.infrastructure.PaymentTxnMapper;
 import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.event.AnalyticsRecalcRequestedEvent;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.period.PeriodGuard;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class PaymentService {
@@ -44,6 +53,18 @@ public class PaymentService {
                     "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at",
                             DocumentTimeQuery.Kind.DATETIME));
 
+    private static final Set<String> PAYMENT_ORDER_STATUSES = Set.of(
+            "INIT", "PAYING", "PENDING_CASHIER_CONFIRM", "SUCCESS", "REJECTED", "FAILED", "CLOSED");
+    private static final Set<String> TXN_DIRECTIONS = Set.of("IN", "OUT");
+
+    public record PaymentOrderQuery(String status, String payChannel, String keyword,
+                                    String timeField, String startDate, String endDate) {
+    }
+
+    public record PaymentTxnQuery(String direction, String payChannel, String accountingPeriod,
+                                  String keyword, String timeField, String startDate, String endDate) {
+    }
+
     public record CreateTransferRequest(long arId, long amountCents, String voucherNote) {
     }
 
@@ -54,11 +75,14 @@ public class PaymentService {
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final VehicleMarginFacade vehicleMarginFacade;
+    private final DocumentExportService exportService;
 
     public PaymentService(PaymentOrderMapper paymentOrderMapper, PaymentTxnMapper paymentTxnMapper,
-                          ReceivableMapper receivableMapper, ReceivableFacade receivableFacade,
+                          ReceivableMapper receivableMapper,
+                          ReceivableFacade receivableFacade,
                           AuditService auditService, ApplicationEventPublisher eventPublisher,
-                          VehicleMarginFacade vehicleMarginFacade) {
+                          VehicleMarginFacade vehicleMarginFacade,
+                          DocumentExportService exportService) {
         this.paymentOrderMapper = paymentOrderMapper;
         this.paymentTxnMapper = paymentTxnMapper;
         this.receivableMapper = receivableMapper;
@@ -66,6 +90,7 @@ public class PaymentService {
         this.auditService = auditService;
         this.eventPublisher = eventPublisher;
         this.vehicleMarginFacade = vehicleMarginFacade;
+        this.exportService = exportService;
     }
 
     public List<PaymentOrder> pendingCashierQueue() {
@@ -96,56 +121,214 @@ public class PaymentService {
         return paymentOrderMapper.selectList(query);
     }
 
-    public List<PaymentOrder> listPaymentOrders(String timeField, String startDate, String endDate) {
+    public PageResult<PaymentOrder> pagePaymentOrders(PageRequest pageRequest, PaymentOrderQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current);
+        long total = countPaymentOrders(current, filter);
+        List<PaymentOrder> items = total > 0 && pageRequest.offset() < total
+                ? paymentOrderMapper.selectList(paymentOrderQuery(current, filter)
+                        .orderByDesc("created_at")
+                        .orderByDesc("id")
+                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
+                : List.of();
+        Map<String, Object> summary = paymentOrderSummary(current, filter, total);
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
+    }
+
+    public ResponseEntity<StreamingResponseBody> exportPaymentOrders(PaymentOrderQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireFinanceRole(current);
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("status", filter.status());
+        auditFilters.put("payChannel", filter.payChannel());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("FINANCE", "FIN_PAYMENT_ORDER", "finance_payment_orders",
+                auditFilters,
+                List.of("支付单号", "归属门店", "业务类型", "业务单据ID", "支付渠道", "金额(元)",
+                        "状态", "回单备注", "确认人ID", "确认时间", "支付成功时间", "创建时间"),
+                (PaymentOrder order) -> List.of(
+                        FinanceQuerySupport.text(order.getPayOrderNo()),
+                        order.getStoreId() == null ? "" : order.getStoreId(),
+                        FinanceQuerySupport.text(order.getBizType()),
+                        order.getBizId() == null ? "" : order.getBizId(),
+                        FinanceQuerySupport.text(order.getPayChannel()),
+                        FinanceQuerySupport.cents(order.getAmountCents()),
+                        FinanceQuerySupport.text(order.getStatus()),
+                        FinanceQuerySupport.text(order.getVoucherNote()),
+                        order.getConfirmedBy() == null ? "" : order.getConfirmedBy(),
+                        FinanceQuerySupport.dateTime(order.getConfirmedAt()),
+                        FinanceQuerySupport.dateTime(order.getPaidAt()),
+                        FinanceQuerySupport.dateTime(order.getCreatedAt())),
+                () -> countPaymentOrders(current, filter),
+                (page, size) -> paymentOrderMapper.selectList(paymentOrderQuery(current, filter)
+                        .orderByDesc("created_at")
+                        .orderByDesc("id")
+                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+    }
+
+    public PageResult<PaymentTxn> pagePaymentTxns(PageRequest pageRequest, PaymentTxnQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireFinanceRole(current);
+        long total = countPaymentTxns(current, filter);
+        List<PaymentTxn> items = total > 0 && pageRequest.offset() < total
+                ? paymentTxnMapper.selectList(paymentTxnQuery(current, filter)
+                        .orderByDesc("occurred_at")
+                        .orderByDesc("id")
+                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
+                : List.of();
+        Map<String, Object> summary = paymentTxnSummary(current, filter, total);
+        return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
+    }
+
+    public ResponseEntity<StreamingResponseBody> exportPaymentTxns(PaymentTxnQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireFinanceRole(current);
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("direction", filter.direction());
+        auditFilters.put("payChannel", filter.payChannel());
+        auditFilters.put("accountingPeriod", filter.accountingPeriod());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("FINANCE", "FIN_PAYMENT_TXN", "finance_payment_txns",
+                auditFilters,
+                List.of("流水号", "归属门店", "方向", "支付渠道", "金额(元)", "账期",
+                        "支付单ID", "应收单ID", "应付单ID", "操作人ID", "发生时间", "创建时间"),
+                (PaymentTxn txn) -> List.of(
+                        FinanceQuerySupport.text(txn.getTxnNo()),
+                        txn.getStoreId() == null ? "" : txn.getStoreId(),
+                        FinanceQuerySupport.text(txn.getDirection()),
+                        FinanceQuerySupport.text(txn.getPayChannel()),
+                        FinanceQuerySupport.cents(txn.getAmountCents()),
+                        FinanceQuerySupport.text(txn.getAccountingPeriod()),
+                        txn.getPayOrderId() == null ? "" : txn.getPayOrderId(),
+                        txn.getArId() == null ? "" : txn.getArId(),
+                        txn.getPayableId() == null ? "" : txn.getPayableId(),
+                        txn.getOperatorId() == null ? "" : txn.getOperatorId(),
+                        FinanceQuerySupport.dateTime(txn.getOccurredAt()),
+                        FinanceQuerySupport.dateTime(txn.getCreatedAt())),
+                () -> countPaymentTxns(current, filter),
+                (page, size) -> paymentTxnMapper.selectList(paymentTxnQuery(current, filter)
+                        .orderByDesc("occurred_at")
+                        .orderByDesc("id")
+                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+    }
+
+    private long countPaymentOrders(TenantContext.CurrentUser current, PaymentOrderQuery filter) {
+        Long count = paymentOrderMapper.selectCount(paymentOrderQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private Map<String, Object> paymentOrderSummary(TenantContext.CurrentUser current,
+                                                    PaymentOrderQuery filter, long total) {
+        QueryWrapper<PaymentOrder> query = paymentOrderBaseQuery(current, filter)
+                .select("COALESCE(SUM(amount_cents), 0) AS total_amount_cents");
+        List<Map<String, Object>> rows = paymentOrderMapper.selectMaps(query);
+        Map<String, Object> row = rows.isEmpty() ? Map.of() : rows.getFirst();
+        return FinanceQuerySupport.summary(total,
+                "totalAmountCents", FinanceQuerySupport.longValue(row, "total_amount_cents"));
+    }
+
+    private QueryWrapper<PaymentOrder> paymentOrderQuery(TenantContext.CurrentUser current,
+                                                         PaymentOrderQuery filter) {
+        return paymentOrderBaseQuery(current, filter);
+    }
+
+    private QueryWrapper<PaymentOrder> paymentOrderBaseQuery(TenantContext.CurrentUser current,
+                                                             PaymentOrderQuery filter) {
         DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, PAYMENT_ORDER_TIME_FIELDS);
-        LambdaQueryWrapper<PaymentOrder> query = new LambdaQueryWrapper<PaymentOrder>()
-                .eq(PaymentOrder::getTenantId, current.tenantId())
-                .orderByDesc(PaymentOrder::getCreatedAt)
-                .orderByDesc(PaymentOrder::getId);
-        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
-            query.eq(PaymentOrder::getStoreId, current.currentStoreId());
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(),
+                        PAYMENT_ORDER_TIME_FIELDS);
+        QueryWrapper<PaymentOrder> query = new QueryWrapper<>();
+        FinanceQuerySupport.applyTenantAndStoreScope(query, current);
+        FinanceQuerySupport.applyStatus(query, filter.status(), PAYMENT_ORDER_STATUSES);
+        String payChannel = FinanceQuerySupport.upperToNull(filter.payChannel());
+        if (payChannel != null) {
+            query.eq("pay_channel", payChannel);
+        }
+        String keyword = FinanceQuerySupport.trimToNull(filter.keyword());
+        if (keyword != null) {
+            query.and(w -> w.like("pay_order_no", keyword).or().like("voucher_note", keyword));
         }
         DocumentTimeQuery.Range range = resolved.range();
         if (range.hasBound()) {
             switch (resolved.timeField()) {
-                case "paidAt" -> query.ge(PaymentOrder::getPaidAt, range.startInclusive())
-                        .lt(PaymentOrder::getPaidAt, range.endExclusive());
-                case "confirmedAt" -> query.ge(PaymentOrder::getConfirmedAt, range.startInclusive())
-                        .lt(PaymentOrder::getConfirmedAt, range.endExclusive());
-                default -> query.ge(PaymentOrder::getCreatedAt, range.startInclusive())
-                        .lt(PaymentOrder::getCreatedAt, range.endExclusive());
+                case "paidAt" -> FinanceQuerySupport.applyDateTimeRange(query, resolved, "paid_at");
+                case "confirmedAt" ->
+                        FinanceQuerySupport.applyDateTimeRange(query, resolved, "confirmed_at");
+                default -> FinanceQuerySupport.applyDateTimeRange(query, resolved, "created_at");
             }
         }
-        return paymentOrderMapper.selectList(query);
+        return query;
     }
 
-    public List<PaymentTxn> listPaymentTxns(String timeField, String startDate, String endDate) {
-        TenantContext.CurrentUser current = TenantContext.require();
-        requireFinanceRole(current);
+    private long countPaymentTxns(TenantContext.CurrentUser current, PaymentTxnQuery filter) {
+        Long count = paymentTxnMapper.selectCount(paymentTxnQuery(current, filter));
+        return count == null ? 0L : count;
+    }
+
+    private Map<String, Object> paymentTxnSummary(TenantContext.CurrentUser current,
+                                                  PaymentTxnQuery filter, long total) {
+        QueryWrapper<PaymentTxn> query = paymentTxnBaseQuery(current, filter)
+                .select("COALESCE(SUM(CASE WHEN direction = 'IN' THEN amount_cents ELSE 0 END), 0) AS total_in_cents",
+                        "COALESCE(SUM(CASE WHEN direction = 'OUT' THEN amount_cents ELSE 0 END), 0) AS total_out_cents");
+        List<Map<String, Object>> rows = paymentTxnMapper.selectMaps(query);
+        Map<String, Object> row = rows.isEmpty() ? Map.of() : rows.getFirst();
+        return FinanceQuerySupport.summary(total,
+                "totalInCents", FinanceQuerySupport.longValue(row, "total_in_cents"),
+                "totalOutCents", FinanceQuerySupport.longValue(row, "total_out_cents"));
+    }
+
+    private QueryWrapper<PaymentTxn> paymentTxnQuery(TenantContext.CurrentUser current,
+                                                     PaymentTxnQuery filter) {
+        return paymentTxnBaseQuery(current, filter);
+    }
+
+    private QueryWrapper<PaymentTxn> paymentTxnBaseQuery(TenantContext.CurrentUser current,
+                                                         PaymentTxnQuery filter) {
         DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, PAYMENT_TXN_TIME_FIELDS,
-                        "occurredAt");
-        LambdaQueryWrapper<PaymentTxn> query = new LambdaQueryWrapper<PaymentTxn>()
-                .eq(PaymentTxn::getTenantId, current.tenantId())
-                .orderByDesc(PaymentTxn::getOccurredAt)
-                .orderByDesc(PaymentTxn::getId);
-        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
-            query.eq(PaymentTxn::getStoreId, current.currentStoreId());
+                DocumentTimeQuery.resolve(filter.timeField(), filter.startDate(), filter.endDate(),
+                        PAYMENT_TXN_TIME_FIELDS, "occurredAt");
+        QueryWrapper<PaymentTxn> query = new QueryWrapper<>();
+        FinanceQuerySupport.applyTenantAndStoreScope(query, current);
+        String direction = FinanceQuerySupport.upperToNull(filter.direction());
+        if (direction != null) {
+            if (!TXN_DIRECTIONS.contains(direction)) {
+                throw BizException.badRequest("Invalid direction: " + direction);
+            }
+            query.eq("direction", direction);
+        }
+        String payChannel = FinanceQuerySupport.upperToNull(filter.payChannel());
+        if (payChannel != null) {
+            query.eq("pay_channel", payChannel);
+        }
+        String accountingPeriod = FinanceQuerySupport.trimToNull(filter.accountingPeriod());
+        if (accountingPeriod != null) {
+            query.eq("accounting_period", accountingPeriod);
+        }
+        String keyword = FinanceQuerySupport.trimToNull(filter.keyword());
+        if (keyword != null) {
+            Long numericId = FinanceQuerySupport.parseNumericId(keyword);
+            query.and(w -> {
+                w.like("txn_no", keyword);
+                if (numericId != null) {
+                    w.or().eq("pay_order_id", numericId);
+                }
+            });
         }
         DocumentTimeQuery.Range range = resolved.range();
         if (range.hasBound()) {
             if ("createdAt".equals(resolved.timeField())) {
-                query.ge(PaymentTxn::getCreatedAt, range.startInclusive())
-                        .lt(PaymentTxn::getCreatedAt, range.endExclusive());
+                FinanceQuerySupport.applyDateTimeRange(query, resolved, "created_at");
             } else {
-                query.ge(PaymentTxn::getOccurredAt, range.startInclusive())
-                        .lt(PaymentTxn::getOccurredAt, range.endExclusive());
+                FinanceQuerySupport.applyDateTimeRange(query, resolved, "occurred_at");
             }
         }
-        return paymentTxnMapper.selectList(query);
+        return query;
     }
 
     @Transactional

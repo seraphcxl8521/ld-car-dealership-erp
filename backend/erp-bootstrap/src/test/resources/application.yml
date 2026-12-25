@@ -34,6 +34,11 @@ erp:
     enabled: false
   security:
     login-rate-limit: 100000
+  export:
+    max-rows: ${ERP_EXPORT_MAX_ROWS:10000}
+    batch-size: ${ERP_EXPORT_BATCH_SIZE:1000}
+    hourly-limit: ${ERP_EXPORT_HOURLY_LIMIT:30}
+    daily-limit: ${ERP_EXPORT_DAILY_LIMIT:100}
   # Test-only defaults; never reuse these values in production.
   jwt:
     secret: demo-only-non-production-jwt-secret-2026-not-for-prod

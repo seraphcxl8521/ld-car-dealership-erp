@@ -27,6 +27,11 @@ erp:
     api-read-limit: 600
     api-write-limit: 200
     api-rate-window-seconds: 10
+  export:
+    max-rows: ${ERP_EXPORT_MAX_ROWS:10000}
+    batch-size: ${ERP_EXPORT_BATCH_SIZE:1000}
+    hourly-limit: ${ERP_EXPORT_HOURLY_LIMIT:30}
+    daily-limit: ${ERP_EXPORT_DAILY_LIMIT:100}
   ai:
     enabled: ${ERP_AI_ENABLED:true}
     base-url: ${ERP_AI_BASE_URL:}
