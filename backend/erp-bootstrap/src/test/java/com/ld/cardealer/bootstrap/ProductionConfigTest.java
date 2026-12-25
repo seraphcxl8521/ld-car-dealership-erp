@@ -104,6 +104,17 @@ class ProductionConfigTest {
         assertThat(profile.value()).contains("demo");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void baseConfigLocksJacksonTimeZoneToAsiaShanghai() {
+        Map<String, Object> config = loadYaml("/application.yml");
+        Map<String, Object> spring = (Map<String, Object>) config.get("spring");
+        Map<String, Object> jackson = (Map<String, Object>) spring.get("jackson");
+
+        assertThat(jackson).containsEntry("default-property-inclusion", "non_null")
+                .containsEntry("time-zone", "Asia/Shanghai");
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> loadYaml(String resource) {
         try (InputStream stream = getClass().getResourceAsStream(resource)) {

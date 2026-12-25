@@ -9,13 +9,14 @@ const tasks = ref<CrmCareTask[]>([])
 const touchLogs = ref<CrmTouchLog[]>([])
 const loading = ref(false)
 const statusFilter = ref('')
+const filter = reactive({ timeField: 'dueDate', dateRange: [] as string[] })
 const activeTask = ref<CrmCareTask | null>(null)
 const resultVisible = ref(false)
 const touchVisible = ref(false)
 const resultForm = reactive({
   followResult: 'APPOINTED',
   remark: '',
-  apptTime: '',
+  appointedAt: '',
   serviceType: 'MAINTENANCE',
 })
 const touchForm = reactive({
@@ -27,9 +28,16 @@ const touchForm = reactive({
 async function load() {
   loading.value = true
   try {
-    const query = statusFilter.value ? `?status=${statusFilter.value}` : ''
+    const params = new URLSearchParams()
+    if (statusFilter.value) params.set('status', statusFilter.value)
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
     ;[tasks.value, touchLogs.value] = await Promise.all([
-      api<CrmCareTask[]>(`/api/crm/care-tasks${query}`),
+      api<CrmCareTask[]>(`/api/crm/care-tasks${query ? `?${query}` : ''}`),
       api<CrmTouchLog[]>('/api/crm/touch-logs'),
     ])
   } catch (error) {
@@ -43,7 +51,7 @@ function openResult(task: CrmCareTask) {
   activeTask.value = task
   resultForm.followResult = 'APPOINTED'
   resultForm.remark = ''
-  resultForm.apptTime = ''
+  resultForm.appointedAt = ''
   resultForm.serviceType = 'MAINTENANCE'
   resultVisible.value = true
 }
@@ -61,7 +69,7 @@ async function submitResult() {
       body: JSON.stringify({
         followResult: resultForm.followResult,
         remark: resultForm.remark,
-        apptTime: resultForm.followResult === 'APPOINTED' ? resultForm.apptTime : null,
+        appointedAt: resultForm.followResult === 'APPOINTED' ? resultForm.appointedAt : null,
         serviceType: resultForm.followResult === 'APPOINTED' ? resultForm.serviceType : null,
       }),
     })
@@ -107,6 +115,21 @@ onMounted(load)
         <p>交车回访、离厂回访与周期提醒；登记结果、一键预约与触达留痕。</p>
       </div>
       <div class="actions">
+        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
+          <el-option label="到期日" value="dueDate" />
+          <el-option label="创建时间" value="createdAt" />
+          <el-option label="完成时间" value="completedAt" />
+        </el-select>
+        <el-date-picker
+          v-model="filter.dateRange"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 240px"
+          @change="load"
+        />
         <el-select v-model="statusFilter" clearable placeholder="状态" style="width: 130px" @change="load">
           <el-option label="待联系" value="PENDING" />
           <el-option label="已预约" value="APPOINTED" />
@@ -166,7 +189,7 @@ onMounted(load)
         </el-form-item>
         <el-form-item v-if="resultForm.followResult === 'APPOINTED'" label="预约时间">
           <el-date-picker
-            v-model="resultForm.apptTime"
+            v-model="resultForm.appointedAt"
             type="datetime"
             value-format="YYYY-MM-DD HH:mm:ss"
             placeholder="选择到店时间"

@@ -3,6 +3,7 @@ package com.ld.cardealer.finance.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.api.PayableReferenceResolver;
@@ -28,6 +29,11 @@ import java.util.Map;
 
 @Service
 public class PayableService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "dueDate", new DocumentTimeQuery.Field("dueDate", "due_date", DocumentTimeQuery.Kind.DATE),
+            "paidAt", new DocumentTimeQuery.Field("paidAt", "paid_at", DocumentTimeQuery.Kind.DATETIME));
 
     public record PayablePaymentRequest(long amountCents, String voucherNote, Long voucherFileId) {
     }
@@ -57,7 +63,13 @@ public class PayableService {
     }
 
     public List<Map<String, Object>> list() {
+        return list(null, null, null);
+    }
+
+    public List<Map<String, Object>> list(String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
         boolean groupFinance = current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE");
         LambdaQueryWrapper<Payable> query = new LambdaQueryWrapper<Payable>()
                 .eq(Payable::getTenantId, current.tenantId())
@@ -65,6 +77,17 @@ public class PayableService {
                 .orderByDesc(Payable::getId);
         if (!groupFinance) {
             query.eq(Payable::getStoreId, current.currentStoreId());
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "dueDate" -> query.ge(Payable::getDueDate, range.dateStart())
+                        .le(Payable::getDueDate, range.dateEnd());
+                case "paidAt" -> query.ge(Payable::getPaidAt, range.startInclusive())
+                        .lt(Payable::getPaidAt, range.endExclusive());
+                default -> query.ge(Payable::getCreatedAt, range.startInclusive())
+                        .lt(Payable::getCreatedAt, range.endExclusive());
+            }
         }
         List<Payable> payables = payableMapper.selectList(query);
         return enrich(current.tenantId(), payables);
@@ -119,6 +142,7 @@ public class PayableService {
         order.setVoucherFileId(request.voucherFileId());
         order.setConfirmedBy(current.userId());
         order.setConfirmedAt(now);
+        order.setPaidAt(now);
         order.setCreatedAt(now);
         paymentOrderMapper.insert(order);
 

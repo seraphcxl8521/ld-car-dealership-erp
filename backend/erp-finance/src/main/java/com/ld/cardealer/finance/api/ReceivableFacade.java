@@ -3,15 +3,23 @@ package com.ld.cardealer.finance.api;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.finance.domain.Receivable;
 import com.ld.cardealer.finance.infrastructure.ReceivableMapper;
+import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ReceivableFacade {
+
+    public static final Map<String, DocumentTimeQuery.Field> TIME_FIELDS = Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "dueDate", new DocumentTimeQuery.Field("dueDate", "due_date", DocumentTimeQuery.Kind.DATE),
+            "paidAt", new DocumentTimeQuery.Field("paidAt", "paid_at", DocumentTimeQuery.Kind.DATETIME));
 
     private final ReceivableMapper receivableMapper;
 
@@ -32,6 +40,7 @@ public class ReceivableFacade {
         ar.setReceivableCents(amountCents);
         ar.setReceivedCents(0L);
         ar.setStatus("UNPAID");
+        ar.setDueDate(java.time.LocalDate.now().plusDays(30));
         ar.setCreatedAt(LocalDateTime.now());
         receivableMapper.insert(ar);
         return ar;
@@ -51,6 +60,7 @@ public class ReceivableFacade {
         loan.setReceivableCents(loanCents);
         loan.setReceivedCents(0L);
         loan.setStatus("UNPAID");
+        loan.setDueDate(java.time.LocalDate.now().plusDays(30));
         loan.setCreatedAt(LocalDateTime.now());
         receivableMapper.insert(loan);
         return down;
@@ -82,6 +92,31 @@ public class ReceivableFacade {
                 .eq(Receivable::getBizId, orderId)
                 .eq(Receivable::getStoreId, storeId)
                 .orderByAsc(Receivable::getId));
+    }
+
+    public List<Receivable> list(String timeField, String startDate, String endDate) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        LambdaQueryWrapper<Receivable> query = new LambdaQueryWrapper<Receivable>()
+                .eq(Receivable::getTenantId, current.tenantId())
+                .orderByDesc(Receivable::getCreatedAt)
+                .orderByDesc(Receivable::getId);
+        if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
+            query.eq(Receivable::getStoreId, current.currentStoreId());
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "dueDate" -> query.ge(Receivable::getDueDate, range.dateStart())
+                        .le(Receivable::getDueDate, range.dateEnd());
+                case "paidAt" -> query.ge(Receivable::getPaidAt, range.startInclusive())
+                        .lt(Receivable::getPaidAt, range.endExclusive());
+                default -> query.ge(Receivable::getCreatedAt, range.startInclusive())
+                        .lt(Receivable::getCreatedAt, range.endExclusive());
+            }
+        }
+        return receivableMapper.selectList(query);
     }
 
     public List<Receivable> syncOrderTotal(long tenantId, long storeId, long orderId,
@@ -141,6 +176,7 @@ public class ReceivableFacade {
         ar.setReceivableCents(amountCents);
         ar.setReceivedCents(0L);
         ar.setStatus("UNPAID");
+        ar.setDueDate(java.time.LocalDate.now().plusDays(30));
         ar.setCreatedAt(LocalDateTime.now());
         receivableMapper.insert(ar);
         return ar;
@@ -159,6 +195,7 @@ public class ReceivableFacade {
         ar.setReceivableCents(amountCents);
         ar.setReceivedCents(0L);
         ar.setStatus("UNPAID");
+        ar.setDueDate(java.time.LocalDate.now().plusDays(30));
         ar.setCreatedAt(LocalDateTime.now());
         receivableMapper.insert(ar);
         return ar;

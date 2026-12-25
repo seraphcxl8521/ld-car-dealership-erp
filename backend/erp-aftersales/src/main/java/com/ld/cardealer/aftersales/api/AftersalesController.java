@@ -62,8 +62,11 @@ public class AftersalesController {
     }
 
     @GetMapping("/receptions")
-    public ApiResponse<List<AftReception>> listReceptions() {
-        return ApiResponse.ok(aftersalesService.listReceptions());
+    public ApiResponse<List<AftReception>> listReceptions(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(aftersalesService.listReceptions(timeField, startDate, endDate));
     }
 
     @PostMapping("/work-orders")
@@ -73,8 +76,11 @@ public class AftersalesController {
     }
 
     @GetMapping("/work-orders")
-    public ApiResponse<List<AftWorkOrder>> listWorkOrders() {
-        return ApiResponse.ok(aftersalesService.listWorkOrders());
+    public ApiResponse<List<AftWorkOrder>> listWorkOrders(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(aftersalesService.listWorkOrders(timeField, startDate, endDate));
     }
 
     @GetMapping("/work-orders/{woId}")
@@ -93,10 +99,35 @@ public class AftersalesController {
         return ApiResponse.ok(aftersalesService.createContract(woId, contractType));
     }
 
+    @GetMapping("/work-orders/{woId}/contracts")
+    public ApiResponse<List<ContractFacade.ContractView>> contracts(
+            @PathVariable long woId,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(aftersalesService.contracts(woId, timeField, startDate, endDate));
+    }
+
     @PostMapping("/work-orders/{woId}/contracts/sign")
     public ApiResponse<ContractFacade.ContractView> signContract(
             @PathVariable long woId, @RequestParam(defaultValue = "MAIN") String contractType) {
         return ApiResponse.ok(aftersalesService.signContract(woId, contractType));
+    }
+
+    @PostMapping("/work-orders/{woId}/contracts/void")
+    public ApiResponse<ContractFacade.ContractView> voidContract(
+            @PathVariable long woId, @RequestParam(defaultValue = "MAIN") String contractType) {
+        return ApiResponse.ok(aftersalesService.voidContract(woId, contractType));
+    }
+
+    @PostMapping("/receptions/{receptionId}/cancel")
+    public ApiResponse<AftReception> cancelReception(@PathVariable long receptionId) {
+        return ApiResponse.ok(aftersalesService.cancelReception(receptionId));
+    }
+
+    @PostMapping("/work-orders/{woId}/cancel")
+    public ApiResponse<AftWorkOrder> cancelWorkOrder(@PathVariable long woId) {
+        return ApiResponse.ok(aftersalesService.cancelWorkOrder(woId));
     }
 
     @PostMapping("/work-orders/{woId}/dispatch")
@@ -197,8 +228,11 @@ public class AftersalesController {
     }
 
     @GetMapping("/transfers")
-    public ApiResponse<List<Map<String, Object>>> transfers() {
-        return ApiResponse.ok(transferService.list());
+    public ApiResponse<List<Map<String, Object>>> transfers(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(transferService.list(timeField, startDate, endDate));
     }
 
     @PostMapping("/transfers")
@@ -239,8 +273,11 @@ public class AftersalesController {
     }
 
     @GetMapping("/stocktakes")
-    public ApiResponse<List<Map<String, Object>>> stocktakes() {
-        return ApiResponse.ok(stocktakeService.list());
+    public ApiResponse<List<Map<String, Object>>> stocktakes(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(stocktakeService.list(timeField, startDate, endDate));
     }
 
     @PostMapping("/stocktakes")
@@ -272,8 +309,12 @@ public class AftersalesController {
     }
 
     @GetMapping("/work-orders/{woId}/reversals")
-    public ApiResponse<List<Map<String, Object>>> reversals(@PathVariable long woId) {
-        return ApiResponse.ok(reversalService.list(woId));
+    public ApiResponse<List<Map<String, Object>>> reversals(
+            @PathVariable long woId,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(reversalService.list(woId, timeField, startDate, endDate));
     }
 
     @PostMapping("/work-orders/{woId}/reversal")
@@ -289,8 +330,11 @@ public class AftersalesController {
     }
 
     @GetMapping("/purchase-orders")
-    public ApiResponse<List<Map<String, Object>>> purchaseOrders() {
-        return ApiResponse.ok(purchaseService.list());
+    public ApiResponse<List<Map<String, Object>>> purchaseOrders(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(purchaseService.list(timeField, startDate, endDate));
     }
 
     @PostMapping("/purchase-orders")
@@ -305,13 +349,21 @@ public class AftersalesController {
     }
 
     @GetMapping("/purchase-orders/{id}/receipts")
-    public ApiResponse<List<Map<String, Object>>> purchaseReceipts(@PathVariable long id) {
-        return ApiResponse.ok(purchaseService.receipts(id));
+    public ApiResponse<List<Map<String, Object>>> purchaseReceipts(
+            @PathVariable long id,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(purchaseService.receipts(id, timeField, startDate, endDate));
     }
 
     @GetMapping("/purchase-orders/{id}/returns")
-    public ApiResponse<List<Map<String, Object>>> purchaseReturns(@PathVariable long id) {
-        return ApiResponse.ok(purchaseService.returns(id));
+    public ApiResponse<List<Map<String, Object>>> purchaseReturns(
+            @PathVariable long id,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(purchaseService.returns(id, timeField, startDate, endDate));
     }
 
     @PostMapping("/purchase-orders/{id}/submit")

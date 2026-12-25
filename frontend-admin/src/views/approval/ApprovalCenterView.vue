@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { ApprovalInstance, ApprovalPage } from '../../api/types'
@@ -19,11 +19,21 @@ const selected = ref<ApprovalInstance | null>(null)
 const detailVisible = ref(false)
 const rules = ref<Array<Record<string, unknown>>>([])
 const rulesVisible = ref(false)
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 async function load() {
   loading.value = true
   try {
-    const data = await api<ApprovalPage>(`/api/approvals/${tab.value}?page=${page.value}&size=${size.value}`)
+    const params = new URLSearchParams({
+      page: String(page.value),
+      size: String(size.value),
+      timeField: filter.timeField,
+    })
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const data = await api<ApprovalPage>(`/api/approvals/${tab.value}?${params.toString()}`)
     items.value = data.items
     total.value = data.total
   } catch (error) {
@@ -83,6 +93,20 @@ onMounted(load)
         <p>处理当前账号可审批的待办，或查看自己发起的审批。</p>
       </div>
       <div class="head-actions">
+        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
+          <el-option label="创建时间" value="createdAt" />
+          <el-option label="完成时间" value="finishedAt" />
+        </el-select>
+        <el-date-picker
+          v-model="filter.dateRange"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 240px"
+          @change="load"
+        />
         <el-button v-if="isGroupAdmin" @click="openRules">审批规则</el-button>
         <el-button @click="load" :loading="loading">刷新</el-button>
       </div>

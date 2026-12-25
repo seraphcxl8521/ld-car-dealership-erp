@@ -11,6 +11,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.infra.audit.AuditService;
@@ -30,6 +31,11 @@ import java.util.function.Supplier;
 
 @Service
 public class AftersalesTransferService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "shippedAt", new DocumentTimeQuery.Field("shippedAt", "shipped_at", DocumentTimeQuery.Kind.DATETIME),
+            "receivedAt", new DocumentTimeQuery.Field("receivedAt", "received_at", DocumentTimeQuery.Kind.DATETIME));
 
     public record TransferLine(long partSkuId, int qty) {
     }
@@ -70,8 +76,29 @@ public class AftersalesTransferService {
     }
 
     public List<Map<String, Object>> list() {
+        return list(null, null, null);
+    }
+
+    public List<Map<String, Object>> list(String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return queryMapper.listTransferOrders(current.tenantId(), current.currentStoreId());
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        List<Map<String, Object>> rows =
+                queryMapper.listTransferOrders(current.tenantId(), current.currentStoreId());
+        if (resolved.range().hasBound()) {
+            DocumentTimeQuery.Range range = resolved.range();
+            rows = rows.stream().filter(row -> {
+                Object raw = row.get(resolved.field().column());
+                if (raw == null) {
+                    return false;
+                }
+                LocalDateTime value = raw instanceof LocalDateTime dt ? dt
+                        : raw instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null;
+                return value != null && !value.isBefore(range.startInclusive())
+                        && value.isBefore(range.endExclusive());
+            }).toList();
+        }
+        return rows;
     }
 
     public TransferView detail(long id) {
@@ -177,7 +204,7 @@ public class AftersalesTransferService {
                     String.valueOf(order.get("transfer_no")), null,
                     "Transfer approval requested " + result.instanceId(), "SUCCESS");
         } else {
-            queryMapper.updateTransferStatus(current.tenantId(), id, "CANCELLED");
+            queryMapper.updateTransferStatus(current.tenantId(), id, "CANCELLED", LocalDateTime.now());
         }
         return detail(id);
     }
@@ -262,7 +289,7 @@ public class AftersalesTransferService {
             });
             queryMapper.markTransferItemShipped(current.tenantId(), ((Number) item.get("id")).longValue());
         }
-        queryMapper.updateTransferStatus(current.tenantId(), id, "SHIPPED");
+        queryMapper.updateTransferStatus(current.tenantId(), id, "SHIPPED", LocalDateTime.now());
         auditService.record("WRITE", "AFT_TRANSFER_SHIPPED", "AFT_TRANSFER", id,
                 String.valueOf(order.get("transfer_no")), null, "Transfer shipped", "SUCCESS");
         return detail(id);
@@ -373,7 +400,7 @@ public class AftersalesTransferService {
             receivableFacade.createForTransfer(current.tenantId(), fromStore, toStore, id, totalCost);
             payableFacade.createForTransfer(current.tenantId(), toStore, fromStore, id, totalCost);
         }
-        queryMapper.updateTransferStatus(current.tenantId(), id, "RECEIVED");
+        queryMapper.updateTransferStatus(current.tenantId(), id, "RECEIVED", now);
         auditService.record("WRITE", "AFT_TRANSFER_RECEIVED", "AFT_TRANSFER", id,
                 String.valueOf(order.get("transfer_no")), null, "Transfer received", "SUCCESS");
         return detail(id);
@@ -386,7 +413,7 @@ public class AftersalesTransferService {
         if (!List.of("DRAFT", "APPROVED").contains(order.get("status"))) {
             throw BizException.conflict("Only DRAFT or APPROVED transfer can be cancelled");
         }
-        queryMapper.updateTransferStatus(current.tenantId(), id, "CANCELLED");
+        queryMapper.updateTransferStatus(current.tenantId(), id, "CANCELLED", LocalDateTime.now());
         auditService.record("WRITE", "AFT_TRANSFER_CANCELLED", "AFT_TRANSFER", id,
                 String.valueOf(order.get("transfer_no")), null,
                 "Transfer cancelled: " + (reason == null ? "" : reason), "SUCCESS");
@@ -404,7 +431,7 @@ public class AftersalesTransferService {
                 List.of("SYSTEM"), "ALL_TENANT", "SYSTEM", null));
         try {
             queryMapper.updateTransferStatusFromDraft(event.tenantId(), event.bizId(),
-                    event.approved() ? "APPROVED" : "CANCELLED");
+                    event.approved() ? "APPROVED" : "CANCELLED", LocalDateTime.now());
         } finally {
             if (previous == null) {
                 TenantContext.clear();

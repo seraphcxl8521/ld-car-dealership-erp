@@ -13,11 +13,19 @@ const form = reactive({ warehouseId: '5501', scopeType: 'FULL', blind: true })
 const countVisible = ref(false)
 const countTarget = ref<AftStocktakeOrder | null>(null)
 const countItems = ref<Array<{ itemId: string; countedQty: number; remark: string }>>([])
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 async function load() {
   loading.value = true
   try {
-    stocktakes.value = await api<AftStocktakeOrder[]>('/api/aftersales/stocktakes')
+    const params = new URLSearchParams()
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
+    stocktakes.value = await api<AftStocktakeOrder[]>(`/api/aftersales/stocktakes${query ? `?${query}` : ''}`)
   } catch (error) {
     stocktakes.value = []
     ElMessage.error(error instanceof Error ? error.message : '加载盘点单失败')
@@ -116,7 +124,29 @@ onMounted(load)
     </el-card>
 
     <el-card class="section">
-      <template #header>盘点单列表</template>
+      <template #header>
+        <div class="card-head">
+          <span>盘点单列表</span>
+          <div class="filter-row">
+            <el-select v-model="filter.timeField" style="width: 140px" @change="load">
+              <el-option label="创建时间" value="createdAt" />
+              <el-option label="盘点基准日" value="stocktakeDate" />
+              <el-option label="完成时间" value="completedAt" />
+            </el-select>
+            <el-date-picker
+              v-model="filter.dateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 260px"
+              @change="load"
+            />
+            <el-button @click="load">筛选</el-button>
+          </div>
+        </div>
+      </template>
       <el-table v-loading="loading" :data="stocktakes" size="small" empty-text="暂无盘点单">
         <el-table-column prop="stocktake_no" label="盘点单号" min-width="170" />
         <el-table-column prop="scope_type" label="范围" width="100" />
@@ -154,4 +184,6 @@ onMounted(load)
 
 <style scoped>
 .section { margin-top: var(--space-4); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

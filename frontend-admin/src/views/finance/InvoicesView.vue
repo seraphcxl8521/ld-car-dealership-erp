@@ -17,6 +17,9 @@ interface Invoice {
   tax_cents: string
   status: string
   accounting_period: string
+  issued_at?: string
+  voided_at?: string
+  red_dashed_at?: string
   original_invoice_id?: string
   archive_ref?: string
   vehicle_order_no?: string
@@ -45,11 +48,17 @@ const inputForm = reactive({
   archiveRef: '',
 })
 const reason = ref('')
+const filter = reactive({ timeField: 'issuedAt', dateRange: [] as string[] })
 
 async function load() {
   loading.value = true
   try {
-    invoices.value = await api<Invoice[]>(`/api/finance/invoices?direction=${direction.value}`)
+    const params = new URLSearchParams({ direction: direction.value, timeField: filter.timeField })
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    invoices.value = await api<Invoice[]>(`/api/finance/invoices?${params.toString()}`)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载发票失败')
   } finally {
@@ -142,6 +151,20 @@ onMounted(load)
         <p>销项发票开具、整张红冲、当期作废、重开；进项发票只登记归档。</p>
       </div>
       <div class="actions">
+        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
+          <el-option label="开票时间" value="issuedAt" />
+          <el-option label="创建时间" value="createdAt" />
+        </el-select>
+        <el-date-picker
+          v-model="filter.dateRange"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 240px"
+          @change="load"
+        />
         <el-radio-group v-model="direction" @change="load">
           <el-radio-button value="OUTPUT">销项发票</el-radio-button>
           <el-radio-button value="INPUT">进项发票</el-radio-button>

@@ -10,6 +10,7 @@ import StatusTag from '../../components/StatusTag.vue'
 const vehicleSkus = ref<VehicleSku[]>([])
 const purchases = ref<PurchaseOrder[]>([])
 const saving = ref(false)
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 const form = reactive({
   vin: '',
   vehicleSkuId: '4001',
@@ -17,9 +18,16 @@ const form = reactive({
 })
 
 async function load() {
+  const params = new URLSearchParams()
+  if (filter.timeField) params.set('timeField', filter.timeField)
+  if (filter.dateRange.length === 2) {
+    params.set('startDate', filter.dateRange[0])
+    params.set('endDate', filter.dateRange[1])
+  }
+  const query = params.toString()
   ;[vehicleSkus.value, purchases.value] = await Promise.all([
     api<VehicleSku[]>('/api/master/vehicle-skus'),
-    api<PurchaseOrder[]>('/api/purchases'),
+    api<PurchaseOrder[]>(`/api/purchases${query ? `?${query}` : ''}`),
   ])
 }
 
@@ -79,7 +87,30 @@ onMounted(load)
       </el-form>
     </el-card>
     <el-card class="list-card">
-      <template #header>本店采购单</template>
+      <template #header>
+        <div class="card-head">
+          <span>本店采购单</span>
+          <div class="filter-row">
+            <el-select v-model="filter.timeField" style="width: 150px" @change="load">
+              <el-option label="创建时间" value="createdAt" />
+              <el-option label="审批通过时间" value="approvedAt" />
+              <el-option label="预计到车日" value="expectedArrivalDate" />
+              <el-option label="完成时间" value="completedAt" />
+            </el-select>
+            <el-date-picker
+              v-model="filter.dateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 260px"
+              @change="load"
+            />
+            <el-button @click="load">筛选</el-button>
+          </div>
+        </div>
+      </template>
       <el-table :data="purchases" size="small">
         <el-table-column prop="poNo" label="采购单号" min-width="190" />
         <el-table-column prop="supplierName" label="供应商" min-width="150" />
@@ -118,4 +149,6 @@ h2,
 .list-card {
   margin-top: var(--space-4);
 }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

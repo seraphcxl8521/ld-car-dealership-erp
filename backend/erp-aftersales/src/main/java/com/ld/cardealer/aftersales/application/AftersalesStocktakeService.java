@@ -11,6 +11,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.finance.application.FinancePeriodGuard;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
@@ -25,6 +26,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -34,7 +36,17 @@ import java.util.Map;
 @Service
 public class AftersalesStocktakeService {
 
-    public record CreateStocktakeRequest(long warehouseId, String scopeType, boolean blind) {
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "stocktakeDate", new DocumentTimeQuery.Field("stocktakeDate",
+                    "stocktake_date", DocumentTimeQuery.Kind.DATE),
+            "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
+
+    public record CreateStocktakeRequest(long warehouseId, String scopeType, boolean blind,
+                                         LocalDate stocktakeDate) {
+        public CreateStocktakeRequest(long warehouseId, String scopeType, boolean blind) {
+            this(warehouseId, scopeType, blind, null);
+        }
     }
 
     public record CountLine(long itemId, int countedQty, String remark) {
@@ -76,8 +88,35 @@ public class AftersalesStocktakeService {
     }
 
     public List<Map<String, Object>> list() {
+        return list(null, null, null);
+    }
+
+    public List<Map<String, Object>> list(String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return queryMapper.listStocktakeOrders(current.tenantId(), current.currentStoreId());
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        List<Map<String, Object>> rows =
+                queryMapper.listStocktakeOrders(current.tenantId(), current.currentStoreId());
+        if (resolved.range().hasBound()) {
+            DocumentTimeQuery.Range range = resolved.range();
+            rows = rows.stream().filter(row -> {
+                Object raw = row.get(resolved.field().column());
+                if (raw == null) {
+                    return false;
+                }
+                if (resolved.field().kind() == DocumentTimeQuery.Kind.DATE) {
+                    LocalDate value = raw instanceof LocalDate d ? d
+                            : raw instanceof java.sql.Date d ? d.toLocalDate()
+                            : raw instanceof LocalDateTime dt ? dt.toLocalDate() : null;
+                    return value != null && !value.isBefore(range.dateStart()) && !value.isAfter(range.dateEnd());
+                }
+                LocalDateTime value = raw instanceof LocalDateTime dt ? dt
+                        : raw instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null;
+                return value != null && !value.isBefore(range.startInclusive())
+                        && value.isBefore(range.endExclusive());
+            }).toList();
+        }
+        return rows;
     }
 
     public StocktakeView detail(long id) {
@@ -121,7 +160,8 @@ public class AftersalesStocktakeService {
         long stocktakeId = IdWorker.getId();
         LocalDateTime now = LocalDateTime.now();
         queryMapper.insertStocktakeOrder(stocktakeId, current.tenantId(), current.currentStoreId(),
-                "ST-" + stocktakeId, request.warehouseId(), scopeType, request.blind(), now);
+                "ST-" + stocktakeId, request.warehouseId(), scopeType, request.blind(),
+                request.stocktakeDate() == null ? LocalDate.now() : request.stocktakeDate(), now);
         for (AftPartStock stock : stocks) {
             queryMapper.insertStocktakeItem(IdWorker.getId(), current.tenantId(),
                     current.currentStoreId(), stocktakeId, stock.getPartSkuId(), stock.getOnHandQty());
@@ -201,7 +241,7 @@ public class AftersalesStocktakeService {
             throw BizException.conflict("Stocktake cannot be cancelled from " + order.get("status"));
         }
         unfreeze(current, order);
-        queryMapper.updateStocktakeStatus(current.tenantId(), id, "CANCELLED");
+        queryMapper.updateStocktakeStatus(current.tenantId(), id, "CANCELLED", LocalDateTime.now());
         auditService.record("WRITE", "AFT_STOCKTAKE_CANCELLED", "AFT_STOCKTAKE", id,
                 String.valueOf(order.get("stocktake_no")), null,
                 "Stocktake cancelled: " + (reason == null ? "" : reason), "SUCCESS");
@@ -224,7 +264,8 @@ public class AftersalesStocktakeService {
             }
             if (!event.approved()) {
                 unfreezeInternal(event.tenantId(), order);
-                queryMapper.updateStocktakeStatus(event.tenantId(), event.bizId(), "IN_PROGRESS");
+                queryMapper.updateStocktakeStatus(event.tenantId(), event.bizId(), "IN_PROGRESS",
+                        LocalDateTime.now());
                 return;
             }
             applyAdjustment(event.tenantId(), order);

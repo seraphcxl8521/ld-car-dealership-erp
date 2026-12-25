@@ -3,6 +3,7 @@ package com.ld.cardealer.vehicle.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.finance.api.PayableFacade;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,13 +34,24 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Service
 public class PurchaseService {
 
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "approvedAt", new DocumentTimeQuery.Field("approvedAt", "approved_at", DocumentTimeQuery.Kind.DATETIME),
+            "expectedArrivalDate", new DocumentTimeQuery.Field("expectedArrivalDate",
+                    "expected_arrival_date", DocumentTimeQuery.Kind.DATE),
+            "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
+
     public record InboundRequest(String vin, long vehicleSkuId, long purchasePriceCents) {
     }
 
     public record CreatePurchaseLine(String vin, long vehicleSkuId, long unitPriceCents) {
     }
 
-    public record CreatePurchaseRequest(String supplierName, List<CreatePurchaseLine> items) {
+    public record CreatePurchaseRequest(String supplierName, LocalDate expectedArrivalDate,
+                                        List<CreatePurchaseLine> items) {
+        public CreatePurchaseRequest(String supplierName, List<CreatePurchaseLine> items) {
+            this(supplierName, null, items);
+        }
     }
 
     public record ReceiveLine(long poItemId, String damageStatus) {
@@ -75,9 +88,33 @@ public class PurchaseService {
     }
 
     public List<PurchaseOrder> listCurrentStore() {
-        return purchaseMapper.selectList(new LambdaQueryWrapper<PurchaseOrder>()
-                .eq(PurchaseOrder::getStoreId, TenantContext.storeId())
-                .orderByDesc(PurchaseOrder::getId));
+        return listCurrentStore(null, null, null);
+    }
+
+    public List<PurchaseOrder> listCurrentStore(String timeField, String startDate, String endDate) {
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        LambdaQueryWrapper<PurchaseOrder> query = new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getStoreId, TenantContext.storeId());
+        applyTimeFilter(query, resolved);
+        return purchaseMapper.selectList(query.orderByDesc(PurchaseOrder::getId));
+    }
+
+    private void applyTimeFilter(LambdaQueryWrapper<PurchaseOrder> query, DocumentTimeQuery.Resolved resolved) {
+        DocumentTimeQuery.Range range = resolved.range();
+        if (!range.hasBound()) {
+            return;
+        }
+        switch (resolved.timeField()) {
+            case "approvedAt" -> query.ge(PurchaseOrder::getApprovedAt, range.startInclusive())
+                    .lt(PurchaseOrder::getApprovedAt, range.endExclusive());
+            case "expectedArrivalDate" -> query.ge(PurchaseOrder::getExpectedArrivalDate, range.dateStart())
+                    .le(PurchaseOrder::getExpectedArrivalDate, range.dateEnd());
+            case "completedAt" -> query.ge(PurchaseOrder::getCompletedAt, range.startInclusive())
+                    .lt(PurchaseOrder::getCompletedAt, range.endExclusive());
+            default -> query.ge(PurchaseOrder::getCreatedAt, range.startInclusive())
+                    .lt(PurchaseOrder::getCreatedAt, range.endExclusive());
+        }
     }
 
     public PurchaseDetail detail(long poId) {
@@ -138,6 +175,7 @@ public class PurchaseService {
                 ? "Demo OEM supplier" : request.supplierName().trim());
         order.setTotalAmountCents(total);
         order.setStatus("DRAFT");
+        order.setExpectedArrivalDate(request.expectedArrivalDate());
         order.setCreatedAt(LocalDateTime.now());
         purchaseMapper.insert(order);
         for (PurchaseOrderItem item : prepared) {
@@ -172,6 +210,35 @@ public class PurchaseService {
         purchaseMapper.updateById(order);
         auditService.record("WRITE", "VEHICLE_PURCHASE_SUBMITTED", "VEHICLE_PURCHASE", poId,
                 order.getPoNo(), null, "Submitted for approval " + approval.instanceId(), "SUCCESS");
+        return detail(poId);
+    }
+
+    @Transactional
+    public PurchaseDetail cancel(long poId, String reason) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "WAREHOUSE_KEEPER", "STORE_GM")) {
+            throw BizException.forbidden("Current role cannot cancel vehicle purchases");
+        }
+        PurchaseOrder order = purchaseMapper.selectById(poId);
+        if (order == null || !order.getTenantId().equals(current.tenantId())
+                || !order.getStoreId().equals(current.currentStoreId())) {
+            throw BizException.notFound("Purchase order is not in the current store");
+        }
+        if (!List.of("DRAFT", "PENDING_APPROVAL", "APPROVED").contains(order.getStatus())) {
+            throw BizException.conflict("Purchase order cannot be cancelled from " + order.getStatus());
+        }
+        List<PurchaseOrderItem> items = purchaseItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>().eq(PurchaseOrderItem::getPoId, poId));
+        if (items.stream().anyMatch(item -> "RECEIVED".equals(item.getStatus()))) {
+            throw BizException.conflict("Purchase order already has received items and cannot be cancelled");
+        }
+        order.setStatus("CANCELLED");
+        order.setCancelledAt(LocalDateTime.now());
+        order.setUpdatedAt(LocalDateTime.now());
+        purchaseMapper.updateById(order);
+        auditService.record("WRITE", "VEHICLE_PURCHASE_CANCELLED", "VEHICLE_PURCHASE", poId,
+                order.getPoNo(), null,
+                "Purchase cancelled: " + (reason == null ? "" : reason), "SUCCESS");
         return detail(poId);
     }
 
@@ -236,6 +303,9 @@ public class PurchaseService {
         }
         boolean allReceived = items.stream().allMatch(i -> "RECEIVED".equals(i.getStatus()));
         order.setStatus(allReceived ? "COMPLETED" : "PARTIAL_RECEIVED");
+        if (allReceived) {
+            order.setCompletedAt(LocalDateTime.now());
+        }
         purchaseMapper.updateById(order);
         payableFacade.createForVehiclePurchase(current.tenantId(), current.currentStoreId(),
                 poId, order.getSupplierName(), order.getTotalAmountCents());
@@ -259,6 +329,7 @@ public class PurchaseService {
             }
             if (event.approved() && "PENDING_APPROVAL".equals(order.getStatus())) {
                 order.setStatus("APPROVED");
+                order.setApprovedAt(LocalDateTime.now());
                 purchaseMapper.updateById(order);
                 auditService.record("APPROVAL", "VEHICLE_PURCHASE_APPROVED", "VEHICLE_PURCHASE",
                         order.getId(), order.getPoNo(), null,
@@ -305,6 +376,8 @@ public class PurchaseService {
         order.setSupplierName("Demo OEM supplier");
         order.setTotalAmountCents(request.purchasePriceCents());
         order.setStatus("COMPLETED");
+        order.setApprovedAt(LocalDateTime.now());
+        order.setCompletedAt(LocalDateTime.now());
         order.setCreatedAt(LocalDateTime.now());
         purchaseMapper.insert(order);
 

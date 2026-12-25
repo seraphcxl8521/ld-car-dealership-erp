@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.infra.audit.AuditService;
@@ -36,6 +37,11 @@ import java.util.function.Supplier;
 
 @Service
 public class VehicleTransferService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "shippedAt", new DocumentTimeQuery.Field("shippedAt", "shipped_at", DocumentTimeQuery.Kind.DATETIME),
+            "receivedAt", new DocumentTimeQuery.Field("receivedAt", "received_at", DocumentTimeQuery.Kind.DATETIME));
 
     public record CreateTransferRequest(long toStoreId, List<Long> vehicleUnitIds) {
     }
@@ -73,11 +79,29 @@ public class VehicleTransferService {
     }
 
     public List<TransferOrder> list() {
+        return list(null, null, null);
+    }
+
+    public List<TransferOrder> list(String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return transferOrderMapper.selectList(new LambdaQueryWrapper<TransferOrder>()
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        LambdaQueryWrapper<TransferOrder> wrapper = new LambdaQueryWrapper<TransferOrder>()
                 .eq(TransferOrder::getTenantId, current.tenantId())
                 .and(query -> query.eq(TransferOrder::getFromStoreId, current.currentStoreId())
-                        .or().eq(TransferOrder::getToStoreId, current.currentStoreId()))
+                        .or().eq(TransferOrder::getToStoreId, current.currentStoreId()));
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "shippedAt" -> wrapper.ge(TransferOrder::getShippedAt, range.startInclusive())
+                        .lt(TransferOrder::getShippedAt, range.endExclusive());
+                case "receivedAt" -> wrapper.ge(TransferOrder::getReceivedAt, range.startInclusive())
+                        .lt(TransferOrder::getReceivedAt, range.endExclusive());
+                default -> wrapper.ge(TransferOrder::getCreatedAt, range.startInclusive())
+                        .lt(TransferOrder::getCreatedAt, range.endExclusive());
+            }
+        }
+        return transferOrderMapper.selectList(wrapper
                 .orderByDesc(TransferOrder::getCreatedAt)
                 .orderByDesc(TransferOrder::getId));
     }
@@ -229,6 +253,26 @@ public class VehicleTransferService {
     }
 
     @Transactional
+    public TransferView cancel(long transferId, String reason) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "WAREHOUSE_KEEPER", "STORE_GM")) {
+            throw BizException.forbidden("Current role cannot cancel vehicle transfers");
+        }
+        TransferOrder order = requireTransfer(current, transferId);
+        if (!List.of("DRAFT", "PENDING_APPROVAL", "APPROVED").contains(order.getStatus())) {
+            throw BizException.conflict("Transfer order cannot be cancelled from " + order.getStatus());
+        }
+        order.setStatus("CANCELLED");
+        order.setCancelledAt(LocalDateTime.now());
+        order.setUpdatedAt(LocalDateTime.now());
+        transferOrderMapper.updateById(order);
+        auditService.record("WRITE", "VEHICLE_TRANSFER_CANCELLED", "VEHICLE_TRANSFER", transferId,
+                order.getTransferNo(), null,
+                "Vehicle transfer cancelled: " + (reason == null ? "" : reason), "SUCCESS");
+        return detail(transferId);
+    }
+
+    @Transactional
     @PeriodGuard
     public TransferView receive(long transferId) {
         TenantContext.CurrentUser current = TenantContext.require();
@@ -322,6 +366,11 @@ public class VehicleTransferService {
                 return;
             }
             order.setStatus(event.approved() ? "APPROVED" : "CANCELLED");
+            if (event.approved()) {
+                order.setApprovedAt(LocalDateTime.now());
+            } else {
+                order.setCancelledAt(LocalDateTime.now());
+            }
             order.setUpdatedAt(LocalDateTime.now());
             transferOrderMapper.updateById(order);
         } finally {

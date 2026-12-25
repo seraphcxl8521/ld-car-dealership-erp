@@ -3,6 +3,7 @@ package com.ld.cardealer.finance.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.domain.InvoiceRecord;
 import com.ld.cardealer.finance.infrastructure.InvoiceRecordMapper;
@@ -26,6 +27,10 @@ import java.util.stream.Collectors;
 
 @Service
 public class InvoiceService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "issuedAt", new DocumentTimeQuery.Field("issuedAt", "issued_at", DocumentTimeQuery.Kind.DATETIME),
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
 
     public record IssueRequest(String bizType, long bizId, String invoiceType, String buyerName,
                                String buyerTaxNo, String invoiceCode, BigDecimal taxRate,
@@ -64,7 +69,14 @@ public class InvoiceService {
     }
 
     public List<Map<String, Object>> list(String direction, String bizType, String status) {
+        return list(direction, bizType, status, null, null, null);
+    }
+
+    public List<Map<String, Object>> list(String direction, String bizType, String status,
+                                          String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS, "issuedAt");
         LambdaQueryWrapper<InvoiceRecord> query = new LambdaQueryWrapper<InvoiceRecord>()
                 .eq(InvoiceRecord::getTenantId, current.tenantId())
                 .orderByDesc(InvoiceRecord::getCreatedAt)
@@ -80,6 +92,16 @@ public class InvoiceService {
         }
         if (status != null && !status.isBlank()) {
             query.eq(InvoiceRecord::getStatus, status);
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            if ("createdAt".equals(resolved.timeField())) {
+                query.ge(InvoiceRecord::getCreatedAt, range.startInclusive())
+                        .lt(InvoiceRecord::getCreatedAt, range.endExclusive());
+            } else {
+                query.ge(InvoiceRecord::getIssuedAt, range.startInclusive())
+                        .lt(InvoiceRecord::getIssuedAt, range.endExclusive());
+            }
         }
         List<Map<String, Object>> result = new ArrayList<>();
         for (InvoiceRecord record : invoiceRecordMapper.selectList(query)) {
@@ -211,6 +233,7 @@ public class InvoiceService {
             throw BizException.conflict(result.message());
         }
         invoice.setStatus("RED_DASHED");
+        invoice.setRedDashedAt(LocalDateTime.now());
         invoice.setRedFlushReason(request.reason());
         invoice.setActionPeriod(YearMonth.now().toString());
         invoice.setExternalActionNo(result.externalActionNo());
@@ -242,6 +265,7 @@ public class InvoiceService {
             throw BizException.conflict(result.message());
         }
         invoice.setStatus("VOIDED");
+        invoice.setVoidedAt(LocalDateTime.now());
         invoice.setActionReason(request.reason());
         invoice.setActionPeriod(YearMonth.now().toString());
         invoice.setExternalActionNo(result.externalActionNo());
@@ -424,6 +448,8 @@ public class InvoiceService {
         row.put("file_id", record.getFileId());
         row.put("status", record.getStatus());
         row.put("issued_at", record.getIssuedAt());
+        row.put("voided_at", record.getVoidedAt());
+        row.put("red_dashed_at", record.getRedDashedAt());
         row.put("accounting_period", record.getAccountingPeriod());
         row.put("created_at", record.getCreatedAt());
         row.put("invoice_direction", record.getInvoiceDirection());

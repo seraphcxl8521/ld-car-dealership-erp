@@ -224,7 +224,8 @@ class Phase1BSecurityInfraIntegrationTest {
         int originalLimit = 2;
         try {
             setRateLimitField("loginLimit", originalLimit);
-            String ip = "203.0.113." + (System.nanoTime() % 200 + 1);
+            String ip = "198.18." + (Math.abs(UUID.randomUUID().hashCode()) % 250 + 1) + "."
+                    + (Math.abs(UUID.randomUUID().hashCode()) % 250 + 1);
             mockMvc.perform(post("/api/auth/login")
                             .header("X-Forwarded-For", ip)
                             .contentType(MediaType.APPLICATION_JSON)

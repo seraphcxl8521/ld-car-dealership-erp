@@ -3,6 +3,7 @@ package com.ld.cardealer.sales.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.api.ReceivablePaidEvent;
@@ -42,6 +43,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -51,15 +53,25 @@ import java.util.Map;
 @Service
 public class SalesOrderService {
 
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "signedAt", new DocumentTimeQuery.Field("signedAt", "signed_at", DocumentTimeQuery.Kind.DATETIME),
+            "deliveredAt", new DocumentTimeQuery.Field("deliveredAt", "delivered_at", DocumentTimeQuery.Kind.DATETIME),
+            "expectedDeliveryDate", new DocumentTimeQuery.Field("expectedDeliveryDate",
+                    "expected_delivery_date", DocumentTimeQuery.Kind.DATE));
+    public static final java.util.Map<String, DocumentTimeQuery.Field> DELIVERY_TIME_FIELDS = java.util.Map.of(
+            "deliveredAt", new DocumentTimeQuery.Field("deliveredAt", "delivered_at", DocumentTimeQuery.Kind.DATETIME),
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
+
     public record CreateOrderRequest(long customerId, long vehicleId, long salePriceCents,
                                      String paymentMethod, Long financeApprovalFileId, Long leadId,
                                      Long downPaymentCents, String orderMode, Boolean draft,
-                                     Long vehicleSkuId) {
+                                     Long vehicleSkuId, LocalDate expectedDeliveryDate) {
         public CreateOrderRequest(long customerId, long vehicleId, long salePriceCents,
                                   String paymentMethod, Long financeApprovalFileId, Long leadId,
                                   Long downPaymentCents) {
             this(customerId, vehicleId, salePriceCents, paymentMethod, financeApprovalFileId,
-                    leadId, downPaymentCents, null, null, null);
+                    leadId, downPaymentCents, null, null, null, null);
         }
     }
 
@@ -201,6 +213,7 @@ public class SalesOrderService {
         order.setVehicleSalePriceCents(request.salePriceCents());
         order.setPaidAmountCents(0L);
         order.setStatus(draft ? "DRAFT" : "SIGNED");
+        order.setExpectedDeliveryDate(request.expectedDeliveryDate());
         String paymentMethod = request.paymentMethod() == null ? "FULL" : request.paymentMethod();
         if (!"FULL".equals(paymentMethod) && !"FINANCE".equals(paymentMethod)) {
             throw BizException.badRequest("paymentMethod must be FULL or FINANCE");
@@ -215,6 +228,9 @@ public class SalesOrderService {
             order.setReferrerCustomerId(attribution.referrerCustomerId());
         }
         order.setCreatedAt(LocalDateTime.now());
+        if (!draft) {
+            order.setSignedAt(LocalDateTime.now());
+        }
         salesOrderMapper.insert(order);
         if (attribution != null) {
             crmLeadFacade.markConverted(attribution.leadId(), order.getId());
@@ -263,9 +279,28 @@ public class SalesOrderService {
     }
 
     public List<SalesOrder> listCurrentStore() {
-        return salesOrderMapper.selectList(new LambdaQueryWrapper<SalesOrder>()
-                .eq(SalesOrder::getStoreId, TenantContext.storeId())
-                .orderByDesc(SalesOrder::getId));
+        return listCurrentStore(null, null, null);
+    }
+
+    public List<SalesOrder> listCurrentStore(String timeField, String startDate, String endDate) {
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        LambdaQueryWrapper<SalesOrder> query = new LambdaQueryWrapper<SalesOrder>()
+                .eq(SalesOrder::getStoreId, TenantContext.storeId());
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "signedAt" -> query.ge(SalesOrder::getSignedAt, range.startInclusive())
+                        .lt(SalesOrder::getSignedAt, range.endExclusive());
+                case "deliveredAt" -> query.ge(SalesOrder::getDeliveredAt, range.startInclusive())
+                        .lt(SalesOrder::getDeliveredAt, range.endExclusive());
+                case "expectedDeliveryDate" -> query.ge(SalesOrder::getExpectedDeliveryDate, range.dateStart())
+                        .le(SalesOrder::getExpectedDeliveryDate, range.dateEnd());
+                default -> query.ge(SalesOrder::getCreatedAt, range.startInclusive())
+                        .lt(SalesOrder::getCreatedAt, range.endExclusive());
+            }
+        }
+        return salesOrderMapper.selectList(query.orderByDesc(SalesOrder::getId));
     }
 
     public OrderViewWithVehicle detail(long orderId) {
@@ -281,6 +316,38 @@ public class SalesOrderService {
                 approvalFacade.findSpecialDelivery(current.currentStoreId(), orderId));
     }
 
+    public List<Map<String, Object>> listDeliveries(String timeField, String startDate, String endDate) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, DELIVERY_TIME_FIELDS, "deliveredAt");
+        List<Map<String, Object>> rows =
+                deliveryMapper.listByStore(current.tenantId(), current.currentStoreId());
+        if (!resolved.range().hasBound()) {
+            return rows;
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        return rows.stream().filter(row -> {
+            Object raw = row.get(resolved.field().column());
+            LocalDateTime value = raw instanceof LocalDateTime dt ? dt
+                    : raw instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null;
+            return value != null && !value.isBefore(range.startInclusive())
+                    && value.isBefore(range.endExclusive());
+        }).toList();
+    }
+
+    public List<ContractFacade.ContractView> listContracts(long orderId) {
+        return listContracts(orderId, null, null, null);
+    }
+
+    public List<ContractFacade.ContractView> listContracts(long orderId,
+                                                           String timeField, String startDate,
+                                                           String endDate) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireOrder(current, orderId);
+        return contractFacade.listForBiz(current.currentStoreId(), "VEHICLE_SALES", orderId,
+                timeField, startDate, endDate);
+    }
+
     @Transactional
     public SalesOrder sign(long orderId) {
         TenantContext.CurrentUser current = TenantContext.require();
@@ -294,10 +361,26 @@ public class SalesOrderService {
         contractFacade.signLatestDemoContract(current.currentStoreId(), "VEHICLE_SALES",
                 orderId, "MAIN");
         order.setStatus("SIGNED");
+        order.setSignedAt(LocalDateTime.now());
         salesOrderMapper.updateById(order);
         auditService.record("WRITE", "SALES_ORDER_SIGNED", "SALES_ORDER", orderId,
                 order.getOrderNo(), order.getVin(), "Sales order signed", "SUCCESS");
         return order;
+    }
+
+    @Transactional
+    public ContractFacade.ContractView voidContract(long orderId, String contractType) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        if (!current.hasAnyRole("GROUP_ADMIN", "SALES_MANAGER", "SALES_CONSULTANT")) {
+            throw BizException.forbidden("Current role cannot void a sales contract");
+        }
+        SalesOrder order = requireOrder(current, orderId);
+        ContractFacade.ContractView contract = contractFacade.voidLatestDemoContract(
+                current.currentStoreId(), "VEHICLE_SALES", orderId,
+                contractType == null || contractType.isBlank() ? "MAIN" : contractType);
+        auditService.record("WRITE", "SALES_CONTRACT_VOIDED", "SALES_ORDER", orderId,
+                order.getOrderNo(), order.getVin(), "Contract voided: " + contract.contractNo(), "SUCCESS");
+        return contract;
     }
 
     @Transactional
@@ -350,6 +433,10 @@ public class SalesOrderService {
         order.setPaidAmountCents(paidAfter);
         if ("FULL_PAID".equals(order.getStatus()) && paidAfter < request.newSalePriceCents()) {
             order.setStatus(paidAfter > 0 ? "DEPOSIT_PAID" : "SIGNED");
+            if (paidAfter > 0) {
+                order.setDepositPaidAt(LocalDateTime.now());
+            }
+            order.setFullPaidAt(null);
         } else if ("FULL_PAID".equals(order.getStatus()) && paidAfter == request.newSalePriceCents()) {
             order.setStatus("FULL_PAID");
         }
@@ -458,6 +545,7 @@ public class SalesOrderService {
             vehicleFacade.unlock(order.getTenantId(), order.getStoreId(), order.getVehicleUnitId());
         }
         order.setStatus("CANCELLED");
+        order.setCancelledAt(LocalDateTime.now());
         salesOrderMapper.updateById(order);
         auditService.record("WRITE", "SALES_ORDER_CANCELLED_AFTER_REFUND", "SALES_ORDER",
                 order.getId(), order.getOrderNo(), order.getVin(),
@@ -592,6 +680,7 @@ public class SalesOrderService {
         if ("SIGNED".equals(order.getStatus()) || "DEPOSIT_PAID".equals(order.getStatus())
                 || "FULL_PAID".equals(order.getStatus())) {
             order.setStatus("DELIVERY_APPROVED");
+            order.setDeliveryApprovedAt(LocalDateTime.now());
             salesOrderMapper.updateById(order);
         }
     }
@@ -683,8 +772,15 @@ public class SalesOrderService {
                 || "FULL_PAID".equals(order.getStatus())) {
             if (paid >= order.getVehicleSalePriceCents()) {
                 order.setStatus("FULL_PAID");
+                order.setFullPaidAt(LocalDateTime.now());
+                if (order.getDepositPaidAt() == null) {
+                    order.setDepositPaidAt(LocalDateTime.now());
+                }
             } else if (paid > 0 && "SIGNED".equals(order.getStatus())) {
                 order.setStatus("DEPOSIT_PAID");
+                order.setDepositPaidAt(LocalDateTime.now());
+            } else if (paid > 0 && order.getDepositPaidAt() == null) {
+                order.setDepositPaidAt(LocalDateTime.now());
             }
         }
         salesOrderMapper.updateById(order);

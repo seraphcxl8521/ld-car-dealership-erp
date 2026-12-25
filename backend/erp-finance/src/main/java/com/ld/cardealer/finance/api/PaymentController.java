@@ -37,12 +37,14 @@ public class PaymentController {
     private final RefundService refundService;
     private final ReconciliationService reconciliationService;
     private final VoucherExportService voucherExportService;
+    private final ReceivableFacade receivableFacade;
 
     public PaymentController(PaymentService paymentService, AccountingPeriodService accountingPeriodService,
                              VehicleMarginFacade vehicleMarginFacade, PayableService payableService,
                              InvoiceService invoiceService, RefundService refundService,
                              ReconciliationService reconciliationService,
-                             VoucherExportService voucherExportService) {
+                             VoucherExportService voucherExportService,
+                             ReceivableFacade receivableFacade) {
         this.paymentService = paymentService;
         this.accountingPeriodService = accountingPeriodService;
         this.vehicleMarginFacade = vehicleMarginFacade;
@@ -51,11 +53,31 @@ public class PaymentController {
         this.refundService = refundService;
         this.reconciliationService = reconciliationService;
         this.voucherExportService = voucherExportService;
+        this.receivableFacade = receivableFacade;
     }
 
     @GetMapping("/cashier-queue")
-    public ApiResponse<List<PaymentOrder>> queue() {
-        return ApiResponse.ok(paymentService.pendingCashierQueue());
+    public ApiResponse<List<PaymentOrder>> queue(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(paymentService.pendingCashierQueue(timeField, startDate, endDate));
+    }
+
+    @GetMapping("/payment-orders")
+    public ApiResponse<List<PaymentOrder>> paymentOrders(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(paymentService.listPaymentOrders(timeField, startDate, endDate));
+    }
+
+    @GetMapping("/payment-txns")
+    public ApiResponse<List<com.ld.cardealer.finance.domain.PaymentTxn>> paymentTxns(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(paymentService.listPaymentTxns(timeField, startDate, endDate));
     }
 
     @PostMapping("/transfers")
@@ -84,8 +106,13 @@ public class PaymentController {
 
     @GetMapping("/accounting-periods")
     public ApiResponse<java.util.List<AccountingPeriod>> accountingPeriods(
-            @RequestParam(required = false) String status) {
-        return ApiResponse.ok(accountingPeriodService.listPeriods(status));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String periodMonth,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(accountingPeriodService.listPeriods(
+                status, timeField, startDate, endDate, periodMonth));
     }
 
     @PostMapping("/accounting-periods/{periodMonth}/reopen")
@@ -104,8 +131,19 @@ public class PaymentController {
     }
 
     @GetMapping("/payables")
-    public ApiResponse<List<java.util.Map<String, Object>>> payables() {
-        return ApiResponse.ok(payableService.list());
+    public ApiResponse<List<java.util.Map<String, Object>>> payables(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(payableService.list(timeField, startDate, endDate));
+    }
+
+    @GetMapping("/receivables")
+    public ApiResponse<List<com.ld.cardealer.finance.domain.Receivable>> receivables(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(receivableFacade.list(timeField, startDate, endDate));
     }
 
     @GetMapping("/payables/{id}")
@@ -123,8 +161,11 @@ public class PaymentController {
     public ApiResponse<List<java.util.Map<String, Object>>> invoices(
             @RequestParam(required = false) String direction,
             @RequestParam(required = false) String bizType,
-            @RequestParam(required = false) String status) {
-        return ApiResponse.ok(invoiceService.list(direction, bizType, status));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(invoiceService.list(direction, bizType, status, timeField, startDate, endDate));
     }
 
     @GetMapping("/invoices/{id}")
@@ -175,8 +216,11 @@ public class PaymentController {
     }
 
     @GetMapping("/refunds")
-    public ApiResponse<java.util.List<RefundOrder>> refunds() {
-        return ApiResponse.ok(refundService.list());
+    public ApiResponse<java.util.List<RefundOrder>> refunds(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(refundService.list(timeField, startDate, endDate));
     }
 
     @GetMapping("/refunds/{id}")
@@ -201,9 +245,13 @@ public class PaymentController {
     @GetMapping("/reconciliation-batches")
     public ApiResponse<java.util.List<ReconciliationService.BatchView>> reconciliationBatches(
             @RequestParam(required = false) String billDate,
-            @RequestParam(required = false) String month) {
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
         return ApiResponse.ok(reconciliationService.list(
-                billDate == null || billDate.isBlank() ? null : java.time.LocalDate.parse(billDate), month));
+                billDate == null || billDate.isBlank() ? null : java.time.LocalDate.parse(billDate), month,
+                timeField, startDate, endDate));
     }
 
     @PostMapping("/reconciliation-batches")

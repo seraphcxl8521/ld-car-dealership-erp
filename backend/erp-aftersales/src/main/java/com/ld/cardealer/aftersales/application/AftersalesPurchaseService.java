@@ -11,6 +11,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftPartStockMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftPartStockTxnMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.PayableFacade;
 import com.ld.cardealer.finance.domain.Payable;
@@ -26,6 +27,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -36,13 +38,33 @@ import java.util.Map;
 @Service
 public class AftersalesPurchaseService {
 
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "approvedAt", new DocumentTimeQuery.Field("approvedAt", "approved_at", DocumentTimeQuery.Kind.DATETIME),
+            "expectedArrivalDate", new DocumentTimeQuery.Field("expectedArrivalDate",
+                    "expected_arrival_date", DocumentTimeQuery.Kind.DATE),
+            "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
+    public static final java.util.Map<String, DocumentTimeQuery.Field> RECEIPT_TIME_FIELDS = java.util.Map.of(
+            "receivedAt", new DocumentTimeQuery.Field("receivedAt", "received_at", DocumentTimeQuery.Kind.DATETIME),
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
+    public static final java.util.Map<String, DocumentTimeQuery.Field> RETURN_TIME_FIELDS = java.util.Map.of(
+            "returnedAt", new DocumentTimeQuery.Field("returnedAt", "returned_at", DocumentTimeQuery.Kind.DATETIME),
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
+
     public record CreateLine(long partSkuId, int qty, BigDecimal taxRate,
                              long taxIncludedPriceCents, long taxExcludedPriceCents) {
     }
 
     public record CreatePurchaseRequest(String purchaseScope, Long targetStoreId,
                                         String settlementOwner, long supplierId, long warehouseId,
-                                        long freightCents, List<CreateLine> items) {
+                                        long freightCents, java.time.LocalDate expectedArrivalDate,
+                                        List<CreateLine> items) {
+        public CreatePurchaseRequest(String purchaseScope, Long targetStoreId, String settlementOwner,
+                                     long supplierId, long warehouseId, long freightCents,
+                                     List<CreateLine> items) {
+            this(purchaseScope, targetStoreId, settlementOwner, supplierId, warehouseId,
+                    freightCents, null, items);
+        }
     }
 
     public record ReceiveLine(long poItemId, int qty, Long freightAllocatedCents) {
@@ -92,11 +114,59 @@ public class AftersalesPurchaseService {
     }
 
     public List<Map<String, Object>> list() {
+        return list(null, null, null);
+    }
+
+    public List<Map<String, Object>> list(String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
         List<Map<String, Object>> rows = queryMapper.listPurchaseOrders(
                 current.tenantId(), current.currentStoreId());
+        if (resolved.range().hasBound()) {
+            DocumentTimeQuery.Range range = resolved.range();
+            rows = rows.stream().filter(row -> matchesTimeRange(row, resolved, range)).toList();
+        }
         enrichSupplierNames(current.tenantId(), rows);
         return rows;
+    }
+
+    private boolean matchesTimeRange(Map<String, Object> row, DocumentTimeQuery.Resolved resolved,
+                                     DocumentTimeQuery.Range range) {
+        Object raw = row.get(resolved.field().column());
+        if (raw == null) {
+            return false;
+        }
+        if (resolved.field().kind() == DocumentTimeQuery.Kind.DATE) {
+            LocalDate value = toLocalDate(raw);
+            return value != null && !value.isBefore(range.dateStart()) && !value.isAfter(range.dateEnd());
+        }
+        LocalDateTime value = toLocalDateTime(raw);
+        return value != null && !value.isBefore(range.startInclusive())
+                && value.isBefore(range.endExclusive());
+    }
+
+    private LocalDate toLocalDate(Object raw) {
+        if (raw instanceof LocalDate value) {
+            return value;
+        }
+        if (raw instanceof java.sql.Date value) {
+            return value.toLocalDate();
+        }
+        if (raw instanceof LocalDateTime value) {
+            return value.toLocalDate();
+        }
+        return null;
+    }
+
+    private LocalDateTime toLocalDateTime(Object raw) {
+        if (raw instanceof LocalDateTime value) {
+            return value;
+        }
+        if (raw instanceof java.sql.Timestamp value) {
+            return value.toLocalDateTime();
+        }
+        return null;
     }
 
     public PurchaseView detail(long id) {
@@ -109,17 +179,35 @@ public class AftersalesPurchaseService {
     }
 
     public List<Map<String, Object>> receipts(long poId) {
+        return receipts(poId, null, null, null);
+    }
+
+    public List<Map<String, Object>> receipts(long poId, String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireVisibleOrder(current, poId);
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, RECEIPT_TIME_FIELDS, "receivedAt");
         List<Map<String, Object>> rows = queryMapper.listPurchaseReceipts(current.tenantId(), poId);
+        if (resolved.range().hasBound()) {
+            rows = rows.stream().filter(row -> matchesTimeRange(row, resolved, resolved.range())).toList();
+        }
         enrichPartSkuLabels(current.tenantId(), rows, "part_sku_id");
         return rows;
     }
 
     public List<Map<String, Object>> returns(long poId) {
+        return returns(poId, null, null, null);
+    }
+
+    public List<Map<String, Object>> returns(long poId, String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireVisibleOrder(current, poId);
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, RETURN_TIME_FIELDS, "returnedAt");
         List<Map<String, Object>> rows = queryMapper.listPurchaseReturns(current.tenantId(), poId);
+        if (resolved.range().hasBound()) {
+            rows = rows.stream().filter(row -> matchesTimeRange(row, resolved, resolved.range())).toList();
+        }
         enrichPartSkuLabels(current.tenantId(), rows, null);
         return rows;
     }
@@ -184,7 +272,8 @@ public class AftersalesPurchaseService {
         }
         queryMapper.insertPurchaseOrder(poId, current.tenantId(), current.currentStoreId(), scope,
                 targetStoreId, "PO-" + poId, request.supplierId(), request.warehouseId(), total,
-                request.freightCents(), settlementOwner, current.userId(), now);
+                request.freightCents(), settlementOwner, current.userId(),
+                request.expectedArrivalDate(), now);
         for (PreparedLine line : prepared) {
             queryMapper.insertPurchaseItem(IdWorker.getId(), current.tenantId(),
                     current.currentStoreId(), poId, line.partSkuId(), line.qty(), line.taxRate(),

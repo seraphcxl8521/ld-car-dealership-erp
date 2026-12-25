@@ -3,6 +3,7 @@ package com.ld.cardealer.crm.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.crm.domain.CrmCareRule;
 import com.ld.cardealer.crm.domain.CrmCareTask;
 import com.ld.cardealer.crm.domain.CrmServiceAppointment;
@@ -37,6 +38,14 @@ import java.util.Map;
 @Service
 public class CrmCareService {
 
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TASK_TIME_FIELDS = java.util.Map.of(
+            "dueDate", new DocumentTimeQuery.Field("dueDate", "due_date", DocumentTimeQuery.Kind.DATE),
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
+    public static final java.util.Map<String, DocumentTimeQuery.Field> APPOINTMENT_TIME_FIELDS = java.util.Map.of(
+            "appointedAt", new DocumentTimeQuery.Field("appointedAt", "appointed_at", DocumentTimeQuery.Kind.DATETIME),
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
+
     private static final List<String> ENABLED_CARE_TYPES = List.of(
             "FIRST_MAINTENANCE", "REGULAR_MAINTENANCE", "DELIVERY_FOLLOW_UP",
             "SERVICE_FOLLOW_UP", "BIRTHDAY_CARE");
@@ -57,7 +66,7 @@ public class CrmCareService {
                                   Integer freqLimitDays, String status) {
     }
 
-    public record TaskResultRequest(String followResult, String remark, LocalDateTime apptTime,
+    public record TaskResultRequest(String followResult, String remark, LocalDateTime appointedAt,
                                     String serviceType) {
     }
 
@@ -65,11 +74,11 @@ public class CrmCareService {
     }
 
     public record AppointmentRequest(Long careTaskId, Long customerId, Long customerVehicleId,
-                                     String vin, LocalDateTime apptTime, String serviceType,
+                                     String vin, LocalDateTime appointedAt, String serviceType,
                                      String remark) {
     }
 
-    public record RescheduleRequest(LocalDateTime apptTime) {
+    public record RescheduleRequest(LocalDateTime appointedAt) {
     }
 
     private final CrmCareRuleMapper ruleMapper;
@@ -235,7 +244,14 @@ public class CrmCareService {
     // ---------- Tasks ----------
 
     public List<CrmCareTask> listTasks(String status, Long storeId, Long assigneeUserId) {
+        return listTasks(status, storeId, assigneeUserId, null, null, null);
+    }
+
+    public List<CrmCareTask> listTasks(String status, Long storeId, Long assigneeUserId,
+                                       String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TASK_TIME_FIELDS, "dueDate");
         LambdaQueryWrapper<CrmCareTask> query = new LambdaQueryWrapper<CrmCareTask>()
                 .eq(CrmCareTask::getTenantId, current.tenantId())
                 .orderByAsc(CrmCareTask::getDueDate)
@@ -269,6 +285,17 @@ public class CrmCareService {
         }
         if (status != null && !status.isBlank()) {
             query.eq(CrmCareTask::getStatus, status);
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "createdAt" -> query.ge(CrmCareTask::getCreatedAt, range.startInclusive())
+                        .lt(CrmCareTask::getCreatedAt, range.endExclusive());
+                case "completedAt" -> query.ge(CrmCareTask::getCompletedAt, range.startInclusive())
+                        .lt(CrmCareTask::getCompletedAt, range.endExclusive());
+                default -> query.ge(CrmCareTask::getDueDate, range.dateStart())
+                        .le(CrmCareTask::getDueDate, range.dateEnd());
+            }
         }
         return taskMapper.selectList(query);
     }
@@ -311,11 +338,11 @@ public class CrmCareService {
         String remark = request.remark() == null ? "" : request.remark().trim();
         task.setFollowResult(request.followResult() + (remark.isEmpty() ? "" : ": " + remark));
         if ("APPOINTED".equals(request.followResult())) {
-            if (request.apptTime() == null) {
-                throw BizException.badRequest("apptTime is required when result is APPOINTED");
+            if (request.appointedAt() == null) {
+                throw BizException.badRequest("appointedAt is required when result is APPOINTED");
             }
             CrmServiceAppointment appointment = createAppointmentInternal(task,
-                    request.apptTime(), request.serviceType(), remark, current.userId());
+                    request.appointedAt(), request.serviceType(), remark, current.userId());
             task.setAppointmentId(appointment.getId());
             task.setStatus("APPOINTED");
         } else if ("NOT_NEEDED".equals(request.followResult())) {
@@ -327,6 +354,7 @@ public class CrmCareService {
         } else {
             task.setStatus("CLOSED");
             task.setCompletedAt(LocalDateTime.now());
+            task.setClosedAt(LocalDateTime.now());
         }
         task.setUpdatedAt(LocalDateTime.now());
         taskMapper.updateById(task);
@@ -589,10 +617,17 @@ public class CrmCareService {
     // ---------- Appointments ----------
 
     public List<CrmServiceAppointment> listAppointments(String status) {
+        return listAppointments(status, null, null, null);
+    }
+
+    public List<CrmServiceAppointment> listAppointments(String status,
+                                                        String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, APPOINTMENT_TIME_FIELDS, "appointedAt");
         LambdaQueryWrapper<CrmServiceAppointment> query = new LambdaQueryWrapper<CrmServiceAppointment>()
                 .eq(CrmServiceAppointment::getTenantId, current.tenantId())
-                .orderByAsc(CrmServiceAppointment::getApptTime)
+                .orderByAsc(CrmServiceAppointment::getAppointedAt)
                 .orderByDesc(CrmServiceAppointment::getId);
         if (current.hasRegionScope()) {
             List<Long> storeIds = current.permittedStoreIds();
@@ -611,6 +646,16 @@ public class CrmCareService {
         if (status != null && !status.isBlank()) {
             query.eq(CrmServiceAppointment::getStatus, status);
         }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            if ("createdAt".equals(resolved.timeField())) {
+                query.ge(CrmServiceAppointment::getCreatedAt, range.startInclusive())
+                        .lt(CrmServiceAppointment::getCreatedAt, range.endExclusive());
+            } else {
+                query.ge(CrmServiceAppointment::getAppointedAt, range.startInclusive())
+                        .lt(CrmServiceAppointment::getAppointedAt, range.endExclusive());
+            }
+        }
         return appointmentMapper.selectList(query);
     }
 
@@ -628,7 +673,7 @@ public class CrmCareService {
         }
         if (request.careTaskId() != null) {
             CrmCareTask task = requireTask(current, request.careTaskId());
-            return createAppointmentInternal(task, request.apptTime(), request.serviceType(),
+            return createAppointmentInternal(task, request.appointedAt(), request.serviceType(),
                     request.remark(), current.userId());
         }
         if (request.customerId() == null || request.customerVehicleId() == null
@@ -652,7 +697,7 @@ public class CrmCareService {
         appointment.setVin(vehicle.getVin());
         appointment.setPlateNo(null);
         appointment.setServiceAdvisorId(current.userId());
-        appointment.setApptTime(requireFutureTime(request.apptTime()));
+        appointment.setAppointedAt(requireFutureTime(request.appointedAt()));
         appointment.setServiceType(normalizeServiceType(request.serviceType()));
         appointment.setRemark(request.remark());
         appointment.setStatus("CONFIRMED");
@@ -661,14 +706,14 @@ public class CrmCareService {
         appointmentMapper.insert(appointment);
         auditService.record("WRITE", "CRM_APPOINTMENT_CREATED", "CRM_APPOINTMENT", appointment.getId(),
                 appointment.getApptNo(), appointment.getVin(),
-                "Appointment created for " + appointment.getApptTime(), "SUCCESS");
+                "Appointment created for " + appointment.getAppointedAt(), "SUCCESS");
         return appointment;
     }
 
-    private CrmServiceAppointment createAppointmentInternal(CrmCareTask task, LocalDateTime apptTime,
+    private CrmServiceAppointment createAppointmentInternal(CrmCareTask task, LocalDateTime appointedAt,
                                                              String serviceType, String remark,
                                                              long advisorId) {
-        LocalDateTime normalizedTime = requireFutureTime(apptTime);
+        LocalDateTime normalizedTime = requireFutureTime(appointedAt);
         String type = normalizeServiceType(serviceType);
         Long active = appointmentMapper.selectCount(new LambdaQueryWrapper<CrmServiceAppointment>()
                 .eq(CrmServiceAppointment::getTenantId, task.getTenantId())
@@ -688,7 +733,7 @@ public class CrmCareService {
         appointment.setVin(task.getVin());
         appointment.setPlateNo(null);
         appointment.setServiceAdvisorId(advisorId);
-        appointment.setApptTime(normalizedTime);
+        appointment.setAppointedAt(normalizedTime);
         appointment.setServiceType(type);
         appointment.setRemark(remark);
         appointment.setStatus("CONFIRMED");
@@ -697,15 +742,15 @@ public class CrmCareService {
         appointmentMapper.insert(appointment);
         auditService.record("WRITE", "CRM_APPOINTMENT_CREATED", "CRM_APPOINTMENT", appointment.getId(),
                 appointment.getApptNo(), appointment.getVin(),
-                "Appointment created for " + appointment.getApptTime(), "SUCCESS");
+                "Appointment created for " + appointment.getAppointedAt(), "SUCCESS");
         return appointment;
     }
 
-    private LocalDateTime requireFutureTime(LocalDateTime apptTime) {
-        if (apptTime == null || apptTime.isBefore(LocalDateTime.now())) {
-            throw BizException.badRequest("apptTime must not be in the past");
+    private LocalDateTime requireFutureTime(LocalDateTime appointedAt) {
+        if (appointedAt == null || appointedAt.isBefore(LocalDateTime.now())) {
+            throw BizException.badRequest("appointedAt must not be in the past");
         }
-        return apptTime;
+        return appointedAt;
     }
 
     private String normalizeServiceType(String serviceType) {
@@ -724,18 +769,18 @@ public class CrmCareService {
         if (!"CONFIRMED".equals(appointment.getStatus())) {
             throw BizException.conflict("Only CONFIRMED appointments can be rescheduled");
         }
-        if (request.apptTime() == null || request.apptTime().isBefore(LocalDateTime.now())) {
-            throw BizException.badRequest("apptTime must not be in the past");
+        if (request.appointedAt() == null || request.appointedAt().isBefore(LocalDateTime.now())) {
+            throw BizException.badRequest("appointedAt must not be in the past");
         }
-        LocalDateTime previousTime = appointment.getApptTime();
-        appointment.setApptTime(request.apptTime());
+        LocalDateTime previousTime = appointment.getAppointedAt();
+        appointment.setAppointedAt(request.appointedAt());
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.updateById(appointment);
         auditService.record("WRITE", "CRM_APPOINTMENT_RESCHEDULED", "CRM_APPOINTMENT", id,
                 appointment.getApptNo(), appointment.getVin(),
-                "Appointment rescheduled from " + previousTime + " to " + appointment.getApptTime(),
+                "Appointment rescheduled from " + previousTime + " to " + appointment.getAppointedAt(),
                 "SUCCESS", "NORMAL",
-                List.of(AuditFieldDiff.of("apptTime", "预约时间", previousTime, appointment.getApptTime())));
+                List.of(AuditFieldDiff.of("appointedAt", "预约时间", previousTime, appointment.getAppointedAt())));
         return appointment;
     }
 
@@ -748,6 +793,7 @@ public class CrmCareService {
             throw BizException.conflict("Only CONFIRMED appointments can be cancelled");
         }
         appointment.setStatus("CANCELLED");
+        appointment.setCancelledAt(LocalDateTime.now());
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.updateById(appointment);
         auditService.record("WRITE", "CRM_APPOINTMENT_CANCELLED", "CRM_APPOINTMENT", id,
@@ -765,6 +811,7 @@ public class CrmCareService {
             throw BizException.conflict("Only CONFIRMED appointments can be marked arrived");
         }
         appointment.setStatus("ARRIVED");
+        appointment.setArrivedAt(LocalDateTime.now());
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.updateById(appointment);
         auditService.record("WRITE", "CRM_APPOINTMENT_ARRIVED", "CRM_APPOINTMENT", id,
@@ -801,6 +848,7 @@ public class CrmCareService {
         }
         appointment.setStatus("ARRIVED");
         appointment.setReceptionId(receptionId);
+        appointment.setArrivedAt(LocalDateTime.now());
         appointment.setUpdatedAt(LocalDateTime.now());
         appointmentMapper.updateById(appointment);
     }

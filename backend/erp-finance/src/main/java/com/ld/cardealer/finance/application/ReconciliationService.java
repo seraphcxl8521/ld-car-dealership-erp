@@ -3,6 +3,7 @@ package com.ld.cardealer.finance.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.finance.domain.PaymentOrder;
 import com.ld.cardealer.finance.domain.PaymentTxn;
 import com.ld.cardealer.finance.domain.ReconciliationBatch;
@@ -31,6 +32,10 @@ import java.util.Map;
 
 @Service
 public class ReconciliationService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "billDate", new DocumentTimeQuery.Field("billDate", "bill_date", DocumentTimeQuery.Kind.DATE),
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
 
     public record ChannelBillItem(String payOrderNo, String extTradeNo, long amountCents) {
     }
@@ -71,7 +76,14 @@ public class ReconciliationService {
     }
 
     public List<BatchView> list(LocalDate billDate, String month) {
+        return list(billDate, month, null, null, null);
+    }
+
+    public List<BatchView> list(LocalDate billDate, String month,
+                                String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS, "billDate");
         LambdaQueryWrapper<ReconciliationBatch> query = new LambdaQueryWrapper<ReconciliationBatch>()
                 .eq(ReconciliationBatch::getTenantId, current.tenantId())
                 .orderByDesc(ReconciliationBatch::getBillDate)
@@ -86,6 +98,16 @@ public class ReconciliationService {
             YearMonth ym = YearMonth.parse(month);
             query.ge(ReconciliationBatch::getBillDate, ym.atDay(1))
                     .le(ReconciliationBatch::getBillDate, ym.atEndOfMonth());
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            if ("createdAt".equals(resolved.timeField())) {
+                query.ge(ReconciliationBatch::getCreatedAt, range.startInclusive())
+                        .lt(ReconciliationBatch::getCreatedAt, range.endExclusive());
+            } else {
+                query.ge(ReconciliationBatch::getBillDate, range.dateStart())
+                        .le(ReconciliationBatch::getBillDate, range.dateEnd());
+            }
         }
         return batchMapper.selectList(query).stream().map(this::toView).toList();
     }
@@ -188,6 +210,7 @@ public class ReconciliationService {
         }
         batch.setDiffCount(diffCount);
         batch.setStatus(diffCount == 0 ? "MATCHED" : "HAS_DIFF");
+        batch.setResolvedAt(diffCount == 0 ? now : null);
         batchMapper.insert(batch);
         auditService.record("WRITE", "RECONCILIATION_BATCH_CREATED", "RECONCILIATION_BATCH",
                 batchId, batch.getBatchNo(), null,
@@ -272,6 +295,7 @@ public class ReconciliationService {
         receivable.setReceivableCents(amountCents);
         receivable.setReceivedCents(amountCents);
         receivable.setStatus("PAID");
+        receivable.setPaidAt(now);
         receivable.setCreatedAt(now);
         receivableMapper.insert(receivable);
 
@@ -289,6 +313,7 @@ public class ReconciliationService {
                 + (remark == null || remark.isBlank() ? "" : " " + remark.trim()));
         pay.setConfirmedBy(current.userId());
         pay.setConfirmedAt(now);
+        pay.setPaidAt(now);
         pay.setCreatedAt(now);
         paymentOrderMapper.insert(pay);
 
@@ -342,6 +367,7 @@ public class ReconciliationService {
             return;
         }
         batch.setStatus(open != null && open > 0 ? "HAS_DIFF" : "RESOLVED");
+        batch.setResolvedAt(open != null && open > 0 ? null : LocalDateTime.now());
         batch.setUpdatedAt(LocalDateTime.now());
         batchMapper.updateById(batch);
     }

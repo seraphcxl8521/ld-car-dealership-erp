@@ -11,6 +11,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftWorkOrderPartMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.ReceivableFacade;
 import com.ld.cardealer.finance.api.RefundFacade;
@@ -33,6 +34,10 @@ import java.util.Map;
 
 @Service
 public class AftersalesReversalService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
 
     public record CreateReversalRequest(long newDiscountCents, String reason) {
     }
@@ -73,9 +78,26 @@ public class AftersalesReversalService {
     }
 
     public List<Map<String, Object>> list(long woId) {
+        return list(woId, null, null, null);
+    }
+
+    public List<Map<String, Object>> list(long woId, String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return queryMapper.listReversalsForWorkOrder(
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        List<Map<String, Object>> rows = queryMapper.listReversalsForWorkOrder(
                 current.tenantId(), current.currentStoreId(), woId);
+        if (!resolved.range().hasBound()) {
+            return rows;
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        return rows.stream().filter(row -> {
+            Object raw = row.get(resolved.field().column());
+            LocalDateTime value = raw instanceof LocalDateTime dt ? dt
+                    : raw instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null;
+            return value != null && !value.isBefore(range.startInclusive())
+                    && value.isBefore(range.endExclusive());
+        }).toList();
     }
 
     @Transactional
@@ -155,7 +177,8 @@ public class AftersalesReversalService {
                 return;
             }
             if (!event.approved()) {
-                queryMapper.updateReversalStatus(event.tenantId(), event.bizId(), "REJECTED");
+                queryMapper.updateReversalStatus(event.tenantId(), event.bizId(), "REJECTED",
+                        LocalDateTime.now());
                 return;
             }
             applyApproved(event, reversal);
@@ -192,13 +215,16 @@ public class AftersalesReversalService {
         long newTotal = wo.getReceivableTotalCents();
         long refund = Math.max(0, received - newTotal);
         long supplement = Math.max(0, newTotal - received);
+        LocalDateTime now = LocalDateTime.now();
+        queryMapper.markReversalApproved(event.tenantId(),
+                ((Number) reversal.get("id")).longValue(), now);
         if (refund > 0) {
             refundFacade.createApprovedRefund(event.tenantId(), event.storeId(), "WORK_ORDER", woId,
                     refund, 0L, "Aftersales reversal refund for " + wo.getWoNo(), "BANK_TRANSFER");
         }
         queryMapper.completeReversal(event.tenantId(),
                 ((Number) reversal.get("id")).longValue(), newTotal, refund, supplement,
-                LocalDateTime.now());
+                now);
         auditService.record("WRITE", "AFT_WORK_ORDER_REVERSED", "WORK_ORDER", woId,
                 wo.getWoNo(), wo.getVin(),
                 "Reversal approved; new receivable " + newTotal + ", refund " + refund

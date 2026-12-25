@@ -26,6 +26,10 @@ interface PurchaseOrder {
   freight_cents: string
   freight_allocated_cents: string
   status: string
+  approved_at?: string
+  expected_arrival_date?: string
+  completed_at?: string
+  cancelled_at?: string
   created_at: string
   supplier_name?: string
   ordered_qty?: number
@@ -57,6 +61,7 @@ const returnVisible = ref(false)
 const returnTarget = ref<PurchaseOrder | null>(null)
 const returnForm = reactive({ reason: '', batchId: '', qty: 1 })
 const receiptRows = ref<Array<Record<string, unknown>>>([])
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 const form = reactive({
   purchaseScope: 'STORE',
@@ -75,8 +80,15 @@ const form = reactive({
 async function load() {
   loading.value = true
   try {
+    const params = new URLSearchParams()
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
     ;[orders.value, suppliers.value] = await Promise.all([
-      api<PurchaseOrder[]>('/api/aftersales/purchase-orders'),
+      api<PurchaseOrder[]>(`/api/aftersales/purchase-orders${query ? `?${query}` : ''}`),
       api<Supplier[]>('/api/master/suppliers?status=ACTIVE'),
     ])
   } catch (error) {
@@ -273,7 +285,30 @@ onMounted(load)
     </el-card>
 
     <el-card class="section">
-      <template #header>采购单列表</template>
+      <template #header>
+        <div class="card-head">
+          <span>采购单列表</span>
+          <div class="filter-row">
+            <el-select v-model="filter.timeField" style="width: 150px" @change="load">
+              <el-option label="创建时间" value="createdAt" />
+              <el-option label="审批通过时间" value="approvedAt" />
+              <el-option label="预计到货日" value="expectedArrivalDate" />
+              <el-option label="完成时间" value="completedAt" />
+            </el-select>
+            <el-date-picker
+              v-model="filter.dateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 260px"
+              @change="load"
+            />
+            <el-button @click="load">筛选</el-button>
+          </div>
+        </div>
+      </template>
       <el-table v-loading="loading" :data="orders" size="small" empty-text="暂无采购单">
         <el-table-column prop="po_no" label="采购单号" min-width="190" />
         <el-table-column prop="purchase_scope" label="模式" width="130" />
@@ -361,4 +396,6 @@ onMounted(load)
 .dialog-table {
   margin-top: var(--space-3);
 }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

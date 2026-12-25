@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { PaymentOrder } from '../../api/types'
@@ -10,11 +10,19 @@ const queue = ref<PaymentOrder[]>([])
 const loading = ref(false)
 const confirming = ref<string | null>(null)
 const rejecting = ref<string | null>(null)
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 async function load() {
   loading.value = true
   try {
-    queue.value = await api<PaymentOrder[]>('/api/finance/cashier-queue')
+    const params = new URLSearchParams()
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
+    queue.value = await api<PaymentOrder[]>(`/api/finance/cashier-queue${query ? `?${query}` : ''}`)
   } catch (error) {
     queue.value = []
     ElMessage.error(error instanceof Error ? error.message : '加载失败')
@@ -64,7 +72,24 @@ onMounted(load)
         <h2>出纳复核</h2>
         <p>线下公户转账只有出纳确认后，才写入实收流水并推进销售订单。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新队列</el-button>
+      <div class="actions">
+        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
+          <el-option label="创建时间" value="createdAt" />
+          <el-option label="复核时间" value="confirmedAt" />
+          <el-option label="支付成功时间" value="paidAt" />
+        </el-select>
+        <el-date-picker
+          v-model="filter.dateRange"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 240px"
+          @change="load"
+        />
+        <el-button @click="load" :loading="loading">刷新队列</el-button>
+      </div>
     </div>
     <el-table v-loading="loading" :data="queue" empty-text="当前没有待复核收款单">
       <el-table-column prop="payOrderNo" label="收款单号" min-width="200" />
@@ -110,6 +135,12 @@ onMounted(load)
   gap: var(--space-3);
   flex-wrap: wrap;
   margin-bottom: 18px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
 }
 h2,
 .page-head h2 {

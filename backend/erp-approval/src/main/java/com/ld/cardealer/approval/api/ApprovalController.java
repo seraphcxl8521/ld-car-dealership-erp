@@ -24,15 +24,21 @@ public class ApprovalController {
     @GetMapping("/todo")
     public ApiResponse<ApprovalFacade.PageResult<ApprovalFacade.ApprovalInstanceView>> todo(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(approvalFacade.todo(page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(approvalFacade.todo(page, size, timeField, startDate, endDate));
     }
 
     @GetMapping("/mine")
     public ApiResponse<ApprovalFacade.PageResult<ApprovalFacade.ApprovalInstanceView>> mine(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(approvalFacade.mine(page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(approvalFacade.mine(page, size, timeField, startDate, endDate));
     }
 
     @GetMapping("/{instanceId}")

@@ -3,6 +3,7 @@ package com.ld.cardealer.crm.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.crm.domain.CrmCampaign;
 import com.ld.cardealer.crm.domain.CrmChannel;
 import com.ld.cardealer.crm.domain.CrmLead;
@@ -45,6 +46,12 @@ import java.util.function.Supplier;
 
 @Service
 public class CrmAcquisitionService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "nextFollowAt", new DocumentTimeQuery.Field("nextFollowAt", "next_follow_at", DocumentTimeQuery.Kind.DATETIME),
+            "lastFollowedAt", new DocumentTimeQuery.Field("lastFollowedAt", "last_followed_at", DocumentTimeQuery.Kind.DATETIME),
+            "convertedAt", new DocumentTimeQuery.Field("convertedAt", "converted_at", DocumentTimeQuery.Kind.DATETIME));
 
     private static final List<String> LEAD_STATUSES = List.of("NEW", "FOLLOWING", "TEST_DRIVEN", "ORDERED", "LOST");
     private static final List<String> ACTIVE_LEAD_STATUSES = List.of("NEW", "FOLLOWING", "TEST_DRIVEN");
@@ -328,7 +335,14 @@ public class CrmAcquisitionService {
 
     public List<LeadView> listLeads(String status, Long ownerUserId, Long channelId, Long campaignId,
                                     String keyword) {
+        return listLeads(status, ownerUserId, channelId, campaignId, keyword, null, null, null);
+    }
+
+    public List<LeadView> listLeads(String status, Long ownerUserId, Long channelId, Long campaignId,
+                                    String keyword, String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
         LambdaQueryWrapper<CrmLead> query = new LambdaQueryWrapper<CrmLead>()
                 .eq(CrmLead::getTenantId, current.tenantId())
                 .orderByDesc(CrmLead::getId);
@@ -363,6 +377,19 @@ public class CrmAcquisitionService {
             String k = keyword.trim();
             query.and(w -> w.like(CrmLead::getCustomerName, k).or().like(CrmLead::getMobile, k)
                     .or().like(CrmLead::getLeadNo, k));
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "nextFollowAt" -> query.ge(CrmLead::getNextFollowAt, range.startInclusive())
+                        .lt(CrmLead::getNextFollowAt, range.endExclusive());
+                case "lastFollowedAt" -> query.ge(CrmLead::getLastFollowedAt, range.startInclusive())
+                        .lt(CrmLead::getLastFollowedAt, range.endExclusive());
+                case "convertedAt" -> query.ge(CrmLead::getConvertedAt, range.startInclusive())
+                        .lt(CrmLead::getConvertedAt, range.endExclusive());
+                default -> query.ge(CrmLead::getCreatedAt, range.startInclusive())
+                        .lt(CrmLead::getCreatedAt, range.endExclusive());
+            }
         }
         List<CrmLead> leads = leadMapper.selectList(query);
         List<LeadView> result = new ArrayList<>();
@@ -567,6 +594,7 @@ public class CrmAcquisitionService {
         }
         lead.setStatus("LOST");
         lead.setLostReason(reason.trim());
+        lead.setLostAt(LocalDateTime.now());
         lead.setUpdatedAt(LocalDateTime.now());
         leadMapper.updateById(lead);
         auditService.record("WRITE", "CRM_LEAD_LOST", "CRM_LEAD", lead.getId(),
@@ -632,6 +660,11 @@ public class CrmAcquisitionService {
         } else if ("NEW".equals(lead.getStatus())) {
             lead.setStatus("FOLLOWING");
         }
+        LocalDateTime followedAt = LocalDateTime.now();
+        if (lead.getFirstFollowedAt() == null) {
+            lead.setFirstFollowedAt(followedAt);
+        }
+        lead.setLastFollowedAt(followedAt);
         lead.setUpdatedAt(LocalDateTime.now());
         leadMapper.updateById(lead);
         auditService.record("WRITE", "CRM_LEAD_FOLLOW_UP_ADDED", "CRM_LEAD", lead.getId(),
@@ -780,6 +813,7 @@ public class CrmAcquisitionService {
         }
         lead.setStatus("ORDERED");
         lead.setConvertedOrderId(orderId);
+        lead.setConvertedAt(LocalDateTime.now());
         lead.setUpdatedAt(LocalDateTime.now());
         leadMapper.updateById(lead);
         auditService.record("WRITE", "CRM_LEAD_CONVERTED", "CRM_LEAD", lead.getId(),

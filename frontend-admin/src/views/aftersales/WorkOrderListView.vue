@@ -13,6 +13,7 @@ const workOrders = ref<AftWorkOrder[]>([])
 const customers = ref<Customer[]>([])
 const appointments = ref<CrmAppointment[]>([])
 const creating = ref(false)
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 const form = reactive({
   vin: '',
   plateNo: '',
@@ -32,8 +33,15 @@ const form = reactive({
 })
 
 async function load() {
+  const params = new URLSearchParams()
+  if (filter.timeField) params.set('timeField', filter.timeField)
+  if (filter.dateRange.length === 2) {
+    params.set('startDate', filter.dateRange[0])
+    params.set('endDate', filter.dateRange[1])
+  }
+  const query = params.toString()
   ;[workOrders.value, customers.value, appointments.value] = await Promise.all([
-    api<AftWorkOrder[]>('/api/aftersales/work-orders'),
+    api<AftWorkOrder[]>(`/api/aftersales/work-orders${query ? `?${query}` : ''}`),
     api<Customer[]>('/api/master/customers'),
     api<CrmAppointment[]>('/api/crm/appointments?status=CONFIRMED').catch(() => []),
   ])
@@ -124,7 +132,7 @@ onMounted(load)
             <el-option
               v-for="item in appointments"
               :key="item.id"
-              :label="`${item.apptNo} / ${item.vin} / ${item.apptTime}`"
+              :label="`${item.apptNo} / ${item.vin} / ${item.appointedAt}`"
               :value="item.id"
             />
           </el-select>
@@ -193,7 +201,30 @@ onMounted(load)
     </el-card>
 
     <el-card class="list-card">
-      <template #header>工单列表</template>
+      <template #header>
+        <div class="card-head">
+          <span>工单列表</span>
+          <div class="filter-row">
+            <el-select v-model="filter.timeField" style="width: 150px" @change="load">
+              <el-option label="创建时间" value="createdAt" />
+              <el-option label="结算时间" value="settledAt" />
+              <el-option label="关闭时间" value="closedAt" />
+              <el-option label="承诺交车时间" value="promisedFinishAt" />
+            </el-select>
+            <el-date-picker
+              v-model="filter.dateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 260px"
+              @change="load"
+            />
+            <el-button @click="load">筛选</el-button>
+          </div>
+        </div>
+      </template>
       <el-table :data="workOrders" size="small" empty-text="暂无售后工单">
         <el-table-column prop="woNo" label="工单号" min-width="190" />
         <el-table-column prop="vin" label="VIN" min-width="150" />
@@ -243,4 +274,6 @@ h2,
 .list-card {
   margin-top: var(--space-4);
 }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

@@ -58,7 +58,7 @@ test('CRM care task appointment and reception from appointment', async ({ browse
       customerId: '6001',
       customerVehicleId: '6501',
       vin: 'VIN-DEMO-AFT-001',
-      apptTime: nextApptTime(),
+      appointedAt: nextApptTime(),
       serviceType: 'MAINTENANCE',
       remark: 'E2E 预约',
     },

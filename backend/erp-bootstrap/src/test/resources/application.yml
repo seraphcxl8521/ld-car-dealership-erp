@@ -14,6 +14,7 @@ spring:
     locations: classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql,classpath:db/migration/demo
   jackson:
     default-property-inclusion: non_null
+    time-zone: Asia/Shanghai
 
 mybatis-plus:
   configuration:

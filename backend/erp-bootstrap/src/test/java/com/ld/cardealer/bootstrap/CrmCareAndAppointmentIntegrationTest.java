@@ -64,7 +64,7 @@ class CrmCareAndAppointmentIntegrationTest {
                 .header("Authorization", "Bearer " + sa)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"followResult":"APPOINTED","remark":"客户确认到店","apptTime":"%s","serviceType":"MAINTENANCE"}
+                        {"followResult":"APPOINTED","remark":"客户确认到店","appointedAt":"%s","serviceType":"MAINTENANCE"}
                         """.formatted(tomorrow)));
         assertThat(updated.get("status").asText()).isEqualTo("APPOINTED");
         long appointmentId = updated.get("appointmentId").asLong();

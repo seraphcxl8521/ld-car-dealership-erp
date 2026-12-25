@@ -10,7 +10,8 @@ public interface PaymentOrderMapper extends BaseMapper<PaymentOrder> {
 
     @Update("""
             UPDATE fin_payment_order
-            SET status = 'SUCCESS', confirmed_by = #{confirmedBy}, confirmed_at = #{confirmedAt}
+            SET status = 'SUCCESS', confirmed_by = #{confirmedBy}, confirmed_at = #{confirmedAt},
+                paid_at = #{confirmedAt}
             WHERE tenant_id = #{tenantId} AND store_id = #{storeId} AND id = #{id}
               AND status = 'PENDING_CASHIER_CONFIRM'
             """)

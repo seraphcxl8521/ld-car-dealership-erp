@@ -75,6 +75,10 @@ export interface CrmLead {
   status: string
   isGroupDuplicate: boolean
   nextFollowAt?: string
+  firstFollowedAt?: string
+  lastFollowedAt?: string
+  convertedAt?: string
+  lostAt?: string
   convertedOrderId?: string
   lostReason?: string
   createdAt?: string
@@ -136,6 +140,7 @@ export interface CrmCareTask {
   followResult?: string
   appointmentId?: string
   completedAt?: string
+  closedAt?: string
   createdAt?: string
 }
 
@@ -164,11 +169,13 @@ export interface CrmAppointment {
   vin: string
   plateNo?: string
   serviceAdvisorId?: string
-  apptTime: string
+  appointedAt: string
   serviceType: string
   remark?: string
   status: string
   receptionId?: string
+  arrivedAt?: string
+  cancelledAt?: string
   createdAt?: string
 }
 
@@ -206,6 +213,10 @@ export interface PurchaseOrder {
   supplierName: string
   totalAmountCents: string
   status: string
+  approvedAt?: string
+  expectedArrivalDate?: string
+  completedAt?: string
+  cancelledAt?: string
   createdAt: string
 }
 
@@ -224,6 +235,12 @@ export interface SalesOrder {
   paymentMethod?: string
   financeApprovalFileId?: string
   createdAt: string
+  signedAt?: string
+  depositPaidAt?: string
+  fullPaidAt?: string
+  deliveryApprovedAt?: string
+  expectedDeliveryDate?: string
+  cancelledAt?: string
   deliveredAt?: string
 }
 
@@ -245,6 +262,9 @@ export interface Receivable {
   receivableCents: string
   receivedCents: string
   status: string
+  dueDate?: string
+  paidAt?: string
+  closedAt?: string
 }
 
 export interface SalesOrderDetail {
@@ -281,6 +301,9 @@ export interface PaymentOrder {
   amountCents: string
   status: string
   voucherNote?: string
+  confirmedAt?: string
+  paidAt?: string
+  expiresAt?: string
   createdAt: string
 }
 
@@ -324,6 +347,9 @@ export interface AftReception {
   fuelLevelPct?: number
   customerComplaint?: string
   status: string
+  arrivedAt?: string
+  convertedAt?: string
+  cancelledAt?: string
   createdAt: string
 }
 
@@ -346,10 +372,14 @@ export interface AftWorkOrder {
   receivableTotalCents: string
   paidTotalCents: string
   status: string
+  dispatchedAt?: string
+  repairStartedAt?: string
+  promisedFinishAt?: string
   qcBy?: string
   qcAt?: string
   settledAt?: string
   closedAt?: string
+  cancelledAt?: string
   createdAt: string
 }
 
@@ -394,7 +424,10 @@ export interface AftContract {
   contractType: string
   signStatus: string
   provider: string
+  sentAt?: string
   signedAt?: string
+  expiresAt?: string
+  voidedAt?: string
 }
 
 export interface AftApprovalResult {
@@ -491,6 +524,10 @@ export interface AftTransferOrder {
   to_store_id: string
   status: string
   total_cost_cents: string
+  approved_at?: string
+  shipped_at?: string
+  received_at?: string
+  cancelled_at?: string
   created_at: string
 }
 
@@ -502,6 +539,10 @@ export interface AftStocktakeOrder {
   is_blind: boolean
   total_diff_cost_cents: string
   status: string
+  stocktake_date?: string
+  completed_at?: string
+  approved_at?: string
+  cancelled_at?: string
   created_at: string
 }
 
@@ -512,8 +553,10 @@ export interface VehicleTransferOrder {
   toStoreId: string
   status: string
   totalCostCents: string
+  approvedAt?: string
   shippedAt?: string
   receivedAt?: string
+  cancelledAt?: string
   createdAt: string
 }
 
@@ -524,6 +567,7 @@ export interface AccountingPeriod {
   status: string
   closedBy?: string
   closedAt?: string
+  reopenedAt?: string
   reopenReason?: string
   createdAt: string
 }
@@ -542,6 +586,7 @@ export interface RefundOrder {
   payChannel: string
   approvalInstanceId?: string
   createdAt: string
+  approvedAt?: string
   refundedAt?: string
 }
 
@@ -555,6 +600,7 @@ export interface ReconciliationDiff {
   localAmountCents: string
   handleStatus: string
   handleRemark?: string
+  handledAt?: string
 }
 
 export interface ReconciliationBatch {
@@ -570,6 +616,8 @@ export interface ReconciliationBatch {
     localAmountCents: string
     diffCount: number
     status: string
+    resolvedAt?: string
+    createdAt?: string
   }
   diffs: ReconciliationDiff[]
 }

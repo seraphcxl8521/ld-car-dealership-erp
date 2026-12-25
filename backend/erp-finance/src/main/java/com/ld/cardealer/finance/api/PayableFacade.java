@@ -33,6 +33,7 @@ public class PayableFacade {
         payable.setAdjustedAmountCents(amountCents);
         payable.setPaidAmountCents(0L);
         payable.setStatus("UNPAID");
+        payable.setDueDate(java.time.LocalDate.now().plusDays(30));
         payable.setCreatedAt(LocalDateTime.now());
         payable.setUpdatedAt(LocalDateTime.now());
         payableMapper.insert(payable);
@@ -53,6 +54,7 @@ public class PayableFacade {
         payable.setAdjustedAmountCents(amountCents);
         payable.setPaidAmountCents(0L);
         payable.setStatus("UNPAID");
+        payable.setDueDate(java.time.LocalDate.now().plusDays(30));
         payable.setCreatedAt(LocalDateTime.now());
         payable.setUpdatedAt(LocalDateTime.now());
         payableMapper.insert(payable);
@@ -81,6 +83,7 @@ public class PayableFacade {
         payable.setAdjustedAmountCents(amountCents);
         payable.setPaidAmountCents(0L);
         payable.setStatus("UNPAID");
+        payable.setDueDate(java.time.LocalDate.now().plusDays(30));
         payable.setCreatedAt(LocalDateTime.now());
         payable.setUpdatedAt(LocalDateTime.now());
         payableMapper.insert(payable);

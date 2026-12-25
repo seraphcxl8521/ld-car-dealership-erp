@@ -17,6 +17,7 @@ const customers = ref<Customer[]>([])
 const vehicles = ref<VehicleUnit[]>([])
 const leads = ref<CrmLeadView[]>([])
 const saving = ref(false)
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 const form = reactive({
   customerId: '6001',
   leadId: '',
@@ -27,8 +28,15 @@ const form = reactive({
 })
 
 async function load() {
+  const params = new URLSearchParams()
+  if (filter.timeField) params.set('timeField', filter.timeField)
+  if (filter.dateRange.length === 2) {
+    params.set('startDate', filter.dateRange[0])
+    params.set('endDate', filter.dateRange[1])
+  }
+  const query = params.toString()
   ;[orders.value, customers.value, vehicles.value, leads.value] = await Promise.all([
-    api<SalesOrder[]>('/api/sales-orders'),
+    api<SalesOrder[]>(`/api/sales-orders${query ? `?${query}` : ''}`),
     api<Customer[]>('/api/master/customers'),
     api<VehicleUnit[]>('/api/vehicles'),
     api<CrmLeadView[]>('/api/crm/leads').catch(() => []),
@@ -132,7 +140,30 @@ watch(
       </el-form>
     </el-card>
     <el-card class="list-card">
-      <template #header>订单列表</template>
+      <template #header>
+        <div class="card-head">
+          <span>订单列表</span>
+          <div class="filter-row">
+            <el-select v-model="filter.timeField" style="width: 150px" @change="load">
+              <el-option label="创建时间" value="createdAt" />
+              <el-option label="签约时间" value="signedAt" />
+              <el-option label="交车时间" value="deliveredAt" />
+              <el-option label="约定交车日" value="expectedDeliveryDate" />
+            </el-select>
+            <el-date-picker
+              v-model="filter.dateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 260px"
+              @change="load"
+            />
+            <el-button @click="load">筛选</el-button>
+          </div>
+        </div>
+      </template>
       <el-table :data="orders" size="small">
         <el-table-column prop="orderNo" label="订单号" min-width="190" />
         <el-table-column prop="vin" label="VIN" min-width="140" />
@@ -180,4 +211,6 @@ h2,
 .list-card {
   margin-top: var(--space-4);
 }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

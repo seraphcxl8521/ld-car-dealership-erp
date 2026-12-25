@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.hr.domain.HrEmployee;
 import com.ld.cardealer.hr.domain.HrPerfPlan;
 import com.ld.cardealer.hr.domain.HrPerfPlanItem;
@@ -271,7 +272,18 @@ public class HrPerformanceService {
     }
 
     public List<ReviewView> listReviews(String periodKey, Long employeeId, String status) {
+        return listReviews(periodKey, employeeId, status, null, null, null);
+    }
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "confirmedAt", new DocumentTimeQuery.Field("confirmedAt", "confirmed_at", DocumentTimeQuery.Kind.DATETIME));
+
+    public List<ReviewView> listReviews(String periodKey, Long employeeId, String status,
+                                        String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
         LambdaQueryWrapper<HrPerfReview> query = new LambdaQueryWrapper<HrPerfReview>()
                 .eq(HrPerfReview::getTenantId, current.tenantId())
                 .orderByDesc(HrPerfReview::getCreatedAt)
@@ -281,6 +293,16 @@ public class HrPerformanceService {
         }
         if (status != null && !status.isBlank()) {
             query.eq(HrPerfReview::getStatus, status);
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            if ("confirmedAt".equals(resolved.timeField())) {
+                query.ge(HrPerfReview::getConfirmedAt, range.startInclusive())
+                        .lt(HrPerfReview::getConfirmedAt, range.endExclusive());
+            } else {
+                query.ge(HrPerfReview::getCreatedAt, range.startInclusive())
+                        .lt(HrPerfReview::getCreatedAt, range.endExclusive());
+            }
         }
         if (employeeId != null) {
             if (accessSupport.isEmployeeSelf(current)) {

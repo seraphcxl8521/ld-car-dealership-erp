@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api/client'
 import type { RefundOrder } from '../../api/types'
@@ -9,11 +9,19 @@ import StatusTag from '../../components/StatusTag.vue'
 const refunds = ref<RefundOrder[]>([])
 const loading = ref(false)
 const acting = ref<string | null>(null)
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 async function load() {
   loading.value = true
   try {
-    refunds.value = await api<RefundOrder[]>('/api/finance/refunds')
+    const params = new URLSearchParams()
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
+    refunds.value = await api<RefundOrder[]>(`/api/finance/refunds${query ? `?${query}` : ''}`)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载退款单失败')
   } finally {
@@ -64,7 +72,23 @@ onMounted(load)
         <h2>退款单复核与放款</h2>
         <p>新车退订与售后反结算共用统一退款单；出纳放款后写入 OUT 流水并通知业务域回写。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <div class="actions">
+        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
+          <el-option label="创建时间" value="createdAt" />
+          <el-option label="退款完成时间" value="refundedAt" />
+        </el-select>
+        <el-date-picker
+          v-model="filter.dateRange"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 240px"
+          @change="load"
+        />
+        <el-button @click="load" :loading="loading">刷新</el-button>
+      </div>
     </div>
     <el-table v-loading="loading" :data="refunds" size="small" empty-text="暂无退款单">
       <el-table-column prop="refundNo" label="退款单号" min-width="180" />
@@ -135,4 +159,5 @@ h2,
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
+.actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

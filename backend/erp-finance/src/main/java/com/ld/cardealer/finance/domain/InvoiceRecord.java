@@ -25,6 +25,8 @@ public class InvoiceRecord {
     private String status;
     private LocalDateTime issuedAt;
     private String accountingPeriod;
+    private LocalDateTime voidedAt;
+    private LocalDateTime redDashedAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
     private String invoiceDirection;
@@ -69,6 +71,10 @@ public class InvoiceRecord {
     public void setStatus(String status) { this.status = status; }
     public LocalDateTime getIssuedAt() { return issuedAt; }
     public void setIssuedAt(LocalDateTime issuedAt) { this.issuedAt = issuedAt; }
+    public LocalDateTime getVoidedAt() { return voidedAt; }
+    public void setVoidedAt(LocalDateTime voidedAt) { this.voidedAt = voidedAt; }
+    public LocalDateTime getRedDashedAt() { return redDashedAt; }
+    public void setRedDashedAt(LocalDateTime redDashedAt) { this.redDashedAt = redDashedAt; }
     public String getAccountingPeriod() { return accountingPeriod; }
     public void setAccountingPeriod(String accountingPeriod) { this.accountingPeriod = accountingPeriod; }
     public LocalDateTime getCreatedAt() { return createdAt; }

@@ -13,12 +13,20 @@ const creating = ref(false)
 const form = reactive({ toStoreId: '1102', vehicleId: '', blindCountVins: '' })
 const stocktakes = ref<Array<Record<string, unknown>>>([])
 const selectedStocktake = ref<string | null>(null)
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 async function load() {
   loading.value = true
   try {
+    const params = new URLSearchParams()
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
     ;[transfers.value, vehicles.value, stocktakes.value] = await Promise.all([
-      api<VehicleTransferOrder[]>('/api/vehicle-operations/transfers'),
+      api<VehicleTransferOrder[]>(`/api/vehicle-operations/transfers${query ? `?${query}` : ''}`),
       api<VehicleUnit[]>('/api/vehicles'),
       api<Array<Record<string, unknown>>>('/api/vehicle-operations/stocktakes'),
     ])
@@ -149,7 +157,29 @@ onMounted(load)
     </el-card>
 
     <el-card class="section">
-      <template #header>调拨单列表</template>
+      <template #header>
+        <div class="card-head">
+          <span>调拨单列表</span>
+          <div class="filter-row">
+            <el-select v-model="filter.timeField" style="width: 140px" @change="load">
+              <el-option label="创建时间" value="createdAt" />
+              <el-option label="发车时间" value="shippedAt" />
+              <el-option label="收车时间" value="receivedAt" />
+            </el-select>
+            <el-date-picker
+              v-model="filter.dateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 260px"
+              @change="load"
+            />
+            <el-button @click="load">筛选</el-button>
+          </div>
+        </div>
+      </template>
       <el-table v-loading="loading" :data="transfers" size="small" empty-text="暂无整车调拨单">
         <el-table-column prop="transferNo" label="调拨单号" min-width="170" />
         <el-table-column prop="fromStoreId" label="调出店" width="90" />
@@ -269,4 +299,6 @@ h2,
 .count-input {
   margin: var(--space-3) 0;
 }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

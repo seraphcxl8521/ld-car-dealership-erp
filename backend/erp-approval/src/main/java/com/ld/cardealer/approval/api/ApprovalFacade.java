@@ -9,6 +9,7 @@ import com.ld.cardealer.approval.infrastructure.AprInstanceMapper;
 import com.ld.cardealer.approval.infrastructure.AprRuleMapper;
 import com.ld.cardealer.approval.infrastructure.AprTaskMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.port.IamApprovalReferenceQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -381,7 +382,18 @@ public class ApprovalFacade {
     }
 
     public PageResult<ApprovalInstanceView> todo(int page, int size) {
+        return todo(page, size, null, null, null);
+    }
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "finishedAt", new DocumentTimeQuery.Field("finishedAt", "finished_at", DocumentTimeQuery.Kind.DATETIME));
+
+    public PageResult<ApprovalInstanceView> todo(int page, int size,
+                                                 String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
         int safePage = Math.max(1, page);
         int safeSize = Math.max(1, Math.min(100, size));
         List<Map<String, Object>> rows = instanceMapper.findPendingForTodo(current.tenantId());
@@ -390,6 +402,9 @@ public class ApprovalFacade {
         for (Map<String, Object> row : rows) {
             long instanceStore = ((Number) row.get("store_id")).longValue();
             if (!canAccessStore(current, instanceStore)) {
+                continue;
+            }
+            if (!matchesTimeRange(row, resolved)) {
                 continue;
             }
             Long assigneeRoleId = row.get("assignee_role_id") == null ? null
@@ -418,7 +433,14 @@ public class ApprovalFacade {
     }
 
     public PageResult<ApprovalInstanceView> mine(int page, int size) {
+        return mine(page, size, null, null, null);
+    }
+
+    public PageResult<ApprovalInstanceView> mine(int page, int size,
+                                                 String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
         int safePage = Math.max(1, page);
         int safeSize = Math.max(1, Math.min(100, size));
         List<Map<String, Object>> rows = instanceMapper.findByApplicant(
@@ -427,6 +449,9 @@ public class ApprovalFacade {
         for (Map<String, Object> row : rows) {
             long storeId = ((Number) row.get("store_id")).longValue();
             if (!canAccessStore(current, storeId)) {
+                continue;
+            }
+            if (!matchesTimeRange(row, resolved)) {
                 continue;
             }
             long id = ((Number) row.get("id")).longValue();
@@ -439,6 +464,19 @@ public class ApprovalFacade {
         int from = Math.min(all.size(), (page - 1) * size);
         int to = Math.min(all.size(), from + size);
         return new PageResult<>(all.subList(from, to), all.size(), page, size);
+    }
+
+    private boolean matchesTimeRange(Map<String, Object> row, DocumentTimeQuery.Resolved resolved) {
+        DocumentTimeQuery.Range range = resolved.range();
+        if (!range.hasBound()) {
+            return true;
+        }
+        Object raw = row.get(resolved.field().column());
+        LocalDateTime value = raw == null ? null
+                : raw instanceof LocalDateTime dt ? dt
+                : raw instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null;
+        return value != null && !value.isBefore(range.startInclusive())
+                && value.isBefore(range.endExclusive());
     }
 
     private ApprovalResult findByInstance(long instanceId) {

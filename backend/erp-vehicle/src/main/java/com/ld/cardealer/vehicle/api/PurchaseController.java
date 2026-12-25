@@ -24,8 +24,11 @@ public class PurchaseController {
     }
 
     @GetMapping
-    public ApiResponse<List<PurchaseOrder>> list() {
-        return ApiResponse.ok(purchaseService.listCurrentStore());
+    public ApiResponse<List<PurchaseOrder>> list(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String timeField,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String startDate,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(purchaseService.listCurrentStore(timeField, startDate, endDate));
     }
 
     @PostMapping("/inbound")
@@ -53,5 +56,12 @@ public class PurchaseController {
     public ApiResponse<PurchaseService.PurchaseDetail> receive(
             @PathVariable long poId, @RequestBody(required = false) PurchaseService.ReceiveRequest request) {
         return ApiResponse.ok(purchaseService.receive(poId, request));
+    }
+
+    @PostMapping("/orders/{poId}/cancel")
+    public ApiResponse<PurchaseService.PurchaseDetail> cancel(
+            @PathVariable long poId,
+            @RequestBody(required = false) java.util.Map<String, String> body) {
+        return ApiResponse.ok(purchaseService.cancel(poId, body == null ? null : body.get("reason")));
     }
 }

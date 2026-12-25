@@ -13,6 +13,7 @@ const loading = ref(false)
 const creating = ref(false)
 const exporting = ref(false)
 const session = useSessionStore()
+const filter = reactive({ timeField: 'billDate', dateRange: [] as string[] })
 const form = reactive({
   billDate: new Date().toISOString().slice(0, 10),
   payChannel: 'BANK_TRANSFER',
@@ -25,7 +26,16 @@ const form = reactive({
 async function load() {
   loading.value = true
   try {
-    batches.value = await api<ReconciliationBatch[]>('/api/finance/reconciliation-batches')
+    const params = new URLSearchParams()
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
+    batches.value = await api<ReconciliationBatch[]>(
+      `/api/finance/reconciliation-batches${query ? `?${query}` : ''}`,
+    )
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载对账批次失败')
   } finally {
@@ -153,7 +163,28 @@ onMounted(load)
     </el-card>
 
     <el-card class="section">
-      <template #header>对账批次与差异</template>
+      <template #header>
+        <div class="card-head">
+          <span>对账批次与差异</span>
+          <div class="filter-row">
+            <el-select v-model="filter.timeField" style="width: 130px" @change="load">
+              <el-option label="账单日期" value="billDate" />
+              <el-option label="创建时间" value="createdAt" />
+            </el-select>
+            <el-date-picker
+              v-model="filter.dateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 240px"
+              @change="load"
+            />
+            <el-button @click="load">筛选</el-button>
+          </div>
+        </div>
+      </template>
       <el-table v-loading="loading" :data="batches" size="small" empty-text="暂无对账批次">
         <el-table-column type="expand">
           <template #default="{ row }">
@@ -225,4 +256,6 @@ h2,
 .section {
   margin-top: var(--space-4);
 }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

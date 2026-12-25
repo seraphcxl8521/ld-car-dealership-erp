@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.finance.api.RefundApprovedEvent;
 import com.ld.cardealer.finance.domain.PaymentOrder;
@@ -31,6 +32,10 @@ import java.util.List;
 @Service
 public class RefundService {
 
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "refundedAt", new DocumentTimeQuery.Field("refundedAt", "refunded_at", DocumentTimeQuery.Kind.DATETIME));
+
     private final RefundOrderMapper refundOrderMapper;
     private final ReceivableMapper receivableMapper;
     private final PaymentOrderMapper paymentOrderMapper;
@@ -50,14 +55,30 @@ public class RefundService {
     }
 
     public List<RefundOrder> list() {
+        return list(null, null, null);
+    }
+
+    public List<RefundOrder> list(String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current, "Current role cannot view refund orders");
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
         LambdaQueryWrapper<RefundOrder> query = new LambdaQueryWrapper<RefundOrder>()
                 .eq(RefundOrder::getTenantId, current.tenantId())
                 .orderByDesc(RefundOrder::getCreatedAt)
                 .orderByDesc(RefundOrder::getId);
         if (!current.hasAnyRole("GROUP_ADMIN", "GROUP_FINANCE")) {
             query.eq(RefundOrder::getStoreId, current.currentStoreId());
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            if ("refundedAt".equals(resolved.timeField())) {
+                query.ge(RefundOrder::getRefundedAt, range.startInclusive())
+                        .lt(RefundOrder::getRefundedAt, range.endExclusive());
+            } else {
+                query.ge(RefundOrder::getCreatedAt, range.startInclusive())
+                        .lt(RefundOrder::getCreatedAt, range.endExclusive());
+            }
         }
         return refundOrderMapper.selectList(query);
     }
@@ -133,6 +154,7 @@ public class RefundService {
         refund.setReason(reason);
         refund.setPayChannel(payChannel == null || payChannel.isBlank() ? "BANK_TRANSFER" : payChannel);
         refund.setStatus("APPROVED");
+        refund.setApprovedAt(now);
         TenantContext.CurrentUser current = TenantContext.peek();
         refund.setCreatedBy(current == null ? 0L : current.userId());
         refund.setAccountingPeriod(YearMonth.now().toString());
@@ -206,6 +228,7 @@ public class RefundService {
                 return;
             }
             refund.setStatus("APPROVED");
+            refund.setApprovedAt(LocalDateTime.now());
             refund.setUpdatedAt(LocalDateTime.now());
             refundOrderMapper.updateById(refund);
             auditService.record("APPROVAL", "SALES_REFUND_APPROVED", "REFUND_ORDER", refund.getId(),
@@ -301,6 +324,9 @@ public class RefundService {
 
         refund.setStatus("SUCCESS");
         refund.setExtRefundNo(extRefundNo);
+        if (refund.getApprovedAt() == null) {
+            refund.setApprovedAt(now);
+        }
         refund.setRefundedAt(now);
         refund.setAccountingPeriod(YearMonth.now().toString());
         refund.setUpdatedAt(now);
@@ -331,6 +357,9 @@ public class RefundService {
             throw BizException.conflict("This refund requires approval workflow");
         }
         refund.setStatus(approve ? "APPROVED" : "REJECTED");
+        if (approve) {
+            refund.setApprovedAt(LocalDateTime.now());
+        }
         if (!approve && reason != null && !reason.isBlank()) {
             refund.setReason((refund.getReason() == null ? "" : refund.getReason()) + " | REJECTED: " + reason);
         }

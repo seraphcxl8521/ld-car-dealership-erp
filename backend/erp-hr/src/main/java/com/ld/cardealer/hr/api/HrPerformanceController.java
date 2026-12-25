@@ -62,8 +62,12 @@ public class HrPerformanceController {
     public ApiResponse<List<HrPerformanceService.ReviewView>> reviews(
             @RequestParam(required = false) String periodKey,
             @RequestParam(required = false) Long employeeId,
-            @RequestParam(required = false) String status) {
-        return ApiResponse.ok(performanceService.listReviews(periodKey, employeeId, status));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(performanceService.listReviews(periodKey, employeeId, status,
+                timeField, startDate, endDate));
     }
 
     @GetMapping("/reviews/{reviewId}")

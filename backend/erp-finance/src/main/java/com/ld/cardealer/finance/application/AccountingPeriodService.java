@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.finance.domain.AccountingPeriod;
 import com.ld.cardealer.finance.infrastructure.AccountingPeriodMapper;
 import com.ld.cardealer.finance.infrastructure.FinanceQueryMapper;
@@ -23,6 +24,10 @@ import java.util.List;
 
 @Service
 public class AccountingPeriodService implements PeriodPolicy {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "closedAt", new DocumentTimeQuery.Field("closedAt", "closed_at", DocumentTimeQuery.Kind.DATETIME));
 
     private final AccountingPeriodMapper accountingPeriodMapper;
     private final AuditService auditService;
@@ -101,7 +106,20 @@ public class AccountingPeriodService implements PeriodPolicy {
     }
 
     public List<AccountingPeriod> listPeriods(String status) {
+        return listPeriods(status, null, null, null, null);
+    }
+
+    public List<AccountingPeriod> listPeriods(String status, String timeField,
+                                              String startDate, String endDate) {
+        return listPeriods(status, timeField, startDate, endDate, null);
+    }
+
+    public List<AccountingPeriod> listPeriods(String status, String timeField,
+                                              String startDate, String endDate,
+                                              String periodMonth) {
         TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
         LambdaQueryWrapper<AccountingPeriod> query = new LambdaQueryWrapper<AccountingPeriod>()
                 .eq(AccountingPeriod::getTenantId, current.tenantId())
                 .orderByDesc(AccountingPeriod::getPeriodMonth)
@@ -111,6 +129,19 @@ public class AccountingPeriodService implements PeriodPolicy {
         }
         if (status != null && !status.isBlank()) {
             query.eq(AccountingPeriod::getStatus, status.trim().toUpperCase());
+        }
+        if (periodMonth != null && !periodMonth.isBlank()) {
+            query.eq(AccountingPeriod::getPeriodMonth, periodMonth.trim());
+        }
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            if ("closedAt".equals(resolved.timeField())) {
+                query.ge(AccountingPeriod::getClosedAt, range.startInclusive())
+                        .lt(AccountingPeriod::getClosedAt, range.endExclusive());
+            } else {
+                query.ge(AccountingPeriod::getCreatedAt, range.startInclusive())
+                        .lt(AccountingPeriod::getCreatedAt, range.endExclusive());
+            }
         }
         return accountingPeriodMapper.selectList(query);
     }
@@ -221,6 +252,7 @@ public class AccountingPeriodService implements PeriodPolicy {
                 return;
             }
             period.setStatus("REOPENED");
+            period.setReopenedAt(LocalDateTime.now());
             period.setReopenApprovalId(event.instanceId());
             accountingPeriodMapper.updateById(period);
             auditService.record("APPROVAL", "ACCOUNTING_PERIOD_REOPENED", "ACCOUNTING_PERIOD",

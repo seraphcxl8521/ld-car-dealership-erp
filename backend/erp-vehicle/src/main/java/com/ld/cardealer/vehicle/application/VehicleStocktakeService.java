@@ -3,6 +3,7 @@ package com.ld.cardealer.vehicle.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.vehicle.domain.StocktakeOrder;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +24,12 @@ import java.util.Map;
 
 @Service
 public class VehicleStocktakeService {
+
+    public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
+            "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
+            "stocktakeDate", new DocumentTimeQuery.Field("stocktakeDate",
+                    "stocktake_date", DocumentTimeQuery.Kind.DATE),
+            "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
 
     public record CountRequest(List<String> countedVins) {
     }
@@ -45,10 +53,28 @@ public class VehicleStocktakeService {
     }
 
     public List<StocktakeOrder> list() {
+        return list(null, null, null);
+    }
+
+    public List<StocktakeOrder> list(String timeField, String startDate, String endDate) {
         TenantContext.CurrentUser current = TenantContext.require();
-        return stocktakeMapper.selectList(new LambdaQueryWrapper<StocktakeOrder>()
+        DocumentTimeQuery.Resolved resolved =
+                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
+        LambdaQueryWrapper<StocktakeOrder> query = new LambdaQueryWrapper<StocktakeOrder>()
                 .eq(StocktakeOrder::getTenantId, current.tenantId())
-                .eq(StocktakeOrder::getStoreId, current.currentStoreId())
+                .eq(StocktakeOrder::getStoreId, current.currentStoreId());
+        DocumentTimeQuery.Range range = resolved.range();
+        if (range.hasBound()) {
+            switch (resolved.timeField()) {
+                case "stocktakeDate" -> query.ge(StocktakeOrder::getStocktakeDate, range.dateStart())
+                        .le(StocktakeOrder::getStocktakeDate, range.dateEnd());
+                case "completedAt" -> query.ge(StocktakeOrder::getCompletedAt, range.startInclusive())
+                        .lt(StocktakeOrder::getCompletedAt, range.endExclusive());
+                default -> query.ge(StocktakeOrder::getCreatedAt, range.startInclusive())
+                        .lt(StocktakeOrder::getCreatedAt, range.endExclusive());
+            }
+        }
+        return stocktakeMapper.selectList(query
                 .orderByDesc(StocktakeOrder::getCreatedAt)
                 .orderByDesc(StocktakeOrder::getId));
     }
@@ -85,6 +111,11 @@ public class VehicleStocktakeService {
 
     @Transactional
     public StocktakeView create(boolean blind) {
+        return create(blind, null);
+    }
+
+    @Transactional
+    public StocktakeView create(boolean blind, LocalDate stocktakeDate) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireRole(current);
         List<VehicleUnit> bookVehicles = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleUnit>()
@@ -105,6 +136,7 @@ public class VehicleStocktakeService {
         order.setGainCount(0);
         order.setLossCount(0);
         order.setStatus("IN_PROGRESS");
+        order.setStocktakeDate(stocktakeDate == null ? LocalDate.now() : stocktakeDate);
         order.setCreatedBy(current.userId());
         order.setCreatedAt(now);
         order.setUpdatedAt(now);
@@ -232,6 +264,23 @@ public class VehicleStocktakeService {
         auditService.record("WRITE", "VEHICLE_STOCKTAKE_COMPLETED", "VEHICLE_STOCKTAKE", stocktakeId,
                 order.getStocktakeNo(), null,
                 "Stocktake completed: gain " + gain + ", loss " + loss, "SUCCESS");
+        return detail(stocktakeId);
+    }
+
+    @Transactional
+    public StocktakeView cancel(long stocktakeId) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        requireRole(current);
+        StocktakeOrder order = requireOrder(current, stocktakeId);
+        if (!"IN_PROGRESS".equals(order.getStatus())) {
+            throw BizException.conflict("Stocktake is not IN_PROGRESS");
+        }
+        order.setStatus("CANCELLED");
+        order.setCancelledAt(LocalDateTime.now());
+        order.setUpdatedAt(LocalDateTime.now());
+        stocktakeMapper.updateById(order);
+        auditService.record("WRITE", "VEHICLE_STOCKTAKE_CANCELLED", "VEHICLE_STOCKTAKE", stocktakeId,
+                order.getStocktakeNo(), null, "Vehicle stocktake cancelled", "SUCCESS");
         return detail(stocktakeId);
     }
 

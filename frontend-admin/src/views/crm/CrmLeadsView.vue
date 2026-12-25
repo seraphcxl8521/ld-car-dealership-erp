@@ -12,7 +12,13 @@ const channels = ref<CrmChannel[]>([])
 const campaigns = ref<CrmCampaign[]>([])
 const loading = ref(false)
 const saving = ref(false)
-const filter = reactive({ status: '', channelId: '', keyword: '' })
+const filter = reactive({
+  status: '',
+  channelId: '',
+  keyword: '',
+  timeField: 'createdAt',
+  dateRange: [] as string[],
+})
 const form = reactive({
   customerName: '',
   mobile: '',
@@ -34,6 +40,11 @@ async function load() {
     if (filter.status) params.set('status', filter.status)
     if (filter.channelId) params.set('channelId', filter.channelId)
     if (filter.keyword) params.set('keyword', filter.keyword)
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
     const query = params.toString()
     ;[leads.value, channels.value, campaigns.value] = await Promise.all([
       api<CrmLeadView[]>(`/api/crm/leads${query ? `?${query}` : ''}`),
@@ -234,6 +245,25 @@ onMounted(load)
             </el-form-item>
             <el-form-item>
               <el-input v-model="filter.keyword" clearable placeholder="姓名/手机号/编号" style="width: 180px" />
+            </el-form-item>
+            <el-form-item>
+              <el-select v-model="filter.timeField" style="width: 140px">
+                <el-option label="创建时间" value="createdAt" />
+                <el-option label="下次跟进" value="nextFollowAt" />
+                <el-option label="最近跟进" value="lastFollowedAt" />
+                <el-option label="成交转化" value="convertedAt" />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-date-picker
+                v-model="filter.dateRange"
+                type="daterange"
+                value-format="YYYY-MM-DD"
+                range-separator="至"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                style="width: 250px"
+              />
             </el-form-item>
             <el-form-item>
               <el-button @click="load">筛选</el-button>

@@ -9,11 +9,21 @@ const periods = ref<AccountingPeriod[]>([])
 const loading = ref(false)
 const acting = ref<string | null>(null)
 const form = reactive({ periodMonth: '', reopenReason: '' })
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 async function load() {
   loading.value = true
   try {
-    periods.value = await api<AccountingPeriod[]>('/api/finance/accounting-periods')
+    const params = new URLSearchParams()
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
+    periods.value = await api<AccountingPeriod[]>(
+      `/api/finance/accounting-periods${query ? `?${query}` : ''}`,
+    )
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载账期失败')
   } finally {
@@ -62,7 +72,23 @@ onMounted(load)
         <h2>会计账期管理</h2>
         <p>存在待出纳复核或 OPEN 对账差异时禁止关账；历史账期反关账需集团财务审批。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <div class="actions">
+        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
+          <el-option label="创建时间" value="createdAt" />
+          <el-option label="关账时间" value="closedAt" />
+        </el-select>
+        <el-date-picker
+          v-model="filter.dateRange"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 240px"
+          @change="load"
+        />
+        <el-button @click="load" :loading="loading">刷新</el-button>
+      </div>
     </div>
     <el-table v-loading="loading" :data="periods" size="small" empty-text="暂无账期">
       <el-table-column prop="storeId" label="门店" width="100" />
@@ -118,4 +144,5 @@ h2,
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
+.actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

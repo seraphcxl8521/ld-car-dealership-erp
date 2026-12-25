@@ -2,7 +2,12 @@ package com.ld.cardealer.sales.infrastructure;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+
+import java.util.List;
+import java.util.Map;
 
 @Mapper
 public interface DeliveryMapper {
@@ -28,4 +33,11 @@ public interface DeliveryMapper {
             """)
     int markCertificateHandedOver(long tenantId, long vehicleUnitId);
 
+    @Select("""
+            SELECT * FROM sal_delivery_record
+            WHERE tenant_id = #{tenantId} AND store_id = #{storeId}
+            ORDER BY created_at DESC, id DESC
+            """)
+    List<Map<String, Object>> listByStore(@Param("tenantId") long tenantId,
+                                          @Param("storeId") long storeId);
 }

@@ -29,8 +29,11 @@ public class VehicleTransferController {
     }
 
     @GetMapping("/transfers")
-    public ApiResponse<List<TransferOrder>> transfers() {
-        return ApiResponse.ok(transferService.list());
+    public ApiResponse<List<TransferOrder>> transfers(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(transferService.list(timeField, startDate, endDate));
     }
 
     @PostMapping("/transfers")
@@ -59,15 +62,27 @@ public class VehicleTransferController {
         return ApiResponse.ok(transferService.receive(id));
     }
 
+    @PostMapping("/transfers/{id}/cancel")
+    public ApiResponse<VehicleTransferService.TransferView> cancelTransfer(
+            @PathVariable long id, @RequestBody(required = false) java.util.Map<String, String> body) {
+        return ApiResponse.ok(transferService.cancel(id, body == null ? null : body.get("reason")));
+    }
+
     @GetMapping("/stocktakes")
-    public ApiResponse<List<StocktakeOrder>> stocktakes() {
-        return ApiResponse.ok(stocktakeService.list());
+    public ApiResponse<List<StocktakeOrder>> stocktakes(
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(stocktakeService.list(timeField, startDate, endDate));
     }
 
     @PostMapping("/stocktakes")
     public ApiResponse<VehicleStocktakeService.StocktakeView> createStocktake(
-            @RequestParam(defaultValue = "true") boolean blind) {
-        return ApiResponse.ok(stocktakeService.create(blind));
+            @RequestParam(defaultValue = "true") boolean blind,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+                    iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+            java.time.LocalDate stocktakeDate) {
+        return ApiResponse.ok(stocktakeService.create(blind, stocktakeDate));
     }
 
     @GetMapping("/stocktakes/{id}")
@@ -84,5 +99,10 @@ public class VehicleTransferController {
     @PostMapping("/stocktakes/{id}/complete")
     public ApiResponse<VehicleStocktakeService.StocktakeView> completeStocktake(@PathVariable long id) {
         return ApiResponse.ok(stocktakeService.complete(id));
+    }
+
+    @PostMapping("/stocktakes/{id}/cancel")
+    public ApiResponse<VehicleStocktakeService.StocktakeView> cancelStocktake(@PathVariable long id) {
+        return ApiResponse.ok(stocktakeService.cancel(id));
     }
 }

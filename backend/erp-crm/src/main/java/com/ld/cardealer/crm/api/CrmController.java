@@ -78,8 +78,12 @@ public class CrmController {
             @RequestParam(required = false) Long ownerUserId,
             @RequestParam(required = false) Long channelId,
             @RequestParam(required = false) Long campaignId,
-            @RequestParam(required = false) String keyword) {
-        return ApiResponse.ok(acquisitionService.listLeads(status, ownerUserId, channelId, campaignId, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(acquisitionService.listLeads(status, ownerUserId, channelId, campaignId,
+                keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/leads/{id}")
@@ -170,8 +174,12 @@ public class CrmController {
     public ApiResponse<List<CrmCareTask>> careTasks(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long storeId,
-            @RequestParam(required = false) Long assigneeUserId) {
-        return ApiResponse.ok(careService.listTasks(status, storeId, assigneeUserId));
+            @RequestParam(required = false) Long assigneeUserId,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(careService.listTasks(status, storeId, assigneeUserId,
+                timeField, startDate, endDate));
     }
 
     @GetMapping("/care-tasks/{id}")
@@ -207,8 +215,12 @@ public class CrmController {
 
     // Appointments
     @GetMapping("/appointments")
-    public ApiResponse<List<CrmServiceAppointment>> appointments(@RequestParam(required = false) String status) {
-        return ApiResponse.ok(careService.listAppointments(status));
+    public ApiResponse<List<CrmServiceAppointment>> appointments(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(careService.listAppointments(status, timeField, startDate, endDate));
     }
 
     @GetMapping("/appointments/{id}")

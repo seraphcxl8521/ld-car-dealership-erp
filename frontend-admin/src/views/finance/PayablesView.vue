@@ -17,6 +17,9 @@ interface Payable {
   adjusted_amount_cents: string
   paid_amount_cents: string
   status: string
+  due_date?: string
+  paid_at?: string
+  closed_at?: string
   created_at: string
   payments?: Array<Record<string, unknown>>
 }
@@ -27,11 +30,19 @@ const selected = ref<Payable | null>(null)
 const detailVisible = ref(false)
 const payVisible = ref(false)
 const form = reactive({ amountCents: 1, voucherNote: '', voucherFileId: '' })
+const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 async function load() {
   loading.value = true
   try {
-    payables.value = await api<Payable[]>('/api/finance/payables')
+    const params = new URLSearchParams()
+    if (filter.timeField) params.set('timeField', filter.timeField)
+    if (filter.dateRange.length === 2) {
+      params.set('startDate', filter.dateRange[0])
+      params.set('endDate', filter.dateRange[1])
+    }
+    const query = params.toString()
+    payables.value = await api<Payable[]>(`/api/finance/payables${query ? `?${query}` : ''}`)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载应付失败')
   } finally {
@@ -89,7 +100,24 @@ onMounted(load)
         <h2>应付管理</h2>
         <p>配件采购收货生成应付；财务登记对公付款并写入实付流水。</p>
       </div>
-      <el-button @click="load" :loading="loading">刷新</el-button>
+      <div class="actions">
+        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
+          <el-option label="创建时间" value="createdAt" />
+          <el-option label="到期日" value="dueDate" />
+          <el-option label="付清时间" value="paidAt" />
+        </el-select>
+        <el-date-picker
+          v-model="filter.dateRange"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 240px"
+          @change="load"
+        />
+        <el-button @click="load" :loading="loading">刷新</el-button>
+      </div>
     </div>
     <el-table v-loading="loading" :data="payables" size="small" empty-text="暂无应付单">
       <el-table-column prop="payable_no" label="应付单号" min-width="190" />

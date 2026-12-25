@@ -24,13 +24,33 @@ public class SalesOrderController {
     }
 
     @GetMapping
-    public ApiResponse<List<SalesOrder>> list() {
-        return ApiResponse.ok(salesOrderService.listCurrentStore());
+    public ApiResponse<List<SalesOrder>> list(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String timeField,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String startDate,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(salesOrderService.listCurrentStore(timeField, startDate, endDate));
     }
 
     @GetMapping("/{orderId}")
     public ApiResponse<SalesOrderService.OrderViewWithVehicle> detail(@PathVariable long orderId) {
         return ApiResponse.ok(salesOrderService.detail(orderId));
+    }
+
+    @GetMapping("/delivery-records")
+    public ApiResponse<List<java.util.Map<String, Object>>> deliveryRecords(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String timeField,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String startDate,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(salesOrderService.listDeliveries(timeField, startDate, endDate));
+    }
+
+    @GetMapping("/{orderId}/contracts")
+    public ApiResponse<List<com.ld.cardealer.infra.integration.ContractFacade.ContractView>> contracts(
+            @PathVariable long orderId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String timeField,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String startDate,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String endDate) {
+        return ApiResponse.ok(salesOrderService.listContracts(orderId, timeField, startDate, endDate));
     }
 
     @PostMapping
@@ -46,6 +66,13 @@ public class SalesOrderController {
     @PostMapping("/{orderId}/sign")
     public ApiResponse<SalesOrder> sign(@PathVariable long orderId) {
         return ApiResponse.ok(salesOrderService.sign(orderId));
+    }
+
+    @PostMapping("/{orderId}/contracts/void")
+    public ApiResponse<com.ld.cardealer.infra.integration.ContractFacade.ContractView> voidContract(
+            @PathVariable long orderId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "MAIN") String contractType) {
+        return ApiResponse.ok(salesOrderService.voidContract(orderId, contractType));
     }
 
     @PutMapping("/{orderId}/price")

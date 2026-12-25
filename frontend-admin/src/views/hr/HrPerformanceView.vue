@@ -93,7 +93,12 @@ const reviews = ref<ReviewView[]>([])
 const selectedReview = ref<ReviewView | null>(null)
 const loading = ref(false)
 const activeTab = ref('reviews')
-const reviewFilter = reactive({ periodKey: '', status: '' })
+const reviewFilter = reactive({
+  periodKey: '',
+  status: '',
+  timeField: 'createdAt',
+  dateRange: [] as string[],
+})
 
 const planDialog = ref(false)
 const planForm = reactive({
@@ -138,6 +143,11 @@ async function load() {
     const params = new URLSearchParams()
     if (reviewFilter.periodKey) params.set('periodKey', reviewFilter.periodKey)
     if (reviewFilter.status) params.set('status', reviewFilter.status)
+    if (reviewFilter.timeField) params.set('timeField', reviewFilter.timeField)
+    if (reviewFilter.dateRange.length === 2) {
+      params.set('startDate', reviewFilter.dateRange[0])
+      params.set('endDate', reviewFilter.dateRange[1])
+    }
     const [planList, reviewList] = await Promise.all([
       api<Plan[]>('/api/hr/performance/plans'),
       api<ReviewView[]>(`/api/hr/performance/reviews?${params.toString()}`),
@@ -377,6 +387,20 @@ onMounted(load)
               <span>绩效考核单</span>
               <div class="head-actions">
                 <el-input v-model="reviewFilter.periodKey" size="small" placeholder="周期如 2026-12" style="width: 150px" />
+                <el-select v-model="reviewFilter.timeField" size="small" style="width: 130px">
+                  <el-option label="创建时间" value="createdAt" />
+                  <el-option label="定档确认时间" value="confirmedAt" />
+                </el-select>
+                <el-date-picker
+                  v-model="reviewFilter.dateRange"
+                  type="daterange"
+                  size="small"
+                  value-format="YYYY-MM-DD"
+                  range-separator="至"
+                  start-placeholder="开始日期"
+                  end-placeholder="结束日期"
+                  style="width: 240px"
+                />
                 <el-select v-model="reviewFilter.status" clearable size="small" placeholder="状态" style="width: 150px">
                   <el-option v-for="(label, key) in statusLabels" :key="key" :label="label" :value="key" />
                 </el-select>
