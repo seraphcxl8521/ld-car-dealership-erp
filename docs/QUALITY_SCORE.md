@@ -8,7 +8,7 @@
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing | 后端 138 个测试通过（29 个测试类，含 `SchemaInitIntegrationTest` 6 项覆盖单一 `V1` 基线静态门禁（0 `ALTER TABLE` / 0 物理外键 / 0 `AUTO_INCREMENT` / 96 表精确审计列定义与 `extra_json` 定义）、全库 96 表审计列与 `extra_json` 门禁、common/demo 表结构 0 差异、demo 仅 1 条 `V1__demo_init.sql` 与 prod 仅 1 条 `V1__init_schema.sql` 及 `ErpMetaObjectHandler` 行为；`HrAttendancePerformanceIntegrationTest` 6 项覆盖 AC-1~AC-5、单元测试与模块依赖边界；`Phase3BDataAnalyticsIntegrationTest` 9 项覆盖 AC-1~AC-6；`Phase3B2AftersalesCrmAnalyticsIntegrationTest` 4 项、`AssistantIntegrationTest` 11 项覆盖知识包加载、本人/租户隔离、权限裁剪、离线降级、换行与站内链接）；前端 7 个测试文件 / 27 个单测；Playwright E2E 23 条通过（含 `e2e/tests/assistant.spec.ts` 离线抽屉与权限过滤跳转） |
+| 自动化测试 | Passing | 后端 138 个测试通过（29 个测试类，含 `SchemaInitIntegrationTest` 6 项覆盖单一 `V1` 基线静态门禁（0 `ALTER TABLE` / 0 物理外键 / 0 `AUTO_INCREMENT` / 96 表精确审计列定义与 `extra_json` 定义）、全库 96 表审计列与 `extra_json` 门禁、common/demo 表结构 0 差异、demo 仅 1 条 `V1__demo_init.sql` 与 prod 仅 1 条 `V1__init_schema.sql` 及 `ErpMetaObjectHandler` 行为；`HrAttendancePerformanceIntegrationTest` 6 项覆盖 AC-1~AC-5、单元测试与模块依赖边界；`Phase3BDataAnalyticsIntegrationTest` 9 项覆盖 AC-1~AC-6；`Phase3B2AftersalesCrmAnalyticsIntegrationTest` 4 项、`AssistantIntegrationTest` 11 项覆盖知识包加载、本人/租户隔离、权限裁剪、离线降级、换行与站内链接）；前端 8 个测试文件 / 37 个单测；Playwright E2E 23 条通过（含 `e2e/tests/assistant.spec.ts` 离线抽屉与权限过滤跳转） |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；路由动态 `import()` 与手动 vendor 分包已落地，Vite >500 kB 告警已消除 |
 | 数据与 schema 一致性 | Passing | H2 Flyway 当前在单一 `V1` 基线上通过（96 张业务表，按业务域分节；0 条 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`；全库 96 表 `created_at`/`updated_at` 均 NOT NULL 且默认 `CURRENT_TIMESTAMP`、`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP`，均含可空 `extra_json JSON` 且注释为预留扩展JSON；`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`）；`docs/generated/db-schema.md` 已由 96 表基线重生成；MySQL 8.0.46 的 35 表 V1 验证是早先记录，压平后的 96 表单一 `V1` 尚未重跑 MySQL |
 | 安全与隐私 | Baseline | Phase 1B 已落地 JWT/Refresh Token、登出黑名单、`token_version` 秒级踢下线、登录 5 次失败锁定 15 分钟、滑动窗口限流、Redis/内存双模式锁与状态存储、PII AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；已补 8 项安全集成测试。生产 Redis 真实实例压测、AJ-Captcha 与高敏配额未完成 |
@@ -617,4 +617,21 @@ Scope:
 Unverified / failing:
 - Docker image build not run in this pass
 - External OpenAI-compatible API online path only exercised against local mock servers, not a real provider
+```
+
+```text
+Date: 2026-12-25
+Commit: working tree (sidebar business-domain navigation and help knowledge sync)
+Checks:
+- node scripts/build-knowledge-bundle.mjs
+- cd frontend-admin && pnpm run typecheck && pnpm test && pnpm run build
+- cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -pl erp-assistant test
+- make verify-e2e
+Result: passed — knowledge bundle chunks=233, helpDocs=15, routes=32, glossary=53, unsupported=28, guards=165; frontend typecheck passed, Vitest 8 files / 37 tests passed, production build passed; erp-assistant tests passed; Playwright E2E 23/23 passed (28.1s)
+Scope:
+- AdminLayout sidebar changed to 2 top-level items + 7 collapsible business-domain groups; utils/menu.ts owns structure, role filtering, empty-group hiding and active-path mapping; menu.spec.ts covers GROUP_ADMIN, SALES_CONSULTANT, TECHNICIAN and WAREHOUSE_KEEPER
+- AdminLayout listens to matchMedia('(max-width: 1024px)') to switch el-menu mode to horizontal with ellipsis disabled and horizontal scrolling; submenu popper uses theme tokens for light/dark readability; sub-menu title focus ring added
+- scripts/build-knowledge-bundle.mjs parses frontend-admin/src/utils/menu.ts; docs/help/*.md menu names and sidebar structure synced; e2e/tests/analytics.spec.ts expands business-domain groups before selecting nested menu items; docs/FRONTEND.md and docs/DESIGN.md updated
+Unverified / failing:
+- None for this scope
 ```
