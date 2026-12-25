@@ -410,7 +410,7 @@ public class CrmCareService {
         }
         String k = keyword.trim();
         String pattern = "%" + k + "%";
-        List<Long> customerIds = queryMapper.findCustomerIdsByKeyword(current.tenantId(), pattern);
+        List<Long> customerIds = customerFacade.findIdsByKeyword(current.tenantId(), k);
         List<Long> plateTaskIds = queryMapper.findCareTaskIdsByPlate(current.tenantId(), pattern);
         query.and(w -> {
             w.like(CrmCareTask::getTaskNo, k).or().like(CrmCareTask::getVin, k);
@@ -429,13 +429,10 @@ public class CrmCareService {
             return Map.of();
         }
         Map<Long, CustomerInfo> result = new HashMap<>();
-        for (Map<String, Object> row : queryMapper.findCustomersByIds(tenantId, distinct)) {
-            long id = ((Number) row.get("id")).longValue();
-            String mobile = row.get("mobile") == null ? null
-                    : piiCryptoService.decrypt(String.valueOf(row.get("mobile")));
-            result.put(id, new CustomerInfo(
-                    row.get("customer_name") == null ? null : String.valueOf(row.get("customer_name")),
-                    mobile));
+        for (Customer customer : customerFacade.findByIds(tenantId, distinct)) {
+            String mobile = customer.getMobile() == null ? null
+                    : piiCryptoService.decrypt(customer.getMobile());
+            result.put(customer.getId(), new CustomerInfo(customer.getCustomerName(), mobile));
         }
         return result;
     }
@@ -853,8 +850,7 @@ public class CrmCareService {
         }
         if (filter.keyword() != null && !filter.keyword().isBlank()) {
             String k = filter.keyword().trim();
-            String pattern = "%" + k + "%";
-            List<Long> customerIds = queryMapper.findCustomerIdsByKeyword(current.tenantId(), pattern);
+            List<Long> customerIds = customerFacade.findIdsByKeyword(current.tenantId(), k);
             query.and(w -> {
                 w.like(CrmServiceAppointment::getApptNo, k)
                         .or().like(CrmServiceAppointment::getVin, k)

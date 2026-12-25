@@ -127,22 +127,13 @@ public interface AprInstanceMapper {
                @Param("cancelledBy") long cancelledBy,
                @Param("now") LocalDateTime now);
 
-    String TODO_EXISTS = """
-            EXISTS (SELECT 1 FROM apr_task t
-                    LEFT JOIN sys_role tr ON tr.id = t.assignee_role_id AND tr.tenant_id = t.tenant_id
-                    WHERE t.tenant_id = i.tenant_id AND t.instance_id = i.id
-                      AND t.action = 'PENDING' AND t.step_no = i.current_step + 1
-                      AND (t.assignee_user_id = #{userId}
-                           OR (tr.role_code IS NOT NULL AND EXISTS (
-                               SELECT 1 FROM sys_user_role ur
-                               JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
-                               WHERE ur.tenant_id = i.tenant_id AND ur.user_id = #{userId}
-                                 AND (ur.scope_store_id = 0 OR ur.scope_store_id = i.store_id)
-                                 AND (r.role_code = tr.role_code
-                                      OR (tr.role_code = 'STORE_FINANCE' AND r.role_code = 'GROUP_FINANCE'))))))
-            """;
+    record RoleScopeParam(long roleId, long scopeStoreId) {
+    }
 
-    String SHARED_FILTERS = """
+    @Select("""
+            <script>
+            SELECT COUNT(*) FROM apr_instance i
+            WHERE i.tenant_id = #{tenantId} AND i.status = 'PENDING'
             <if test="bizType != null and bizType != ''">
               AND i.biz_type = #{bizType}
             </if>
@@ -150,34 +141,72 @@ public interface AprInstanceMapper {
               AND (i.biz_no LIKE #{keyword} OR i.title LIKE #{keyword})
             </if>
             <if test="timeColumn != null">
-              AND i.${timeColumn} &gt;= #{startInclusive} AND i.${timeColumn} &lt; #{endInclusive}
+              <choose>
+                <when test="timeColumn == 'finished_at'">
+                  AND i.finished_at &gt;= #{startInclusive} AND i.finished_at &lt; #{endInclusive}
+                </when>
+                <otherwise>
+                  AND i.created_at &gt;= #{startInclusive} AND i.created_at &lt; #{endInclusive}
+                </otherwise>
+              </choose>
             </if>
-            """;
-
-    String STATUS_FILTER = """
-            <if test="statuses != null and statuses.size() > 0">
-              AND i.status IN
-              <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
-            </if>
-            """;
-
-    @Select("<script>SELECT COUNT(*) FROM apr_instance i "
-            + "WHERE i.tenant_id = #{tenantId} AND i.status = 'PENDING' "
-            + SHARED_FILTERS + " AND " + TODO_EXISTS + "</script>")
+            AND EXISTS (SELECT 1 FROM apr_task t
+                    WHERE t.tenant_id = i.tenant_id AND t.instance_id = i.id
+                      AND t.action = 'PENDING' AND t.step_no = i.current_step + 1
+                      AND (t.assignee_user_id = #{userId}
+                           <if test="roleScopes != null and roleScopes.size() > 0">
+                           OR <foreach collection="roleScopes" item="rs" open="(" separator=" OR " close=")">
+                                (t.assignee_role_id = #{rs.roleId}
+                                 <if test="rs.scopeStoreId != 0">AND i.store_id = #{rs.scopeStoreId}</if>)
+                              </foreach>
+                           </if>))
+            </script>
+            """)
     Long countTodo(@Param("tenantId") long tenantId,
                    @Param("userId") long userId,
+                   @Param("roleScopes") Collection<RoleScopeParam> roleScopes,
                    @Param("bizType") String bizType,
                    @Param("keyword") String keyword,
                    @Param("timeColumn") String timeColumn,
                    @Param("startInclusive") LocalDateTime startInclusive,
                    @Param("endInclusive") LocalDateTime endInclusive);
 
-    @Select("<script>SELECT i.* FROM apr_instance i "
-            + "WHERE i.tenant_id = #{tenantId} AND i.status = 'PENDING' "
-            + SHARED_FILTERS + " AND " + TODO_EXISTS
-            + " ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
+    @Select("""
+            <script>
+            SELECT i.* FROM apr_instance i
+            WHERE i.tenant_id = #{tenantId} AND i.status = 'PENDING'
+            <if test="bizType != null and bizType != ''">
+              AND i.biz_type = #{bizType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+              AND (i.biz_no LIKE #{keyword} OR i.title LIKE #{keyword})
+            </if>
+            <if test="timeColumn != null">
+              <choose>
+                <when test="timeColumn == 'finished_at'">
+                  AND i.finished_at &gt;= #{startInclusive} AND i.finished_at &lt; #{endInclusive}
+                </when>
+                <otherwise>
+                  AND i.created_at &gt;= #{startInclusive} AND i.created_at &lt; #{endInclusive}
+                </otherwise>
+              </choose>
+            </if>
+            AND EXISTS (SELECT 1 FROM apr_task t
+                    WHERE t.tenant_id = i.tenant_id AND t.instance_id = i.id
+                      AND t.action = 'PENDING' AND t.step_no = i.current_step + 1
+                      AND (t.assignee_user_id = #{userId}
+                           <if test="roleScopes != null and roleScopes.size() > 0">
+                           OR <foreach collection="roleScopes" item="rs" open="(" separator=" OR " close=")">
+                                (t.assignee_role_id = #{rs.roleId}
+                                 <if test="rs.scopeStoreId != 0">AND i.store_id = #{rs.scopeStoreId}</if>)
+                              </foreach>
+                           </if>))
+            ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
     List<Map<String, Object>> pageTodo(@Param("tenantId") long tenantId,
                                        @Param("userId") long userId,
+                                       @Param("roleScopes") Collection<RoleScopeParam> roleScopes,
                                        @Param("bizType") String bizType,
                                        @Param("keyword") String keyword,
                                        @Param("timeColumn") String timeColumn,
@@ -186,9 +215,32 @@ public interface AprInstanceMapper {
                                        @Param("limit") int limit,
                                        @Param("offset") long offset);
 
-    @Select("<script>SELECT COUNT(*) FROM apr_instance i "
-            + "WHERE i.tenant_id = #{tenantId} AND i.applicant_id = #{applicantId} "
-            + SHARED_FILTERS + STATUS_FILTER + "</script>")
+    @Select("""
+            <script>
+            SELECT COUNT(*) FROM apr_instance i
+            WHERE i.tenant_id = #{tenantId} AND i.applicant_id = #{applicantId}
+            <if test="bizType != null and bizType != ''">
+              AND i.biz_type = #{bizType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+              AND (i.biz_no LIKE #{keyword} OR i.title LIKE #{keyword})
+            </if>
+            <if test="timeColumn != null">
+              <choose>
+                <when test="timeColumn == 'finished_at'">
+                  AND i.finished_at &gt;= #{startInclusive} AND i.finished_at &lt; #{endInclusive}
+                </when>
+                <otherwise>
+                  AND i.created_at &gt;= #{startInclusive} AND i.created_at &lt; #{endInclusive}
+                </otherwise>
+              </choose>
+            </if>
+            <if test="statuses != null and statuses.size() > 0">
+              AND i.status IN
+              <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
+            </if>
+            </script>
+            """)
     Long countMine(@Param("tenantId") long tenantId,
                    @Param("applicantId") long applicantId,
                    @Param("bizType") String bizType,
@@ -198,10 +250,33 @@ public interface AprInstanceMapper {
                    @Param("startInclusive") LocalDateTime startInclusive,
                    @Param("endInclusive") LocalDateTime endInclusive);
 
-    @Select("<script>SELECT i.* FROM apr_instance i "
-            + "WHERE i.tenant_id = #{tenantId} AND i.applicant_id = #{applicantId} "
-            + SHARED_FILTERS + STATUS_FILTER
-            + " ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
+    @Select("""
+            <script>
+            SELECT i.* FROM apr_instance i
+            WHERE i.tenant_id = #{tenantId} AND i.applicant_id = #{applicantId}
+            <if test="bizType != null and bizType != ''">
+              AND i.biz_type = #{bizType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+              AND (i.biz_no LIKE #{keyword} OR i.title LIKE #{keyword})
+            </if>
+            <if test="timeColumn != null">
+              <choose>
+                <when test="timeColumn == 'finished_at'">
+                  AND i.finished_at &gt;= #{startInclusive} AND i.finished_at &lt; #{endInclusive}
+                </when>
+                <otherwise>
+                  AND i.created_at &gt;= #{startInclusive} AND i.created_at &lt; #{endInclusive}
+                </otherwise>
+              </choose>
+            </if>
+            <if test="statuses != null and statuses.size() > 0">
+              AND i.status IN
+              <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
+            </if>
+            ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
     List<Map<String, Object>> pageMine(@Param("tenantId") long tenantId,
                                        @Param("applicantId") long applicantId,
                                        @Param("bizType") String bizType,
@@ -213,9 +288,32 @@ public interface AprInstanceMapper {
                                        @Param("limit") int limit,
                                        @Param("offset") long offset);
 
-    @Select("<script>SELECT COUNT(*) FROM apr_instance i "
-            + "WHERE i.tenant_id = #{tenantId} "
-            + SHARED_FILTERS + STATUS_FILTER + "</script>")
+    @Select("""
+            <script>
+            SELECT COUNT(*) FROM apr_instance i
+            WHERE i.tenant_id = #{tenantId}
+            <if test="bizType != null and bizType != ''">
+              AND i.biz_type = #{bizType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+              AND (i.biz_no LIKE #{keyword} OR i.title LIKE #{keyword})
+            </if>
+            <if test="timeColumn != null">
+              <choose>
+                <when test="timeColumn == 'finished_at'">
+                  AND i.finished_at &gt;= #{startInclusive} AND i.finished_at &lt; #{endInclusive}
+                </when>
+                <otherwise>
+                  AND i.created_at &gt;= #{startInclusive} AND i.created_at &lt; #{endInclusive}
+                </otherwise>
+              </choose>
+            </if>
+            <if test="statuses != null and statuses.size() > 0">
+              AND i.status IN
+              <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
+            </if>
+            </script>
+            """)
     Long countVisible(@Param("tenantId") long tenantId,
                       @Param("bizType") String bizType,
                       @Param("statuses") Collection<String> statuses,
@@ -224,10 +322,33 @@ public interface AprInstanceMapper {
                       @Param("startInclusive") LocalDateTime startInclusive,
                       @Param("endInclusive") LocalDateTime endInclusive);
 
-    @Select("<script>SELECT i.* FROM apr_instance i "
-            + "WHERE i.tenant_id = #{tenantId} "
-            + SHARED_FILTERS + STATUS_FILTER
-            + " ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
+    @Select("""
+            <script>
+            SELECT i.* FROM apr_instance i
+            WHERE i.tenant_id = #{tenantId}
+            <if test="bizType != null and bizType != ''">
+              AND i.biz_type = #{bizType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+              AND (i.biz_no LIKE #{keyword} OR i.title LIKE #{keyword})
+            </if>
+            <if test="timeColumn != null">
+              <choose>
+                <when test="timeColumn == 'finished_at'">
+                  AND i.finished_at &gt;= #{startInclusive} AND i.finished_at &lt; #{endInclusive}
+                </when>
+                <otherwise>
+                  AND i.created_at &gt;= #{startInclusive} AND i.created_at &lt; #{endInclusive}
+                </otherwise>
+              </choose>
+            </if>
+            <if test="statuses != null and statuses.size() > 0">
+              AND i.status IN
+              <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
+            </if>
+            ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
     List<Map<String, Object>> pageVisible(@Param("tenantId") long tenantId,
                                           @Param("bizType") String bizType,
                                           @Param("statuses") Collection<String> statuses,

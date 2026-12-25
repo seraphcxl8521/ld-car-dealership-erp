@@ -189,7 +189,9 @@ async function loadReceptions() {
 async function loadReference() {
   ;[customers.value, appointments.value, advisors.value] = await Promise.all([
     api<Customer[]>('/api/master/customers').catch(() => []),
-    api<CrmAppointment[]>('/api/crm/appointments?status=CONFIRMED').catch(() => []),
+    api<PageResult<CrmAppointment>>('/api/crm/appointments?status=CONFIRMED&page=1&size=100')
+      .then((res) => res.items)
+      .catch(() => []),
     api<IamUser[]>('/api/iam/users').catch(() => []),
   ])
   if (route.query.appointmentId) {

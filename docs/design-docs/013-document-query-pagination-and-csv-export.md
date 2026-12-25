@@ -1,6 +1,6 @@
 # ADR-013: 单据统一分页查询、界面布局与受控 CSV 导出规范（Document Query, Pagination & CSV Export）
 
-- 状态：Accepted（设计定稿，后端接口与前端页面改造待后续实现阶段落地）
+- 状态：Accepted（阶段 1 + 阶段 2 + 阶段 3 已全部落地并完成前后端独立集成校验）
 - 决策日期：2026-12-25
 - 最近更新：2026-12-25
 - 关联文档：[ADR-012](012-document-time-model-and-query-standards.md)、[ADR-004](004-audit-trail-and-traceability.md)、[SECURITY.md](../SECURITY.md)、[FRONTEND.md](../FRONTEND.md)、[GLOSSARY.md](../../GLOSSARY.md)

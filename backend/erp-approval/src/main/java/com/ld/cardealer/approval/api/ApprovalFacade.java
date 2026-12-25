@@ -410,12 +410,13 @@ public class ApprovalFacade {
         if (!filter.statuses().isEmpty() && !filter.statuses().contains("PENDING")) {
             return PageResult.of(List.of(), 0L, pageRequest.page(), pageRequest.size());
         }
-        long total = nvl(instanceMapper.countTodo(current.tenantId(), current.userId(),
+        List<AprInstanceMapper.RoleScopeParam> roleScopes = resolveTodoRoleScopes(current.tenantId(), current.userId());
+        long total = nvl(instanceMapper.countTodo(current.tenantId(), current.userId(), roleScopes,
                 filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
                 filter.startInclusive(), filter.endInclusive()));
         List<ApprovalInstanceView> views = new ArrayList<>();
         if (total > 0 && pageRequest.offset() < total) {
-            List<Map<String, Object>> rows = instanceMapper.pageTodo(current.tenantId(), current.userId(),
+            List<Map<String, Object>> rows = instanceMapper.pageTodo(current.tenantId(), current.userId(), roleScopes,
                     filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
                     filter.startInclusive(), filter.endInclusive(),
                     pageRequest.size(), pageRequest.offset());
@@ -463,13 +464,14 @@ public class ApprovalFacade {
                 "当前步骤", "总步骤", "创建时间", "完成时间");
         if ("todo".equals(scope)) {
             boolean excludesPending = !filter.statuses().isEmpty() && !filter.statuses().contains("PENDING");
+            List<AprInstanceMapper.RoleScopeParam> roleScopes = resolveTodoRoleScopes(current.tenantId(), current.userId());
             return exportService.export("APPROVAL", "APR_INSTANCE", "approvals", auditFilters, headers,
                     this::exportRow,
                     () -> excludesPending ? 0L : nvl(instanceMapper.countTodo(current.tenantId(),
-                            current.userId(), filter.bizType(), filter.keywordPattern(),
+                            current.userId(), roleScopes, filter.bizType(), filter.keywordPattern(),
                             filter.timeColumn(), filter.startInclusive(), filter.endInclusive())),
                     (page, size) -> excludesPending ? List.of() : instanceMapper.pageTodo(
-                            current.tenantId(), current.userId(), filter.bizType(),
+                            current.tenantId(), current.userId(), roleScopes, filter.bizType(),
                             filter.keywordPattern(), filter.timeColumn(), filter.startInclusive(),
                             filter.endInclusive(), size, (long) (page - 1) * size));
         }
@@ -519,6 +521,27 @@ public class ApprovalFacade {
         String timeColumn = range.hasBound() ? resolved.field().column() : null;
         return new ResolvedFilter(bizType, statuses, keyword, timeColumn,
                 range.startInclusive(), range.endExclusive());
+    }
+
+    private List<AprInstanceMapper.RoleScopeParam> resolveTodoRoleScopes(long tenantId, long userId) {
+        List<IamApprovalReferenceQuery.UserRoleScope> userRoles = iamReferenceQuery.userRoles(tenantId, userId);
+        if (userRoles == null || userRoles.isEmpty()) {
+            return List.of();
+        }
+        Long storeFinanceRoleId = null;
+        Set<AprInstanceMapper.RoleScopeParam> scopes = new LinkedHashSet<>();
+        for (IamApprovalReferenceQuery.UserRoleScope ur : userRoles) {
+            scopes.add(new AprInstanceMapper.RoleScopeParam(ur.roleId(), ur.scopeStoreId()));
+            if ("GROUP_FINANCE".equals(ur.roleCode())) {
+                if (storeFinanceRoleId == null) {
+                    storeFinanceRoleId = iamReferenceQuery.roleIdByCode(tenantId, "STORE_FINANCE");
+                }
+                if (storeFinanceRoleId != null) {
+                    scopes.add(new AprInstanceMapper.RoleScopeParam(storeFinanceRoleId, ur.scopeStoreId()));
+                }
+            }
+        }
+        return new ArrayList<>(scopes);
     }
 
     private long nvl(Long value) {

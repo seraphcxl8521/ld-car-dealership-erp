@@ -206,7 +206,9 @@ async function loadReference() {
   ;[customers.value, vehicles.value, leads.value, users.value] = await Promise.all([
     api<Customer[]>('/api/master/customers').catch(() => []),
     api<VehicleUnit[]>('/api/vehicles').catch(() => []),
-    api<CrmLeadView[]>('/api/crm/leads?page=1&size=100').catch(() => []),
+    api<PageResult<CrmLeadView>>('/api/crm/leads?page=1&size=100')
+      .then((res) => res.items)
+      .catch(() => []),
     api<IamUser[]>('/api/iam/users').catch(() => []),
   ])
   const available = vehicles.value.find((item) => item.status === 'IN_STOCK')

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 @Service
@@ -208,5 +209,29 @@ public class CustomerFacade {
         if (changed) {
             customerMapper.updateById(customer);
         }
+    }
+
+    public List<Long> findIdsByKeyword(long tenantId, String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return List.of();
+        }
+        String k = keyword.trim();
+        return customerMapper.selectList(new LambdaQueryWrapper<Customer>()
+                        .select(Customer::getId)
+                        .eq(Customer::getTenantId, tenantId)
+                        .and(w -> w.like(Customer::getCustomerName, k)
+                                .or().like(Customer::getCustomerNo, k)))
+                .stream()
+                .map(Customer::getId)
+                .toList();
+    }
+
+    public List<Customer> findByIds(long tenantId, Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return customerMapper.selectList(new LambdaQueryWrapper<Customer>()
+                .eq(Customer::getTenantId, tenantId)
+                .in(Customer::getId, ids));
     }
 }
