@@ -7,6 +7,7 @@ import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.security.DistributedLock;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -35,7 +36,11 @@ public class GlobalExceptionHandler {
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         recordFailure(ex.getCode(), ex.getMessage(), status, request);
-        return ResponseEntity.status(status).body(ApiResponse.error(ex.getCode(), ex.getMessage()));
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status);
+        if (ex.getRetryAfterSeconds() != null) {
+            builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()));
+        }
+        return builder.body(ApiResponse.error(ex.getCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(IllegalStateException.class)
