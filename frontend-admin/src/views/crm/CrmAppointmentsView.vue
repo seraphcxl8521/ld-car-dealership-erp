@@ -2,37 +2,80 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import type { CrmAppointment } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
 
 const router = useRouter()
 const appointments = ref<CrmAppointment[]>([])
+const total = ref(0)
 const loading = ref(false)
+const exporting = ref(false)
 const rescheduleVisible = ref(false)
 const active = ref<CrmAppointment | null>(null)
 const rescheduleForm = reactive({ appointedAt: '' })
-const filter = reactive({ timeField: 'appointedAt', dateRange: [] as string[] })
-
-function buildQuery() {
-  const params = new URLSearchParams()
-  if (filter.timeField) params.set('timeField', filter.timeField)
-  if (filter.dateRange.length === 2) {
-    params.set('startDate', filter.dateRange[0])
-    params.set('endDate', filter.dateRange[1])
-  }
-  const query = params.toString()
-  return query ? `?${query}` : ''
-}
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaultTimeField: 'appointedAt',
+})
+const statusOptions = [
+  { label: '已确认', value: 'CONFIRMED' },
+  { label: '已到店', value: 'ARRIVED' },
+  { label: '已取消', value: 'CANCELLED' },
+  { label: '未到店', value: 'NO_SHOW' },
+]
+const timeFieldOptions = [
+  { label: '预约时间', value: 'appointedAt' },
+  { label: '创建时间', value: 'createdAt' },
+]
 
 async function load() {
   loading.value = true
   try {
-    appointments.value = await api<CrmAppointment[]>(`/api/crm/appointments${buildQuery()}`)
+    const queryString = buildQueryParams().toString()
+    const data = await api<PageResult<CrmAppointment>>(
+      `/api/crm/appointments${queryString ? `?${queryString}` : ''}`,
+    )
+    appointments.value = data.items
+    total.value = data.total
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载预约失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function handleSearch() {
+  await search()
+  await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const queryString = buildQueryParams({ includePaging: false }).toString()
+    await downloadCsv(
+      `/api/crm/appointments/export${queryString ? `?${queryString}` : ''}`,
+      'crm_appointments.csv',
+    )
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -88,25 +131,22 @@ onMounted(load)
       <template #header>
         <div class="card-head">
           <span>预约列表</span>
-          <div class="filter-row">
-            <el-select v-model="filter.timeField" style="width: 140px" @change="load">
-              <el-option label="预约时间" value="appointedAt" />
-              <el-option label="创建时间" value="createdAt" />
-            </el-select>
-            <el-date-picker
-              v-model="filter.dateRange"
-              type="daterange"
-              value-format="YYYY-MM-DD"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              style="width: 260px"
-              @change="load"
-            />
-            <el-button @click="load">筛选</el-button>
-          </div>
         </div>
       </template>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        keyword-placeholder="车牌/VIN/客户"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportCsv"
+      />
       <el-table v-loading="loading" :data="appointments" size="small" empty-text="暂无预约">
         <el-table-column prop="apptNo" label="预约号" min-width="160" />
         <el-table-column prop="vin" label="VIN" min-width="150" />
@@ -135,6 +175,12 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
     </el-card>
 
     <el-dialog v-model="rescheduleVisible" title="预约改约" width="420">
@@ -158,5 +204,4 @@ onMounted(load)
 <style scoped>
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-bottom: 18px; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.filter-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 </style>

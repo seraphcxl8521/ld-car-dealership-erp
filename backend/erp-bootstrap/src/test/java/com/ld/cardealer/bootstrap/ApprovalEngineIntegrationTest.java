@@ -210,6 +210,30 @@ class ApprovalEngineIntegrationTest {
         JsonNode mine = body(get("/api/approvals/mine?page=1&size=50")
                 .header("Authorization", "Bearer " + sales));
         assertThat(mine.get("items").findValuesAsText("bizNo")).contains("TODO-1");
+        JsonNode filteredTodo = body(get("/api/approvals/todo?page=1&size=50&bizType=TEST_TODO&keyword=TODO-1")
+                .header("Authorization", "Bearer " + gm));
+        assertThat(filteredTodo.get("items").findValuesAsText("bizNo")).contains("TODO-1");
+        JsonNode emptyTodo = body(get("/api/approvals/todo?keyword=NO-SUCH-APPROVAL")
+                .header("Authorization", "Bearer " + gm));
+        assertThat(emptyTodo.get("total").asLong()).isZero();
+        JsonNode pagedMine = body(get("/api/approvals/mine?page=1&size=1")
+                .header("Authorization", "Bearer " + sales));
+        assertThat(pagedMine.get("page").asInt()).isEqualTo(1);
+        assertThat(pagedMine.get("size").asInt()).isEqualTo(1);
+        assertThat(pagedMine.get("items").size()).isLessThanOrEqualTo(1);
+        org.springframework.test.web.servlet.MvcResult approvalExport = mockMvc.perform(
+                        get("/api/approvals/export?scope=todo")
+                                .header("Authorization", "Bearer " + gm))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request()
+                        .asyncStarted())
+                .andReturn();
+        String approvalsCsv = new String(mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .asyncDispatch(approvalExport))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(approvalsCsv).startsWith("\uFEFF业务单号,业务类型,标题")
+                .contains("TODO-1", "TEST_TODO");
         JsonNode detail = body(get("/api/approvals/" + instanceId)
                 .header("Authorization", "Bearer " + gm));
         assertThat(detail.get("bizType").asText()).isEqualTo("TEST_TODO");

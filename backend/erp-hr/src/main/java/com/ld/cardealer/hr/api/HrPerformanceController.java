@@ -1,7 +1,10 @@
 package com.ld.cardealer.hr.api;
 
 import com.ld.cardealer.common.ApiResponse;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.hr.application.HrPerformanceService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.List;
 
@@ -59,15 +63,32 @@ public class HrPerformanceController {
     }
 
     @GetMapping("/reviews")
-    public ApiResponse<List<HrPerformanceService.ReviewView>> reviews(
+    public ApiResponse<PageResult<HrPerformanceService.ReviewView>> reviews(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String periodKey,
             @RequestParam(required = false) Long employeeId,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        return ApiResponse.ok(performanceService.listReviews(periodKey, employeeId, status,
-                timeField, startDate, endDate));
+        return ApiResponse.ok(performanceService.listReviews(PageRequest.of(page, size),
+                new HrPerformanceService.ReviewQuery(periodKey, employeeId, status, keyword,
+                        timeField, startDate, endDate)));
+    }
+
+    @GetMapping("/reviews/export")
+    public ResponseEntity<StreamingResponseBody> exportReviews(
+            @RequestParam(required = false) String periodKey,
+            @RequestParam(required = false) Long employeeId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String timeField,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return performanceService.exportReviews(new HrPerformanceService.ReviewQuery(periodKey,
+                employeeId, status, keyword, timeField, startDate, endDate));
     }
 
     @GetMapping("/reviews/{reviewId}")

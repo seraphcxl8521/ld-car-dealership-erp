@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -85,4 +86,30 @@ public interface CrmQueryMapper {
     Long countLeadsOwnedByCustomer(@Param("tenantId") long tenantId,
                                    @Param("customerId") long customerId,
                                    @Param("ownerUserId") long ownerUserId);
+
+    @Select("""
+            SELECT id FROM mst_customer
+            WHERE tenant_id = #{tenantId}
+              AND (customer_name LIKE #{pattern} OR customer_no LIKE #{pattern})
+            """)
+    List<Long> findCustomerIdsByKeyword(@Param("tenantId") long tenantId,
+                                        @Param("pattern") String pattern);
+
+    @Select("""
+            SELECT DISTINCT care_task_id FROM crm_service_appointment
+            WHERE tenant_id = #{tenantId} AND care_task_id IS NOT NULL
+              AND plate_no LIKE #{pattern}
+            """)
+    List<Long> findCareTaskIdsByPlate(@Param("tenantId") long tenantId,
+                                      @Param("pattern") String pattern);
+
+    @Select("""
+            <script>
+            SELECT id, customer_name, mobile FROM mst_customer
+            WHERE tenant_id = #{tenantId} AND id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    List<Map<String, Object>> findCustomersByIds(@Param("tenantId") long tenantId,
+                                                 @Param("ids") Collection<Long> ids);
 }

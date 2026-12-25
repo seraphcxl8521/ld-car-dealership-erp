@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -125,4 +126,115 @@ public interface AprInstanceMapper {
                @Param("cancelReason") String cancelReason,
                @Param("cancelledBy") long cancelledBy,
                @Param("now") LocalDateTime now);
+
+    String TODO_EXISTS = """
+            EXISTS (SELECT 1 FROM apr_task t
+                    LEFT JOIN sys_role tr ON tr.id = t.assignee_role_id AND tr.tenant_id = t.tenant_id
+                    WHERE t.tenant_id = i.tenant_id AND t.instance_id = i.id
+                      AND t.action = 'PENDING' AND t.step_no = i.current_step + 1
+                      AND (t.assignee_user_id = #{userId}
+                           OR (tr.role_code IS NOT NULL AND EXISTS (
+                               SELECT 1 FROM sys_user_role ur
+                               JOIN sys_role r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
+                               WHERE ur.tenant_id = i.tenant_id AND ur.user_id = #{userId}
+                                 AND (ur.scope_store_id = 0 OR ur.scope_store_id = i.store_id)
+                                 AND (r.role_code = tr.role_code
+                                      OR (tr.role_code = 'STORE_FINANCE' AND r.role_code = 'GROUP_FINANCE'))))))
+            """;
+
+    String SHARED_FILTERS = """
+            <if test="bizType != null and bizType != ''">
+              AND i.biz_type = #{bizType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+              AND (i.biz_no LIKE #{keyword} OR i.title LIKE #{keyword})
+            </if>
+            <if test="timeColumn != null">
+              AND i.${timeColumn} &gt;= #{startInclusive} AND i.${timeColumn} &lt; #{endInclusive}
+            </if>
+            """;
+
+    String STATUS_FILTER = """
+            <if test="statuses != null and statuses.size() > 0">
+              AND i.status IN
+              <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
+            </if>
+            """;
+
+    @Select("<script>SELECT COUNT(*) FROM apr_instance i "
+            + "WHERE i.tenant_id = #{tenantId} AND i.status = 'PENDING' "
+            + SHARED_FILTERS + " AND " + TODO_EXISTS + "</script>")
+    Long countTodo(@Param("tenantId") long tenantId,
+                   @Param("userId") long userId,
+                   @Param("bizType") String bizType,
+                   @Param("keyword") String keyword,
+                   @Param("timeColumn") String timeColumn,
+                   @Param("startInclusive") LocalDateTime startInclusive,
+                   @Param("endInclusive") LocalDateTime endInclusive);
+
+    @Select("<script>SELECT i.* FROM apr_instance i "
+            + "WHERE i.tenant_id = #{tenantId} AND i.status = 'PENDING' "
+            + SHARED_FILTERS + " AND " + TODO_EXISTS
+            + " ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
+    List<Map<String, Object>> pageTodo(@Param("tenantId") long tenantId,
+                                       @Param("userId") long userId,
+                                       @Param("bizType") String bizType,
+                                       @Param("keyword") String keyword,
+                                       @Param("timeColumn") String timeColumn,
+                                       @Param("startInclusive") LocalDateTime startInclusive,
+                                       @Param("endInclusive") LocalDateTime endInclusive,
+                                       @Param("limit") int limit,
+                                       @Param("offset") long offset);
+
+    @Select("<script>SELECT COUNT(*) FROM apr_instance i "
+            + "WHERE i.tenant_id = #{tenantId} AND i.applicant_id = #{applicantId} "
+            + SHARED_FILTERS + STATUS_FILTER + "</script>")
+    Long countMine(@Param("tenantId") long tenantId,
+                   @Param("applicantId") long applicantId,
+                   @Param("bizType") String bizType,
+                   @Param("statuses") Collection<String> statuses,
+                   @Param("keyword") String keyword,
+                   @Param("timeColumn") String timeColumn,
+                   @Param("startInclusive") LocalDateTime startInclusive,
+                   @Param("endInclusive") LocalDateTime endInclusive);
+
+    @Select("<script>SELECT i.* FROM apr_instance i "
+            + "WHERE i.tenant_id = #{tenantId} AND i.applicant_id = #{applicantId} "
+            + SHARED_FILTERS + STATUS_FILTER
+            + " ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
+    List<Map<String, Object>> pageMine(@Param("tenantId") long tenantId,
+                                       @Param("applicantId") long applicantId,
+                                       @Param("bizType") String bizType,
+                                       @Param("statuses") Collection<String> statuses,
+                                       @Param("keyword") String keyword,
+                                       @Param("timeColumn") String timeColumn,
+                                       @Param("startInclusive") LocalDateTime startInclusive,
+                                       @Param("endInclusive") LocalDateTime endInclusive,
+                                       @Param("limit") int limit,
+                                       @Param("offset") long offset);
+
+    @Select("<script>SELECT COUNT(*) FROM apr_instance i "
+            + "WHERE i.tenant_id = #{tenantId} "
+            + SHARED_FILTERS + STATUS_FILTER + "</script>")
+    Long countVisible(@Param("tenantId") long tenantId,
+                      @Param("bizType") String bizType,
+                      @Param("statuses") Collection<String> statuses,
+                      @Param("keyword") String keyword,
+                      @Param("timeColumn") String timeColumn,
+                      @Param("startInclusive") LocalDateTime startInclusive,
+                      @Param("endInclusive") LocalDateTime endInclusive);
+
+    @Select("<script>SELECT i.* FROM apr_instance i "
+            + "WHERE i.tenant_id = #{tenantId} "
+            + SHARED_FILTERS + STATUS_FILTER
+            + " ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
+    List<Map<String, Object>> pageVisible(@Param("tenantId") long tenantId,
+                                          @Param("bizType") String bizType,
+                                          @Param("statuses") Collection<String> statuses,
+                                          @Param("keyword") String keyword,
+                                          @Param("timeColumn") String timeColumn,
+                                          @Param("startInclusive") LocalDateTime startInclusive,
+                                          @Param("endInclusive") LocalDateTime endInclusive,
+                                          @Param("limit") int limit,
+                                          @Param("offset") long offset);
 }

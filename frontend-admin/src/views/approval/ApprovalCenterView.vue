@@ -1,39 +1,55 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api } from '../../api/client'
-import type { ApprovalInstance, ApprovalPage } from '../../api/types'
+import { api, downloadCsv } from '../../api/client'
+import type { ApprovalInstance } from '../../api/types'
+import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
+import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import { useDocumentQuery } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
+
+interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
 
 const session = useSessionStore()
 const isGroupAdmin = computed(() => (session.user?.roles ?? []).includes('GROUP_ADMIN'))
 const tab = ref<'todo' | 'mine'>('todo')
 const items = ref<ApprovalInstance[]>([])
 const total = ref(0)
-const page = ref(1)
-const size = ref(20)
 const loading = ref(false)
+const exporting = ref(false)
 const acting = ref<string | null>(null)
 const selected = ref<ApprovalInstance | null>(null)
 const detailVisible = ref(false)
 const rules = ref<Array<Record<string, unknown>>>([])
 const rulesVisible = ref(false)
-const filter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
+const { query, search, reset, buildQueryParams } = useDocumentQuery({
+  defaults: { bizType: '' },
+  defaultTimeField: 'createdAt',
+})
+const statusOptions = [
+  { label: '待审批', value: 'PENDING' },
+  { label: '已通过', value: 'APPROVED' },
+  { label: '已驳回', value: 'REJECTED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+const timeFieldOptions = [
+  { label: '创建时间', value: 'createdAt' },
+  { label: '完成时间', value: 'finishedAt' },
+]
 
 async function load() {
   loading.value = true
   try {
-    const params = new URLSearchParams({
-      page: String(page.value),
-      size: String(size.value),
-      timeField: filter.timeField,
-    })
-    if (filter.dateRange.length === 2) {
-      params.set('startDate', filter.dateRange[0])
-      params.set('endDate', filter.dateRange[1])
-    }
-    const data = await api<ApprovalPage>(`/api/approvals/${tab.value}?${params.toString()}`)
+    const params = buildQueryParams().toString()
+    const data = await api<PageResult<ApprovalInstance>>(
+      `/api/approvals/${tab.value}?${params}`,
+    )
     items.value = data.items
     total.value = data.total
   } catch (error) {
@@ -45,10 +61,33 @@ async function load() {
   }
 }
 
-async function switchTab(next: 'todo' | 'mine') {
-  tab.value = next
-  page.value = 1
+async function handleSearch() {
+  await search()
   await load()
+}
+
+async function handleReset() {
+  await reset()
+  await load()
+}
+
+async function switchTab(next: string | number) {
+  tab.value = next === 'mine' ? 'mine' : 'todo'
+  query.page = 1
+  await load()
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const params = buildQueryParams({ includePaging: false })
+    params.set('scope', tab.value)
+    await downloadCsv(`/api/approvals/export?${params.toString()}`, `approvals_${tab.value}.csv`)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出失败')
+  } finally {
+    exporting.value = false
+  }
 }
 
 async function openDetail(row: ApprovalInstance) {
@@ -93,20 +132,6 @@ onMounted(load)
         <p>处理当前账号可审批的待办，或查看自己发起的审批。</p>
       </div>
       <div class="head-actions">
-        <el-select v-model="filter.timeField" style="width: 130px" @change="load">
-          <el-option label="创建时间" value="createdAt" />
-          <el-option label="完成时间" value="finishedAt" />
-        </el-select>
-        <el-date-picker
-          v-model="filter.dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          style="width: 240px"
-          @change="load"
-        />
         <el-button v-if="isGroupAdmin" @click="openRules">审批规则</el-button>
         <el-button @click="load" :loading="loading">刷新</el-button>
       </div>
@@ -118,6 +143,26 @@ onMounted(load)
     </el-tabs>
 
     <el-card>
+      <DocumentFilterBar
+        v-model:keyword="query.keyword"
+        v-model:status="query.status"
+        v-model:time-field="query.timeField"
+        v-model:date-range="query.dateRange"
+        keyword-placeholder="单号/摘要"
+        :status-options="statusOptions"
+        :time-field-options="timeFieldOptions"
+        :show-export="true"
+        :exporting="exporting"
+        @search="handleSearch"
+        @reset="handleReset"
+        @export="exportCsv"
+      >
+        <template #extra>
+          <el-form-item>
+            <el-input v-model="query.bizType" clearable placeholder="业务类型" style="width: 140px" />
+          </el-form-item>
+        </template>
+      </DocumentFilterBar>
       <el-table v-loading="loading" :data="items" size="small" empty-text="暂无审批">
         <el-table-column prop="title" label="标题" min-width="180" />
         <el-table-column prop="bizType" label="业务类型" width="150" />
@@ -164,11 +209,12 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <div class="pager">
-        <span>共 {{ total }} 条</span>
-        <el-button size="small" :disabled="page <= 1" @click="page -= 1; load()">上一页</el-button>
-        <el-button size="small" :disabled="page * size >= total" @click="page += 1; load()">下一页</el-button>
-      </div>
+      <DocumentPagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        @change="load"
+      />
     </el-card>
 
     <el-dialog v-model="detailVisible" title="审批详情" width="680px">
@@ -209,15 +255,6 @@ onMounted(load)
 .head-actions {
   display: flex;
   gap: var(--space-2);
-}
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
 }
 .tasks {
   margin-top: var(--space-4);

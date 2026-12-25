@@ -55,7 +55,37 @@ class CrmCareAndAppointmentIntegrationTest {
 
         JsonNode tasks = body(get("/api/crm/care-tasks")
                 .header("Authorization", "Bearer " + sa));
-        assertThat(tasks).isNotEmpty();
+        assertThat(tasks.get("items")).isNotEmpty();
+        assertThat(tasks.get("total").asLong()).isGreaterThanOrEqualTo(tasks.get("items").size());
+        String firstVin = tasks.get("items").get(0).get("vin").asText();
+        JsonNode byVin = body(get("/api/crm/care-tasks?keyword=" + firstVin)
+                .header("Authorization", "Bearer " + sa));
+        assertThat(byVin.get("items").findValuesAsText("vin")).contains(firstVin);
+        org.springframework.test.web.servlet.MvcResult taskExport = mockMvc.perform(
+                        get("/api/crm/care-tasks/export")
+                                .header("Authorization", "Bearer " + sa))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request()
+                        .asyncStarted())
+                .andReturn();
+        String tasksCsv = new String(mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .asyncDispatch(taskExport))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(tasksCsv).startsWith("\uFEFF任务编号,关怀类型,周期键,VIN")
+                .contains("到期日", "手机号");
+        org.springframework.test.web.servlet.MvcResult apptExport = mockMvc.perform(
+                        get("/api/crm/appointments/export")
+                                .header("Authorization", "Bearer " + sa))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request()
+                        .asyncStarted())
+                .andReturn();
+        String apptsCsv = new String(mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .asyncDispatch(apptExport))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(apptsCsv).startsWith("\uFEFF预约单号,客户姓名,手机号");
 
         // Register result APPOINTED on seeded PENDING task 8601
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

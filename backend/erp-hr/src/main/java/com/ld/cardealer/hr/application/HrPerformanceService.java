@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.DocumentTimeQuery;
+import com.ld.cardealer.common.PageRequest;
+import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.hr.domain.HrEmployee;
 import com.ld.cardealer.hr.domain.HrPerfPlan;
 import com.ld.cardealer.hr.domain.HrPerfPlanItem;
@@ -20,10 +22,13 @@ import com.ld.cardealer.hr.infrastructure.HrPerfReviewMapper;
 import com.ld.cardealer.hr.infrastructure.HrQueryMapper;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.audit.AuditFieldDiff;
+import com.ld.cardealer.infra.export.DocumentExportService;
 import com.ld.cardealer.infra.port.PerformanceMetricProvider;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -31,9 +36,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class HrPerformanceService {
@@ -71,6 +78,16 @@ public class HrPerformanceService {
                              HrPerfPlan plan) {
     }
 
+    public record ReviewQuery(String periodKey, Long employeeId, String status, String keyword,
+                              String timeField, String startDate, String endDate) {
+    }
+
+    private record ReviewExportRow(HrPerfReview review, String employeeName) {
+    }
+
+    private static final Set<String> REVIEW_STATUSES =
+            Set.of("DRAFT", "SELF_EVAL", "MANAGER_EVAL", "PENDING_APPROVAL", "CONFIRMED");
+
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String DEFAULT_GRADE_RULES =
             "[{\"grade\":\"S\",\"min\":95},{\"grade\":\"A\",\"min\":85},"
@@ -87,6 +104,7 @@ public class HrPerformanceService {
     private final AuditService auditService;
     private final HrAccessSupport accessSupport;
     private final HrQueryMapper queryMapper;
+    private final DocumentExportService exportService;
 
     public HrPerformanceService(HrPerfPlanMapper planMapper, HrPerfPlanItemMapper planItemMapper,
                                 HrPerfReviewMapper reviewMapper, HrPerfReviewItemMapper reviewItemMapper,
@@ -94,7 +112,8 @@ public class HrPerformanceService {
                                 HrAttendanceService attendanceService,
                                 List<PerformanceMetricProvider> metricProviders,
                                 ApprovalFacade approvalFacade, AuditService auditService,
-                                HrAccessSupport accessSupport, HrQueryMapper queryMapper) {
+                                HrAccessSupport accessSupport, HrQueryMapper queryMapper,
+                                DocumentExportService exportService) {
         this.planMapper = planMapper;
         this.planItemMapper = planItemMapper;
         this.reviewMapper = reviewMapper;
@@ -106,6 +125,7 @@ public class HrPerformanceService {
         this.auditService = auditService;
         this.accessSupport = accessSupport;
         this.queryMapper = queryMapper;
+        this.exportService = exportService;
     }
 
     public List<PlanView> listPlans() {
@@ -271,28 +291,106 @@ public class HrPerformanceService {
         return results;
     }
 
-    public List<ReviewView> listReviews(String periodKey, Long employeeId, String status) {
-        return listReviews(periodKey, employeeId, status, null, null, null);
-    }
-
     public static final java.util.Map<String, DocumentTimeQuery.Field> TIME_FIELDS = java.util.Map.of(
             "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
             "confirmedAt", new DocumentTimeQuery.Field("confirmedAt", "confirmed_at", DocumentTimeQuery.Kind.DATETIME));
 
-    public List<ReviewView> listReviews(String periodKey, Long employeeId, String status,
-                                        String timeField, String startDate, String endDate) {
+    public PageResult<ReviewView> listReviews(PageRequest pageRequest, ReviewQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        DocumentTimeQuery.Resolved resolved =
-                DocumentTimeQuery.resolve(timeField, startDate, endDate, TIME_FIELDS);
-        LambdaQueryWrapper<HrPerfReview> query = new LambdaQueryWrapper<HrPerfReview>()
-                .eq(HrPerfReview::getTenantId, current.tenantId())
-                .orderByDesc(HrPerfReview::getCreatedAt)
-                .orderByDesc(HrPerfReview::getId);
-        if (periodKey != null && !periodKey.isBlank()) {
-            query.eq(HrPerfReview::getPeriodKey, periodKey);
+        DocumentTimeQuery.Resolved resolved = DocumentTimeQuery.resolve(
+                filter.timeField(), filter.startDate(), filter.endDate(), TIME_FIELDS);
+        LambdaQueryWrapper<HrPerfReview> countQuery = reviewQuery(current, filter, resolved);
+        if (countQuery == null) {
+            return PageResult.of(List.of(), 0L, pageRequest.page(), pageRequest.size());
         }
-        if (status != null && !status.isBlank()) {
-            query.eq(HrPerfReview::getStatus, status);
+        long total = nvl(reviewMapper.selectCount(countQuery));
+        List<ReviewView> views = new ArrayList<>();
+        if (total > 0 && pageRequest.offset() < total) {
+            LambdaQueryWrapper<HrPerfReview> pageQuery = reviewQuery(current, filter, resolved);
+            if (pageQuery != null) {
+                List<HrPerfReview> reviews = reviewMapper.selectList(pageQuery
+                        .orderByDesc(HrPerfReview::getCreatedAt)
+                        .orderByDesc(HrPerfReview::getId)
+                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
+                for (HrPerfReview review : reviews) {
+                    views.add(reviewView(review));
+                }
+            }
+        }
+        return PageResult.of(views, total, pageRequest.page(), pageRequest.size());
+    }
+
+    public ResponseEntity<StreamingResponseBody> exportReviews(ReviewQuery filter) {
+        TenantContext.CurrentUser current = TenantContext.require();
+        DocumentTimeQuery.Resolved resolved = DocumentTimeQuery.resolve(
+                filter.timeField(), filter.startDate(), filter.endDate(), TIME_FIELDS);
+        Map<String, Object> auditFilters = new LinkedHashMap<>();
+        auditFilters.put("periodKey", filter.periodKey());
+        auditFilters.put("employeeId", filter.employeeId());
+        auditFilters.put("status", filter.status());
+        auditFilters.put("keyword", filter.keyword());
+        auditFilters.put("timeField", filter.timeField());
+        auditFilters.put("startDate", filter.startDate());
+        auditFilters.put("endDate", filter.endDate());
+        return exportService.export("HR", "HR_PERF_REVIEW", "hr_performance_reviews", auditFilters,
+                List.of("考核单号", "员工姓名", "周期类型", "周期键", "状态", "总分",
+                        "系统定档", "最终定档", "创建时间", "确认时间"),
+                (ReviewExportRow row) -> {
+                    HrPerfReview review = row.review();
+                    return List.of(
+                            review.getReviewNo(),
+                            row.employeeName() == null ? "" : row.employeeName(),
+                            review.getPeriodType(),
+                            review.getPeriodKey(),
+                            review.getStatus(),
+                            review.getSystemTotalScore() == null ? "" : review.getSystemTotalScore(),
+                            review.getSystemGrade() == null ? "" : review.getSystemGrade(),
+                            review.getFinalGrade() == null ? "" : review.getFinalGrade(),
+                            review.getCreatedAt() == null ? "" : review.getCreatedAt(),
+                            review.getConfirmedAt() == null ? "" : review.getConfirmedAt());
+                },
+                () -> {
+                    LambdaQueryWrapper<HrPerfReview> query = reviewQuery(current, filter, resolved);
+                    return query == null ? 0L : nvl(reviewMapper.selectCount(query));
+                },
+                (page, size) -> {
+                    LambdaQueryWrapper<HrPerfReview> query = reviewQuery(current, filter, resolved);
+                    if (query == null) {
+                        return List.of();
+                    }
+                    List<HrPerfReview> reviews = reviewMapper.selectList(query
+                            .orderByDesc(HrPerfReview::getCreatedAt)
+                            .orderByDesc(HrPerfReview::getId)
+                            .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
+                    List<Long> employeeIds = reviews.stream().map(HrPerfReview::getEmployeeId)
+                            .distinct().toList();
+                    Map<Long, String> names = new HashMap<>();
+                    if (!employeeIds.isEmpty()) {
+                        for (HrEmployee employee : employeeMapper.selectBatchIds(employeeIds)) {
+                            names.put(employee.getId(), employee.getEmployeeName());
+                        }
+                    }
+                    List<ReviewExportRow> rows = new ArrayList<>();
+                    for (HrPerfReview review : reviews) {
+                        rows.add(new ReviewExportRow(review, names.get(review.getEmployeeId())));
+                    }
+                    return rows;
+                });
+    }
+
+    private LambdaQueryWrapper<HrPerfReview> reviewQuery(TenantContext.CurrentUser current,
+                                                         ReviewQuery filter,
+                                                         DocumentTimeQuery.Resolved resolved) {
+        Set<String> statuses = PageRequest.parseStatuses(filter.status(), REVIEW_STATUSES);
+        LambdaQueryWrapper<HrPerfReview> query = new LambdaQueryWrapper<HrPerfReview>()
+                .eq(HrPerfReview::getTenantId, current.tenantId());
+        if (filter.periodKey() != null && !filter.periodKey().isBlank()) {
+            query.eq(HrPerfReview::getPeriodKey, filter.periodKey().trim());
+        }
+        if (statuses.size() == 1) {
+            query.eq(HrPerfReview::getStatus, statuses.iterator().next());
+        } else if (statuses.size() > 1) {
+            query.in(HrPerfReview::getStatus, statuses);
         }
         DocumentTimeQuery.Range range = resolved.range();
         if (range.hasBound()) {
@@ -304,25 +402,37 @@ public class HrPerformanceService {
                         .lt(HrPerfReview::getCreatedAt, range.endExclusive());
             }
         }
-        if (employeeId != null) {
+        if (filter.employeeId() != null) {
             if (accessSupport.isEmployeeSelf(current)) {
                 HrEmployee self = selfEmployee(current);
-                if (self == null || !self.getId().equals(employeeId)) {
+                if (self == null || !self.getId().equals(filter.employeeId())) {
                     auditService.record("SENSITIVE_READ", "HR_ACCESS_DENIED", "HR_PERF_REVIEW", null,
-                            String.valueOf(employeeId), null,
+                            String.valueOf(filter.employeeId()), null,
                             "Employee attempted to list another employee performance reviews", "FAIL");
                     throw BizException.forbidden("Employees can only view their own performance");
                 }
             }
-            query.eq(HrPerfReview::getEmployeeId, employeeId);
+            query.eq(HrPerfReview::getEmployeeId, filter.employeeId());
         } else if (accessSupport.isEmployeeSelf(current)) {
             HrEmployee self = selfEmployee(current);
             if (self == null) {
-                return List.of();
+                return null;
             }
             query.eq(HrPerfReview::getEmployeeId, self.getId());
         }
-        return reviewMapper.selectList(query).stream().map(this::reviewView).toList();
+        if (filter.keyword() != null && !filter.keyword().isBlank()) {
+            String pattern = "%" + filter.keyword().trim() + "%";
+            List<Long> employeeIds = queryMapper.findEmployeeIdsByName(current.tenantId(), pattern);
+            if (employeeIds.isEmpty()) {
+                return null;
+            }
+            query.in(HrPerfReview::getEmployeeId, employeeIds);
+        }
+        return query;
+    }
+
+    private long nvl(Long value) {
+        return value == null ? 0L : value;
     }
 
     public ReviewView reviewDetail(long reviewId) {
