@@ -573,9 +573,9 @@ function parseRoleCondition(condition) {
 
 async function buildRoutes() {
   const routerFile = path.join(FRONTEND_SRC, 'router/index.ts')
-  const layoutFile = path.join(FRONTEND_SRC, 'layouts/AdminLayout.vue')
+  const menuFile = path.join(FRONTEND_SRC, 'utils/menu.ts')
   const routerText = await readFile(routerFile, 'utf8')
-  const layoutText = await readFile(layoutFile, 'utf8')
+  const menuText = await readFile(menuFile, 'utf8')
 
   const routes = []
   routes.push({
@@ -607,46 +607,25 @@ async function buildRoutes() {
     })
   }
 
-  const menuRegex =
-    /\{\s*path:\s*['"]([^'"]+)['"],\s*label:\s*['"]([^'"]+)['"],\s*visible:\s*([^}]+?)\s*\}/g
-  const roleGroups = [
-    { text: layoutText, dynamicPaths: ['/analytics/operating'] },
-  ]
-  for (const group of roleGroups) {
-    let menuMatch
-    while ((menuMatch = menuRegex.exec(group.text)) !== null) {
-      const menuPath = menuMatch[1].startsWith('/') ? menuMatch[1] : `/${menuMatch[1]}`
-      if (menuPath.startsWith('/platform') || menuPath.includes(':')) continue
-      const label = menuMatch[2].trim()
-      const visibility = menuMatch[3]
-      if (/^true$/.test(visibility.trim())) continue
-      const roles = parseRoleCondition(visibility)
-      const existing = routes.find((route) => route.path === menuPath)
-      if (existing) {
-        existing.title = label
-        existing.roles = roles
-      } else {
-        routes.push({
-          path: menuPath,
-          title: label,
-          module: routeModule(menuPath),
-          roles,
-          dynamic: group.dynamicPaths.includes(menuPath),
-        })
-      }
-    }
-  }
-
-  // Scoped menu arrays in AdminLayout (analyticsItems, hrItems, systemItems)
-  const itemRegex = /label:\s*['"]([^'"]+)['"],\s*visible:\s*([^\n]+)/g
-  let itemMatch
-  while ((itemMatch = itemRegex.exec(layoutText)) !== null) {
-    const label = itemMatch[1].trim()
-    const roles = parseRoleCondition(itemMatch[2])
-    if (roles.length === 0) continue
-    const existing = routes.find((route) => route.title === label)
-    if (existing && existing.roles.length === 0) {
-      existing.roles = roles
+  const menuLeaves = parseMenuLeaves(menuText)
+  for (const leaf of menuLeaves) {
+    const menuPath = leaf.path === 'analyticsMenuPath'
+      ? '/analytics/operating'
+      : leaf.path.startsWith('/') ? leaf.path : `/${leaf.path}`
+    if (menuPath.startsWith('/platform') || menuPath.includes(':')) continue
+    const existing = routes.find((route) => route.path === menuPath)
+    if (existing) {
+      existing.title = leaf.label
+      existing.roles = leaf.roles
+      existing.dynamic = leaf.dynamic
+    } else {
+      routes.push({
+        path: menuPath,
+        title: leaf.label,
+        module: routeModule(menuPath),
+        roles: leaf.roles,
+        dynamic: leaf.dynamic,
+      })
     }
   }
 
@@ -664,13 +643,10 @@ async function buildRoutes() {
       'WAREHOUSE_KEEPER',
     ]
   }
+
   for (const route of routes) {
-    if (['/', '/dashboard', '/approvals'].includes(route.path)) {
+    if (['/', '/dashboard', '/approvals', '/vehicles'].includes(route.path)) {
       route.roles = []
-      continue
-    }
-    if (route.path === '/vehicles') {
-      route.roles = ['GROUP_ADMIN', 'REGION_MANAGER', 'SALES_MANAGER', 'STORE_GM', 'WAREHOUSE_KEEPER']
       continue
     }
     if (route.roles.length === 0) {
@@ -689,6 +665,47 @@ async function buildRoutes() {
   }
   deduped.sort((a, b) => stableCompare(a.path, b.path))
   return deduped
+}
+
+function parseMenuLeaves(menuText) {
+  const constantExpressions = new Map()
+  const constantRegex = /const\s+([A-Z][A-Z0-9_]*)\s*=\s*\[([^\]]*)\]/g
+  let constantMatch
+  while ((constantMatch = constantRegex.exec(menuText)) !== null) {
+    constantExpressions.set(constantMatch[1], constantMatch[2])
+  }
+  const resolveConstants = (expression, seen = new Set()) => {
+    const roles = parseRoleCondition(expression)
+    for (const spread of expression.matchAll(/\.\.\.([A-Z][A-Z0-9_]*)/g)) {
+      if (seen.has(spread[1])) continue
+      seen.add(spread[1])
+      roles.push(...resolveConstants(constantExpressions.get(spread[1]) ?? '', seen))
+    }
+    return roles
+  }
+
+  const leaves = []
+  const objectRegex = /\{([^{}]*)\}/g
+  let objectMatch
+  while ((objectMatch = objectRegex.exec(menuText)) !== null) {
+    const block = objectMatch[1]
+    const pathMatch = /path:\s*(['"])([^'"]+)\1|path:\s*(analyticsMenuPath)/.exec(block)
+    const labelMatch = /label:\s*['"]([^'"]+)['"]/.exec(block)
+    if (!pathMatch || !labelMatch) continue
+    const rawPath = pathMatch[2] ?? pathMatch[3]
+    const roleMatch = /roles:\s*(\[[^\]]*\]|[A-Z][A-Z0-9_]*)/.exec(block)
+    const roleExpression = roleMatch?.[1]?.trim() ?? '[]'
+    const roles = roleExpression.startsWith('[')
+      ? resolveConstants(roleExpression)
+      : resolveConstants(constantExpressions.get(roleExpression) ?? '')
+    leaves.push({
+      path: rawPath,
+      label: labelMatch[1].trim(),
+      roles: [...new Set(roles)].sort(stableCompare),
+      dynamic: rawPath === 'analyticsMenuPath',
+    })
+  }
+  return leaves
 }
 
 function routeModule(routePath) {

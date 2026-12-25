@@ -12,6 +12,15 @@ async function login(page: Page, tenantId: number, username: string) {
   await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
 }
 
+async function openMenuGroup(page: Page, groupName: string) {
+  const group = page.getByRole('menuitem', { name: groupName, exact: true })
+  if (await group.isVisible()) {
+    if ((await group.getAttribute('aria-expanded')) !== 'true') {
+      await group.click()
+    }
+  }
+}
+
 test('admin navigates operating analytics, switches caliber, and opens drilldown drawer', async ({ page }) => {
   await login(page, 1001, 'admin-a')
 
@@ -61,6 +70,7 @@ test('admin navigates operating analytics, switches caliber, and opens drilldown
   })
   expect(seeded.orderId).toBeTruthy()
 
+  await openMenuGroup(page, '经营与分析')
   await page.getByRole('menuitem', { name: '经营分析', exact: true }).click()
   await expect(page.getByRole('heading', { name: '经营分析', exact: true })).toBeVisible()
   await expect(page.getByText('交车确认口径 / 下单口径切换')).toBeVisible()
@@ -109,6 +119,7 @@ test('admin navigates operating analytics, switches caliber, and opens drilldown
 
 test('admin and finance access finance analytics and switch margin caliber and consolidated view', async ({ page }) => {
   await login(page, 1001, 'gfinance-a')
+  await openMenuGroup(page, '经营与分析')
   await page.getByRole('menuitem', { name: '财务分析', exact: true }).click()
   await expect(page.getByRole('heading', { name: '财务分析', exact: true })).toBeVisible()
   await expect(page.getByText('月度收入与毛利趋势（SNAPSHOT）')).toBeVisible()
@@ -140,6 +151,7 @@ test('admin and finance access finance analytics and switch margin caliber and c
 
 test('admin desktop layout keeps operating and finance menus visible', async ({ page }) => {
   await login(page, 1001, 'admin-a')
+  await openMenuGroup(page, '经营与分析')
   await expect(page.getByRole('menuitem', { name: '经营分析', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '财务分析', exact: true })).toBeVisible()
   await page.getByRole('menuitem', { name: '经营分析', exact: true }).click()
@@ -149,12 +161,14 @@ test('admin desktop layout keeps operating and finance menus visible', async ({ 
 test('sales consultant sees only SELF operating analytics and no inventory or finance entry', async ({ page }) => {
   await login(page, 1001, 'sales-a1')
 
+  await openMenuGroup(page, '经营与分析')
   await page.getByRole('menuitem', { name: '经营分析', exact: true }).click()
   await expect(page.getByRole('heading', { name: '经营分析', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '财务分析', exact: true })).toHaveCount(0)
   await expect(page.getByText('库存分析', { exact: true })).toHaveCount(0)
   await expect(page.getByText('售后维保', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '导出 CSV' })).toHaveCount(0)
+  await openMenuGroup(page, '整车业务')
   await expect(page.getByRole('menuitem', { name: '整车库存', exact: true })).toBeVisible()
 
   await page.getByText('CRM 获客与留存', { exact: true }).click()
@@ -197,6 +211,7 @@ test('sales consultant sees only SELF operating analytics and no inventory or fi
 
 test('service advisor sees aftersales analytics with cost and margin fields hidden', async ({ page }) => {
   await login(page, 1001, 'sa-a1')
+  await openMenuGroup(page, '经营与分析')
   await page.getByRole('menuitem', { name: '经营分析', exact: true }).click()
   await expect(page.getByRole('heading', { name: '经营分析', exact: true })).toBeVisible()
   await page.getByText('售后维保', { exact: true }).click()

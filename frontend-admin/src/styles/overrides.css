@@ -314,9 +314,38 @@ a:focus-visible {
 
 /* Keep keyboard focus visible on menu items and links. */
 .el-menu-item:focus-visible,
+.el-sub-menu__title:focus-visible,
 .el-dropdown-menu__item:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+/* Horizontal submenu popper is teleported to body; keep it readable in both themes. */
+.admin-menu-popper .el-menu--popup {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  padding: 6px;
+}
+
+.admin-menu-popper .el-menu--popup .el-menu-item {
+  height: 34px;
+  line-height: 34px;
+  color: var(--color-text-primary);
+  background: transparent;
+  border-radius: var(--radius-sm);
+}
+
+.admin-menu-popper .el-menu--popup .el-menu-item:hover {
+  background: var(--color-bg-hover);
+}
+
+.admin-menu-popper .el-menu--popup .el-menu-item.is-active {
+  background: var(--el-color-primary-light-9);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
 }
 
 /* Tables */

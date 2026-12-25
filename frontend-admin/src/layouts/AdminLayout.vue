@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRoute } from 'vue-router'
 import { useSessionStore } from '../stores/session'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import HelpAssistantDrawer from '../components/HelpAssistantDrawer.vue'
-import { allowedOperatingTabs, type OperatingTab } from '../utils/access'
+import { allowedOperatingTabs } from '../utils/access'
+import {
+  buildMenuConfig,
+  menuLeafVisible,
+  resolveActiveMenuPath,
+  visibleMenu,
+} from '../utils/menu'
 
 const session = useSessionStore()
 const router = useRouter()
@@ -18,88 +24,37 @@ const storeOptions = computed(() =>
   })),
 )
 
-const roleSet = computed(() => new Set(session.user?.roles ?? []))
-const hasAnyRole = (...roles: string[]) => roles.some((role) => roleSet.value.has(role))
-const isSalesConsultantOnly = computed(() => hasAnyRole('SALES_CONSULTANT')
-  && !hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER'))
 const operatingTabs = computed(() => allowedOperatingTabs(session.user?.roles ?? []))
-const canViewOperatingAnalytics = computed(() => operatingTabs.value.length > 0)
-const analyticsMenuPath = computed(() => operatingTabs.value.includes('orders') || operatingTabs.value.length === 0
-  ? '/analytics/operating'
-  : `/analytics/operating?tab=${operatingTabs.value[0]}`)
-const activeAnalyticsPath = computed(() => {
-  if (route.path === '/analytics/operating' && typeof route.query.tab === 'string'
-    && operatingTabs.value.includes(route.query.tab as OperatingTab)) {
-    return `/analytics/operating?tab=${route.query.tab}`
-  }
-  return route.path
+const menuConfig = computed(() => visibleMenu(
+  buildMenuConfig(operatingTabs.value),
+  session.user?.roles ?? [],
+  (leaf) => menuLeafVisible(leaf, session.user?.roles ?? []),
+))
+const analyticsMenuPath = computed(() => menuConfig.value.groups
+  .find((group) => group.index === 'group-analytics')
+  ?.items.find((item) => item.label === '经营分析')
+  ?.path)
+const activeMenuPath = computed(() => resolveActiveMenuPath(
+  route.path,
+  route.query.tab,
+  operatingTabs.value,
+  analyticsMenuPath.value,
+))
+
+const compactMenu = ref(false)
+let compactMenuQuery: MediaQueryList | null = null
+const syncCompactMenu = () => {
+  compactMenu.value = compactMenuQuery?.matches ?? false
+}
+onMounted(() => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+  compactMenuQuery = window.matchMedia('(max-width: 1024px)')
+  syncCompactMenu()
+  compactMenuQuery.addEventListener?.('change', syncCompactMenu)
 })
-const menuItems = computed(() => [
-  { path: '/dashboard', label: '工作台', visible: true },
-  { path: '/vehicles', label: '整车库存', visible: true },
-  { path: '/vehicle/transfers', label: '整车调拨', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'WAREHOUSE_KEEPER', 'SALES_MANAGER') },
-  { path: '/purchases', label: '采购入库', visible: hasAnyRole('GROUP_ADMIN', 'WAREHOUSE_KEEPER', 'STORE_GM') },
-  { path: '/sales-orders', label: '销售订单', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER', 'SALES_CONSULTANT') },
-  { path: '/finance/cashier', label: '出纳复核', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE', 'STORE_GM') },
-  { path: '/finance/payables', label: '应付管理', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE', 'STORE_GM') },
-  { path: '/finance/invoices', label: '发票管理', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE', 'STORE_GM') },
-  { path: '/finance/periods', label: '账期管理', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE') },
-  { path: '/finance/refunds', label: '退款复核', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE', 'STORE_GM') },
-  { path: '/finance/reconciliation', label: '日终对账', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'STORE_FINANCE') },
-  { path: '/iam/users', label: '员工与权限', visible: hasAnyRole('GROUP_ADMIN') },
-  { path: '/master/catalog', label: '目录与限价', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM') },
-  { path: '/master/customers', label: '客户主档', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE', 'SALES_MANAGER', 'SALES_CONSULTANT') },
-  { path: '/crm/leads', label: 'CRM 线索', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SALES_MANAGER', 'SALES_CONSULTANT') },
-  { path: '/crm/care-tasks', label: 'CRM 关怀任务', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SALES_MANAGER', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER') },
-  { path: '/crm/appointments', label: 'CRM 预约', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SALES_MANAGER', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER') },
-  { path: '/crm/roi', label: 'CRM 渠道 ROI', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SALES_MANAGER') },
-  { path: '/aftersales/work-orders', label: '售后工单', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER', 'TECHNICIAN', 'QC_INSPECTOR', 'WAREHOUSE_KEEPER') },
-  { path: '/aftersales/parts', label: '配件库存', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'SERVICE_ADVISOR', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
-  { path: '/aftersales/transfers', label: '配件调拨', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
-  { path: '/aftersales/stocktakes', label: '配件盘点', visible: hasAnyRole('GROUP_ADMIN', 'REGION_MANAGER', 'STORE_GM', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
-  { path: '/aftersales/purchase-orders', label: '配件采购', visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'AFTERSALES_MANAGER', 'WAREHOUSE_KEEPER') },
-  { path: '/support-grants', label: '技术支持授权', visible: hasAnyRole('GROUP_ADMIN') },
-  { path: '/approvals', label: '审批中心', visible: true },
-])
-
-const analyticsItems = computed(() => [
-  {
-    path: analyticsMenuPath.value,
-    label: '经营分析',
-    visible: canViewOperatingAnalytics.value,
-  },
-  {
-    path: '/analytics/finance',
-    label: '财务分析',
-    visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE'),
-  },
-])
-
-const hrItems = computed(() => [
-  {
-    path: '/hr/org',
-    label: '部门与员工',
-    visible: hasAnyRole('GROUP_ADMIN', 'HR_ADMIN', 'STORE_HR', 'STORE_GM'),
-  },
-  {
-    path: '/hr/attendance',
-    label: '考勤与同步',
-    visible: hasAnyRole('GROUP_ADMIN', 'HR_ADMIN', 'STORE_HR', 'STORE_GM', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'TECHNICIAN', 'WAREHOUSE_KEEPER', 'AFTERSALES_MANAGER', 'SALES_MANAGER'),
-  },
-  {
-    path: '/hr/performance',
-    label: '绩效考核',
-    visible: hasAnyRole('GROUP_ADMIN', 'HR_ADMIN', 'STORE_HR', 'STORE_GM', 'SALES_MANAGER', 'AFTERSALES_MANAGER', 'SALES_CONSULTANT', 'SERVICE_ADVISOR', 'TECHNICIAN', 'WAREHOUSE_KEEPER'),
-  },
-])
-
-const systemItems = computed(() => [
-  {
-    path: '/system/audit-logs',
-    label: '操作审计日志',
-    visible: hasAnyRole('GROUP_ADMIN', 'GROUP_FINANCE', 'REGION_MANAGER', 'STORE_GM', 'STORE_FINANCE'),
-  },
-])
+onBeforeUnmount(() => {
+  compactMenuQuery?.removeEventListener?.('change', syncCompactMenu)
+})
 
 let lastStoreId = session.user?.storeId ?? ''
 watch(
@@ -137,50 +92,38 @@ async function logout() {
         <span class="brand-name">{{ session.user?.tenantName || 'LD Car Dealer' }}</span>
       </div>
       <el-menu
-        :default-active="activeAnalyticsPath"
+        :default-active="activeMenuPath"
+        :mode="compactMenu ? 'horizontal' : 'vertical'"
+        :ellipsis="false"
+        class="sidebar-menu"
         router
-        background-color="transparent"
-        text-color="var(--color-text-primary)"
-        active-text-color="var(--color-text-primary)"
       >
         <el-menu-item
-          v-for="item in menuItems.filter((entry) => entry.visible)"
+          v-for="item in menuConfig.top"
           :key="item.path"
           :index="item.path"
           tabindex="0"
         >
           {{ item.label }}
         </el-menu-item>
-        <el-menu-item-group title="数据分析">
+        <el-sub-menu
+          v-for="group in menuConfig.groups"
+          :key="group.index"
+          :index="group.index"
+          popper-class="admin-menu-popper"
+        >
+          <template #title>
+            <span>{{ group.label }}</span>
+          </template>
           <el-menu-item
-            v-for="item in analyticsItems.filter((entry) => entry.visible)"
+            v-for="item in group.items"
             :key="item.path"
             :index="item.path"
             tabindex="0"
           >
             {{ item.label }}
           </el-menu-item>
-        </el-menu-item-group>
-        <el-menu-item-group title="人力与绩效">
-          <el-menu-item
-            v-for="item in hrItems.filter((entry) => entry.visible)"
-            :key="item.path"
-            :index="item.path"
-            tabindex="0"
-          >
-            {{ item.label }}
-          </el-menu-item>
-        </el-menu-item-group>
-        <el-menu-item-group title="系统管理">
-          <el-menu-item
-            v-for="item in systemItems.filter((entry) => entry.visible)"
-            :key="item.path"
-            :index="item.path"
-            tabindex="0"
-          >
-            {{ item.label }}
-          </el-menu-item>
-        </el-menu-item-group>
+        </el-sub-menu>
       </el-menu>
     </el-aside>
     <el-container>
@@ -247,6 +190,13 @@ async function logout() {
   border-right: none;
   padding: 0 8px;
   background: transparent;
+  --el-menu-bg-color: var(--color-bg-surface);
+  --el-menu-text-color: var(--color-text-primary);
+  --el-menu-hover-text-color: var(--color-text-primary);
+  --el-menu-active-color: var(--color-text-primary);
+  --el-menu-hover-bg-color: var(--color-bg-hover);
+  --el-menu-item-height: 38px;
+  --el-menu-horizontal-height: 40px;
 }
 .aside :deep(.el-menu-item) {
   height: 38px;
@@ -255,11 +205,48 @@ async function logout() {
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
 }
-.aside :deep(.el-menu-item:hover) {
+.aside :deep(.el-menu-item:hover),
+.aside :deep(.el-sub-menu__title:hover) {
   background: var(--color-bg-hover);
 }
 .aside :deep(.el-menu-item.is-active) {
   background: var(--el-color-primary-light-9);
+  font-weight: var(--font-weight-medium);
+}
+.aside :deep(.el-sub-menu__title) {
+  height: 38px;
+  line-height: 38px;
+  margin: 2px 0;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+}
+.aside :deep(.el-sub-menu__title:focus-visible) {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.aside :deep(.el-menu-item:focus-visible) {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.aside :deep(.el-menu--popup) {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  padding: 6px;
+}
+.aside :deep(.el-menu--popup .el-menu-item) {
+  color: var(--color-text-primary);
+  background: transparent;
+  border-radius: var(--radius-sm);
+}
+.aside :deep(.el-menu--popup .el-menu-item:hover) {
+  background: var(--color-bg-hover);
+}
+.aside :deep(.el-menu--popup .el-menu-item.is-active) {
+  background: var(--el-color-primary-light-9);
+  color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
 }
 .header {
@@ -299,6 +286,7 @@ async function logout() {
   }
   .aside {
     width: 100% !important;
+    min-width: 0;
     border-right: none;
     border-bottom: 1px solid var(--color-separator);
   }
@@ -307,12 +295,26 @@ async function logout() {
   }
   .aside :deep(.el-menu) {
     display: flex;
+    align-items: center;
+    height: auto;
     overflow-x: auto;
     padding: 4px 8px 8px;
+    border-bottom: none;
     scrollbar-width: thin;
   }
-  .aside :deep(.el-menu-item) {
+  .aside :deep(.el-menu-item),
+  .aside :deep(.el-sub-menu) {
     flex-shrink: 0;
+  }
+  .aside :deep(.el-menu-item) {
+    margin: 0 2px;
+  }
+  .aside :deep(.el-sub-menu__title) {
+    margin: 0 2px;
+  }
+  .aside :deep(.el-menu--popup) {
+    max-height: min(70vh, 420px);
+    overflow-y: auto;
   }
   .header {
     height: auto;

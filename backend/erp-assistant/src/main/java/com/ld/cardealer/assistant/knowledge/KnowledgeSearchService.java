@@ -320,7 +320,7 @@ public class KnowledgeSearchService {
             ));
         } else if (path.startsWith("/crm")) {
             questions.addAll(List.of(
-                    "怎么新建 CRM 线索？",
+                    "怎么新建线索？",
                     "关怀任务怎么完成？",
                     "预约到店后怎么接车？"
             ));
