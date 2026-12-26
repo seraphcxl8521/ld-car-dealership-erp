@@ -33,7 +33,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(apiRateLimitInterceptor)
                 .addPathPatterns("/api/**");
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/api/**")
+                .addPathPatterns("/api/**", "/oauth/authorize/decision")
                 .excludePathPatterns("/api/auth/login", "/api/auth/refresh", "/api/platform/auth/login");
     }
 

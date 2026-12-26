@@ -12,6 +12,7 @@ public class InMemorySecurityStateStore implements SecurityStateStore {
 
     private final ConcurrentHashMap<String, ExpiringValue> blacklist = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, LoginFailure> loginFailures = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, StateValue> states = new ConcurrentHashMap<>();
 
     @Override
     public void blacklistToken(String jti, Duration ttl) {
@@ -83,6 +84,27 @@ public class InMemorySecurityStateStore implements SecurityStateStore {
         return Duration.ofMillis(remaining);
     }
 
+    @Override
+    public void putState(String key, String value, Duration ttl) {
+        if (key == null || key.isBlank() || value == null || ttl == null
+                || ttl.isNegative() || ttl.isZero()) {
+            return;
+        }
+        states.put(key, new StateValue(value, System.currentTimeMillis() + ttl.toMillis()));
+    }
+
+    @Override
+    public String consumeState(String key) {
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        StateValue state = states.remove(key);
+        if (state == null || state.expiresAt() <= System.currentTimeMillis()) {
+            return null;
+        }
+        return state.value();
+    }
+
     private String loginKey(String tenantId, String username) {
         return tenantId + ":" + username;
     }
@@ -91,5 +113,8 @@ public class InMemorySecurityStateStore implements SecurityStateStore {
     }
 
     private record LoginFailure(long count, long expiresAt) {
+    }
+
+    private record StateValue(String value, long expiresAt) {
     }
 }

@@ -10,7 +10,8 @@ public class ErpTenantLineHandler implements TenantLineHandler {
 
     private static final Set<String> PLATFORM_TABLES = Set.of(
             "plt_tenant", "plt_tenant_plan", "plt_support_grant",
-            "plt_platform_user", "plt_platform_session", "plt_support_session", "plt_audit_log");
+            "plt_platform_user", "plt_platform_session", "plt_support_session", "plt_audit_log",
+            "agt_oauth_client");
 
     @Override
     public Expression getTenantId() {
@@ -24,6 +25,10 @@ public class ErpTenantLineHandler implements TenantLineHandler {
 
     @Override
     public boolean ignoreTable(String tableName) {
-        return PLATFORM_TABLES.contains(tableName.toLowerCase());
+        String normalized = tableName.toLowerCase();
+        if (PLATFORM_TABLES.contains(normalized)) {
+            return true;
+        }
+        return "agt_oauth_grant".equals(normalized) && TenantContext.peek() == null;
     }
 }

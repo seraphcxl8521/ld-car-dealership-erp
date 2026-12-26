@@ -17,4 +17,8 @@ public interface SecurityStateStore {
     boolean isLoginLocked(String tenantId, String username);
 
     Duration loginLockRemaining(String tenantId, String username);
+
+    void putState(String key, String value, Duration ttl);
+
+    String consumeState(String key);
 }
