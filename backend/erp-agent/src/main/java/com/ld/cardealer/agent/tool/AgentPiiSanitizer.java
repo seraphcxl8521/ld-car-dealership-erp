@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.ld.cardealer.infra.privacy.PiiMasking;
 import org.springframework.stereotype.Component;
 
@@ -105,7 +106,8 @@ public class AgentPiiSanitizer {
             return result;
         }
         if (isDtoLike(value.getClass())) {
-            Map<String, Object> converted = objectMapper.convertValue(value, Map.class);
+            Map<String, Object> converted = objectMapper.convertValue(value,
+                    new TypeReference<Map<String, Object>>() { });
             return sanitizeValue(converted);
         }
         return value;

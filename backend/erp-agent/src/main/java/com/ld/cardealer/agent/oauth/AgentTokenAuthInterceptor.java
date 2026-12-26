@@ -6,6 +6,7 @@ import com.ld.cardealer.agent.domain.AgtOauthGrant;
 import com.ld.cardealer.agent.infrastructure.AgtOauthGrantMapper;
 import com.ld.cardealer.common.ApiResponse;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.infra.platform.TenantStatusPolicy;
 import com.ld.cardealer.infra.port.AgentStoreDirectory;
 import com.ld.cardealer.infra.port.HrIamLookup;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -32,6 +33,7 @@ public class AgentTokenAuthInterceptor implements HandlerInterceptor {
     private final AgtOauthGrantMapper grantMapper;
     private final HrIamLookup hrIamLookup;
     private final AgentStoreDirectory storeDirectory;
+    private final TenantStatusPolicy tenantStatusPolicy;
     private final ObjectMapper objectMapper;
 
     public AgentTokenAuthInterceptor(AgentProperties properties,
@@ -39,12 +41,14 @@ public class AgentTokenAuthInterceptor implements HandlerInterceptor {
                                      AgtOauthGrantMapper grantMapper,
                                      HrIamLookup hrIamLookup,
                                      AgentStoreDirectory storeDirectory,
+                                     TenantStatusPolicy tenantStatusPolicy,
                                      ObjectMapper objectMapper) {
         this.properties = properties;
         this.tokenCodec = tokenCodec;
         this.grantMapper = grantMapper;
         this.hrIamLookup = hrIamLookup;
         this.storeDirectory = storeDirectory;
+        this.tenantStatusPolicy = tenantStatusPolicy;
         this.objectMapper = objectMapper;
     }
 
@@ -97,6 +101,10 @@ public class AgentTokenAuthInterceptor implements HandlerInterceptor {
         }
         if (user == null || !"ACTIVE".equals(user.status()) || user.tokenVersion() != claims.tokenVersion()) {
             writeUnauthorized(request, response, "User session has been revoked");
+            return false;
+        }
+        if (!tenantStatusPolicy.isUsable(claims.tenantId())) {
+            writeError(response, 403, null, "Tenant is suspended or expired");
             return false;
         }
         long baseStoreId = user.primaryStoreId() == null ? 0L : user.primaryStoreId();

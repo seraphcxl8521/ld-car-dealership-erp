@@ -83,6 +83,7 @@ class AftersalesAndCrmToolsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void aftersalesToolAppliesDefaultPaginationFiltersAndMasksPii() {
         AftWorkOrder order = new AftWorkOrder();
         order.setId(1L);
@@ -122,6 +123,7 @@ class AftersalesAndCrmToolsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void aftersalesToolUsesRequestedStoreWithinAllowedSubsetAndRestoresContext() {
         when(aftersalesService.listWorkOrders(any(AftersalesDocumentQuery.class), any(), any()))
                 .thenAnswer(invocation -> {
@@ -201,6 +203,7 @@ class AftersalesAndCrmToolsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void crmToolSearchesCareTasksWithStoreFilterAndDefaultPagination() {
         CrmCareTask task = new CrmCareTask();
         task.setId(21L);

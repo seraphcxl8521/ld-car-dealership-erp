@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.agent.config.AgentProperties;
 import com.ld.cardealer.agent.domain.AgtOauthGrant;
 import com.ld.cardealer.agent.infrastructure.AgtOauthGrantMapper;
+import com.ld.cardealer.infra.platform.TenantStatusPolicy;
 import com.ld.cardealer.infra.port.AgentStoreDirectory;
 import com.ld.cardealer.infra.port.HrIamLookup;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -22,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,12 +43,15 @@ class AgentTokenAuthInterceptorTest {
     private AgentProperties properties;
     private AgentJwtTokenCodec codec;
     private AgentTokenAuthInterceptor interceptor;
+    private TenantStatusPolicy tenantStatusPolicy;
 
     @BeforeEach
     void setUp() {
         properties = new AgentProperties();
         properties.getOauth().setIssuer("https://erp.example.com");
         codec = new AgentJwtTokenCodec(SECRET);
+        tenantStatusPolicy = mock(TenantStatusPolicy.class);
+        when(tenantStatusPolicy.isUsable(anyLong())).thenReturn(true);
         grants.clear();
         users.clear();
         accessByUser.clear();
@@ -89,7 +94,7 @@ class AgentTokenAuthInterceptorTest {
             }
         };
         interceptor = new AgentTokenAuthInterceptor(properties, codec, grantMapper, hrIamLookup,
-                directory, objectMapper);
+                directory, tenantStatusPolicy, objectMapper);
     }
 
     @AfterEach
@@ -204,6 +209,19 @@ class AgentTokenAuthInterceptorTest {
 
         assertThat(interceptor.preHandle(request, response, new Object())).isFalse();
         assertThat(response.getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void suspendedTenantReturns403() throws Exception {
+        when(tenantStatusPolicy.isUsable(TENANT_ID)).thenReturn(false);
+        MockHttpServletRequest request = request("Bearer " + validToken(List.of("erp:l1:read"), List.of(1101L)));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(interceptor.preHandle(request, response, new Object())).isFalse();
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("Tenant is suspended or expired");
+        assertThat(TenantContext.peek()).isNull();
+        assertThat(AgentAuthContext.peek()).isNull();
     }
 
     @Test

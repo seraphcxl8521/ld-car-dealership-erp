@@ -9,6 +9,7 @@ import com.ld.cardealer.agent.infrastructure.AgtOauthGrantMapper;
 import com.ld.cardealer.common.ApiResponse;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
+import com.ld.cardealer.infra.security.InMemoryRateLimiter;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.http.HttpHeaders;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -116,14 +118,14 @@ class OAuthDiscoveryAndDcrTest {
         AgtOauthClientMapper clientMapper = mock(AgtOauthClientMapper.class);
         when(clientMapper.insert(any(AgtOauthClient.class))).thenReturn(1);
         OAuthDcrService service = new OAuthDcrService(properties, clientMapper, new ObjectMapper());
-        OAuthDcrController controller = new OAuthDcrController(service, properties);
+        OAuthDcrController controller = new OAuthDcrController(service, properties, new InMemoryRateLimiter());
 
         Map<String, Object> body = Map.of(
                 "client_name", "Cursor",
                 "redirect_uris", List.of("http://localhost:3000/callback", "http://127.0.0.1:8081/callback",
                         "https://agent.example.com/oauth/cb"),
                 "scope", "erp:l1:read");
-        ResponseEntity<Map<String, Object>> response = controller.register(body);
+        ResponseEntity<Map<String, Object>> response = controller.register(body, new MockHttpServletRequest());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody())
@@ -151,12 +153,12 @@ class OAuthDiscoveryAndDcrTest {
         AgentProperties properties = props();
         AgtOauthClientMapper clientMapper = mock(AgtOauthClientMapper.class);
         OAuthDcrService service = new OAuthDcrService(properties, clientMapper, new ObjectMapper());
-        OAuthDcrController controller = new OAuthDcrController(service, properties);
+        OAuthDcrController controller = new OAuthDcrController(service, properties, new InMemoryRateLimiter());
 
         ResponseEntity<Map<String, Object>> response = controller.register(Map.of(
                 "clientName", "Claude Desktop",
                 "redirectUris", List.of("http://localhost:6274/oauth/callback"),
-                "scope", "erp:l1:read"));
+                "scope", "erp:l1:read"), new MockHttpServletRequest());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody()).containsEntry("client_name", "Claude Desktop");
@@ -167,14 +169,14 @@ class OAuthDiscoveryAndDcrTest {
         AgentProperties properties = props();
         AgtOauthClientMapper clientMapper = mock(AgtOauthClientMapper.class);
         OAuthDcrService service = new OAuthDcrService(properties, clientMapper, new ObjectMapper());
-        OAuthDcrController controller = new OAuthDcrController(service, properties);
+        OAuthDcrController controller = new OAuthDcrController(service, properties, new InMemoryRateLimiter());
 
         for (String redirectUri : List.of("http://evil.example.com/callback",
                 "https://evil.example.com/callback", "https://agent.example.com.evil.com/cb",
                 "javascript:alert(1)", "not-a-uri")) {
             ResponseEntity<Map<String, Object>> response = controller.register(Map.of(
                     "client_name", "Bad Client",
-                    "redirect_uris", List.of(redirectUri)));
+                    "redirect_uris", List.of(redirectUri)), new MockHttpServletRequest());
             assertThat(response.getStatusCode()).as(redirectUri).isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(response.getBody()).as(redirectUri).containsEntry("error", "invalid_redirect_uri");
         }
@@ -205,10 +207,10 @@ class OAuthDiscoveryAndDcrTest {
         properties.getOauth().setDcrEnabled(false);
         AgtOauthClientMapper clientMapper = mock(AgtOauthClientMapper.class);
         OAuthDcrService service = new OAuthDcrService(properties, clientMapper, new ObjectMapper());
-        OAuthDcrController controller = new OAuthDcrController(service, properties);
+        OAuthDcrController controller = new OAuthDcrController(service, properties, new InMemoryRateLimiter());
 
         ResponseEntity<Map<String, Object>> response = controller.register(Map.of(
-                "redirect_uris", List.of("http://localhost:3000/cb")));
+                "redirect_uris", List.of("http://localhost:3000/cb")), new MockHttpServletRequest());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThatThrownBy(() -> service.register(new OAuthModels.DcrRequest(
                 "Disabled", List.of("http://localhost:3000/cb"), null, null, null, null)))
@@ -218,7 +220,43 @@ class OAuthDiscoveryAndDcrTest {
 
         properties.setEnabled(false);
         properties.getOauth().setDcrEnabled(true);
-        assertThat(controller.register(Map.of()).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(controller.register(Map.of(), new MockHttpServletRequest()).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void dcrRateLimitsByClientIpAndReturns429WithRetryAfter() {
+        AgentProperties properties = props();
+        properties.getOauth().setDcrRateLimitPerMinute(2);
+        properties.getOauth().setDcrRateLimitWindowSeconds(60);
+        AgtOauthClientMapper clientMapper = mock(AgtOauthClientMapper.class);
+        when(clientMapper.insert(any(AgtOauthClient.class))).thenReturn(1);
+        OAuthDcrService service = new OAuthDcrService(properties, clientMapper, new ObjectMapper());
+        OAuthDcrController controller = new OAuthDcrController(service, properties, new InMemoryRateLimiter());
+        Map<String, Object> body = Map.of(
+                "client_name", "Rate Limited Client",
+                "redirect_uris", List.of("http://127.0.0.1:43210/callback"));
+
+        assertThat(controller.register(body, requestFrom("203.0.113.10")).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertThat(controller.register(body, requestFrom("203.0.113.10")).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<Map<String, Object>> limited = controller.register(body, requestFrom("203.0.113.10"));
+        assertThat(limited.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(limited.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isNotBlank();
+        assertThat(Long.parseLong(limited.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)))
+                .isGreaterThan(0L);
+        assertThat(limited.getBody()).containsEntry("error", "rate_limited");
+        verify(clientMapper, org.mockito.Mockito.times(2)).insert(any(AgtOauthClient.class));
+
+        ResponseEntity<Map<String, Object>> otherIp = controller.register(body, requestFrom("203.0.113.11"));
+        assertThat(otherIp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    private MockHttpServletRequest requestFrom(String ip) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr(ip);
+        return request;
     }
 
     @Test

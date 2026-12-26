@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -135,6 +136,153 @@ class AgentMcpGatewayIntegrationTest {
                 """);
         assertThat(maxSize.path("isError").asBoolean()).isFalse();
         assertThat(toolPayload(maxSize).path("data").path("size").asInt()).isEqualTo(50);
+    }
+
+    @Test
+    void ac5AllEightL1ToolsCoveredAndOverSizeRejected() throws Exception {
+        String agentToken = issueAgentToken(1001, "admin-a", List.of(1101L));
+
+        JsonNode orders = callTool(agentToken, "search_sales_orders", """
+                {"storeId":1101,"size":20}
+                """);
+        assertThat(orders.path("isError").asBoolean()).isFalse();
+        JsonNode orderItems = toolPayload(orders).path("data").path("items");
+        assertThat(orderItems.size()).isGreaterThan(0);
+        for (JsonNode item : orderItems) {
+            assertThat(item.path("storeId").asLong()).isEqualTo(1101L);
+        }
+
+        JsonNode workOrders = callTool(agentToken, "search_aftersales_work_orders", """
+                {"storeId":1101,"size":20}
+                """);
+        assertThat(workOrders.path("isError").asBoolean()).isFalse();
+        JsonNode workOrderItems = toolPayload(workOrders).path("data").path("items");
+        assertThat(workOrderItems.size()).isGreaterThan(0);
+        for (JsonNode item : workOrderItems) {
+            assertThat(item.path("storeId").asLong()).isEqualTo(1101L);
+        }
+
+        JsonNode leads = callTool(agentToken, "search_crm_leads_and_care", """
+                {"type":"LEADS","storeId":1101,"size":20}
+                """);
+        assertThat(leads.path("isError").asBoolean()).isFalse();
+        JsonNode leadItems = toolPayload(leads).path("data").path("items");
+        assertThat(leadItems.size()).isGreaterThan(0);
+        for (JsonNode item : leadItems) {
+            assertThat(item.path("storeId").asLong()).isEqualTo(1101L);
+        }
+
+        JsonNode careTasks = callTool(agentToken, "search_crm_leads_and_care", """
+                {"type":"CARE_TASKS","storeId":1101,"size":20}
+                """);
+        assertThat(careTasks.path("isError").asBoolean()).isFalse();
+        JsonNode careItems = toolPayload(careTasks).path("data").path("items");
+        assertThat(careItems.size()).isGreaterThan(0);
+        for (JsonNode item : careItems) {
+            assertThat(item.path("storeId").asLong()).isEqualTo(1101L);
+        }
+
+        JsonNode overSize = callTool(agentToken, "search_sales_orders", """
+                {"storeId":1101,"size":200}
+                """);
+        assertThat(overSize.path("isError").asBoolean()).isTrue();
+        assertThat(overSize.path("content").get(0).path("text").asText()).contains("50");
+    }
+
+    @Test
+    void ac2GroupAdminNarrowedToAuthorizedStoreSubsetCannotReadOtherStores() throws Exception {
+        String groupAdminToken = issueAgentToken(1001, "admin-a", List.of(1101L));
+        var adminGrantId = latestGrantId(1001, 3001L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT allowed_store_ids_json FROM agt_oauth_grant WHERE id = ?",
+                String.class, adminGrantId)).contains("1101").doesNotContain("1102", "1103");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_user_role ur JOIN sys_role r ON r.id = ur.role_id "
+                        + "WHERE ur.tenant_id = 1001 AND ur.user_id = 3001 AND r.data_scope = 'ALL_TENANT'",
+                Integer.class)).isGreaterThan(0);
+
+        JsonNode inventoryDefault = callTool(groupAdminToken, "search_vehicle_inventory", "{}");
+        assertThat(inventoryDefault.path("isError").asBoolean()).isFalse();
+        JsonNode inventoryItems = toolPayload(inventoryDefault).path("data").path("items");
+        assertThat(inventoryItems.size()).isGreaterThan(0);
+        for (JsonNode item : inventoryItems) {
+            assertThat(item.path("storeId").asLong()).isEqualTo(1101L);
+        }
+
+        JsonNode inventoryDenied = callTool(groupAdminToken, "search_vehicle_inventory", """
+                {"storeId":1102}
+                """);
+        assertThat(inventoryDenied.path("isError").asBoolean()).isTrue();
+        assertThat(inventoryDenied.path("content").get(0).path("text").asText())
+                .contains("authorized Agent store subset");
+
+        JsonNode traceDenied = callTool(groupAdminToken, "trace_vehicle_by_vin", """
+                {"vin":"VIN-LYNKCO-03-002"}
+                """);
+        assertThat(traceDenied.path("isError").asBoolean()).isTrue();
+        assertThat(traceDenied.path("content").get(0).path("text").asText())
+                .contains("VIN-LYNKCO-03-002");
+        assertThat(traceDenied.path("result").isMissingNode()).isTrue();
+
+        JsonNode ordersDenied = callTool(groupAdminToken, "search_sales_orders", """
+                {"storeId":1102}
+                """);
+        assertThat(ordersDenied.path("isError").asBoolean()).isTrue();
+
+        JsonNode analyticsDenied = callTool(groupAdminToken, "query_analytics_metrics", """
+                {"domain":"OPERATING","metricCodes":["INVENTORY_TOTAL"],"groupBy":"STORE",
+                 "filters":{"period":"2026-12","storeId":1102}}
+                """);
+        assertThat(analyticsDenied.path("isError").asBoolean()).isTrue();
+
+        JsonNode analyticsDefault = callTool(groupAdminToken, "query_analytics_metrics", """
+                {"domain":"OPERATING","metricCodes":["INVENTORY_TOTAL"],"groupBy":"STORE",
+                 "filters":{"period":"2026-12"}}
+                """);
+        assertThat(analyticsDefault.path("isError").asBoolean()).isFalse();
+        JsonNode analyticsRows = toolPayload(analyticsDefault).path("data").path("rows");
+        assertThat(analyticsRows.isArray()).isTrue();
+        for (JsonNode row : analyticsRows) {
+            assertThat(row.path("storeId").asLong()).isEqualTo(1101L);
+        }
+
+        JsonNode salesAnalytics = callTool(groupAdminToken, "query_analytics_metrics", """
+                {"domain":"OPERATING","metricCodes":["DELIVERY_COUNT"],"groupBy":"STORE",
+                 "filters":{"period":"2026-12","storeId":1101}}
+                """);
+        assertThat(salesAnalytics.path("isError").asBoolean())
+                .as("salesAnalytics payload: %s", salesAnalytics)
+                .isFalse();
+        JsonNode deliveryRows = toolPayload(salesAnalytics).path("data").path("rows");
+        assertThat(deliveryRows.isArray()).isTrue();
+        assertThat(deliveryRows.size()).isGreaterThan(0);
+        for (JsonNode row : deliveryRows) {
+            assertThat(row.path("storeId").asLong()).isEqualTo(1101L);
+        }
+
+        JsonNode aftersalesDenied = callTool(groupAdminToken, "search_aftersales_work_orders", """
+                {"storeId":1102}
+                """);
+        assertThat(aftersalesDenied.path("isError").asBoolean()).isTrue();
+
+        JsonNode aftersalesDefault = callTool(groupAdminToken, "search_aftersales_work_orders", "{}");
+        assertThat(aftersalesDefault.path("isError").asBoolean()).isFalse();
+        for (JsonNode item : toolPayload(aftersalesDefault).path("data").path("items")) {
+            assertThat(item.path("storeId").asLong()).isEqualTo(1101L);
+        }
+
+        JsonNode crmDenied = callTool(groupAdminToken, "search_crm_leads_and_care", """
+                {"type":"LEADS","storeId":1102}
+                """);
+        assertThat(crmDenied.path("isError").asBoolean()).isTrue();
+
+        JsonNode crmDefault = callTool(groupAdminToken, "search_crm_leads_and_care", """
+                {"type":"LEADS","size":50}
+                """);
+        assertThat(crmDefault.path("isError").asBoolean()).isFalse();
+        for (JsonNode item : toolPayload(crmDefault).path("data").path("items")) {
+            assertThat(item.path("storeId").asLong()).isEqualTo(1101L);
+        }
     }
 
     @Test
@@ -338,6 +486,26 @@ class AgentMcpGatewayIntegrationTest {
                   AND action = 'AGENT_TOOL_SEARCH_ERP_HELP_DOCS' AND result = 'FAIL'
                 """, Integer.class);
         assertThat(failedAudits).isNotNull().isGreaterThanOrEqualTo(1);
+
+        String adminToken = login(1001, "admin-a");
+        MvcResult auditResult = mockMvc.perform(get("/api/audit-logs")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("actorType", "AGENT")
+                        .param("page", "1")
+                        .param("size", "100"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode auditPage = objectMapper.readTree(auditResult.getResponse().getContentAsString())
+                .path("data");
+        assertThat(auditPage.path("total").asLong()).isGreaterThan(0L);
+        boolean matched = false;
+        for (JsonNode item : auditPage.path("items")) {
+            assertThat(item.path("actorType").asText()).isEqualTo("AGENT");
+            assertThat(item.path("delegatedByUserId").asLong()).isEqualTo(3011L);
+            assertThat(item.path("action").asText()).isEqualTo("AGENT_TOOL_SEARCH_ERP_HELP_DOCS");
+            matched = true;
+        }
+        assertThat(matched).isTrue();
     }
 
     private void assertHardMasked(String responseText, JsonNode items, String mobileKey, String idCardKey) {

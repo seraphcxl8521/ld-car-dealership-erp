@@ -42,6 +42,8 @@ public class AgentProperties {
         private List<String> allowedRedirectHosts = new ArrayList<>();
         private long accessTokenTtlSeconds = 3600;
         private long refreshTokenTtlSeconds = 2592000;
+        private int dcrRateLimitPerMinute = 30;
+        private long dcrRateLimitWindowSeconds = 60;
 
         public String getIssuer() {
             return issuer;
@@ -82,6 +84,22 @@ public class AgentProperties {
 
         public void setRefreshTokenTtlSeconds(long refreshTokenTtlSeconds) {
             this.refreshTokenTtlSeconds = refreshTokenTtlSeconds;
+        }
+
+        public int getDcrRateLimitPerMinute() {
+            return dcrRateLimitPerMinute;
+        }
+
+        public void setDcrRateLimitPerMinute(int dcrRateLimitPerMinute) {
+            this.dcrRateLimitPerMinute = dcrRateLimitPerMinute;
+        }
+
+        public long getDcrRateLimitWindowSeconds() {
+            return dcrRateLimitWindowSeconds;
+        }
+
+        public void setDcrRateLimitWindowSeconds(long dcrRateLimitWindowSeconds) {
+            this.dcrRateLimitWindowSeconds = dcrRateLimitWindowSeconds;
         }
     }
 

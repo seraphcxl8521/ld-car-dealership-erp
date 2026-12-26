@@ -126,6 +126,35 @@ class AgentOAuthIntegrationTest {
     }
 
     @Test
+    void dcrRateLimitReturns429WithRetryAfterOverHttp() throws Exception {
+        String ip = "198.51.100.203";
+        int rateLimitedAt = -1;
+        for (int i = 0; i < 45; i++) {
+            MvcResult attempt = mockMvc.perform(post("/oauth/register")
+                            .with(request -> {
+                                request.setRemoteAddr(ip);
+                                return request;
+                            })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(dcrPayload("oauth-it-dcr-rl-" + i, "http://127.0.0.1:45999/callback")))
+                    .andReturn();
+            int status = attempt.getResponse().getStatus();
+            if (status == 429) {
+                rateLimitedAt = i;
+                assertThat(attempt.getResponse().getHeader("Retry-After")).isNotBlank();
+                assertThat(Long.parseLong(attempt.getResponse().getHeader("Retry-After"))).isGreaterThan(0L);
+                assertThat(attempt.getResponse().getContentAsString()).contains("rate_limited");
+                break;
+            }
+            assertThat(status).isEqualTo(201);
+            String clientId = objectMapper.readTree(attempt.getResponse().getContentAsString())
+                    .path("client_id").asText();
+            createdClientIds.add(clientId);
+        }
+        assertThat(rateLimitedAt).isGreaterThan(0);
+    }
+
+    @Test
     void authorizationCodeFlowRequiresS256RejectsBadVerifierAndPreventsCodeReplay() throws Exception {
         String redirectUri = "http://127.0.0.1:45678/callback";
         String clientId = registerDcrClient("oauth-it-pkce", redirectUri);

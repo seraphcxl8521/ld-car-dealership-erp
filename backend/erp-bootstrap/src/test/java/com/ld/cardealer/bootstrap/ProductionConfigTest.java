@@ -131,7 +131,8 @@ class ProductionConfigTest {
             assertThat(agent).as(name).containsKey("enabled");
             assertThat(oauth).as(name)
                     .containsKeys("issuer", "dcr-enabled", "allowed-redirect-hosts",
-                            "access-token-ttl-seconds", "refresh-token-ttl-seconds");
+                            "access-token-ttl-seconds", "refresh-token-ttl-seconds",
+                            "dcr-rate-limit-per-minute", "dcr-rate-limit-window-seconds");
             assertThat(String.valueOf(rateLimit.get("per-minute"))).as(name).contains("30");
             assertThat(String.valueOf(rateLimit.get("per-day"))).as(name).contains("1000");
         }
