@@ -11,5 +11,14 @@ public interface AgentStoreDirectory {
     record StoreOption(long id, String storeCode, String storeName) {
     }
 
+    record UserAccess(String dataScope, List<String> roleCodes, List<StoreOption> permittedStores) {
+        public UserAccess {
+            roleCodes = roleCodes == null ? List.of() : List.copyOf(roleCodes);
+            permittedStores = permittedStores == null ? List.of() : List.copyOf(permittedStores);
+        }
+    }
+
     List<StoreOption> permittedStores(long tenantId, long userId, String dataScope);
+
+    UserAccess userStoreAccess(long tenantId, long userId, long storeId);
 }

@@ -66,9 +66,19 @@ class OAuthAuthorizationFlowTest {
 
         AgtOauthClientMapper clientMapper = new FakeClientMapper();
         AgtOauthGrantMapper grantMapper = new FakeGrantMapper();
-        AgentStoreDirectory directory = (tenantId, userId, dataScope) -> List.of(
-                new AgentStoreDirectory.StoreOption(1101L, "S01", "门店A"),
-                new AgentStoreDirectory.StoreOption(1102L, "S02", "门店B"));
+        AgentStoreDirectory directory = new AgentStoreDirectory() {
+            @Override
+            public List<StoreOption> permittedStores(long tenantId, long userId, String dataScope) {
+                return List.of(new StoreOption(1101L, "S01", "门店A"),
+                        new StoreOption(1102L, "S02", "门店B"));
+            }
+
+            @Override
+            public UserAccess userStoreAccess(long tenantId, long userId, long storeId) {
+                return new UserAccess("STORE", List.of("SALES_CONSULTANT"),
+                        permittedStores(tenantId, userId, "STORE"));
+            }
+        };
         HrIamLookup hrIamLookup = new FakeHrIamLookup();
         TenantBrandingQuery branding = new TenantBrandingQuery(null) {
             @Override

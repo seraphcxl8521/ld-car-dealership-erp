@@ -26,7 +26,7 @@ public class OAuthDiscoveryController {
         if (!properties.isEnabled()) {
             return ResponseEntity.status(404).build();
         }
-        String issuer = resolveIssuer(request);
+        String issuer = resolveIssuer(properties, request);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("resource", issuer + "/mcp");
         body.put("authorization_servers", List.of(issuer));
@@ -40,7 +40,7 @@ public class OAuthDiscoveryController {
         if (!properties.isEnabled()) {
             return ResponseEntity.status(404).build();
         }
-        String issuer = resolveIssuer(request);
+        String issuer = resolveIssuer(properties, request);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("issuer", issuer);
         body.put("authorization_endpoint", issuer + "/oauth/authorize");
@@ -57,7 +57,7 @@ public class OAuthDiscoveryController {
         return ResponseEntity.ok(body);
     }
 
-    private String resolveIssuer(HttpServletRequest request) {
+    static String resolveIssuer(AgentProperties properties, HttpServletRequest request) {
         String configured = properties.getOauth().getIssuer();
         if (configured != null && !configured.isBlank()) {
             String trimmed = configured.trim();
