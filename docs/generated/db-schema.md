@@ -4,19 +4,19 @@
 
 ## 生成信息
 
-- 生成时间：2026-12-25 20:02:01 +08:00
+- 生成时间：2026-12-26 21:06:37 +08:00
 - 数据库：H2 2.3.232 (2024-08-11)（`MODE=MySQL;DATABASE_TO_LOWER=TRUE`；同一基线已在 MySQL 8.0.46 空库验证）
 - 初始化来源：`backend/erp-bootstrap/src/main/resources/db/init/common/` + `db/migration/common/`（生产基线，不加载 `db/init/demo` 与 `db/migration/demo` 演示数据）
 - 生成命令：`make generate-db-schema`（`scripts/generate-db-schema.sh`）
-- 来源提交：`87fb1ee`（工作区 dirty）
-- 业务表数量：96
+- 来源提交：`1294034`（工作区 dirty）
+- 业务表数量：98
 - 物理外键：0（按 ADR-003 约定不使用物理外键）
 
 ## 迁移记录
 
 | 版本 | 描述 | 脚本 | 校验和 |
 | --- | --- | --- | --- |
-| `1` | init schema | `V1__init_schema.sql` | 1195175217 |
+| `1` | init schema | `V1__init_schema.sql` | -113113748 |
 
 ## 表概览
 
@@ -116,6 +116,8 @@
 | `hr_perf_plan_item` | HR绩效考核方案指标项表 | 17 | 2 |
 | `hr_perf_review` | HR绩效考核单表 | 23 | 5 |
 | `hr_perf_review_item` | HR绩效考核单明细表 | 23 | 2 |
+| `agt_oauth_client` | 外部Agent OAuth客户端表 | 11 | 3 |
+| `agt_oauth_grant` | 员工Agent OAuth授权记录表 | 14 | 4 |
 | `ai_assistant_message` | ERP帮助助手问答消息表 | 19 | 3 |
 | `ai_assistant_session` | ERP帮助助手问答会话表 | 10 | 2 |
 
@@ -3065,6 +3067,62 @@
 
 - PRIMARY KEY (`id`)
 - INDEX `idx_hr_perf_review_item_review` (`tenant_id`, `review_id`)
+
+物理外键：无
+
+### `agt_oauth_client`
+
+中文表备注：外部Agent OAuth客户端表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 是 | - | 租户ID（NULL表示全局预注册客户端） |
+| `client_id` | `VARCHAR(128)` | 否 | - | OAuth客户端标识（全局唯一） |
+| `client_name` | `VARCHAR(128)` | 否 | - | OAuth客户端名称 |
+| `client_type` | `VARCHAR(32)` | 否 | - | 客户端类型（PRE_REGISTERED-预注册/DCR-动态注册） |
+| `redirect_uris_json` | `JSON` | 否 | - | 允许的回调地址JSON数组 |
+| `allowed_scopes` | `VARCHAR(512)` | 否 | - | 允许申请的权限范围（空格分隔） |
+| `status` | `VARCHAR(32)` | 否 | - | 客户端状态（ACTIVE-启用/INACTIVE-停用/REVOKED-已撤销） |
+| `created_at` | `DATETIME(3)` | 否 | `CURRENT_TIMESTAMP(3)` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `DATETIME(3)` | 否 | `CURRENT_TIMESTAMP(3)` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_agt_oauth_client_client_id` (`client_id`)
+- INDEX `idx_agt_oauth_client_tenant` (`tenant_id`, `status`)
+
+物理外键：无
+
+### `agt_oauth_grant`
+
+中文表备注：员工Agent OAuth授权记录表
+
+| 字段 | 类型 | 可空 | 默认值 | 中文注释 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | - | 主键ID |
+| `tenant_id` | `BIGINT` | 否 | - | 租户ID |
+| `user_id` | `BIGINT` | 否 | - | 被委托员工用户ID |
+| `client_id` | `VARCHAR(128)` | 否 | - | OAuth客户端标识（逻辑关联agt_oauth_client.client_id） |
+| `scopes` | `VARCHAR(512)` | 否 | - | 本次授权权限范围（空格分隔） |
+| `allowed_store_ids_json` | `JSON` | 否 | - | 授权门店子集JSON数组 |
+| `refresh_token_hash` | `VARCHAR(128)` | 是 | - | Refresh Token哈希（轮换后更新） |
+| `status` | `VARCHAR(32)` | 否 | - | 授权状态（ACTIVE-生效/REVOKED-已撤销） |
+| `last_used_at` | `DATETIME(3)` | 是 | - | 最近调用时间 |
+| `revoked_at` | `DATETIME(3)` | 是 | - | 撤销时间 |
+| `expires_at` | `DATETIME(3)` | 是 | - | 授权到期时间 |
+| `created_at` | `DATETIME(3)` | 否 | `CURRENT_TIMESTAMP(3)` | 创建时间 |
+| `extra_json` | `JSON` | 是 | - | 预留扩展JSON（NULL表示未使用） |
+| `updated_at` | `DATETIME(3)` | 否 | `CURRENT_TIMESTAMP(3)` | 更新时间 |
+
+索引与约束：
+
+- PRIMARY KEY (`id`)
+- UNIQUE INDEX `uk_agt_oauth_grant_refresh` (`refresh_token_hash`)
+- INDEX `idx_agt_oauth_grant_client` (`tenant_id`, `client_id`, `status`)
+- INDEX `idx_agt_oauth_grant_owner` (`tenant_id`, `user_id`, `status`)
 
 物理外键：无
 

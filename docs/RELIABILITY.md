@@ -73,4 +73,8 @@
 
 - 环境配置与密钥通过两台 ECS 宿主机受限 `.env` 文件（`chmod 600`，严禁入 Git）注入容器，AES-GCM 加密主密钥须离线加密备份，遵循 [SECURITY.md](SECURITY.md)。
 - 帮助助手为可选外部依赖：部署级 `ERP_AI_*`（`ERP_AI_ENABLED`、`ERP_AI_BASE_URL`、`ERP_AI_API_KEY`、`ERP_AI_MODEL`）仅存于宿主机 `.env`；未配置或外部 LLM 超时/5xx 时自动降级为离线知识检索，不阻塞 ERP 主流程。构建期通过 `make build-knowledge` 与 `deploy/docker/backend.Dockerfile` 生成只读 `KnowledgeBundle`（随镜像发布）。
+- 外部 Agent 网关（`/mcp` 与 OAuth 2.1）：
+  - Nginx 需将 `/.well-known/oauth-protected-resource`、`/.well-known/oauth-authorization-server`、后端 OAuth 端点（`/oauth/authorize`、`/oauth/authorize/decision`、`/oauth/token`、`/oauth/register`、`/oauth/revoke`）与 `/mcp` 反向代理至后端；`/oauth/consent` 是 `frontend-admin` 的 SPA 页面，必须留在前端 `try_files` 回退，不能被 `/oauth/` 前缀误代理到后端。
+  - `/mcp` 使用 Streamable HTTP / SSE，必须关闭代理缓冲与缓存（`proxy_buffering off`、`proxy_cache off`、`chunked_transfer_encoding on`、`proxy_http_version 1.1`、`proxy_set_header Connection ""`），并将 `proxy_read_timeout` / `proxy_send_timeout` 放宽到 `300s`，同时透传 `Host`、`X-Real-IP`、`X-Forwarded-For`、`X-Forwarded-Proto`。
+  - 一键熔断：在宿主机 `.env` 设置 `ERP_AGENT_ENABLED=false` 并重启 `erp-backend` 即可整体关闭 `/mcp` 与 OAuth 2.1 端点；也可由员工/租户管理员在个人安全中心撤销单个 Agent 应用授权。`ERP_AGENT_OAUTH_ISSUER` 必须与实际访问的 HTTPS 域名一致，否则发现文档与客户端回调校验会失败。
 - 单点风险声明：当前双 ECS 起步拓扑中 `ECS-App` 与 `ECS-Data` 均为单节点，硬件级故障会产生停服窗口；未实际执行过的备份恢复演练或压测必须标为 `Not measured`，不得默认达标。
