@@ -25,14 +25,18 @@ services:
       ERP_AI_API_KEY: "${ERP_AI_API_KEY:-}"
       ERP_AI_MODEL: "${ERP_AI_MODEL:-deepseek-chat}"
       JAVA_OPTS: "${JAVA_OPTS:--Xms512m -Xmx1024m}"
+      SERVER_SHUTDOWN: graceful
+      SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 15s
     expose:
       - "8080"
+    stop_grace_period: 25s
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness >/dev/null 2>&1 || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 60s
+      interval: 3s
+      timeout: 2s
+      start_interval: 2s
+      start_period: 30s
+      retries: 10
     logging:
       driver: json-file
       options:
@@ -55,11 +59,13 @@ services:
     depends_on:
       erp-backend:
         condition: service_healthy
+    stop_grace_period: 10s
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null 2>&1 || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
+      interval: 3s
+      timeout: 2s
+      start_interval: 2s
+      retries: 10
       start_period: 10s
     logging:
       driver: json-file

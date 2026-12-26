@@ -77,7 +77,8 @@ make docker-push TAG=abc1234            # 校验必填变量并禁止 TAG=latest
    - 如需启用帮助助手在线回答，同时填写 `ERP_AI_*`；留空 `ERP_AI_API_KEY` 时自动降级为离线知识检索。
 2. 首次启动前准备证书到 `acme_certs` 卷（例如用 `acme.sh` 一次性签发并把 `fullchain.pem` / `privkey.pem` 安装到 `/etc/nginx/certs/`；也可用 DNS-01 避免首次签发依赖 80 端口），`acme-sh` 的 daemon 负责后续续期，续期后执行 `docker compose -f deploy/prod/ecs-app/docker-compose.yml exec -T erp-web nginx -s reload` 使证书生效。
 3. 启动：`docker compose -f deploy/prod/ecs-app/docker-compose.yml up -d`。
-4. 宿主机 cron 定时执行 `deploy/prod/ecs-app/scripts/health-alert.sh`（建议每 5 分钟），巡检 `erp-backend` / `erp-web` 容器存活、`erp-backend` readiness 以及 `/`、`/data` 磁盘水位（`>80%`），异常时推送企微/钉钉群机器人 Webhook（`ALERT_WEBHOOK_URL`，消息带关键词「ERP应用节点告警」，DingTalk 机器人需配置相同关键词或加签）。
+4. 发布：先在停机窗口外构建并推送带不可变 Commit Tag 的镜像（`make docker-build` / `make docker-push`），再更新 `.env` 中的 `IMAGE_TAG` 并执行 `docker compose -f deploy/prod/ecs-app/docker-compose.yml up -d --no-build`；详见 [RELIABILITY.md](../docs/RELIABILITY.md) 与 ADR-014。
+5. 宿主机 cron 定时执行 `deploy/prod/ecs-app/scripts/health-alert.sh`（建议每 5 分钟），巡检 `erp-backend` / `erp-web` 容器存活、`erp-backend` readiness 以及 `/`、`/data` 磁盘水位（`>80%`），异常时推送企微/钉钉群机器人 Webhook（`ALERT_WEBHOOK_URL`，消息带关键词「ERP应用节点告警」，DingTalk 机器人需配置相同关键词或加签）。
 
 ## 数据节点 ECS-Data（deploy/prod/ecs-data）
 
@@ -113,6 +114,19 @@ make docker-push TAG=abc1234            # 校验必填变量并禁止 TAG=latest
 ## 本机 H2 Demo（deploy/h2）
 
 保留说明见 `deploy/h2/README.md`。`make demo-up` 使用 `demo` Profile 和 H2 文件库，不依赖 Docker；生产 Profile 只加载 `db/init/common`，不加载 `db/init/demo` 演示数据。
+
+## 单机 Docker 发布（192.168.0.200 / 兼容本机）
+
+单机部署的 compose 使用 `image: erp-backend:${IMAGE_TAG}`、`image: erp-web:${IMAGE_TAG}`，并把 `build` 留在同一文件里。发布时不要直接执行 `up -d --build`，而使用 `scripts/release-local.sh`：
+
+```bash
+scripts/release-local.sh <git-commit-sha>          # 先构建，再切换，失败自动回滚
+scripts/release-local.sh --rollback <previous-tag> # 手动回滚到上一稳定 tag
+```
+
+脚本会校验 `.env` 中的 `IMAGE_TAG` 非空、禁止 `latest`，构建完成后才替换容器；切换后检查后端 readiness 与公网入口，失败回退到上一 tag。Docker 29 的 `start_interval` 让健康检查在启动阶段每 2 秒探一次，30 秒内完成切换（2026-12-26 在 200 实测 9.20–9.24 秒）。后端 `server.shutdown=graceful`、`stop_grace_period: 25s` 与前端 `SIGQUIT`、`stop_grace_period: 10s` 保证在途请求收尾。
+
+`.env` 只存在于宿主机，至少包含 `IMAGE_TAG` 以及 MySQL/Redis/应用密钥和 `ERP_AI_*`；脚本只改写 `IMAGE_TAG=` 这一行，不会覆盖其他配置。
 
 ## Compose 配置校验
 

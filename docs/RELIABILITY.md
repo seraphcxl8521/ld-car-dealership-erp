@@ -63,9 +63,11 @@
 
 ## 发布与回滚清单
 
-- 发布前：确认 Flyway 脚本可前向兼容、ACR 个人版镜像 Commit Tag 明确、最近一次全量与 Binlog 备份已成功落入 OSS。
-- 发布时：安排在**夜间非营业维护窗口**，在 `ECS-App` 拉取新 Commit Tag 并执行 `docker compose up -d` 替换容器（约 15–30 秒短暂停机），随后通过本地 `/actuator/health/readiness` 与关键接口冒烟验证。
-- 回滚：若应用异常，立即将 `IMAGE_TAG` 回退至上一稳定 Commit Tag 并重启容器；数据库变更优先通过前滚修复脚本处理，避免破坏性降级。
+- 发布前：确认 Flyway 脚本可前向兼容、镜像 Commit Tag 明确、最近一次全量与 Binlog 备份已成功落入 OSS；耗时迁移（大表加列、补数据）提前独立执行，不放进发布启动路径。
+- 发布方式：采用**构建与切换分离的单槽发布**（ADR-014）。先在停机窗口外完成镜像构建（不可变 Commit Tag，禁用 `latest`），切换阶段只做 `docker compose up -d --no-build`；本地/200 使用 `scripts/release-local.sh <tag>`，阿里云 ECS-App 使用同一流程的镜像拉取版本。后端开启优雅停机（`server.shutdown=graceful`，单阶段超时 15s，容器 `stop_grace_period: 25s`），前端 Nginx 使用 `SIGQUIT` 优雅退出。
+- 发布窗口：目标 30 秒内；2026-12-26 在 192.168.0.200 实测真实切换窗口为 9.20–9.24 秒（0.2 秒探针）。窗口内会出现短暂连接失败/502，刷新后恢复；MySQL/Redis 不重启，登录态不丢失。
+- 发布后验证：检查后端 readiness、公网入口和关键接口；失败时自动回退到上一稳定 Commit Tag，并保留最近 3 个镜像 tag 供手动回滚。
+- 回滚：应用异常时执行 `scripts/release-local.sh --rollback <上一 tag>` 或回退 `IMAGE_TAG` 后重启容器；数据库变更优先通过前滚修复脚本处理，避免破坏性降级。
 
 ## 安全边界
 
