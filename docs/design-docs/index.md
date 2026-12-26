@@ -20,6 +20,7 @@
 | [011-ai-help-assistant-and-knowledge-bundle.md](011-ai-help-assistant-and-knowledge-bundle.md) | Accepted | ERP 帮助助手（`erp-assistant`）L0 问答架构、构建期帮助知识包（`KnowledgeBundle`）与 OpenAI 兼容 API 接入 | 2026-12-24 |
 | [012-document-time-model-and-query-standards.md](012-document-time-model-and-query-standards.md) | Accepted | 单据时间模型、全库 `DATETIME(3)` 与 `Asia/Shanghai` 规范、缺失里程碑时间补齐矩阵与列表时间查询契约 | 2026-12-25 |
 | [013-document-query-pagination-and-csv-export.md](013-document-query-pagination-and-csv-export.md) | Accepted | 单据统一服务端分页、缺失台账补齐、前端通用查询栏布局与 10,000 条受控 CSV 流式导出规范 | 2026-12-25 |
+| [014-single-slot-release-within-30s.md](014-single-slot-release-within-30s.md) | Accepted | 单槽 Docker 发布：构建与切换分离、优雅停机与 30 秒停机窗口 | 2026-12-26 |
 
 ## 状态约定
 
