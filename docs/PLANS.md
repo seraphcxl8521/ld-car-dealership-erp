@@ -10,7 +10,11 @@
 | `docs/exec-plans/completed/` | 已完成并验证过的计划，保留结果与证据 |
 | `docs/exec-plans/tech-debt-tracker.md` | 已知但暂缓处理的技术债 |
 
-当前无进行中的执行计划（`active/` 仅保留 `.gitkeep`）。`completed/` 已归档：
+当前进行中的执行计划（`active/`）：
+
+- [2026-12-26-agent-mcp-l1-gateway.md](exec-plans/active/2026-12-26-agent-mcp-l1-gateway.md)（外部 Agent 调用网关 `erp-agent` · L1 MCP + OAuth 2.1）
+
+`completed/` 已归档：
 
 - `2026-12-18-demo-v1-vertical-slice.md`
 - `2026-12-19-aftersales-vertical-slice.md`

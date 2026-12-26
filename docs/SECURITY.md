@@ -69,6 +69,16 @@
 - **会话隔离**：`ai_assistant_session` / `ai_assistant_message` 按 `(tenant_id, user_id)` 严格本人隔离，任何角色（含集团管理员）不可查阅或删除他人会话。
 - **限流与降级**：单用户默认 10 次/分钟、200 次/天（超出返回 429 与 `Retry-After`）；输入上限 1000 字；未配置 Key 或外部模型超时/5xx 时自动降级为离线检索，`fallback_mode` 留痕。
 
+## 外部 Agent 调用（L1 MCP + OAuth 2.1）安全边界（2026-12-26）
+
+详细设计与产品规则见 [ADR-015](design-docs/015-agent-mcp-gateway-and-oauth.md) 与 [agent-mcp-integration.md](product-specs/agent-mcp-integration.md)，以下为强制安全基线：
+
+- **能力边界**：一期仅开放 L1 只读洞察工具，禁止任何非 `agt_*` 业务表写操作与自由 SQL；L4 高危动作物理级永不注册。
+- **OAuth 2.1 / PKCE 与受控 DCR**：强制 PKCE `S256`；短时 `auth_code`（60s）单次消费即删；受控 DCR 仅允许 `localhost`/`127.0.0.1` 或管理员白名单 HTTPS 域名回调。
+- **委托与门店子集裁剪**：Token 解析后强制写入 `TenantContext(actorType="AGENT", delegatedByUserId=userId)`；门店范围受 `员工当前授权门店 ∩ grant.allowed_store_ids` 双重约束，不信任请求参数中的 `tenant_id`；复用 `sys_user.token_version` 实现离职/改密秒级熔断，并支持单应用一键撤销。
+- **PII 硬红线与字段裁剪**：Agent 通道强制脱敏客户手机号与身份证号，物理级不注册明文 PII 解密工具；底价/配件成本等商业敏感字段严格复用 RBAC 裁剪。
+- **独立限流、分页上限与全量审计**：按 `(tenant_id, user_id, client_id)` 独立限流（默认 30 次/分钟、1000 次/天，超限返回 429）；列表工具强制分页上限（默认 20 / 最大 50）；每次 `tools/call` 全量落 `sys_audit_log(actor_type=AGENT)`。
+
 ## Phase 1B 落地说明（2026-12-19）
 
 - **PII 库内加密**：`erp-infra` 的 `PiiCryptoService` 使用 AES-256-GCM（12 字节随机 IV、128-bit TAG）与 `enc:v1:` 前缀；密钥由 `erp.crypto.master-key` 经 HMAC-SHA256 按用途派生，不使用固定 IV。`mst_customer.mobile` / `id_card_no` 写入时加密并保存 `mobile_hash` / `id_card_hash`（HMAC-SHA256 盲索引）供精确查重；列表与 CRM 线索展示脱敏值，`GET /api/master/customers/{id}/pii` 解密返回明文并记 `SENSITIVE_READ` 审计。读取兼容历史未加密 seed 数据。

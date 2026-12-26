@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)；2026-12-22 定稿持久层写法与 SQL 边界，见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)；2026-12-24 新增第 15 个后端模块 `erp-assistant` ERP 帮助助手与构建期帮助知识包，全库扩充至 96 张业务表，见 [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)；2026-12-25 定稿单据时间模型（全库 `DATETIME(3)` + `Asia/Shanghai`）与统一服务端分页、受控流式 CSV 导出，见 [ADR-012](docs/design-docs/012-document-time-model-and-query-standards.md) 与 [ADR-013](docs/design-docs/013-document-query-pagination-and-csv-export.md)；2026-12-26 定稿单槽 Docker 发布与 30 秒停机窗口，见 [ADR-014](docs/design-docs/014-single-slot-release-within-30s.md)）。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)；2026-12-22 定稿持久层写法与 SQL 边界，见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)；2026-12-24 新增第 15 个后端模块 `erp-assistant` ERP 帮助助手与构建期帮助知识包，全库扩充至 96 张业务表，见 [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)；2026-12-26 定稿第 16 个后端模块 `erp-agent` 外部 Agent 调用网关、官方 MCP Java SDK 与 OAuth 2.1 / PKCE 委托授权架构（待实现），见 [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -97,6 +97,7 @@ flowchart TB
 | `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、**会计期间管理与 `PeriodPolicy` 实现**、单车成本与双口径毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
 | `erp-analytics` | 只读数据分析域（CQRS 轻读侧，第 13 个后端模块） | 经营分析 5 个 Tab（订单/库存/客户/售后维保/CRM 获客与留存）、财务分析 4 个 Tab（双口径毛利/现金流/风控敞口/关账合规与集团合并抵消）、`ana_*` 轻汇总表定时与事件增量重算、双模式短缓存、流式 UTF-8 BOM CSV 审计导出、白名单只读查询契约 `POST /api/analytics/query`；仅依赖 `erp-common` 与 `erp-infra` | 任何业务域写操作、审批状态机、AI 自由 SQL 查询、二期预测/预算分析 |
 | `erp-assistant` | ERP 帮助助手域（第 15 个后端模块，Demo 已实现） | L0 只读使用问答（操作指引、业务规则与口径、拦截排查）、构建期 `KnowledgeBundle` 加载与内存 BM25 检索、OpenAI 兼容 SSE + Tools 客户端、离线检索降级、本人会话历史与点踩反馈、限流与保留策略；依赖 `erp-common` 与 `erp-infra` | 实时业务数据查询、任何业务写操作或审批发起、租户自定义知识上传或自填 API Key（归 L1/L2 后续能力） |
+| `erp-agent` | 外部 Agent 调用网关（第 16 个后端模块，设计已定稿，见 [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md)） | 统一 `AgentToolRegistry`（优先对外暴露官方 MCP Java SDK Streamable HTTP `/mcp` 与可选 REST Tool 端点，并预留给内置 `erp-assistant` 复用）、OAuth 2.1 / PKCE 远程授权与受控 DCR、门店子集委托与单应用撤销、首批 4 组 L1 只读洞察工具、强制 PII 脱敏、独立限流与全量 `AGENT` 审计；仅单向只读编排各业务域与 `erp-analytics` | 任何非 `agt_*` 业务表写操作、L2/L3 写动作（留后续阶段）、L4 高危动作（永不注册）、客户明文 PII 解密、自由 SQL |
 | `erp-integration` | 外部集成域（规划中，尚未建 Maven 模块） | 目标职责：统一外部适配层（企微/钉钉、通用电子签章合同 `ext_esign_contract`、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关、经 `FileObjectFacade` 登记/读取签章 PDF；当前 Demo 仅由 `erp-infra` 提供模拟电子签章与支付单能力 | 业务状态机决策（销售与售后各自保留业务状态机） |
 | `erp-bootstrap` | 启动装配层 | Spring Boot 启动入口、全局配置、Flyway 迁移脚本聚合、OpenAPI 文档 | 业务逻辑 |
 
@@ -208,7 +209,6 @@ flowchart TD
 ### 4.4 数据规模演进与分库分表预留约束
 - 演进顺序：**双 ECS 自建 Docker MySQL/Redis 起步 → 迁回托管 RDS/Tair + ALB 消除单点 → RDS 读写分离与冷数据归档 → 大租户按 `tenant_id` 动态路由独立库 → 按业务域垂直分库 → 阿里云 PolarDB-X / ShardingSphere 按 `tenant_id` 水平分片**（详见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md) 与 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md)）。
 - 建表与编码必须遵守 7 条强约束：**禁用自增主键（统一 Snowflake/TSID `BIGINT`）、`tenant_id` 作为核心联合索引最左前缀、禁用数据库物理外键与跨模块 SQL JOIN、业务唯一索引包含 `tenant_id`、严禁跨租户写事务、所有表必须带中文表备注且所有字段必须带中文列注释（MySQL/H2 `COMMENT`）、所有业务表必须具备非空 `created_at`（`DEFAULT CURRENT_TIMESTAMP`）与 `updated_at`（`DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`）且由 `SchemaInitIntegrationTest` 强制门禁**；同时全库每一张业务表必须具备可空 `extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）'`（详见 [ADR-003](docs/design-docs/003-core-database-model.md) 与 [core-beliefs.md](docs/design-docs/core-beliefs.md)）。
-- **单据时间模型与查询导出（ADR-012、ADR-013）**：全库 96 张业务表 296 个单据时间列统一使用 `DATETIME(3)`，统一时区 `Asia/Shanghai`；列表类单据统一服务端分页与筛选（前端 `useDocumentQuery` + `DocumentFilterBar` / `DocumentPagination` / `DocumentSummaryBar`），受控 CSV 导出默认为 10,000 条上限，经 `DocumentExportService` 做权限校验、手机号脱敏、限流与双留痕审计。
 
 ## 5. 核心业务状态机与审批边界
 
@@ -251,17 +251,11 @@ ld-car-dealership-erp/
 │   ├── erp-analytics/           # 只读分析域：经营/财务分析、ana_* 汇总、CSV 审计导出
 │   ├── erp-hr/                  # 人力组织域：hr_department 部门树、员工档案、考勤同步与绩效
 │   ├── erp-assistant/           # ERP 帮助助手域：L0 只读问答、KnowledgeBundle 检索与 OpenAI 兼容 SSE
-│   │   └── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
+│   ├── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
 ├── frontend-admin/              # Vue 3 + TS + Element Plus (PC 租户后台 + 平台运营端)
-├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (暂缓/规划中，当前仅保留边界说明)
-├── e2e/                         # Playwright 回归测试、演示脚本与演示截图/HTML
-├── scripts/                     # 知识包构建、db-init / db-schema 生成与本地发布脚本
-├── demo-promo/                  # 宣传视频素材、截图与渲染脚本
-├── demo-video/                  # Demo 演示视频工程与字幕
+├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (移动端 H5 / 小程序)
 ├── deploy/                      # Dockerfile、docker-compose.yml、Nginx 配置、环境变量模板
 ├── docs/                        # 产品规格、设计决策、安全、可靠性、前端与质量文档
-├── Makefile                     # demo-up / verify / build-knowledge / generate-db-* 入口
-├── GLOSSARY.md                  # 业务术语与统一口径
 ├── ARCHITECTURE.md
 └── AGENTS.md
 ```
@@ -286,9 +280,6 @@ ld-car-dealership-erp/
   - [ADR-009: 人力组织、外部考勤同步与员工绩效模块（`erp-hr`）架构](docs/design-docs/009-hr-org-attendance-and-performance.md)
   - [ADR-010: 持久层写法与 SQL 边界](docs/design-docs/010-persistence-and-sql-boundaries.md)
   - [ADR-011: ERP 帮助助手（`erp-assistant`）与构建期帮助知识包架构](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)
-  - [ADR-012: 单据时间模型、存储类型与列表查询规范](docs/design-docs/012-document-time-model-and-query-standards.md)
-  - [ADR-013: 单据统一分页查询、界面布局与受控 CSV 导出规范](docs/design-docs/013-document-query-pagination-and-csv-export.md)
-  - [ADR-014: 单槽 Docker 发布与 30 秒停机窗口](docs/design-docs/014-single-slot-release-within-30s.md)
 
 ## 更新规则
 
