@@ -158,9 +158,9 @@ public class SearchVehicleInventoryTool implements AgentTool {
         if (brandSkuIds != null) {
             query.in(VehicleUnit::getVehicleSkuId, brandSkuIds);
         }
-        query.orderByAsc(VehicleUnit::getId);
         Long total = vehicleMapper.selectCount(query);
         long totalCount = total == null ? 0L : total;
+        query.orderByAsc(VehicleUnit::getId);
         query.last("LIMIT " + page.size() + " OFFSET " + page.offset());
         List<VehicleUnit> units = vehicleMapper.selectList(query);
         boolean costVisible = current.canViewVehicleCost();

@@ -580,7 +580,7 @@ public class OAuthAuthorizationService {
         }
     }
 
-    private String normalizeJsonText(String raw) {
+    static String normalizeJsonText(String raw) {
         if (raw == null) {
             return null;
         }
