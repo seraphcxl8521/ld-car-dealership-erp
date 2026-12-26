@@ -4,10 +4,11 @@
 
 ## 当前状态
 
-- 截至 2026-12-24，已完成产品基线与系统架构定稿（多租户 SaaS 4S 店车行集团 ERP，Java 21 + Spring Boot 3.x 模块化单体 + MyBatis-Plus + Flyway + MySQL 8.0 + Redis + Vue 3 双端 + Docker / 阿里云生产拓扑），详见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `docs/design-docs/`。
+- 截至 2026-12-26，已完成产品基线与系统架构定稿（多租户 SaaS 4S 店车行集团 ERP，Java 21 + Spring Boot 3.x 模块化单体 + MyBatis-Plus + Flyway + MySQL 8.0 + Redis + Vue 3 双端 + Docker / 阿里云生产拓扑），详见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 `docs/design-docs/`。
 - 可运行 Demo 垂直切片已落地：15 个后端 Maven 模块（`erp-common`、`erp-infra`、`erp-approval`、`erp-iam`、`erp-master`、`erp-vehicle`、`erp-sales`、`erp-crm`、`erp-aftersales`、`erp-finance`、`erp-platform`、`erp-analytics`、`erp-hr`、`erp-assistant`、`erp-bootstrap`）、`frontend-admin`（Vue 3 + Element Plus）、Flyway 单一 `V1` 基线（首次发布前已压平，生产 `db/init/common/V1__init_schema.sql` 与 demo `db/init/demo/V1__demo_init.sql` 各只执行 1 条迁移）共 96 张表（按业务域分节、0 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`，中文表/列注释完整，全库 96 张表均统一具备 `created_at`/`updated_at` 并由 DB 默认值 + `ErpMetaObjectHandler` 双兜底、可空预留扩展列 `extra_json`）、Playwright E2E，以及交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限分类、字段级底价/配件成本裁剪、客户 PII 脱敏与审计、SELF/REGION/ALL 数据范围、售后工单/配件 FIFO/盘点/调拨/采购/应付/发票、CRM 线索与关怀任务、HR 组织/考勤/绩效、ERP 帮助助手（L0 只读问答 + 构建期帮助知识包 + PC 抽屉 + 离线检索降级）、平台运营端和最小 Outbox。Phase 2 已补齐整车采购审批/质损隔离/跨店调拨/盲盘、新车期货配车与草稿签约、统一退款单 `fin_refund_order`（销售退订与售后反结算共用）、日终对账/关账差异卡控/凭证底稿导出、IAM 与主数据管理 API 及 7 个 PC 视图。Phase 3B-1 已新增只读模块 `erp-analytics`、3 张 `ana_*` 轻汇总表（`ana_daily_sales_summary`、`ana_daily_inventory_snapshot`、`ana_monthly_finance_summary`）、经营/财务分析 API、事件/定时幂等重算、30–60 秒防串权短缓存、UTF-8 BOM CSV 审计导出与白名单只读契约 `POST /api/analytics/query`，PC 端新增 `/analytics/operating`、`/analytics/finance` 与按需引入 ECharts 的懒加载路由。Phase 3B-2 已扩展至 5 张 `ana_*` 表（新增 `ana_daily_aftersales_summary`、`ana_daily_crm_funnel_summary`），补齐售后维保与配件 FIFO 分析、CRM 获客漏斗/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析、8 类售后与 CRM 下钻、CSV 审计导出与白名单查询，`/analytics/operating` 扩展为订单/库存/客户/售后维保/CRM 获客与留存 5 个 Tab。`erp-integration` 仍为规划模块（当前仅 `erp-infra` 内模拟签章与支付），移动端页面、真实第三方签章/支付/OCR/OSS/企微钉钉与 Redis 仍待后续阶段。
 - Demo 数据品牌为领克、极氪、吉利、宝马、奔驰；当前无 MySQL 存量库，未上线阶段全部历史增量（原 `V2`~`V20`）已压平并入单一 `V1` 基线，`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`，详见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
 - 单机 Docker 发布采用“先构建不可变 Commit Tag 镜像、再切换容器”的单槽流程（`scripts/release-local.sh`，ADR-014）；后端优雅停机、健康检查 3 秒节奏，2026-12-26 在 192.168.0.200 实测切换窗口 9.20–9.24 秒（目标 30 秒内）。
+- 单据查询与导出底座已落地：ADR-012 统一单据时间模型（全库 96 张表 296 个 `DATETIME(3)` 列、`Asia/Shanghai`），ADR-013 统一服务端分页、筛选与受控流式 CSV 导出（默认 10,000 条上限、双留痕审计、限流与手机号脱敏），18 个列表视图接入 `useDocumentQuery` / `DocumentFilterBar` / `DocumentPagination`。
 - 文档中标注“待确认/待补充”的内容仍是未决问题，不代表已批准的需求或已实现的能力。
 
 ## 查询知识时的资料入口
@@ -15,6 +16,8 @@
 ```text
 AGENTS.md
 ARCHITECTURE.md
+GLOSSARY.md
+Makefile
 docs/
 ├── design-docs/
 │   ├── index.md
@@ -32,15 +35,19 @@ docs/
 │   └── tech-debt-tracker.md
 ├── generated/
 │   └── db-schema.md
+├── help/
+│   ├── vehicle-sales-and-delivery.md
+│   ├── crm-leads-care-and-roi.md
+│   └── ...（共 15 篇操作手册）
 ├── product-specs/
 │   ├── index.md
 │   ├── new-user-onboarding.md
 │   └── ...
 ├── references/
-│   ├── design-system-reference-llms.txt
-│   ├── nixpacks-llms.txt
-│   └── uv-llms.txt
+│   └── design-system-reference-llms.txt
 ├── DESIGN.md
+├── demo-operation-manual.md
+├── demo-playbook.md
 ├── FRONTEND.md
 ├── PLANS.md
 ├── PRODUCT_SENSE.md
@@ -65,8 +72,11 @@ docs/
 | 技术债 | [docs/exec-plans/tech-debt-tracker.md](docs/exec-plans/tech-debt-tracker.md) | 查已知问题、影响和下一步 |
 | 数据库结构 | [docs/generated/db-schema.md](docs/generated/db-schema.md) | 只作为生成快照读取，不手工修改 |
 | 产品需求总览 | [docs/product-specs/index.md](docs/product-specs/index.md) | 先看规格列表和状态 |
-| 新用户引导需求 | [docs/product-specs/new-user-onboarding.md](docs/product-specs/new-user-onboarding.md) | 当前为待补模板，需求尚未确认（不阻塞 Demo 主流程） |
-| 外部设计系统、构建工具参考 | `docs/references/` | 包含 `design-system-reference-llms.txt`、`nixpacks-llms.txt`、`uv-llms.txt`；当前均为待补占位，先确认项目是否实际采用 |
+| 新用户引导需求 | [docs/product-specs/new-user-onboarding.md](docs/product-specs/new-user-onboarding.md) | 暂缓/规划中（Draft，未排期，不阻塞 Demo 主流程） |
+| 全模块操作手册与帮助知识库 | [docs/help/](docs/help/) | 15 篇面向最终用户的操作手册，由 `make build-knowledge` 打包进帮助知识包 |
+| 业务术语与统一口径 | [GLOSSARY.md](GLOSSARY.md) | 领域术语、状态与指标口径 |
+| 外部设计系统参考 | [docs/references/design-system-reference-llms.txt](docs/references/design-system-reference-llms.txt) | 已填实采用的设计系统参考资料 |
+| Demo 操作与演示 | [docs/demo-operation-manual.md](docs/demo-operation-manual.md) · [docs/demo-playbook.md](docs/demo-playbook.md) | 操作步骤、演示故事与话术 |
 | 视觉、交互与内容设计规范 | [docs/DESIGN.md](docs/DESIGN.md) | 项目级设计约定 |
 | ERP 帮助助手（L0 只读问答） | [产品规格](docs/product-specs/ai-help-assistant.md) · [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md) | 构建期帮助知识包、OpenAI 兼容配置（`ERP_AI_*`）、PC 抽屉与离线检索降级 |
 | 前端技术选型与实现约定 | [docs/FRONTEND.md](docs/FRONTEND.md) | 前端架构、状态、测试与边界 |
