@@ -139,7 +139,7 @@ public class AgentTokenAuthInterceptor implements HandlerInterceptor {
 
     private Set<Long> readGrantedStoreIds(AgtOauthGrant grant) {
         Set<Long> storeIds = new LinkedHashSet<>();
-        String json = grant.getAllowedStoreIdsJson();
+        String json = OAuthAuthorizationService.normalizeJsonText(grant.getAllowedStoreIdsJson());
         if (json == null || json.isBlank()) {
             return storeIds;
         }

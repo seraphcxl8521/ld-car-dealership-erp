@@ -146,7 +146,8 @@ public class AgentGrantController {
             return List.of();
         }
         try {
-            List<Long> ids = objectMapper.readValue(json, new TypeReference<List<Long>>() {});
+            String normalized = OAuthAuthorizationService.normalizeJsonText(json);
+            List<Long> ids = objectMapper.readValue(normalized, new TypeReference<List<Long>>() {});
             return ids == null ? List.of() : ids;
         } catch (Exception ex) {
             return List.of();
