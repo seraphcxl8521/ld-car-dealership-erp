@@ -22,6 +22,14 @@ public class RedisSecurityStateStore implements SecurityStateStore {
     private static final DefaultRedisScript<Long> REMAINING_PTTL_SCRIPT = new DefaultRedisScript<>(
             "return redis.call('PTTL', KEYS[1])", Long.class);
 
+    private static final DefaultRedisScript<String> CONSUME_STATE_SCRIPT = new DefaultRedisScript<>("""
+            local value = redis.call('GET', KEYS[1])
+            if value then
+                redis.call('DEL', KEYS[1])
+            end
+            return value
+            """, String.class);
+
     private final StringRedisTemplate redisTemplate;
 
     public RedisSecurityStateStore(StringRedisTemplate redisTemplate) {
@@ -83,11 +91,32 @@ public class RedisSecurityStateStore implements SecurityStateStore {
         return Duration.ofMillis(pttl);
     }
 
+    @Override
+    public void putState(String key, String value, Duration ttl) {
+        if (key == null || key.isBlank() || value == null || ttl == null
+                || ttl.isNegative() || ttl.isZero()) {
+            return;
+        }
+        redisTemplate.opsForValue().set(stateKey(key), value, ttl);
+    }
+
+    @Override
+    public String consumeState(String key) {
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        return redisTemplate.execute(CONSUME_STATE_SCRIPT, List.of(stateKey(key)));
+    }
+
     private String blacklistKey(String jti) {
         return "erp:blacklist:" + jti;
     }
 
     private String loginKey(String tenantId, String username) {
         return "erp:login:fail:" + tenantId + ":" + username;
+    }
+
+    private String stateKey(String key) {
+        return "erp:state:" + key;
     }
 }
