@@ -1,8 +1,10 @@
 # New User Onboarding
 
-- 状态：Draft（占位模板，需求未确认）
-- 最近更新：2026-12-17
+- 状态：暂缓/规划中（Draft，未排期；占位模板，需求未确认）
+- 最近更新：2026-12-26
 - 关联：[产品规格索引](index.md)、[Design](../DESIGN.md)、[Frontend](../FRONTEND.md)、[Quality](../QUALITY_SCORE.md)
+
+> 当前状态：暂缓/规划中（Draft，未排期）。本文件仅保留候选规划框架，需求未确认，不构成开发承诺。
 
 ## 背景与问题
 

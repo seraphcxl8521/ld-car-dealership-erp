@@ -1,6 +1,7 @@
 # Tech Debt Tracker
 
 > 职责：记录已知但暂缓处理的技术债，避免它们只存在于口头约定中。
+> 最近更新：2026-12-26
 
 ## 当前记录
 
@@ -15,14 +16,14 @@
 | TD-007 | 售后 | 跨店调拨 AC-4、配件盘点、反结算二级审批、质量返修关联、配件采购下单/收货/退货、应付付款登记、销项发票红冲/作废/重开已实现（税控为 Demo provider）；真实厂商税控、完整退款流程与质量考核报表未实现 | 售后规格部分异常链路与真实外部集成未覆盖 | Open | 下一期接真实税控/退款流程与质量考核报表 |
 | TD-008 | 售后 | 售后外部能力为 demo 桩；Phase 1B 已为配件 FIFO 发料/退料、盘点创建与审批调整接入 `DistributedLock`（Redis 模式 Lua `SET NX PX`，Demo 内存实现），与数据库 `FOR UPDATE` 形成双重防护；但尚未压测，Redis 真实实例路径仅有单元/契约级验证 | 生产 Redis 并发行为与热点配件性能未压测 | Open | 在测试环境接入真实 Redis 7.x 压测锁争用，并接真实签章/支付/OCR/OSS 与回调验签 |
 | TD-009 | 前端设计 | 全部业务页已改用 token；已实现明暗主题与 1024/720px 响应式断点（2026-12-19 验证通过） | 无 | Resolved | 保持新增页面复用 token，不再引入页面级硬编码色值 |
-| TD-010 | 无障碍 | 已做对比度保护、focus-visible、reduced-motion，并通过自动化文本对比度检查与键盘焦点走查；未做完整 axe/WCAG AA 审计与屏幕阅读器走查 | 无障碍等级未确认 | Open | 用 axe/Playwright 做全量审计与屏幕阅读器走查并记录到 `docs/QUALITY_SCORE.md` |
+| TD-010 | 无障碍 | 2026-12-19 已完成对比度保护、focus-visible、reduced-motion、39 组页面/主题自动化文本对比度检查（0 失败）、键盘焦点走查与 axe-core WCAG 2.2 AA 自动化审计（wcag2a / wcag2aa / wcag21a / wcag21aa / wcag22aa，过渡结束后 0 violations）；尚缺屏幕阅读器人工走查，以及 axe incomplete 项（复杂背景/渐变对比度、`th-has-data-cells`）的人工复核 | 自动化审计已通过，但人工无障碍确认未完成 | Open | 补屏幕阅读器人工走查与 axe incomplete 项人工复核，并记录到 `docs/QUALITY_SCORE.md` |
 | TD-011 | 平台运营 | `LIMITED_WRITE` 支持写入未实现（仅存字段，代理会话一律只读）；租户内门店/用户管理接口与配额超限拦截未实现（仅在开通/修改配额时校验） | 平台支持无法进行受限修复；配额不是全链路强制 | Open | 下一期补 `LIMITED_WRITE` 白名单写与租户内门店/用户管理及配额拦截 |
 | TD-012 | 平台运营 | 平台账号未分角色、无平台账号管理页面、无审计查询大屏；平台初始密码需人工填写且未强制首次改密 | 平台运营权限与审计可追溯性有限 | Open | 增加平台角色/账号管理与强制改密、审计查询页面 |
 | TD-013 | 安全 | Phase 1B 已实现登录失败锁定与滑动窗口限流，但尚未落地 AJ-Captcha 人机挑战、高敏接口小时/日累计配额和 `RISK_BLOCK` 自动冻结告警链路；限流阈值与 Redis 实现需结合真实流量压测调优 | 高敏防拖库与机器人对抗能力不完整 | Open | 接 AJ-Captcha、高敏配额与 Outbox 告警，并在测试环境压测调优 `erp.security.*` 阈值 |
 | TD-014 | 安全 | 历史 `mst_customer` 未加密 seed 行仅在读取时兼容解密，尚未批量回填为 `enc:v1:` 密文与盲索引；`crm_lead.mobile` 仍保持明文 | 历史库存在未加密 PII 残留 | Open | 上线前编写一次性回填脚本（含校验与回滚）并在非生产库演练 |
 | TD-015 | 财务对账 | 日终对账支持手动传入通道账单生成批次、差异核销/关闭与按 `bill_date` 的 OPEN 差异关账卡控；长款 `CHANNEL_ONLY` 的 `SUPPLEMENT` 已改为事务内幂等补建 `fin_payment_order`/`fin_payment_txn(IN)` 并标记 `RESOLVED`（2026-12-21 验证通过）；通道拉单仍为演示模式，真实支付通道账单拉取未接入 | 真实通道自动拉单与对账仍需人工导入账单 | Open | 接入真实聚合支付/POS 通道账单拉取与回调验签，并在测试环境验证 |
 | TD-016 | 测试环境 | `make verify-e2e` 使用文件型 H2（`backend/data/demo.mv.db`），多次运行会消耗演示库存；Phase 2 已在 Makefile 中于 E2E 前清理本地 demo 库文件 | 并行或重复执行需依赖清库步骤 | Open | 后续将 E2E 切到独立内存库或每轮独立数据目录 |
-| TD-017 | 运维 | CORS 允许来源仍硬编码为 `http://localhost:5173` / `http://127.0.0.1:5173`（`WebConfig`），未按环境配置化；日志为带 MDC 的文本格式，尚未切换为 JSON 结构化输出 | 生产域名接入需改代码；日志采集与检索能力弱 | Open | 将 CORS 来源与日志格式配置化（`erp.cors.allowed-origins` / `logging.structured.format.console`），并在 `ProductionConfigTest` 补断言 |
+| TD-017 | 运维 | 2026-12-22 已通过 `erp.cors.allowed-origins` 将 CORS 允许来源配置化，生产环境由 `CORS_ALLOWED_ORIGINS` 注入并在 `application-prod.yml` 启用代理头识别；尚余日志仍为带 MDC 的文本格式，未切换为 JSON 结构化输出 | 仅日志采集与检索能力待增强 | Open | 将日志格式切换为 JSON 结构化输出（`logging.structured.format.console`），并在 `ProductionConfigTest` 补断言 |
 | TD-018 | 前端 | 二期前端入口尚未建设：移动端 H5/小程序（`frontend-mobile` 仅边界说明）、SKU 上下架审批/套餐 BOM/整车在途验车/PDI 自动派单/意向金与附加项等二期业务页面 | 一期仅覆盖 PC 后台，二期业务无前端入口 | Open | 二期立项时按产品规格补齐移动端与二期页面，并复用现有 token 与路由懒加载 |
 | TD-019 | 测试环境 | MySQL 8 与 Redis 7 真实环境尚未运行本轮全量测试（H2 内存库 + 内存锁/限流仅覆盖 Demo 路径）；`erp-integration` 与 `frontend-mobile` 仍在路线图中 | 生产级数据库/缓存行为与外部集成未实测 | Open | 在测试环境启动 MySQL 8 + Redis 7 运行后端全量测试、空库 `V1` 迁移与健康检查；按 ADR-002/ADR-006 推进 `erp-integration` 与 `frontend-mobile` |
 

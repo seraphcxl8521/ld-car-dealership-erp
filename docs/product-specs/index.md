@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-产品基线与系统架构已定稿（见 [PRODUCT_SENSE.md](../PRODUCT_SENSE.md) 与 [ARCHITECTURE.md](../../ARCHITECTURE.md)）；10 份产品规格已为 `Approved`，Demo 垂直切片已落地并验证其中新车销售主流程及部分采购、财务、权限与库存能力，完整模块实现与页面仍在后续阶段。
+产品基线与系统架构已定稿（见 [PRODUCT_SENSE.md](../PRODUCT_SENSE.md) 与 [ARCHITECTURE.md](../../ARCHITECTURE.md)）；当前 11 份产品规格为 `Approved`，另有 1 份 `new-user-onboarding.md` 处于「暂缓/规划中（Draft）」状态；CRM 规格已按已落地代码反向补齐，销售、采购与整车、售后与配件、财务、权限、主数据、CRM、分析、HR、审计、帮助助手各业务域均已落地并经 Demo 与自动化测试验证。
 
 ## 文档列表
 
@@ -20,7 +20,8 @@
 | [hr-attendance-and-performance.md](hr-attendance-and-performance.md) | Approved | 员工部门、考勤同步与绩效考核（门店/集团部门树、员工与系统账号解耦、钉钉/企微考勤日结同步与人工修正防覆盖、考勤月度锁定、混合绩效考核与审批定档） | 2026-12-21 |
 | [audit-and-traceability.md](audit-and-traceability.md) | Approved | 全链路操作审计与追溯（16 处写接口与认证链路补齐、`REQUIRES_NEW` 失败审计、`risk_level` 修复、`client_ip`/`trace_id`/`changed_fields_json`、全局审计中心、VIN 追溯与单据内嵌时间轴） | 2026-12-21 |
 | [ai-help-assistant.md](ai-help-assistant.md) | Approved | ERP 帮助助手（L0 使用引导与业务规则问答、构建期帮助知识包、权限感知站内跳转、会话本人隔离、离线检索降级与限流护栏） | 2026-12-24 |
-| [new-user-onboarding.md](new-user-onboarding.md) | Draft（占位，未批准） | 新用户首次进入与引导流程 | 2026-12-17 |
+| [crm.md](crm.md) | Approved | 用户运营（二级渠道与活动预算、线索全生命周期与撞单提示、PII 明文审计与脱敏导出、渠道活动 ROI、关怀规则与任务、DND 与 7 天频控、触达记录、维保预约） | 2026-12-26 |
+| [new-user-onboarding.md](new-user-onboarding.md) | 暂缓/规划中（Draft，未排期） | 新用户首次进入与引导流程（当前仅保留规划框架） | 2026-12-17 |
 
 ## 状态约定
 

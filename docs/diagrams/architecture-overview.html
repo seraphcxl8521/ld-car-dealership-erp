@@ -222,7 +222,7 @@
       <h1>ld-car-dealership-erp 整体架构与核心业务流程全景图（v1）</h1>
       <p class="subtitle">4S 店车行集团多租户 SaaS ERP · Java 21 + Spring Boot 3.x 模块化单体 · MySQL 8.0 + Redis · Vue 3 双端 · 阿里云生产拓扑</p>
     </div>
-    <span class="tag">Offline Interactive Overview · 2026-12-18</span>
+    <span class="tag">Offline Interactive Overview · 2026-12-26</span>
   </div>
 
   <div class="nav-tabs">
@@ -247,8 +247,8 @@
           <div class="box-p">Vue 3 + Element Plus · 租户 ERP 后台 + SaaS 平台运营端，支持多门店视角切换</div>
         </div>
         <div class="box clickable" onclick="showDetail('mobile', this)">
-          <div class="box-h">移动端 H5 / 小程序 <span class="code">frontend-mobile</span></div>
-          <div class="box-p">Vue 3 + Vant/uni-app · 扫码验车/盘点、OCR 环检拍照、移动审批与线索跟进</div>
+          <div class="box-h">移动端 H5 / 小程序 <span class="code">frontend-mobile · 暂缓/规划中</span></div>
+          <div class="box-p">Vue 3 + Vant/uni-app · 暂缓/规划中（仅保留边界说明）；目标覆盖扫码验车/盘点、OCR 环检拍照、移动审批与线索跟进</div>
         </div>
         <div class="box clickable" onclick="showDetail('edge', this)">
           <div class="box-h">阿里云 ALB + OSS 直传 <span class="code">HTTPS / STS</span></div>
@@ -285,14 +285,14 @@
         <div class="box clickable" onclick="showDetail('iam', this)"><div class="box-h">组织与权限 <span class="code">erp-iam</span></div><div class="box-p">组织树+门店表、跨店兼岗动态合并、企微同步与秒级踢下线</div></div>
         <div class="box clickable" onclick="showDetail('plt', this)"><div class="box-h">SaaS 平台运营 <span class="code">erp-platform</span></div><div class="box-p">租户开通配额；默认零可见 + 租户主动限时支持代登授权</div></div>
       </div>
-      <div class="sec-label">基础设施与外部集成层</div>
+      <div class="sec-label">基础设施与外部集成层（15 个已落地 Maven 模块 + 1 个规划模块）</div>
       <div class="grid-4">
-        <div class="box clickable" onclick="showDetail('ext', this)"><div class="box-h">外部集成适配 <span class="code">erp-integration</span></div><div class="box-p">企微/钉钉、ext_esign_contract 电子签章合同、聚合支付、OCR、验签幂等</div></div>
+        <div class="box clickable" onclick="showDetail('ext', this)"><div class="box-h">外部集成适配 <span class="code">erp-integration · 规划中</span></div><div class="box-p">规划中（尚未建 Maven 模块）；目标统一收口企微/钉钉、ext_esign_contract 电子签章合同、聚合支付、OCR、验签幂等，当前由 erp-infra 提供模拟签章与支付</div></div>
         <div class="box clickable" onclick="showDetail('inf', this)"><div class="box-h">技术底座 <span class="code">erp-infra</span></div><div class="box-p">MP拦截器、Redis锁与防刷限流、Outbox调度、@AuditLog、@PeriodGuard</div></div>
-        <div class="box clickable" onclick="showDetail('com', this)"><div class="box-h">共享内核 <span class="code">erp-common</span></div><div class="box-p">TenantContext、Snowflake ID、金额分工具、异常码</div></div>
+        <div class="box clickable" onclick="showDetail('com', this)"><div class="box-h">共享内核 <span class="code">erp-common</span></div><div class="box-p">TenantContext、Snowflake ID、金额分工具、异常码、PageResult 统一分页、CsvExportWriter、DATETIME(3) 时间约定</div></div>
         <div class="box clickable" onclick="showDetail('boot', this)"><div class="box-h">启动装配层 <span class="code">erp-bootstrap</span></div><div class="box-p">Spring Boot 入口、Flyway 迁移、OpenAPI 与探针</div></div>
       </div>
-      <div class="sec-label">数据分析、人力与智能帮助</div>
+      <div class="sec-label">数据分析、人力与智能帮助（已落地）</div>
       <div class="grid-3">
         <div class="box clickable" onclick="showDetail('ana', this)"><div class="box-h">只读数据分析 <span class="code">erp-analytics</span></div><div class="box-p">经营/财务分析 5+4 Tab、ana_* 轻汇总、CSV 审计导出、白名单只读查询</div></div>
         <div class="box clickable" onclick="showDetail('hr', this)"><div class="box-h">人力组织与绩效 <span class="code">erp-hr</span></div><div class="box-p">部门树、员工档案、考勤同步与月度锁定、混合绩效考核</div></div>
@@ -472,9 +472,9 @@
 <script>
 const DETAILS = {
   admin: { title: 'PC 管理后台（frontend-admin）', code: 'Vue 3 + Element Plus', items: ['承载租户 ERP 业务后台与轻量 SaaS 平台运营端，支持顶部多门店视角切换（X-Store-Id）。', '前端权限码仅作视图显隐，所有接口鉴权、数据范围与底价裁剪一律在服务端执行。', '封装统一 OSS 直传组件与单据操作时间轴组件。'] },
-  mobile: { title: '移动端 H5 / 小程序（frontend-mobile）', code: 'Vue 3 + Vant / uni-app', items: ['覆盖整车扫码验车/盲盘、配件扫码领退料/盲盘、售后 OCR 环检拍照与移动审批。', '环检大图经预签名 URL / STS 直传私有 OSS，不占 ECS 带宽；OCR 超时支持人工手录降级。'] },
+  mobile: { title: '移动端 H5 / 小程序（frontend-mobile · 暂缓/规划中）', code: 'Vue 3 + Vant / uni-app', items: ['暂缓/规划中：当前仅保留 frontend-mobile/ 目录边界说明，未启动移动端页面开发；demo 中的扫码/拍照动作由 PC 页面模拟。', '规划目标：整车扫码验车/盲盘、配件扫码领退料/盲盘、售后 OCR 环检拍照与移动审批；环检大图经预签名 URL / STS 直传私有 OSS，不占 ECS 带宽；OCR 超时支持人工手录降级。'] },
   edge: { title: '阿里云接入层（ALB + OSS 私有桶）', code: 'HTTPS + ICP 备案 + EIP', items: ['ALB 终止 HTTPS 并按 /actuator/health/readiness 做双机滚动发布健康检查。', 'OSS 强制私有读写，展示证件/合同/环检照前后端鉴权签发 5–15 分钟短时 URL。'] },
-  crm: { title: '用户运营域（erp-crm）', code: 'crm_ · 8张核心表', items: ['管理二级获客渠道/活动、线索池与集团撞单提示，贯通成交 ROI。', '订阅交车与工单离厂事件，驱动全周期维保/续保/年检/关怀规则与双轨触达（防骚扰频控+退订）。'] },
+  crm: { title: '用户运营域（erp-crm）', code: 'crm_ · 9张核心表', items: ['管理二级获客渠道/活动、线索池与集团撞单提示，贯通成交 ROI。', '订阅交车与工单离厂事件，驱动全周期维保/关怀规则（5 类自动生成）与双轨触达（防骚扰频控+退订），并支撑维保预约闭环。'] },
   veh: { title: '整车进销存域（erp-vehicle）', code: 'veh_ · 8张核心表', items: ['一车一档 VIN 序列化台账：覆盖自采/集采、在途 VIN、质损强制隔离、合格证银行质押追踪、24h 暂锁超时释放、跨店调拨与扫码盲盘。'] },
   sal: { title: '新车销售域（erp-sales）', code: 'sal_ · 3张核心表', items: ['现车/期货双模式、可退意向金转抵定金、销售合同业务状态与签章业务关联、DeliverVehicle 四重放车守卫与 SPECIAL_DELIVERY 特批（FINANCE_BALANCE / CERT_DEFERRED）、一键派发售后 PDI+精品内部工单。'] },
   aft: { title: '售后与配件 FIFO 域（erp-aftersales）', code: 'aft_ · 12张核心表', items: ['移动端 OCR 环检、全量强制电子签章《维保委托书》、施工增项线上确认、严格零负库存 FIFO 批次领退料、缺件跨店调拨、多付费方拆单结算与二级审批反结算。'] },
@@ -483,14 +483,14 @@ const DETAILS = {
   apr: { title: '轻量审批引擎域（erp-approval）', code: 'apr_ · 3张核心表', items: ['按业务类型、门店与金额/让利阈值配置多级角色审批，零重型 BPMN 依赖，结果通过领域事件解耦回传；SPECIAL_DELIVERY 统一承载 FINANCE_BALANCE / CERT_DEFERRED 交车例外，店长 + 财务双审批，一个实例可覆盖两类例外。'] },
   iam: { title: '组织与权限域（erp-iam）', code: 'sys_ · 11张核心表', items: ['通用组织树（tree_path）+ 门店商业表 + 门店授权品牌（sys_store_brand）；DataPermissionInterceptor 按声明式元数据放行协作单据（调拨单双门店、采购单发起/目标门店），明细通过父单据 EXISTS 继承，未分类表 fail-closed；数据权限只控制可见，写动作由状态机 + 角色限定到具体一侧；支持全集团角色与门店专属角色动态合并；企微/钉钉同步不覆盖本地角色，离职递增 token_version 秒级踢下线。'] },
   plt: { title: 'SaaS 平台运营域（erp-platform）', code: 'plt_ · 3张核心表', items: ['租户开通、套餐配额管理；默认对租户业务零可见，排查须凭租户主动开启的限时技术支持授权（plt_support_grant）并记 IMPERSONATED 审计。'] },
-  ext: { title: '外部集成适配域（erp-integration）', code: 'ext_ · 3张核心表', items: ['统一 SPI 收口企微/钉钉、电子签章、聚合支付/POS、行驶证/VIN OCR；新增 ext_esign_contract 统一承载新车合同/补充协议/维保委托书，负责签章流程、回调与文件归档；单向依赖 erp-master，经 FileObjectFacade 登记签章 PDF 到 mst_file_object；租户密钥 AES-GCM 加密入库，回调强制验签 + 全局幂等防重。'] },
-  inf: { title: '技术底座（erp-infra）', code: '限流防刷 + Outbox + Audit + PeriodGuard', items: ['MyBatis-Plus 租户/数据权限拦截器、Redis 分布式锁、Transactional Outbox 调度器、@AuditLog 字段级 Diff 与脱敏序列化器。', '提供 @PeriodGuard 注解、AOP 拦截器与 PeriodPolicy SPI，由 erp-finance 实现账期策略；受保护写 Action 按 (storeId, accountingPeriod) 校验，跨店逐店检查且 fail-closed。', '内置基于 Redis+Lua 的三级限流与防机器人护栏（按 user_id 防误杀门店共享 IP、高敏接口小时/日配额、429→滑块验证→冻结踢下线告警）。'] },
-  com: { title: '共享内核（erp-common）', code: '零业务依赖', items: ['TenantContext、Snowflake/TSID 有序 ID、金额分工具类、统一异常与响应契约。'] },
+  ext: { title: '外部集成适配域（erp-integration · 规划中）', code: 'ext_ · 尚未建 Maven 模块', items: ['规划中：尚未建立 Maven 模块；当前 Demo 的模拟电子签章与支付单能力由 erp-infra 提供。', '目标职责：统一 SPI 收口企微/钉钉、电子签章、聚合支付/POS、行驶证/VIN OCR；ext_esign_contract 统一承载新车合同/补充协议/维保委托书，负责签章流程、回调与文件归档；单向依赖 erp-master，经 FileObjectFacade 登记签章 PDF 到 mst_file_object；租户密钥 AES-GCM 加密入库，回调强制验签 + 全局幂等防重。'] },
+  inf: { title: '技术底座（erp-infra）', code: '限流防刷 + Outbox + Audit + PeriodGuard', items: ['MyBatis-Plus 租户/数据权限拦截器、Redis 分布式锁、Transactional Outbox 调度器、@AuditLog 字段级 Diff 与脱敏序列化器。', '提供 @PeriodGuard 注解、AOP 拦截器与 PeriodPolicy SPI，由 erp-finance 实现账期策略；受保护写 Action 按 (storeId, accountingPeriod) 校验，跨店逐店检查且 fail-closed。', '内置基于 Redis+Lua 的三级限流与防机器人护栏（按 user_id 防误杀门店共享 IP、高敏接口小时/日配额、429→滑块验证→冻结踢下线告警）。', 'ADR-012：全局时区锁定 Asia/Shanghai（application.yml 与启动入口），配合全库 DATETIME(3) 保证单据时间查询与排序稳定。', 'ADR-013：DocumentExportService 提供受控流式 CSV 导出——单次上限 erp.export.max-rows 默认 10,000 条（超限硬拦截不截断）、PII 脱敏与底价/成本裁剪、写入 sys_audit_log 留痕，并按小时/日频次限流。'] },
+  com: { title: '共享内核（erp-common）', code: '零业务依赖', items: ['TenantContext、Snowflake/TSID 有序 ID、金额分工具类、统一异常与响应契约。', 'ADR-012：全库业务时间统一 DATETIME(3) 毫秒精度存储，应用与 Jackson 时区锁定 Asia/Shanghai，消除 TIMESTAMP 2038 风险与跨时区偏移。', 'ADR-013：统一分页响应 PageResult（items/total/page/size/summary）与流式 CSV 写出基础件 CsvExportWriter。'] },
   boot: { title: '启动装配层（erp-bootstrap）', code: 'Flyway + OpenAPI', items: ['单进程打包 Spring Boot 3.x 应用、版本化 Flyway SQL 迁移脚本与 Actuator 健康检查。'] },
   ana: { title: '只读数据分析域（erp-analytics）', code: 'ana_ · 5张核心表', items: ['CQRS 只读分析模块：经营分析 5 个 Tab、财务分析 4 个 Tab、8 类下钻与 UTF-8 BOM CSV 审计导出；只允许对 ana_* 轻汇总表做幂等 UPSERT。', '仅依赖 erp-common 与 erp-infra；生产环境按角色、数据范围与字段裁剪控制可见性。'] },
   hr: { title: '人力组织与绩效域（erp-hr）', code: 'hr_ · 10张核心表', items: ['部门树、员工档案、钉钉/企微考勤日结同步与人工修正防覆盖、月度锁定、混合绩效考核。', '定档复用 erp-approval（HR_PERFORMANCE）；离职通过事件通知 erp-iam 秒级踢下线。'] },
   asst: { title: 'ERP 帮助助手域（erp-assistant）', code: 'ai_ · 2张核心表', items: ['L0 只读使用问答：操作指引、规则口径与拦截排查；构建期由 docs/help、产品规格、术语表、路由与守卫生成确定性 KnowledgeBundle。', 'OpenAI 兼容 SSE + Tools 流式回答；未配置 ERP_AI_API_KEY 或外部模型异常时自动降级为离线检索；会话按 (tenant_id, user_id) 本人隔离。'] },
-  mysql: { title: '阿里云 RDS MySQL 8.0（本地 Docker）', code: '共享库共享表 + 演进预留', items: ['Snowflake BIGINT 主键、tenant_id 最左前缀索引、禁用外键、delete_token 防唯一键冲突。', '四阶段演进：读写分离归档 → 大租户独立库 → 按域垂直分库 → PolarDB-X 按 tenant_id 水平分片。'] },
+  mysql: { title: '阿里云 RDS MySQL 8.0（本地 Docker）', code: '共享库共享表 + 演进预留', items: ['Snowflake BIGINT 主键、tenant_id 最左前缀索引、禁用外键、delete_token 防唯一键冲突。', 'ADR-012：全库 96 张表时间列统一 DATETIME(3)（应用时区 Asia/Shanghai），每表保留非空 created_at/updated_at 与可空 extra_json。', '四阶段演进：读写分离归档 → 大租户独立库 → 按域垂直分库 → PolarDB-X 按 tenant_id 水平分片。'] },
   redis: { title: '阿里云 Tair Redis（本地 Docker）', code: 'VPC 内网主从', items: ['双端 Token 会话/黑名单、权限缓存、VIN 锁车与配件 FIFO 领料分布式互斥锁。'] },
   oss: { title: '阿里云 OSS 私有桶（本地 MinIO）', code: 'S3 兼容 + WORM', items: ['环检照/证件/合同私有桶 STS 直传；超 12 个月审计分区压缩归档并开启 WORM 5 年不可删改保护。'] }
 };

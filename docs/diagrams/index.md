@@ -1,7 +1,7 @@
 # Architecture & Flow Diagrams
 
 > 职责：集中维护系统整体架构图与 6 大核心业务/治理流程图，提供离线交互式 HTML 汇报演示页与 GitHub/IDE 原生渲染的 Mermaid 源码。
-> 最近更新：2026-12-24
+> 最近更新：2026-12-26（系统架构图与离线 HTML 同步至 15 个已落地后端 Maven 模块 + 1 个规划中 `erp-integration`、`frontend-mobile` 暂缓/规划中状态，以及 ADR-012 `DATETIME(3)` 与 ADR-013 统一分页/受控 CSV 导出底座能力）
 
 ## 目录结构
 
@@ -29,7 +29,7 @@ docs/diagrams/
 ## 1. 离线总览门户与单域交互式泳道图
 
 - **[flows-portal.html](flows-portal.html)**（业务总入口）：6 大核心业务域 7 泳道交互式流程图统一离线门户导航页，支持顶部标签与快捷键 `1`–`6` 秒切全部 6 张业务泳道图（保留每张图缩放与高亮状态），并可一键跳转系统架构总览或新窗口独立演示。
-- **[architecture-overview.html](architecture-overview.html)**（架构总入口）：系统分层架构、15 个 Maven 模块与数据表归属离线交互总览页。
+- **[architecture-overview.html](architecture-overview.html)**（架构总入口）：系统分层架构、15 个已落地后端 Maven 模块与 1 个规划中 `erp-integration`（及暂缓/规划中的 `frontend-mobile`）、数据表归属与 ADR-012/ADR-013 底座能力离线交互总览页。
 
 | 编号 | 单域交互页（`interactive/`） | 内容与汇报亮点 | 对应权威文档 |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ docs/diagrams/
 
 | 编号 | 文档 | 内容范围 | 对应权威文档 |
 | --- | --- | --- | --- |
-| 01 | [mermaid/01-system-architecture.md](mermaid/01-system-architecture.md) | 整体系统分层架构、15 个 Maven 模块依赖与阿里云生产部署拓扑 | [ARCHITECTURE.md](../../ARCHITECTURE.md)、[RELIABILITY.md](../RELIABILITY.md) |
+| 01 | [mermaid/01-system-architecture.md](mermaid/01-system-architecture.md) | 整体系统分层架构、15 个已落地 Maven 模块 + 规划模块依赖与阿里云生产部署拓扑；含 ADR-012/ADR-013 底座能力 | [ARCHITECTURE.md](../../ARCHITECTURE.md)、[RELIABILITY.md](../RELIABILITY.md)、[ADR-012](../design-docs/012-document-time-model-and-query-standards.md)、[ADR-013](../design-docs/013-document-query-pagination-and-csv-export.md) |
 | 02 | [mermaid/02-procurement-and-inbound.md](mermaid/02-procurement-and-inbound.md) | 整车自采/集采、在途验车、质损隔离、合格证质押与配件不含税 FIFO 分批入库/退货 | [procurement-and-inbound.md](../product-specs/procurement-and-inbound.md) |
 | 03 | [mermaid/03-vehicle-sales-flow.md](mermaid/03-vehicle-sales-flow.md) | 新车销售全流程时序与异常分支图 | [vehicle-sales-flow.md](../product-specs/vehicle-sales-flow.md) |
 | 04 | [mermaid/04-aftersales-and-parts-fifo.md](mermaid/04-aftersales-and-parts-fifo.md) | 售后维保工单与配件 FIFO 流程图 | [aftersales-workorder-and-parts-fifo.md](../product-specs/aftersales-workorder-and-parts-fifo.md) |

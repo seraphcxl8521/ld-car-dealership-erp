@@ -1,22 +1,67 @@
 # Quality Score
 
 > 职责：给出可核查的质量基线、验证证据和已知缺口，不用主观打分掩盖未验证状态。
-> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；首次发布前已将全部历史增量压平为单一 `V1` 基线，共 96 张业务表按业务域分节（含 5 张 `ana_*`、10 张 `hr_*` 与 2 张 `ai_*`）、0 物理外键、0 `AUTO_INCREMENT`、中文表/列注释完整，全库 96 张业务表均统一具备非空 `created_at` 与 `updated_at`（DB 默认值 + `ON UPDATE CURRENT_TIMESTAMP` + ErpMetaObjectHandler 双兜底）及可空预留扩展列 `extra_json`；Phase 3B-1 已新增第 13 个后端模块 `erp-analytics`（3 张 `ana_*` 表、经营/财务分析、事件与定时重算、缓存防串权、CSV 审计导出、白名单查询契约）与 PC 看板；Phase 3B-2 已扩展至 5 张 `ana_*` 表并补齐售后维保/配件 FIFO 分析、CRM 获客/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析及 5 Tab PC 看板；`erp-hr` 人力组织、钉钉/企微考勤同步、考勤人工修正防覆盖与月度锁定、混合绩效考核与 `HR_PERFORMANCE` 定档审批已落地（10 张 `hr_*` 表、14 个后端模块）；2026-12-24 新增第 15 个后端模块 `erp-assistant`（L0 帮助助手、构建期 `KnowledgeBundle`、OpenAI 兼容 SSE 与离线降级）及 2 张 `ai_assistant_*` 表；2026-12-21 第一波巡检收敛已修复售后/库管经营分析 403、审计 `SELF` 越权与未知枚举、锁车超时清 VIN、改价同步应收、对账 `SUPPLEMENT` 真补单、配件领退料/盘点账期守卫、凭证按 `accounting_period` 与 BOM、CSV 表头匹配、跨期返利动态毛利、HR 单店锁跳过、`REGION` 全店聚合与多店兼岗，并新增架构守卫静态测试；完整 MySQL 8 / Redis 7 真实环境 E2E 和部分异常场景仍待补（更新日期：2026-12-24）。
+> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；首次发布前已将全部历史增量压平为单一 `V1` 基线，共 96 张业务表按业务域分节（含 5 张 `ana_*`、10 张 `hr_*` 与 2 张 `ai_*`）、0 物理外键、0 `AUTO_INCREMENT`、中文表/列注释完整，全库 96 张业务表均统一具备非空 `created_at` 与 `updated_at`（DB 默认值 + `ON UPDATE CURRENT_TIMESTAMP(3)` + ErpMetaObjectHandler 双兜底）及可空预留扩展列 `extra_json`；2026-12-25 ADR-012 已将全库 96 表 245 个 `TIMESTAMP` 列统一迁移为 `DATETIME(3)`（当前基线实测 296 个 `DATETIME(3)` 列、0 个 `TIMESTAMP` 类型列）并锁定 `Asia/Shanghai`、补齐五大业务域单据里程碑字段与统一列表时间查询；ADR-013 已落地统一 `PageResult<T>` 分页查询、`DocumentFilterBar` / `DocumentSummaryBar` / `DocumentPagination` 通用前端底座与受控流式 CSV 导出（默认上限 10,000 条、PII 脱敏、成本裁剪、公式注入转义、`sys_audit_log` 与运行日志双留痕、30 次/小时与 100 次/天限流）；Phase 3B-1 已新增第 13 个后端模块 `erp-analytics` 与 PC 看板；Phase 3B-2 已扩展至 5 张 `ana_*` 表并补齐售后维保/配件 FIFO 分析、CRM 获客/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析及 5 Tab PC 看板；`erp-hr` 人力组织、钉钉/企微考勤同步、考勤人工修正防覆盖与月度锁定、混合绩效考核与 `HR_PERFORMANCE` 定档审批已落地（10 张 `hr_*` 表、14 个后端模块）；2026-12-24 新增第 15 个后端模块 `erp-assistant`（L0 帮助助手、构建期 `KnowledgeBundle`、OpenAI 兼容 SSE 与离线降级）及 2 张 `ai_assistant_*` 表，2026-12-25 升级为单文件 gzip 知识包与按权限裁剪的可点击页面链接，并将侧栏重构为 2 个顶层入口 + 7 个业务域分组；2026-12-22 已通过 `erp.cors.allowed-origins` 将 CORS 配置化并锁定生产时区；2026-12-26 ADR-014 单槽发布在 192.168.0.200 实测切换窗口 9.20–9.24 秒（目标 30 秒内）；完整 MySQL 8 / Redis 7 真实环境 E2E、外部 LLM 在线链路和部分异常场景仍待补（更新日期：2026-12-26）。
 
 ## 当前基线
 
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing | 后端 138 个测试通过（29 个测试类，含 `SchemaInitIntegrationTest` 6 项覆盖单一 `V1` 基线静态门禁（0 `ALTER TABLE` / 0 物理外键 / 0 `AUTO_INCREMENT` / 96 表精确审计列定义与 `extra_json` 定义）、全库 96 表审计列与 `extra_json` 门禁、common/demo 表结构 0 差异、demo 仅 1 条 `V1__demo_init.sql` 与 prod 仅 1 条 `V1__init_schema.sql` 及 `ErpMetaObjectHandler` 行为；`HrAttendancePerformanceIntegrationTest` 6 项覆盖 AC-1~AC-5、单元测试与模块依赖边界；`Phase3BDataAnalyticsIntegrationTest` 9 项覆盖 AC-1~AC-6；`Phase3B2AftersalesCrmAnalyticsIntegrationTest` 4 项、`AssistantIntegrationTest` 11 项覆盖知识包加载、本人/租户隔离、权限裁剪、离线降级、换行与站内链接）；前端 8 个测试文件 / 37 个单测；Playwright E2E 23 条通过（含 `e2e/tests/assistant.spec.ts` 离线抽屉与权限过滤跳转） |
+| 自动化测试 | Passing | 2026-12-26 当前工作树全量实测：后端 `mvn -q test` 39 个测试类 / 203 个测试全部通过（0 failures / 0 errors / 0 skipped），前端 `pnpm test` 10 个测试文件 / 44 个单测全部通过（10 passed / 44 passed），`vue-tsc --noEmit` 与 `vite build` 通过；E2E `e2e/tests` 当前为 11 个 spec 文件 / 23 条用例（2026-12-25 记录 23 条通过）。2026-12-25 ADR-012/013 新增 `SchemaInitIntegrationTest` 对全库 96 表 `DATETIME(3)`、0 个 `TIMESTAMP` 列及 `extra_json` 的静态门禁，以及 `DocumentTimeQueryIntegrationTest`、`AftersalesDocumentQueryIntegrationTest`、`VehicleSalesDocumentQueryIntegrationTest`、`FinanceDocumentQueryIntegrationTest`、`DocumentExportServiceIntegrationTest` 等分页与导出测试；`AssistantIntegrationTest` 11 项覆盖知识包加载、本人/租户隔离、权限裁剪、离线降级、换行与站内链接 |
 | 构建与静态检查 | Passing | 后端测试、前端 `typecheck` 与生产构建通过；路由动态 `import()` 与手动 vendor 分包已落地，Vite >500 kB 告警已消除 |
-| 数据与 schema 一致性 | Passing | H2 Flyway 当前在单一 `V1` 基线上通过（96 张业务表，按业务域分节；0 条 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`；全库 96 表 `created_at`/`updated_at` 均 NOT NULL 且默认 `CURRENT_TIMESTAMP`、`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP`，均含可空 `extra_json JSON` 且注释为预留扩展JSON；`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`）；`docs/generated/db-schema.md` 已由 96 表基线重生成；MySQL 8.0.46 的 35 表 V1 验证是早先记录，压平后的 96 表单一 `V1` 尚未重跑 MySQL |
+| 数据与 schema 一致性 | Passing | H2 Flyway 当前在单一 `V1` 基线上通过（96 张业务表，按业务域分节；0 条 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`；全库 96 表 `created_at`/`updated_at` 均为 `DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`、`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP(3)`，均含可空 `extra_json JSON` 且注释为预留扩展JSON；当前基线实测 296 个 `DATETIME(3)` 列（96 个 `created_at` + 96 个 `updated_at` + 104 个业务时间列）、0 个 `TIMESTAMP` 类型列、21 个 `DATE` 列；`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`）；`docs/generated/db-schema.md` 已由 96 表基线重生成；MySQL 8.0.46 的 35 表 V1 验证是早先记录，压平后的 96 表单一 `V1` 尚未重跑 MySQL；2026-12-22 已在真实 MySQL 8.0.46 空库复现并修复 `year_month` 保留字问题 |
 | 安全与隐私 | Baseline | Phase 1B 已落地 JWT/Refresh Token、登出黑名单、`token_version` 秒级踢下线、登录 5 次失败锁定 15 分钟、滑动窗口限流、Redis/内存双模式锁与状态存储、PII AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；已补 8 项安全集成测试。生产 Redis 真实实例压测、AJ-Captcha 与高敏配额未完成 |
-| 可靠性与运维 | Not measured | 本地与生产部署模板已提供；备份恢复与演练未执行 |
+| 可靠性与运维 | Baseline | 本地与生产部署模板已提供；2026-12-22 生产编排补 `TZ=Asia/Shanghai` 且 CORS 来源通过 `erp.cors.allowed-origins` / `CORS_ALLOWED_ORIGINS` 配置化；2026-12-26 ADR-014 单槽发布在 192.168.0.200 实测真实切换窗口 9.20–9.24 秒（后端优雅停机 15s、容器 `stop_grace_period: 25s`，健康检查 3 秒节奏）；备份恢复与演练未执行 |
 | 体验与无障碍 | Passing | 2026-12-19 完成明暗主题、1024/720px 响应式、39 组页面/主题自动化文本对比度检查（0 失败）、键盘焦点走查与 axe-core WCAG 2.2 AA 自动化审计（过渡结束后 0 violations）；屏幕阅读器人工走查未做 |
 | 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次更新 AGENTS.md、README.md、README-DEMO.md、docs/RELIABILITY.md、ADR-003 与 core-beliefs（迁移基线分界原则：首次生产发布前可压平回单一 `V1`，发布后严禁修改既有 `V1` 及任何已发布迁移） |
 
 ## 验证记录
+
+```text
+Date: 2026-12-26
+Commit: e5e6ba4 (PR #40 / ADR-014 single-slot release)
+Checks:
+- git log --merges --date=short --pretty='%h %ad %s' 6eecb0b..e5e6ba4
+- git show --stat cd86857
+- git show 87fb1ee:backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql | rg '^\s+[a-z0-9_]+\s+TIMESTAMP\b' | wc -l
+- rg '^\s+[a-z0-9_]+\s+DATETIME\(3\)' backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql | wc -l
+- find backend -name '*Test.java' | wc -l
+- find frontend-admin -name '*.spec.ts' | wc -l
+Result: passed — ADR-014 单槽发布实测真实切换窗口 9.20–9.24 秒（30 秒目标内），后端优雅停机 15s 与 3 秒健康检查配置生效；schema 基线实测 96 张表、296 个 DATETIME(3) 列、0 个 TIMESTAMP 类型列、21 个 DATE 列、96 个 extra_json；测试基线实测后端 39 个测试类、前端 10 个测试文件 / 44 个单测、E2E 11 个 spec 文件 / 23 条用例
+Scope:
+- deploy: scripts/release-local.sh 拆分镜像构建与容器切换，构建阶段使用不可变 Commit Tag，切换阶段执行 up -d --no-build；失败自动回滚到上一 tag
+- runtime: 后端开启 server.shutdown=graceful（timeout-per-shutdown-phase 15s）与 stop_grace_period 25s，前端 Nginx SIGQUIT 与 stop_grace_period 10s，前后端 healthcheck 调整为 interval 3s / timeout 2s / start_interval 2s
+- docs: 新增 ADR-014 并同步 RELIABILITY.md、deploy/README.md、AGENTS.md 与归档文档
+- tests: 2026-12-26 在 docs-refresh 工作树实测后端 `cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q test` 通过 39 个测试类 / 203 项（0 failures / 0 errors / 0 skipped）；前端 `pnpm run typecheck && pnpm test && pnpm run build` 通过（10 个测试文件 / 44 项、Vite 构建成功）
+Unverified / failing:
+- MySQL 8 全量 96 表基线迁移与 Redis 7 真实实例压测仍未重跑
+- Playwright E2E 未在 2026-12-26 补档中重跑；最近一次记录为 2026-12-25 的 23 条通过
+Follow-up:
+- 在测试环境启动 MySQL 8 + Redis 7 重跑空库 V1 迁移与健康检查
+- 需要时重跑 `make verify-e2e` 验证当前 11 个 spec 文件 / 23 条用例
+```
+
+```text
+Date: 2026-12-25
+Commit: 9e324d1 (PR #36 / ADR-012 document time model), 1facf7c (PR #37 / ADR-013 pagination & CSV export), 47c84e4 (PR #38), 16e80c0 (PR #39)
+Checks:
+- git show --stat 9e324d1
+- git show --stat 1facf7c
+- git show --stat 47c84e4
+- git show --stat 16e80c0
+Result: passed — ADR-012 将 V1 基线 96 张表 245 个 TIMESTAMP 列统一为 DATETIME(3) 并锁定 Asia/Shanghai；ADR-013 落地统一分页、通用查询栏与受控 CSV 导出（默认上限 10,000 条）；PR #38 修复交车记录与绩效考核方案字段映射，PR #39 在单据终态隐藏重复交车与无效关怀任务操作
+Scope:
+- db: V1__init_schema.sql 与 V1__demo_init.sql 全量改为 DATETIME(3)，补齐五大业务域里程碑字段与 appointed_at / completed_at 命名统一，重生成 docs/generated/db-schema.md
+- backend: 新增 DocumentTimeQuery 与统一 PageResult/PageRequest/CsvExportWriter/DocumentExportService，覆盖 CRM/审批/HR/售后/整车销售/财务查询、过滤、summary 与 /export
+- frontend: 新增 useDocumentQuery、DocumentFilterBar、DocumentSummaryBar、DocumentPagination 与受控下载 API；18 个列表视图接入时间筛选与分页，PR #38/#39 修复字段映射和单据状态操作入口
+- tests: 新增 DocumentTimeQueryTest、DocumentTimeQueryIntegrationTest、CsvExportWriterTest、PageRequestTest、PageResultTest、DocumentExportServiceTest、DocumentExportServiceIntegrationTest、AftersalesDocumentQueryIntegrationTest、VehicleSalesDocumentQueryIntegrationTest、FinanceDocumentQueryIntegrationTest；2026-12-25 历史记录 make verify-backend 29 个测试类 / 137 个测试通过、前端 8 个测试文件 / 37 个单测通过、E2E 23 条通过；2026-12-26 当前工作树全量实测后端 39 个测试类 / 203 项、前端 10 个测试文件 / 44 项全部通过
+Unverified / failing:
+- MySQL 8 全量 96 表基线与 Redis 7 真实实例路径未在本轮重跑
+- 真实外部支付/签章/税控/OSS/企微/钉钉未接入
+Follow-up:
+- 在测试环境重跑 MySQL 8 空库迁移与全量集成测试，并记录实际通过项
+```
 
 ```text
 Date: 2026-12-21
