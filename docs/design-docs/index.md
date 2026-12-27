@@ -23,6 +23,7 @@
 | [014-single-slot-release-within-30s.md](014-single-slot-release-within-30s.md) | Accepted | 单槽 Docker 发布：构建与切换分离、优雅停机与 30 秒停机窗口 | 2026-12-26 |
 | [015-agent-mcp-gateway-and-oauth.md](015-agent-mcp-gateway-and-oauth.md) | Accepted | 外部 Agent 调用网关（`erp-agent`）、官方 MCP Java SDK（Streamable HTTP）与 OAuth 2.1 / PKCE 委托授权架构 | 2026-12-26 |
 | [016-cxl-ai-copilot-kit-integration.md](016-cxl-ai-copilot-kit-integration.md) | Accepted | 接入通用 AI 基础库 `cxl-ai-copilot-kit`：四块能力全量接入、薄适配层与 SPI 归属、既有存储兼容与 BuildKit 构建发布 | 2026-12-27 |
+| [017-reusable-ai-platform-extraction-blueprint.md](017-reusable-ai-platform-extraction-blueprint.md) | Draft | 跨项目可复用 AI 助手与外部 Agent 网关抽象蓝图（私有包矩阵、SPI 边界、耦合剥离清单与分阶段落地路线） | 2026-12-27 |
 
 ## 状态约定
 
