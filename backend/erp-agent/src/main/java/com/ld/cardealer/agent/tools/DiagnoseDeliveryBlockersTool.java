@@ -1,11 +1,11 @@
 package com.ld.cardealer.agent.tools;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.api.ReceivableFacade;
@@ -27,7 +27,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Component
-public class DiagnoseDeliveryBlockersTool implements AgentTool {
+public class DiagnoseDeliveryBlockersTool implements AiTool {
 
     private static final Set<String> READY_STATUSES =
             Set.of("SIGNED", "DEPOSIT_PAID", "FULL_PAID", "DELIVERY_APPROVED");
@@ -39,11 +39,11 @@ public class DiagnoseDeliveryBlockersTool implements AgentTool {
     private final ContractFacade contractFacade;
     private final ReceivableFacade receivableFacade;
     private final ApprovalFacade approvalFacade;
-    private final AgentPiiSanitizer piiSanitizer;
+    private final PiiSanitizer piiSanitizer;
 
     public DiagnoseDeliveryBlockersTool(SalesOrderMapper salesOrderMapper, VehicleFacade vehicleFacade,
                                         ContractFacade contractFacade, ReceivableFacade receivableFacade,
-                                        ApprovalFacade approvalFacade, AgentPiiSanitizer piiSanitizer) {
+                                        ApprovalFacade approvalFacade, PiiSanitizer piiSanitizer) {
         this.salesOrderMapper = salesOrderMapper;
         this.vehicleFacade = vehicleFacade;
         this.contractFacade = contractFacade;
@@ -68,8 +68,8 @@ public class DiagnoseDeliveryBlockersTool implements AgentTool {
     }
 
     @Override
-    public AgentRiskLevel riskLevel() {
-        return AgentRiskLevel.L1_READ;
+    public AiToolRiskLevel riskLevel() {
+        return AiToolRiskLevel.L1_READ;
     }
 
     @Override
@@ -83,16 +83,13 @@ public class DiagnoseDeliveryBlockersTool implements AgentTool {
     }
 
     @Override
-    public List<String> requiredPermissions() {
+    public List<String> requiredAuthorities() {
         return List.of();
     }
 
     @Override
-    public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
-        TenantContext.CurrentUser current = context.currentUser();
-        if (current == null) {
-            throw BizException.unauthorized("Agent context is missing current user");
-        }
+    public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
+        TenantContext.CurrentUser current = AgentToolSupport.currentUser(context);
         Long orderId = optionalLong(arguments, "orderId");
         String orderNo = stringArg(arguments, "orderNo");
         if ((orderId == null) == (orderNo == null)) {
@@ -107,12 +104,12 @@ public class DiagnoseDeliveryBlockersTool implements AgentTool {
         if (order.getStoreId() == null) {
             throw BizException.notFound("Sales order has no store");
         }
-        requireStore(context, order.getStoreId());
+        AgentToolSupport.requireStore(context, order.getStoreId());
 
         TenantContext.CurrentUser previous = TenantContext.peek();
         TenantContext.set(withStore(current, order.getStoreId()));
         try {
-            return AgentToolResult.ok(piiSanitizer.sanitizeMap(diagnose(order)));
+            return ToolExecutionResult.ok(piiSanitizer.sanitizeMap(diagnose(order)));
         } finally {
             restore(previous);
         }
@@ -274,12 +271,6 @@ public class DiagnoseDeliveryBlockersTool implements AgentTool {
 
     private String safe(Object value) {
         return value == null ? "UNKNOWN" : String.valueOf(value);
-    }
-
-    private void requireStore(AgentToolContext context, long storeId) {
-        if (context.allowedStoreIds() == null || !context.allowedStoreIds().contains(storeId)) {
-            throw BizException.forbidden("Store is outside the authorized Agent store subset");
-        }
     }
 
     private TenantContext.CurrentUser withStore(TenantContext.CurrentUser user, long storeId) {

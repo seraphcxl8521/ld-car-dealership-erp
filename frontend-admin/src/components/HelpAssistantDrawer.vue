@@ -2,65 +2,54 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { useSessionStore } from '../stores/session'
 import {
-  deleteAssistantSession,
-  fetchAssistantSession,
-  fetchAssistantSessions,
-  fetchAssistantSuggestions,
-  postAssistantSession,
-  streamAssistantChat,
-  submitAssistantFeedback,
+  splitAssistantContent,
+  useAssistant,
   validateQuestion,
-  type AssistantMessage,
-  type AssistantQuestion,
-  type AssistantReference,
+  type AssistantBubble,
   type AssistantRoute,
   type AssistantSessionSummary,
-  type AssistantStreamDone,
-} from '../api/assistant'
-import { ApiError } from '../api/client'
-import { splitAssistantContent } from '../utils/assistantContent'
-
-interface ChatBubble {
-  id: string
-  role: 'USER' | 'ASSISTANT'
-  content: string
-  references: AssistantReference[]
-  routes: AssistantRoute[]
-  fallbackMode?: string
-  model?: string
-  feedback?: 'UP' | 'DOWN' | null
-  streaming?: boolean
-  error?: string
-  retryQuestion?: string
-}
+} from '@cxl-ai/ai-assistant-vue'
+import { createErpAssistantClient } from '../api/assistant'
 
 const route = useRoute()
 const router = useRouter()
-const session = useSessionStore()
 
 const open = ref(false)
-const loading = ref(false)
-const suggestions = ref<AssistantQuestion[]>([])
-const mode = ref<'online' | 'offline'>('offline')
-const sessions = ref<AssistantSessionSummary[]>([])
-const activeSessionId = ref<string>('')
-const bubbles = ref<ChatBubble[]>([])
-const question = ref('')
-const sending = ref(false)
-const streamingMessageId = ref('')
 const historyDialog = ref(false)
 const feedbackDialog = ref(false)
 const feedbackTargetId = ref('')
 const feedbackReason = ref('步骤不准')
 const feedbackSubmitting = ref(false)
 const messageListRef = ref<HTMLElement | null>(null)
-let streamAbort: AbortController | null = null
+
+const {
+  suggestions,
+  mode,
+  modeLabel,
+  sessions,
+  activeSessionId,
+  bubbles,
+  question,
+  sending,
+  error,
+  loadSuggestions,
+  loadSessions,
+  selectSession: selectSessionFromAssistant,
+  startNewSession: startNewSessionFromAssistant,
+  deleteSession: deleteSessionFromAssistant,
+  ask: askAssistant,
+  cancel: cancelAssistant,
+  retry: retryAssistant,
+  submitFeedback,
+} = useAssistant({
+  client: createErpAssistantClient(),
+  getCurrentPath: () => route.fullPath,
+  onNavigate: (path) => navigateToPath(path),
+})
 
 const feedbackOptions = ['步骤不准', '找不到入口', '答非所问', '内容过时', '其他']
 const currentPath = computed(() => route.fullPath)
-const modeLabel = computed(() => (mode.value === 'online' ? 'AI 在线回答' : '离线检索模式'))
 
 watch(
   () => route.fullPath,
@@ -70,66 +59,40 @@ watch(
   },
 )
 
+watch(
+  () => [
+    bubbles.value.length,
+    bubbles.value[bubbles.value.length - 1]?.id,
+    bubbles.value[bubbles.value.length - 1]?.content,
+    bubbles.value[bubbles.value.length - 1]?.streaming,
+  ],
+  () => void scrollToBottom(),
+)
+
 async function toggleOpen() {
   open.value = !open.value
   if (open.value) {
     await Promise.all([loadSuggestions(currentPath.value), loadSessions()])
     await scrollToBottom()
   } else {
-    cancelStreaming()
-  }
-}
-
-async function loadSuggestions(path: string) {
-  try {
-    const response = await fetchAssistantSuggestions(path)
-    suggestions.value = response.questions
-    mode.value = response.mode
-  } catch {
-    suggestions.value = []
-  }
-}
-
-async function loadSessions() {
-  try {
-    sessions.value = await fetchAssistantSessions()
-  } catch {
-    sessions.value = []
+    cancelAssistant()
   }
 }
 
 async function selectSession(sessionId: string) {
   if (sending.value) return
-  activeSessionId.value = sessionId
   historyDialog.value = false
-  loading.value = true
-  try {
-    const detail = await fetchAssistantSession(sessionId)
-    bubbles.value = detail.messages.map((item) => ({
-      id: item.id,
-      role: item.role,
-      content: item.content,
-      references: item.references ?? [],
-      routes: item.routes ?? [],
-      fallbackMode: item.fallbackMode,
-      model: item.model,
-      feedback: item.feedback ?? null,
-      streaming: item.role === 'USER' ? undefined : undefined,
-    }))
-    await scrollToBottom()
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '加载会话失败')
-  } finally {
-    loading.value = false
+  const detail = await selectSessionFromAssistant(sessionId)
+  if (!detail) {
+    ElMessage.error(error.value || '加载会话失败')
+    return
   }
+  await scrollToBottom()
 }
 
-async function startNewSession() {
+function startNewSession() {
   if (sending.value) return
-  cancelStreaming()
-  activeSessionId.value = ''
-  bubbles.value = []
-  question.value = ''
+  startNewSessionFromAssistant()
   historyDialog.value = false
 }
 
@@ -144,16 +107,16 @@ async function deleteSession(item: AssistantSessionSummary) {
   } catch {
     return
   }
-  try {
-    await deleteAssistantSession(item.id)
-    sessions.value = sessions.value.filter((sessionItem) => sessionItem.id !== item.id)
-    if (activeSessionId.value === item.id) {
-      await startNewSession()
-    }
-    ElMessage.success('会话已删除')
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '删除会话失败')
+  const wasActive = activeSessionId.value === item.id
+  const deleted = await deleteSessionFromAssistant(item.id)
+  if (!deleted) {
+    ElMessage.error(error.value || '删除会话失败')
+    return
   }
+  if (wasActive) {
+    historyDialog.value = false
+  }
+  ElMessage.success('会话已删除')
 }
 
 async function ask(text?: string) {
@@ -164,140 +127,23 @@ async function ask(text?: string) {
     ElMessage.warning(validation)
     return
   }
-  if (text) {
-    question.value = text
+  await askAssistant(target)
+  if (error.value) {
+    ElMessage.error(error.value)
   }
-  const userBubble: ChatBubble = {
-    id: `local-user-${Date.now()}`,
-    role: 'USER',
-    content: target,
-    references: [],
-    routes: [],
-  }
-  const assistantBubble: ChatBubble = {
-    id: `local-assistant-${Date.now() + 1}`,
-    role: 'ASSISTANT',
-    content: '',
-    references: [],
-    routes: [],
-    streaming: true,
-    retryQuestion: target,
-  }
-  bubbles.value.push(userBubble, assistantBubble)
-  question.value = ''
-  sending.value = true
-  streamingMessageId.value = assistantBubble.id
   await scrollToBottom()
-
-  if (!activeSessionId.value) {
-    try {
-      const created = await postAssistantSession({
-        title: target.slice(0, 32) || '新会话',
-        lastPagePath: currentPath.value,
-      })
-      activeSessionId.value = created.id
-      sessions.value = [created, ...sessions.value.filter((item) => item.id !== created.id)]
-    } catch {
-      // Session creation is retried implicitly by chat/stream when no sessionId is sent.
-    }
-  }
-
-  streamAbort = new AbortController()
-  let finalMessageId = ''
-  try {
-    await streamAssistantChat(
-      {
-        sessionId: activeSessionId.value || undefined,
-        question: target,
-        currentPath: currentPath.value,
-      },
-      session.token,
-      session.user?.storeId,
-      {
-        onMeta(meta) {
-          if (meta.sessionId) {
-            activeSessionId.value = meta.sessionId
-            if (!sessions.value.some((item) => item.id === meta.sessionId)) {
-              sessions.value = [
-                {
-                  id: meta.sessionId,
-                  title: target.slice(0, 32),
-                  lastPagePath: currentPath.value,
-                  messageCount: 2,
-                  createdAt: new Date().toISOString(),
-                  updatedAt: new Date().toISOString(),
-                },
-                ...sessions.value,
-              ]
-            }
-          }
-          mode.value = meta.mode
-        },
-        onDelta(delta) {
-          assistantBubble.content += delta
-          void scrollToBottom()
-        },
-        onReferences(references) {
-          assistantBubble.references = references
-        },
-        onRoutes(routes) {
-          assistantBubble.routes = routes
-        },
-        onDone(done: AssistantStreamDone) {
-          finalMessageId = done.messageId
-          assistantBubble.id = done.messageId
-          if (typeof done.content === 'string') {
-            assistantBubble.content = done.content
-          }
-          assistantBubble.fallbackMode = done.fallbackMode
-          assistantBubble.model = done.model
-          assistantBubble.streaming = false
-          mode.value = done.mode
-          void loadSessions()
-        },
-        onError(message) {
-          assistantBubble.error = message || '帮助助手暂时无法回答'
-          assistantBubble.streaming = false
-        },
-      },
-      streamAbort.signal,
-    )
-  } catch (error) {
-    assistantBubble.streaming = false
-    if ((error as { name?: string }).name === 'AbortError') {
-      if (!assistantBubble.content) {
-        assistantBubble.content = '已取消本次回答。'
-      }
-    } else if (error instanceof ApiError) {
-      assistantBubble.error = error.message
-      ElMessage.error(error.message)
-    } else {
-      assistantBubble.error = error instanceof Error ? error.message : '请求失败，请稍后重试'
-    }
-  } finally {
-    sending.value = false
-    streamingMessageId.value = ''
-    streamAbort = null
-    const canRetryOffline = assistantBubble.fallbackMode === 'OFFLINE_SEARCH'
-      || assistantBubble.fallbackMode === 'LLM_ERROR'
-    assistantBubble.retryQuestion = (!finalMessageId || canRetryOffline) ? target : undefined
-    await scrollToBottom()
-  }
 }
 
-async function retryBubble(bubble: ChatBubble) {
+async function retryBubble(bubble: AssistantBubble) {
   if (sending.value || !bubble.retryQuestion) return
-  const index = bubbles.value.findIndex((item) => item.id === bubble.id)
-  if (index >= 0) {
-    bubbles.value.splice(index, 1)
-    if (index > 0 && bubbles.value[index - 1]?.role === 'USER') {
-      bubbles.value.splice(index - 1, 1)
-    }
+  await retryAssistant(bubble.id)
+  if (error.value) {
+    ElMessage.error(error.value)
   }
-  await ask(bubble.retryQuestion)
+  await scrollToBottom()
 }
 
-async function sendFeedback(bubble: ChatBubble, type: 'UP' | 'DOWN') {
+async function sendFeedback(bubble: AssistantBubble, type: 'UP' | 'DOWN') {
   if (bubble.streaming || bubble.id.startsWith('local-')) {
     ElMessage.warning('请等待回答完成后再反馈')
     return
@@ -311,15 +157,16 @@ async function sendFeedback(bubble: ChatBubble, type: 'UP' | 'DOWN') {
   await persistFeedback(bubble, 'UP')
 }
 
-async function persistFeedback(bubble: ChatBubble, type: 'UP' | 'DOWN', reason?: string) {
+async function persistFeedback(bubble: AssistantBubble, type: 'UP' | 'DOWN', reason?: string) {
   feedbackSubmitting.value = true
   try {
-    await submitAssistantFeedback(bubble.id, { feedback: type, reason })
-    bubble.feedback = type
+    const result = await submitFeedback(bubble.id, type, reason)
+    if (!result) {
+      ElMessage.error(error.value || '提交反馈失败')
+      return
+    }
     feedbackDialog.value = false
     ElMessage.success(type === 'UP' ? '感谢您的认可' : '已记录反馈，我们会持续完善帮助内容')
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '提交反馈失败')
   } finally {
     feedbackSubmitting.value = false
   }
@@ -340,13 +187,6 @@ function navigateToPath(path: string) {
   void router.push(path)
 }
 
-function cancelStreaming() {
-  if (streamAbort) {
-    streamAbort.abort()
-    streamAbort = null
-  }
-}
-
 async function scrollToBottom() {
   await nextTick()
   if (messageListRef.value) {
@@ -361,7 +201,7 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-onBeforeUnmount(() => cancelStreaming())
+onBeforeUnmount(() => cancelAssistant())
 </script>
 
 <template>

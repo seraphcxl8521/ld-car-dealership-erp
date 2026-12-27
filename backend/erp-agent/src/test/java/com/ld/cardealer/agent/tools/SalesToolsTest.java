@@ -1,9 +1,12 @@
 package com.ld.cardealer.agent.tools;
 
+import com.cxl.ai.copilot.core.error.AiException;
+import com.cxl.ai.copilot.core.principal.PrincipalContext;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiToolChannel;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.PageResult;
@@ -39,20 +42,22 @@ import static org.mockito.Mockito.when;
 
 class SalesToolsTest {
 
-    private final AgentPiiSanitizer sanitizer = new AgentPiiSanitizer(new ObjectMapper());
+    private final PiiSanitizer sanitizer = new PiiSanitizer(new ObjectMapper());
 
     @AfterEach
     void clearTenantContext() {
         TenantContext.clear();
     }
 
-    private AgentToolContext context(long storeId, long... allowedStores) {
+    private AiToolContext context(long storeId, long... allowedStores) {
         List<Long> allowed = allowedStores.length == 0
                 ? List.of(storeId) : java.util.Arrays.stream(allowedStores).boxed().toList();
-        TenantContext.CurrentUser user = new TenantContext.CurrentUser(
-                1001L, 3002L, "sales-a1", storeId, List.of("SALES_CONSULTANT"),
-                "STORE", "HUMAN", null, allowed, false);
-        return new AgentToolContext(user, "demo-mcp-client", 9001L, allowed);
+        java.util.Set<String> stores = allowed.stream().map(String::valueOf)
+                .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+        PrincipalContext principal = new PrincipalContext(
+                "1001", "3002", PrincipalContext.DEFAULT_AUDIENCE,
+                java.util.Set.of("SALES_CONSULTANT"), Map.of("store", stores), false, PrincipalContext.ActorType.AGENT);
+        return new AiToolContext(principal, AiToolChannel.MCP, "demo-mcp-client", "9001");
     }
 
     @Test
@@ -63,7 +68,7 @@ class SalesToolsTest {
                 .thenReturn(PageResult.of(List.of(), 0L, 1, 20));
         SearchSalesOrdersTool tool = new SearchSalesOrdersTool(salesOrderService, customerFacade, sanitizer);
 
-        AgentToolResult result = tool.execute(context(1101L), Map.of());
+        ToolExecutionResult result = tool.execute(context(1101L), Map.of());
         assertThat(result.success()).isTrue();
 
         ArgumentCaptor<SalesDocumentQuery> captor = ArgumentCaptor.forClass(SalesDocumentQuery.class);
@@ -77,8 +82,8 @@ class SalesToolsTest {
         assertThat(captor.getValue().page().size()).isEqualTo(50);
 
         assertThatThrownBy(() -> tool.execute(context(1101L), Map.of("size", 51)))
-                .isInstanceOf(BizException.class)
-                .extracting(ex -> ((BizException) ex).getCode())
+                .isInstanceOf(AiException.class)
+                .extracting(ex -> ((AiException) ex).getCode())
                 .isEqualTo(400);
     }
 
@@ -120,10 +125,12 @@ class SalesToolsTest {
         when(customerFacade.decryptPii(customer)).thenReturn(customer);
         SearchSalesOrdersTool tool = new SearchSalesOrdersTool(salesOrderService, customerFacade, sanitizer);
 
-        AgentToolResult result = tool.execute(context(1101L), Map.of("keyword", "张三"));
+        ToolExecutionResult result = tool.execute(context(1101L), Map.of("keyword", "张三"));
 
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> items = (List<Map<String, Object>>) result.data().get("items");
+        Map<String, Object> data = (Map<String, Object>) result.data();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) data.get("items");
         assertThat(items).hasSize(1);
         assertThat(items.getFirst())
                 .containsEntry("customerMobile", "138****5678")
@@ -141,10 +148,10 @@ class SalesToolsTest {
         when(fixtures.receivableFacade.listForOrder(1001L, 1101L, 8001L))
                 .thenReturn(List.of(receivable("BALANCE", "UNPAID")));
 
-        AgentToolResult result = fixtures.tool.execute(context(1101L), Map.of("orderId", 8001L));
+        ToolExecutionResult result = fixtures.tool.execute(context(1101L), Map.of("orderId", 8001L));
 
         assertThat(result.success()).isTrue();
-        assertThat(result.data().get("canDeliver")).isEqualTo(false);
+        assertThat(dataMap(result).get("canDeliver")).isEqualTo(false);
         List<Map<String, Object>> blockers = blockers(result);
         assertThat(blockers).hasSizeGreaterThanOrEqualTo(3);
         assertThat(blockers).extracting(blocker -> blocker.get("reason"))
@@ -166,9 +173,9 @@ class SalesToolsTest {
                         receivable("LOAN_BALANCE", "UNPAID")));
         when(fixtures.approvalFacade.findSpecialDelivery(1101L, 8001L)).thenReturn(null);
 
-        AgentToolResult result = fixtures.tool.execute(context(1101L), Map.of("orderNo", "SO-8001"));
+        ToolExecutionResult result = fixtures.tool.execute(context(1101L), Map.of("orderNo", "SO-8001"));
 
-        assertThat(result.data().get("canDeliver")).isEqualTo(false);
+        assertThat(dataMap(result).get("canDeliver")).isEqualTo(false);
         List<Map<String, Object>> blockers = blockers(result);
         assertThat(blockers).extracting(blocker -> blocker.get("checkItem"))
                 .contains("按揭批复状态", "SPECIAL_DELIVERY 特批审批", "合格证状态");
@@ -180,9 +187,9 @@ class SalesToolsTest {
         when(fixtures.receivableFacade.listForOrder(1001L, 1101L, 8001L))
                 .thenReturn(List.of(receivable("BALANCE", "PAID")));
 
-        AgentToolResult result = fixtures.tool.execute(context(1101L), Map.of("orderId", 8001L));
+        ToolExecutionResult result = fixtures.tool.execute(context(1101L), Map.of("orderId", 8001L));
 
-        assertThat(result.data().get("canDeliver")).isEqualTo(true);
+        assertThat(dataMap(result).get("canDeliver")).isEqualTo(true);
         assertThat(blockers(result)).isEmpty();
         verify(fixtures.approvalFacade, never()).findSpecialDelivery(anyLong(), anyLong());
     }
@@ -200,8 +207,13 @@ class SalesToolsTest {
     }
 
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> blockers(AgentToolResult result) {
-        return (List<Map<String, Object>>) result.data().get("blockers");
+    private Map<String, Object> dataMap(ToolExecutionResult result) {
+        return (Map<String, Object>) result.data();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> blockers(ToolExecutionResult result) {
+        return (List<Map<String, Object>>) dataMap(result).get("blockers");
     }
 
     private Receivable receivable(String feeCategory, String status) {
@@ -248,7 +260,7 @@ class SalesToolsTest {
                     .thenReturn(List.of(receivable("BALANCE", "PAID")));
             when(approvalFacade.findSpecialDelivery(1101L, 8001L)).thenReturn(null);
             tool = new DiagnoseDeliveryBlockersTool(salesOrderMapper, vehicleFacade, contractFacade,
-                    receivableFacade, approvalFacade, new AgentPiiSanitizer(new ObjectMapper()));
+                    receivableFacade, approvalFacade, new PiiSanitizer(new ObjectMapper()));
         }
 
         private static Receivable receivable(String feeCategory, String status) {

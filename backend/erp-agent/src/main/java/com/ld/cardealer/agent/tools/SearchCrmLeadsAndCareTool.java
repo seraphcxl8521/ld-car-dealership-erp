@@ -1,11 +1,11 @@
 package com.ld.cardealer.agent.tools;
 
-import com.ld.cardealer.agent.tool.AgentPaginationGuard;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.core.tool.PaginationGuard;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -24,15 +24,15 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 @Component
-public class SearchCrmLeadsAndCareTool implements AgentTool {
+public class SearchCrmLeadsAndCareTool implements AiTool {
 
     private final CrmAcquisitionService acquisitionService;
     private final CrmCareService careService;
-    private final AgentPiiSanitizer piiSanitizer;
+    private final PiiSanitizer piiSanitizer;
 
     public SearchCrmLeadsAndCareTool(CrmAcquisitionService acquisitionService,
                                      CrmCareService careService,
-                                     AgentPiiSanitizer piiSanitizer) {
+                                     PiiSanitizer piiSanitizer) {
         this.acquisitionService = acquisitionService;
         this.careService = careService;
         this.piiSanitizer = piiSanitizer;
@@ -54,8 +54,8 @@ public class SearchCrmLeadsAndCareTool implements AgentTool {
     }
 
     @Override
-    public AgentRiskLevel riskLevel() {
-        return AgentRiskLevel.L1_READ;
+    public AiToolRiskLevel riskLevel() {
+        return AiToolRiskLevel.L1_READ;
     }
 
     @Override
@@ -77,27 +77,27 @@ public class SearchCrmLeadsAndCareTool implements AgentTool {
     }
 
     @Override
-    public List<String> requiredPermissions() {
+    public List<String> requiredAuthorities() {
         return List.of();
     }
 
     @Override
-    public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
+    public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
         Map<String, Object> args = arguments == null ? Map.of() : arguments;
         String type = parseType(args.get("type"));
         Long storeId = parseLong(args.get("storeId"), "storeId");
-        requireStore(context, storeId);
-        AgentPaginationGuard.Page page = AgentPaginationGuard.resolve(args);
+        AgentToolSupport.requireStore(context, storeId);
+        PaginationGuard.Page page = PaginationGuard.resolve(args);
         String status = text(args.get("status"));
         String keyword = text(args.get("keyword"));
 
         Map<String, Object> data = withStore(storeId, () -> "LEADS".equals(type)
                 ? searchLeads(page, storeId, status, keyword)
                 : searchCareTasks(page, storeId, status, keyword));
-        return AgentToolResult.ok(piiSanitizer.sanitizeMap(data));
+        return ToolExecutionResult.ok(piiSanitizer.sanitizeMap(data));
     }
 
-    private Map<String, Object> searchLeads(AgentPaginationGuard.Page page, Long storeId,
+    private Map<String, Object> searchLeads(PaginationGuard.Page page, Long storeId,
                                             String status, String keyword) {
         PageResult<CrmAcquisitionService.LeadView> result = acquisitionService.listLeads(
                 PageRequest.of(page.page(), page.size()),
@@ -118,7 +118,7 @@ public class SearchCrmLeadsAndCareTool implements AgentTool {
         return data;
     }
 
-    private Map<String, Object> searchCareTasks(AgentPaginationGuard.Page page, Long storeId,
+    private Map<String, Object> searchCareTasks(PaginationGuard.Page page, Long storeId,
                                                 String status, String keyword) {
         PageResult<CrmCareTask> result = careService.listTasks(
                 PageRequest.of(page.page(), page.size()),
@@ -191,12 +191,6 @@ public class SearchCrmLeadsAndCareTool implements AgentTool {
             throw BizException.badRequest("type must be LEADS or CARE_TASKS");
         }
         return normalized;
-    }
-
-    private void requireStore(AgentToolContext context, Long storeId) {
-        if (storeId != null && (context == null || !context.allowedStoreIds().contains(storeId))) {
-            throw BizException.forbidden("Store is outside the authorized Agent store subset");
-        }
     }
 
     private <T> T withStore(Long storeId, Supplier<T> action) {

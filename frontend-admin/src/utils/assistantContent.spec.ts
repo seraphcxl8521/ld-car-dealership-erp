@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitAssistantContent } from './assistantContent'
+import { splitAssistantContent } from '@cxl-ai/ai-assistant-vue'
 
 describe('assistant content rendering', () => {
   it('keeps step lines and turns route markdown into clickable links', () => {

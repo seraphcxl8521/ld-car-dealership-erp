@@ -1,12 +1,12 @@
 package com.ld.cardealer.agent.tools;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.ld.cardealer.agent.tool.AgentPaginationGuard;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.core.tool.PaginationGuard;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.domain.VehicleSku;
@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class SearchVehicleInventoryTool implements AgentTool {
+public class SearchVehicleInventoryTool implements AiTool {
 
     private static final String INPUT_SCHEMA = """
             {
@@ -74,10 +74,10 @@ public class SearchVehicleInventoryTool implements AgentTool {
     private final VehicleMapper vehicleMapper;
     private final VehicleSkuMapper vehicleSkuMapper;
     private final VehicleSpuMapper vehicleSpuMapper;
-    private final AgentPiiSanitizer sanitizer;
+    private final PiiSanitizer sanitizer;
 
     public SearchVehicleInventoryTool(VehicleMapper vehicleMapper, VehicleSkuMapper vehicleSkuMapper,
-                                      VehicleSpuMapper vehicleSpuMapper, AgentPiiSanitizer sanitizer) {
+                                      VehicleSpuMapper vehicleSpuMapper, PiiSanitizer sanitizer) {
         this.vehicleMapper = vehicleMapper;
         this.vehicleSkuMapper = vehicleSkuMapper;
         this.vehicleSpuMapper = vehicleSpuMapper;
@@ -100,8 +100,8 @@ public class SearchVehicleInventoryTool implements AgentTool {
     }
 
     @Override
-    public AgentRiskLevel riskLevel() {
-        return AgentRiskLevel.L1_READ;
+    public AiToolRiskLevel riskLevel() {
+        return AiToolRiskLevel.L1_READ;
     }
 
     @Override
@@ -110,17 +110,18 @@ public class SearchVehicleInventoryTool implements AgentTool {
     }
 
     @Override
-    public List<String> requiredPermissions() {
+    public List<String> requiredAuthorities() {
         return List.of();
     }
 
     @Override
-    public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
-        TenantContext.CurrentUser current = currentUser(context);
-        AgentPaginationGuard.Page page = AgentPaginationGuard.resolve(arguments);
+    public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
+        TenantContext.CurrentUser current = AgentToolSupport.currentUser(context);
+        PaginationGuard.Page page = PaginationGuard.resolve(arguments);
+        List<Long> allowedStores = AgentToolSupport.allowedStoreIds(context);
         Long storeId = optionalLong(arguments, "storeId");
         if (storeId != null) {
-            requireStore(context, storeId);
+            AgentToolSupport.requireStore(context, storeId);
         }
         Long brandId = optionalLong(arguments, "brandId");
         String keyword = optionalString(arguments, "keyword");
@@ -131,14 +132,14 @@ public class SearchVehicleInventoryTool implements AgentTool {
         }
         List<Long> brandSkuIds = brandId == null ? null : skuIdsForBrand(current.tenantId(), brandId);
         if (brandSkuIds != null && brandSkuIds.isEmpty()) {
-            return AgentToolResult.ok(emptyPage(page, arguments));
+            return ToolExecutionResult.ok(emptyPage(page, arguments));
         }
         LambdaQueryWrapper<VehicleUnit> query = new LambdaQueryWrapper<>();
         query.eq(VehicleUnit::getTenantId, current.tenantId());
         if (storeId != null) {
             query.eq(VehicleUnit::getStoreId, storeId);
-        } else if (!context.allowedStoreIds().isEmpty()) {
-            query.in(VehicleUnit::getStoreId, context.allowedStoreIds());
+        } else if (!allowedStores.isEmpty()) {
+            query.in(VehicleUnit::getStoreId, allowedStores);
         } else if (!current.permittedStoreIds().isEmpty()) {
             query.in(VehicleUnit::getStoreId, current.permittedStoreIds());
         } else {
@@ -175,20 +176,7 @@ public class SearchVehicleInventoryTool implements AgentTool {
         data.put("size", page.size());
         data.put("total", totalCount);
         data.put("items", items);
-        return AgentToolResult.ok(sanitizer.sanitizeMap(data));
-    }
-
-    private TenantContext.CurrentUser currentUser(AgentToolContext context) {
-        if (context != null && context.currentUser() != null) {
-            return context.currentUser();
-        }
-        return TenantContext.require();
-    }
-
-    private void requireStore(AgentToolContext context, long storeId) {
-        if (context == null || !context.allowedStoreIds().contains(storeId)) {
-            throw BizException.forbidden("Store is outside the authorized Agent store subset");
-        }
+        return ToolExecutionResult.ok(sanitizer.sanitizeMap(data));
     }
 
     private List<Long> skuIdsForBrand(long tenantId, long brandId) {
@@ -208,7 +196,7 @@ public class SearchVehicleInventoryTool implements AgentTool {
         return skus.stream().map(VehicleSku::getId).toList();
     }
 
-    private Map<String, Object> emptyPage(AgentPaginationGuard.Page page, Map<String, Object> arguments) {
+    private Map<String, Object> emptyPage(PaginationGuard.Page page, Map<String, Object> arguments) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("page", page.page());
         data.put("size", page.size());

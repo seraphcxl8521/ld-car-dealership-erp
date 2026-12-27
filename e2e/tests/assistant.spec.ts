@@ -26,7 +26,7 @@ test('help assistant offline drawer: ask, permission-filtered jump, and feedback
   // Sales consultant asks a sales question and receives grounded offline answer with permitted route.
   await drawer.getByRole('button', { name: '新车订单满足什么条件才能交车？' }).click()
   await expect(drawer.getByText(/PDI|合同|交车/).first()).toBeVisible({ timeout: 10_000 })
-  const salesRoute = drawer.getByRole('button', { name: /销售订单/ })
+  const salesRoute = drawer.locator('button.route-card', { hasText: '销售订单' })
   await expect(salesRoute).toBeVisible()
   await expect(drawer.getByText('/finance/periods')).toHaveCount(0)
 

@@ -1,12 +1,14 @@
 package com.ld.cardealer.bootstrap;
 
+import com.cxl.ai.copilot.assistant.application.AssistantChatService;
+import com.cxl.ai.copilot.assistant.autoconfigure.AiAssistantProperties;
+import com.cxl.ai.copilot.assistant.knowledge.KnowledgeBundleLoader;
+import com.cxl.ai.copilot.assistant.knowledge.KnowledgeModels;
+import com.cxl.ai.copilot.assistant.knowledge.KnowledgeSearchService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ld.cardealer.assistant.application.AssistantChatService;
-import com.ld.cardealer.assistant.config.AssistantProperties;
-import com.ld.cardealer.assistant.knowledge.KnowledgeBundleLoader;
-import com.ld.cardealer.assistant.knowledge.KnowledgeModels;
-import com.ld.cardealer.assistant.knowledge.KnowledgeSearchService;
+import com.ld.cardealer.assistant.knowledge.ErpKnowledgeBundleLoader;
+import com.ld.cardealer.assistant.spi.ErpPrincipalResolver;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -54,7 +56,7 @@ class AssistantIntegrationTest {
     @Autowired
     private AssistantChatService chatService;
     @Autowired
-    private AssistantProperties properties;
+    private AiAssistantProperties properties;
 
     @Test
     void knowledgeBundleIsSanitizedAndDeterministic() throws Exception {
@@ -72,7 +74,7 @@ class AssistantIntegrationTest {
                 assertThat(item.text()).contains("不支持薪酬发薪", "个税核算"));
 
         String first = objectMapper.writeValueAsString(bundle.manifest());
-        KnowledgeBundleLoader reloaded = new KnowledgeBundleLoader(objectMapper, properties);
+        KnowledgeBundleLoader reloaded = new ErpKnowledgeBundleLoader(objectMapper, properties);
         reloaded.load();
         String second = objectMapper.writeValueAsString(reloaded.bundle().manifest());
         assertThat(second).isEqualTo(first);
@@ -110,7 +112,7 @@ class AssistantIntegrationTest {
         long userId = userId(1001, "sales-a1");
         TenantContext.CurrentUser user = new TenantContext.CurrentUser(
                 1001, userId, "李销售", 1101, List.of("SALES_CONSULTANT"), "SELF", "HUMAN", null);
-        List<KnowledgeModels.Route> routes = searchService.permittedRoutes(user);
+        List<KnowledgeModels.Route> routes = searchService.permittedRoutes(ErpPrincipalResolver.toPrincipal(user));
         assertThat(routes).noneMatch(route -> route.path().equals("/finance/periods"));
         assertThat(routes).anyMatch(route -> route.path().equals("/sales-orders"));
 

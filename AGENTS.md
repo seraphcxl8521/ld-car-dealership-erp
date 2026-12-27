@@ -9,6 +9,7 @@
 - Demo 数据品牌为领克、极氪、吉利、宝马、奔驰；当前无 MySQL 存量库，未上线阶段全部历史增量（原 `V2`~`V20`）已压平并入单一 `V1` 基线，`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`，详见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
 - 单机 Docker 发布采用“先构建不可变 Commit Tag 镜像、再切换容器”的单槽流程（`scripts/release-local.sh`，ADR-014）；后端优雅停机、健康检查 3 秒节奏，2026-12-26 在 192.168.0.200 实测切换窗口 9.20–9.24 秒（目标 30 秒内）。
 - 单据查询与导出底座已落地：ADR-012 统一单据时间模型（全库 98 张表 303 个 `DATETIME(3)` 列、`Asia/Shanghai`），ADR-013 统一服务端分页、筛选与受控流式 CSV 导出（默认 10,000 条上限、双留痕审计、限流与手机号脱敏），18 个列表视图接入 `useDocumentQuery` / `DocumentFilterBar` / `DocumentPagination`。
+- 已接入通用 AI 基础库 `cxl-ai-copilot-kit`（ADR-016）：`erp-assistant` / `erp-agent` 保留为薄适配层，保持 16 个后端模块与 98 张表不变；`erp-infra` 对基础库零依赖，共用 SPI 归属 `erp-assistant`、Agent 专属 SPI 归属 `erp-agent`，4 个 Store SPI 基于既有 MyBatis-Plus 表且不启用默认 `JdbcClient` 存储；对外 OAuth/MCP、`/api/assistant/*`、`/api/agent/tools`、`erp:l1:read` 与 `ERP_AI_*` / `ERP_AGENT_*` 保持兼容，前端 3 个 OAuth 内部接口 DTO 对齐基础库 `resourceScopes`；阶段 1 本地读取 `~/.m2`/本地包，Docker 与 `release-local.sh` 通过 BuildKit `additional_contexts`（`cxl_kit: ${CXL_AI_COPILOT_KIT_DIR:-../cxl-ai-copilot-kit}`）容器内编译安装。
 - 文档中标注“待确认/待补充”的内容仍是未决问题，不代表已批准的需求或已实现的能力。
 
 ## 查询知识时的资料入口
@@ -81,6 +82,7 @@ docs/
 | 视觉、交互与内容设计规范 | [docs/DESIGN.md](docs/DESIGN.md) | 项目级设计约定 |
 | ERP 帮助助手（L0 只读问答） | [产品规格](docs/product-specs/ai-help-assistant.md) · [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md) | 构建期帮助知识包、OpenAI 兼容配置（`ERP_AI_*`）、PC 抽屉与离线检索降级 |
 | 外部 Agent 调用（L1 MCP + OAuth 2.1） | [MCP 应用接入教程](docs/mcp-integration-guide.md) · [产品规格](docs/product-specs/agent-mcp-integration.md) · [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md) | `erp-agent` 模块、Streamable HTTP `/mcp`、OAuth 2.1 / PKCE 与受控 DCR、门店子集委托、L1 只读工具、强制 PII 脱敏、独立限流与 `AGENT` 审计；客户端接入与 curl 步骤见 [docs/mcp-integration-guide.md](docs/mcp-integration-guide.md)，员工操作手册见 [docs/help/agent-mcp-integration.md](docs/help/agent-mcp-integration.md) |
+| 通用 AI 基础库接入（`cxl-ai-copilot-kit`） | [ADR-016](docs/design-docs/016-cxl-ai-copilot-kit-integration.md) · [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md) · [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md) | 四块能力全量接入、`erp-assistant` / `erp-agent` 薄适配层与 SPI 归属（`erp-infra` 零依赖）、既有 MyBatis-Plus 存储与 `V1` 基线兼容、对外契约 100% 兼容、`@cxl-ai/knowledge-bundle-cli` / `ai-assistant-spring-boot-starter` / `agent-mcp-spring-boot-starter` + `agent-oauth-spring-boot-starter` / `@cxl-ai/ai-assistant-core` + `@cxl-ai/ai-assistant-vue` 与 BuildKit `additional_contexts` 构建发布 |
 | 前端技术选型与实现约定 | [docs/FRONTEND.md](docs/FRONTEND.md) | 前端架构、状态、测试与边界 |
 | 计划的写法、模板与归档规则 | [docs/PLANS.md](docs/PLANS.md) | 新建或迁移执行计划前必读 |
 | 产品判断、优先级与领域背景 | [docs/PRODUCT_SENSE.md](docs/PRODUCT_SENSE.md) | 用户、场景、价值与取舍依据 |

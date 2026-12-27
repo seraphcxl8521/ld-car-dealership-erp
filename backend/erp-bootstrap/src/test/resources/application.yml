@@ -48,3 +48,45 @@ erp:
 demo:
   lock-minutes: 2
   lock-scan-delay-ms: 60000
+
+cxl:
+  ai:
+    assistant:
+      enabled: ${ERP_AI_ENABLED:true}
+      app-name: 4S 店车行集团 ERP
+      base-path: /api/assistant
+      base-url: ${ERP_AI_BASE_URL:}
+      api-key: ${ERP_AI_API_KEY:}
+      model: ${ERP_AI_MODEL:deepseek-chat}
+      max-tokens: ${ERP_AI_MAX_TOKENS:1500}
+      timeout-seconds: ${ERP_AI_TIMEOUT_SECONDS:60}
+      first-token-timeout-seconds: ${ERP_AI_FIRST_TOKEN_TIMEOUT_SECONDS:15}
+      retention-days: ${ERP_AI_RETENTION_DAYS:90}
+      knowledge-dir: ${ERP_AI_KNOWLEDGE_DIR:}
+      cleanup-cron: ${ERP_AI_CLEANUP_CRON:0 30 3 * * *}
+      rate-limit:
+        per-minute: ${ERP_AI_RATE_LIMIT_PER_MINUTE:10}
+        per-day: ${ERP_AI_RATE_LIMIT_PER_DAY:200}
+      assistant-tools: []
+    mcp:
+      enabled: ${ERP_AGENT_ENABLED:true}
+      path: /mcp
+      server-name: ld-car-dealership-erp
+      server-version: 1.0.0
+      rate-limit:
+        per-minute: ${ERP_AGENT_RATE_LIMIT_PER_MINUTE:30}
+        per-day: ${ERP_AGENT_RATE_LIMIT_PER_DAY:1000}
+    oauth:
+      enabled: ${ERP_AGENT_ENABLED:true}
+      issuer: ${ERP_AGENT_OAUTH_ISSUER:http://localhost:8080}
+      dcr-enabled: ${ERP_AGENT_DCR_ENABLED:true}
+      allowed-redirect-hosts: ${ERP_AGENT_ALLOWED_REDIRECT_HOSTS:}
+      access-token-ttl-seconds: ${ERP_AGENT_OAUTH_ACCESS_TOKEN_TTL_SECONDS:3600}
+      refresh-token-ttl-seconds: ${ERP_AGENT_OAUTH_REFRESH_TOKEN_TTL_SECONDS:2592000}
+      dcr-rate-limit-per-minute: ${ERP_AGENT_DCR_RATE_LIMIT_PER_MINUTE:30}
+      dcr-rate-limit-window-seconds: ${ERP_AGENT_DCR_RATE_LIMIT_WINDOW_SECONDS:60}
+      allowed-scopes:
+        - erp:l1:read
+      required-scope: erp:l1:read
+      jwt-secret: ${erp.jwt.secret}
+      admin-authority: GROUP_ADMIN

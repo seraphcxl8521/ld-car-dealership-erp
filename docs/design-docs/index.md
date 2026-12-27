@@ -22,6 +22,7 @@
 | [013-document-query-pagination-and-csv-export.md](013-document-query-pagination-and-csv-export.md) | Accepted | 单据统一服务端分页、缺失台账补齐、前端通用查询栏布局与 10,000 条受控 CSV 流式导出规范 | 2026-12-25 |
 | [014-single-slot-release-within-30s.md](014-single-slot-release-within-30s.md) | Accepted | 单槽 Docker 发布：构建与切换分离、优雅停机与 30 秒停机窗口 | 2026-12-26 |
 | [015-agent-mcp-gateway-and-oauth.md](015-agent-mcp-gateway-and-oauth.md) | Accepted | 外部 Agent 调用网关（`erp-agent`）、官方 MCP Java SDK（Streamable HTTP）与 OAuth 2.1 / PKCE 委托授权架构 | 2026-12-26 |
+| [016-cxl-ai-copilot-kit-integration.md](016-cxl-ai-copilot-kit-integration.md) | Accepted | 接入通用 AI 基础库 `cxl-ai-copilot-kit`：四块能力全量接入、薄适配层与 SPI 归属、既有存储兼容与 BuildKit 构建发布 | 2026-12-27 |
 
 ## 状态约定
 

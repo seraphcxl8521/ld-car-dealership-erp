@@ -124,15 +124,17 @@ class ProductionConfigTest {
         for (String name : new String[]{"application.yml", "application-prod.yml"}) {
             Path file = Path.of("src/main/resources").resolve(name).toAbsolutePath().normalize();
             Map<String, Object> config = new Yaml().load(Files.readString(file));
-            Map<String, Object> erp = (Map<String, Object>) config.get("erp");
-            Map<String, Object> agent = (Map<String, Object>) erp.get("agent");
-            Map<String, Object> oauth = (Map<String, Object>) agent.get("oauth");
-            Map<String, Object> rateLimit = (Map<String, Object>) agent.get("rate-limit");
-            assertThat(agent).as(name).containsKey("enabled");
+            Map<String, Object> cxl = (Map<String, Object>) config.get("cxl");
+            Map<String, Object> ai = (Map<String, Object>) cxl.get("ai");
+            Map<String, Object> mcp = (Map<String, Object>) ai.get("mcp");
+            Map<String, Object> oauth = (Map<String, Object>) ai.get("oauth");
+            Map<String, Object> rateLimit = (Map<String, Object>) mcp.get("rate-limit");
+            assertThat(mcp).as(name).containsKey("enabled");
             assertThat(oauth).as(name)
-                    .containsKeys("issuer", "dcr-enabled", "allowed-redirect-hosts",
+                    .containsKeys("enabled", "issuer", "dcr-enabled", "allowed-redirect-hosts",
                             "access-token-ttl-seconds", "refresh-token-ttl-seconds",
-                            "dcr-rate-limit-per-minute", "dcr-rate-limit-window-seconds");
+                            "dcr-rate-limit-per-minute", "dcr-rate-limit-window-seconds",
+                            "allowed-scopes", "required-scope", "jwt-secret", "admin-authority");
             assertThat(String.valueOf(rateLimit.get("per-minute"))).as(name).contains("30");
             assertThat(String.valueOf(rateLimit.get("per-day"))).as(name).contains("1000");
         }

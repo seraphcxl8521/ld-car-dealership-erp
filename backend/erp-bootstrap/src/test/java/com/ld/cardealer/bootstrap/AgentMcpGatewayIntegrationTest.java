@@ -548,7 +548,8 @@ class AgentMcpGatewayIntegrationTest {
                 "codeChallenge", codeChallenge,
                 "codeChallengeMethod", "S256",
                 "approved", true,
-                "allowedStoreIds", allowedStoreIds));
+                "resourceScopes", Map.of("store",
+                        allowedStoreIds.stream().map(String::valueOf).toList())));
         JsonNode decision = body(post("/oauth/authorize/decision")
                 .header("Authorization", "Bearer " + humanToken)
                 .contentType(MediaType.APPLICATION_JSON)

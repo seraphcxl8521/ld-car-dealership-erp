@@ -41,7 +41,7 @@ describe('agent oauth api', () => {
       codeChallenge: 'challenge',
       codeChallengeMethod: 'S256',
       approved: true,
-      allowedStoreIds: [1101],
+      resourceScopes: { store: ['1101'] },
     }
     await submitAuthorizeDecision(payload)
     const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]

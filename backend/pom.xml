@@ -41,6 +41,7 @@
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
         <springdoc.version>2.10.2</springdoc.version>
         <mcp-sdk.version>2.2.1</mcp-sdk.version>
+        <cxl-ai-copilot-kit.version>0.1.0-SNAPSHOT</cxl-ai-copilot-kit.version>
     </properties>
 
     <dependencyManagement>
@@ -69,6 +70,26 @@
                 <groupId>io.modelcontextprotocol.sdk</groupId>
                 <artifactId>mcp-json-jackson2</artifactId>
                 <version>${mcp-sdk.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cxl.ai</groupId>
+                <artifactId>ai-runtime-core</artifactId>
+                <version>${cxl-ai-copilot-kit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cxl.ai</groupId>
+                <artifactId>ai-assistant-spring-boot-starter</artifactId>
+                <version>${cxl-ai-copilot-kit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cxl.ai</groupId>
+                <artifactId>agent-mcp-spring-boot-starter</artifactId>
+                <version>${cxl-ai-copilot-kit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cxl.ai</groupId>
+                <artifactId>agent-oauth-spring-boot-starter</artifactId>
+                <version>${cxl-ai-copilot-kit.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

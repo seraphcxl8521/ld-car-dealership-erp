@@ -1,45 +1,50 @@
 package com.ld.cardealer.bootstrap;
 
+import com.cxl.ai.copilot.core.principal.PrincipalContext;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolChannel;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRegistry;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.core.tool.PaginationGuard;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ld.cardealer.agent.oauth.AgentAuthContext;
-import com.ld.cardealer.agent.tool.AgentPaginationGuard;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolRegistry;
-import com.ld.cardealer.agent.tool.AgentToolResult;
+import com.ld.cardealer.agent.gateway.ErpAgentToolExecutionService;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AgentToolSpiTest {
 
-    private final AgentPiiSanitizer sanitizer = new AgentPiiSanitizer(new ObjectMapper());
+    private final PiiSanitizer sanitizer = new PiiSanitizer(new ObjectMapper());
 
     @Test
-    void registryFiltersToolsByCurrentUserPermissions() {
-        AgentTool publicTool = stubTool("public.tool", List.of());
-        AgentTool managerTool = stubTool("manager.tool", List.of("role:STORE_GM"));
-        AgentToolRegistry registry = new AgentToolRegistry(List.of(publicTool, managerTool));
+    void registryFiltersToolsByCurrentUserAuthorities() {
+        AiTool publicTool = stubTool("public.tool", List.of());
+        AiTool managerTool = stubTool("manager.tool", List.of("STORE_GM"));
+        AiToolRegistry registry = new AiToolRegistry(List.of(publicTool, managerTool));
 
-        TenantContext.CurrentUser consultant = new TenantContext.CurrentUser(
-                1001L, 3002L, "sales-a1", 1101L, List.of("SALES_CONSULTANT"));
-        TenantContext.CurrentUser manager = new TenantContext.CurrentUser(
-                1001L, 3005L, "gm-a1", 1101L, List.of("STORE_GM"));
+        PrincipalContext consultant = new PrincipalContext(
+                "1001", "3002", PrincipalContext.DEFAULT_AUDIENCE,
+                Set.of("SALES_CONSULTANT"), Map.of("store", Set.of("1101")), false, PrincipalContext.ActorType.AGENT);
+        PrincipalContext manager = new PrincipalContext(
+                "1001", "3005", PrincipalContext.DEFAULT_AUDIENCE,
+                Set.of("STORE_GM"), Map.of("store", Set.of("1101")), false, PrincipalContext.ActorType.AGENT);
 
-        assertThat(registry.visibleTools(consultant)).extracting(AgentTool::name)
+        assertThat(registry.visibleTools(consultant, AiToolChannel.MCP)).extracting(AiTool::name)
                 .containsExactly("public.tool");
-        assertThat(registry.visibleTools(manager)).extracting(AgentTool::name)
+        assertThat(registry.visibleTools(manager, AiToolChannel.MCP)).extracting(AiTool::name)
                 .containsExactly("public.tool", "manager.tool");
-        assertThat(registry.findVisible("manager.tool", consultant)).isEmpty();
-        assertThat(registry.findVisible("manager.tool", manager)).isPresent();
+        assertThat(registry.findVisible("manager.tool", consultant, AiToolChannel.MCP)).isEmpty();
+        assertThat(registry.findVisible("manager.tool", manager, AiToolChannel.MCP)).isPresent();
         assertThat(registry.find("manager.tool")).isPresent();
     }
 
@@ -69,48 +74,42 @@ class AgentToolSpiTest {
 
     @Test
     void paginationGuardAppliesDefaultAndRejectsOversize() {
-        AgentPaginationGuard.Page defaults = AgentPaginationGuard.resolve(Map.of());
+        PaginationGuard.Page defaults = PaginationGuard.resolve(Map.of());
         assertThat(defaults.page()).isEqualTo(1);
         assertThat(defaults.size()).isEqualTo(20);
 
-        AgentPaginationGuard.Page explicit = AgentPaginationGuard.resolve(Map.of("page", 2, "size", 50));
+        PaginationGuard.Page explicit = PaginationGuard.resolve(Map.of("page", 2, "size", 50));
         assertThat(explicit.page()).isEqualTo(2);
         assertThat(explicit.size()).isEqualTo(50);
         assertThat(explicit.offset()).isEqualTo(50);
 
-        assertThat(AgentPaginationGuard.clamp(Map.of("page", 1, "size", 200)).size())
-                .isEqualTo(AgentPaginationGuard.MAX_SIZE);
-        assertThatThrownBy(() -> AgentPaginationGuard.resolve(Map.of("size", 200)))
+        assertThat(PaginationGuard.clamp(Map.of("page", 1, "size", 200)).size())
+                .isEqualTo(PaginationGuard.MAX_SIZE);
+        assertThatThrownBy(() -> PaginationGuard.resolve(Map.of("size", 200)))
                 .hasMessageContaining("50");
     }
 
     @Test
-    void agentAuthContextBindsDelegatedActorAndRejectsUnauthorizedStore() {
-        TenantContext.CurrentUser base = new TenantContext.CurrentUser(
-                1001L, 3005L, "gm-a1", 1101L, List.of("STORE_GM"), "STORE", "HUMAN", null,
-                List.of(1101L, 1102L), false);
-        AgentAuthContext context = new AgentAuthContext(
-                "demo-mcp-client", 9001L, List.of(1101L), List.of("erp:l1:read"));
+    void erpAgentBridgeMapsPrincipalToDelegatedTenantContext() {
+        PrincipalContext principal = new PrincipalContext(
+                "1001", "3005", PrincipalContext.DEFAULT_AUDIENCE,
+                Set.of("STORE_GM", "erp:l1:read"), Map.of("store", Set.of("1101")), false,
+                PrincipalContext.ActorType.AGENT);
 
-        TenantContext.CurrentUser effective = context.applyTo(base);
+        TenantContext.CurrentUser effective = ErpAgentToolExecutionService.toAgentCurrentUser(principal);
+        assertThat(effective).isNotNull();
+        assertThat(effective.tenantId()).isEqualTo(1001L);
+        assertThat(effective.userId()).isEqualTo(3005L);
         assertThat(effective.actorType()).isEqualTo("AGENT");
         assertThat(effective.delegatedByUserId()).isEqualTo(3005L);
         assertThat(effective.permittedStoreIds()).containsExactly(1101L);
         assertThat(effective.currentStoreId()).isEqualTo(1101L);
+        assertThat(effective.roleCodes()).containsExactly("STORE_GM");
         assertThat(effective.hasAllTenantScope()).isFalse();
-        assertThat(context.hasScope("erp:l1:read")).isTrue();
-        context.requireStore(1101L);
-        assertThatThrownBy(() -> context.requireStore(1102L))
-                .hasMessageContaining("authorized Agent store subset");
-
-        TenantContext.CurrentUser moved = new TenantContext.CurrentUser(
-                1001L, 3005L, "gm-a1", 1102L, List.of("STORE_GM"), "STORE", "HUMAN", null,
-                List.of(1101L, 1102L), false);
-        assertThat(context.applyTo(moved).currentStoreId()).isEqualTo(1101L);
     }
 
-    private AgentTool stubTool(String name, List<String> permissions) {
-        return new AgentTool() {
+    private AiTool stubTool(String name, List<String> authorities) {
+        return new AiTool() {
             @Override
             public String name() { return name; }
             @Override
@@ -118,14 +117,14 @@ class AgentToolSpiTest {
             @Override
             public String description() { return name; }
             @Override
-            public AgentRiskLevel riskLevel() { return AgentRiskLevel.L1_READ; }
+            public AiToolRiskLevel riskLevel() { return AiToolRiskLevel.L1_READ; }
             @Override
             public String inputSchemaJson() { return "{\"type\":\"object\"}"; }
             @Override
-            public List<String> requiredPermissions() { return permissions; }
+            public List<String> requiredAuthorities() { return authorities; }
             @Override
-            public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
-                return AgentToolResult.ok(Map.of());
+            public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
+                return ToolExecutionResult.ok(Map.of());
             }
         };
     }

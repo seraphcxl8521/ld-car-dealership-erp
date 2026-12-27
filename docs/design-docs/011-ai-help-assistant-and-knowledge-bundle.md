@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 决策日期：2026-12-24
-- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[GLOSSARY.md](../../GLOSSARY.md)、[ERP 帮助助手产品规格](../product-specs/ai-help-assistant.md)、[ADR-001 模块化单体与多租户](001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库核心模型](003-core-database-model.md)、[ADR-006 双 ECS 容器化生产拓扑](006-ecs-oss-docker-production-topology.md)、[ADR-007 领域本体与 Agent 语义层](007-domain-ontology-and-agent-readiness.md)、[ADR-010 持久层与 SQL 边界](010-persistence-and-sql-boundaries.md)、[SECURITY.md](../SECURITY.md)、[FRONTEND.md](../FRONTEND.md)
+- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[GLOSSARY.md](../../GLOSSARY.md)、[ERP 帮助助手产品规格](../product-specs/ai-help-assistant.md)、[ADR-001 模块化单体与多租户](001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库核心模型](003-core-database-model.md)、[ADR-006 双 ECS 容器化生产拓扑](006-ecs-oss-docker-production-topology.md)、[ADR-007 领域本体与 Agent 语义层](007-domain-ontology-and-agent-readiness.md)、[ADR-010 持久层与 SQL 边界](010-persistence-and-sql-boundaries.md)、[ADR-016 接入通用 AI 基础库 `cxl-ai-copilot-kit`](016-cxl-ai-copilot-kit-integration.md)、[SECURITY.md](../SECURITY.md)、[FRONTEND.md](../FRONTEND.md)
 
 ---
 
@@ -135,3 +135,9 @@ flowchart TD
   - **知识覆盖与语言门禁**：验证 15 篇必选手册、全部业务模块、全部租户路由均有覆盖，`Draft` 规格和“二期规划”内容不进入知识包，公开内容不出现非必要英文；门禁失败时构建必须非零退出。
   - **权限裁剪与降级测试**：验证销售顾问提问财务关账/特批审批时，不会返回其无权限的路由链接；验证无 API Key 及 Mock LLM 超时时，接口稳定返回离线知识检索降级结果且 E2E 通过。
   - **限流与输入校验测试**：验证超长输入（>1000 字）返回 400、超频提问返回 429 与 `Retry-After`。
+
+---
+
+## 6. 演进关联（ADR-016）
+
+本 ADR 确立的 L0 只读边界、构建期帮助知识包与 `ERP_AI_*` 配置契约保持不变。自 [ADR-016](016-cxl-ai-copilot-kit-integration.md) 起，`erp-assistant` 作为 `cxl-ai-copilot-kit` 的薄适配层运行：知识包编译改用 `@cxl-ai/knowledge-bundle-cli`，助手运行时接入 `ai-assistant-spring-boot-starter` 并由宿主实现 `PrincipalResolver` / `AiRateLimiter` / `IdGenerator` 等 SPI 与既有 MyBatis-Plus Store，前端助手 SDK 接入 `@cxl-ai/ai-assistant-core` 与 `@cxl-ai/ai-assistant-vue`；`/api/assistant/*`、`assistant-tools: []` 与离线降级行为保持兼容。具体取舍见 ADR-016。

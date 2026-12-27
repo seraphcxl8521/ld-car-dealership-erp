@@ -6,13 +6,14 @@ PNPM ?= pnpm
 TAG ?= $(shell git rev-parse --short HEAD)
 PLATFORM ?= linux/amd64
 DOCKER ?= docker
+CXL_AI_COPILOT_KIT_DIR ?= $(abspath $(ROOT)/../cxl-ai-copilot-kit)
 ACR_REGISTRY ?=
 ACR_NAMESPACE ?=
 LOG_DIR := $(ROOT)/.run
 BACKEND_LOG := $(LOG_DIR)/backend.log
 FRONTEND_LOG := $(LOG_DIR)/frontend.log
 
-.PHONY: check-env demo-up demo-down demo-reset demo-status demo-verify verify verify-backend verify-frontend verify-e2e \
+.PHONY: check-env check-cxl-kit demo-up demo-down demo-reset demo-status demo-verify verify verify-backend verify-frontend verify-e2e \
 	local-up local-down docker-build docker-push generate-db-init generate-db-schema build-knowledge
 
 check-env:
@@ -99,19 +100,22 @@ generate-db-schema: check-env
 build-knowledge:
 	node scripts/build-knowledge-bundle.mjs
 
-local-up:
+check-cxl-kit:
+	@test -f "$(CXL_AI_COPILOT_KIT_DIR)/java/pom.xml" || (echo "Missing cxl-ai-copilot-kit at $(CXL_AI_COPILOT_KIT_DIR). Run with CXL_AI_COPILOT_KIT_DIR=/path/to/cxl-ai-copilot-kit (or export it)" && exit 1)
+
+local-up: check-cxl-kit
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to start local stack" && exit 1)
-	$(DOCKER) compose -f deploy/local/docker-compose.yml up -d --build
+	CXL_AI_COPILOT_KIT_DIR="$(CXL_AI_COPILOT_KIT_DIR)" $(DOCKER) compose -f deploy/local/docker-compose.yml up -d --build
 
 local-down:
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to stop local stack" && exit 1)
 	$(DOCKER) compose -f deploy/local/docker-compose.yml down
 
-docker-build: build-knowledge
+docker-build: check-cxl-kit build-knowledge
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker with buildx to build images" && exit 1)
 	@test -n "$(TAG)" || (echo "TAG is required (defaults to git short sha)" && exit 1)
-	$(DOCKER) buildx build --platform "$(PLATFORM)" -f deploy/docker/backend.Dockerfile -t "erp-backend:$(TAG)" --load .
-	$(DOCKER) buildx build --platform "$(PLATFORM)" -f deploy/docker/web.Dockerfile -t "erp-web:$(TAG)" --load .
+	$(DOCKER) buildx build --platform "$(PLATFORM)" --build-context cxl_kit="$(CXL_AI_COPILOT_KIT_DIR)" -f deploy/docker/backend.Dockerfile -t "erp-backend:$(TAG)" --load .
+	$(DOCKER) buildx build --platform "$(PLATFORM)" --build-context cxl_kit="$(CXL_AI_COPILOT_KIT_DIR)" -f deploy/docker/web.Dockerfile -t "erp-web:$(TAG)" --load .
 
 docker-push:
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to push images" && exit 1)

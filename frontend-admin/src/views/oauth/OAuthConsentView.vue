@@ -30,10 +30,11 @@ const params = {
 const loading = ref(true)
 const loadError = ref('')
 const context = ref<ConsentContext | null>(null)
-const selectedStoreIds = ref<number[]>([])
+const selectedStoreIds = ref<string[]>([])
 const submitting = ref<'' | 'approve' | 'deny'>('')
 
-const storeIds = computed(() => context.value?.availableStores.map((store) => store.id) ?? [])
+const storeOptions = computed(() => context.value?.resourceScopeOptions?.store ?? [])
+const storeIds = computed(() => storeOptions.value.map((option) => option.value))
 const allSelected = computed(
   () => storeIds.value.length > 0 && selectedStoreIds.value.length === storeIds.value.length,
 )
@@ -61,8 +62,8 @@ async function load() {
       state: params.state,
     })
     context.value = data
-    const available = new Set(data.availableStores.map((store) => store.id))
-    selectedStoreIds.value = (data.defaultStoreIds ?? []).filter((id) => available.has(id))
+    const available = new Set((data.resourceScopeOptions?.store ?? []).map((option) => option.value))
+    selectedStoreIds.value = (data.defaultResourceScopes?.store ?? []).filter((value) => available.has(value))
   } catch (error) {
     context.value = null
     loadError.value = error instanceof Error ? error.message : '加载授权信息失败，请稍后重试'
@@ -96,7 +97,7 @@ async function decide(approved: boolean) {
       codeChallenge: params.codeChallenge,
       codeChallengeMethod: params.codeChallengeMethod,
       approved,
-      allowedStoreIds: approved ? selectedStoreIds.value : [],
+      resourceScopes: { store: approved ? selectedStoreIds.value.map(String) : [] },
     })
     if (response.redirectUrl) {
       if (!isAllowedOAuthRedirect(response.redirectUrl)) {
@@ -144,7 +145,7 @@ onMounted(load)
         <h1>授权外部 Agent 访问 ERP</h1>
         <p class="subtitle">
           <strong>{{ context.clientName }}</strong> 请求以你的身份只读访问
-          <strong>{{ context.tenantName }}</strong> 的业务数据。
+          <strong>{{ context.workspaceName }}</strong> 的业务数据。
         </p>
 
         <div class="grant-summary">
@@ -157,7 +158,7 @@ onMounted(load)
           </div>
           <div class="summary-row">
             <span class="summary-label">所属集团</span>
-            <span class="summary-value">{{ context.tenantName }}</span>
+            <span class="summary-value">{{ context.workspaceName }}</span>
           </div>
           <div class="summary-row">
             <span class="summary-label">申请权限</span>
@@ -201,19 +202,19 @@ onMounted(load)
           </div>
 
           <el-checkbox-group
-            v-if="context.availableStores.length"
+            v-if="storeOptions.length"
             v-model="selectedStoreIds"
             class="store-options"
             :disabled="submitting !== ''"
           >
             <el-checkbox
-              v-for="store in context.availableStores"
-              :key="store.id"
-              :value="store.id"
+              v-for="store in storeOptions"
+              :key="store.value"
+              :value="store.value"
               border
             >
-              {{ store.storeName }}
-              <span class="store-code">{{ store.storeCode }}</span>
+              {{ store.label }}
+              <span class="store-code">{{ store.value }}</span>
             </el-checkbox>
           </el-checkbox-group>
           <el-alert

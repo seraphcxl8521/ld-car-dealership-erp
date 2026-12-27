@@ -4,10 +4,19 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@cxl-ai/ai-assistant-core': file:../../../cxl-ai-copilot-kit/packages/ai-assistant-core
+
 importers:
 
   .:
     dependencies:
+      '@cxl-ai/ai-assistant-core':
+        specifier: file:../../../cxl-ai-copilot-kit/packages/ai-assistant-core
+        version: file:../../../cxl-ai-copilot-kit/packages/ai-assistant-core
+      '@cxl-ai/ai-assistant-vue':
+        specifier: file:../../../cxl-ai-copilot-kit/packages/ai-assistant-vue
+        version: file:../../../cxl-ai-copilot-kit/packages/ai-assistant-vue(vue@3.5.47(typescript@5.9.3))
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
@@ -68,6 +77,14 @@ packages:
   '@ctrl/tinycolor@4.3.2':
     resolution: {integrity: sha512-2UDbkHfMvSXVPLkj7VEwS9NMtu/miOOwkHGn7loA8zxUROlwpJF1UYqXfaIHIaHD4o5a80ouir6QyXbimLk9fg==}
     engines: {node: '>=14'}
+
+  '@cxl-ai/ai-assistant-core@file:../../../cxl-ai-copilot-kit/packages/ai-assistant-core':
+    resolution: {directory: ../../../cxl-ai-copilot-kit/packages/ai-assistant-core, type: directory}
+
+  '@cxl-ai/ai-assistant-vue@file:../../../cxl-ai-copilot-kit/packages/ai-assistant-vue':
+    resolution: {directory: ../../../cxl-ai-copilot-kit/packages/ai-assistant-vue, type: directory}
+    peerDependencies:
+      vue: ^3.4.0
 
   '@element-plus/icons-vue@2.3.2':
     resolution: {integrity: sha512-OzIuTaIfC8QXEPmJvB4Y4kw34rSXdCJzxcD1kFStBvr8bK6X1zQAYDo0CNMjojnfTqRQCJ0I7prlErcoRiET2A==}
@@ -922,6 +939,13 @@ snapshots:
       '@babel/helper-validator-identifier': 7.29.20
 
   '@ctrl/tinycolor@4.3.2': {}
+
+  '@cxl-ai/ai-assistant-core@file:../../../cxl-ai-copilot-kit/packages/ai-assistant-core': {}
+
+  '@cxl-ai/ai-assistant-vue@file:../../../cxl-ai-copilot-kit/packages/ai-assistant-vue(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@cxl-ai/ai-assistant-core': file:../../../cxl-ai-copilot-kit/packages/ai-assistant-core
+      vue: 3.5.47(typescript@5.9.3)
 
   '@element-plus/icons-vue@2.3.2(vue@3.5.47(typescript@5.9.3))':
     dependencies:

@@ -1,11 +1,11 @@
 package com.ld.cardealer.agent.tools;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.domain.VehicleCostItem;
 import com.ld.cardealer.finance.infrastructure.VehicleCostItemMapper;
@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class TraceVehicleByVinTool implements AgentTool {
+public class TraceVehicleByVinTool implements AiTool {
 
     private static final int AUDIT_TRAIL_LIMIT = 20;
 
@@ -51,13 +51,13 @@ public class TraceVehicleByVinTool implements AgentTool {
     private final SalesDocumentQueryMapper salesDocumentQueryMapper;
     private final VehicleCostItemMapper vehicleCostItemMapper;
     private final AuditLogQueryService auditLogQueryService;
-    private final AgentPiiSanitizer sanitizer;
+    private final PiiSanitizer sanitizer;
 
     public TraceVehicleByVinTool(VehicleMapper vehicleMapper, SalesOrderMapper salesOrderMapper,
                                  SalesDocumentQueryMapper salesDocumentQueryMapper,
                                  VehicleCostItemMapper vehicleCostItemMapper,
                                  AuditLogQueryService auditLogQueryService,
-                                 AgentPiiSanitizer sanitizer) {
+                                 PiiSanitizer sanitizer) {
         this.vehicleMapper = vehicleMapper;
         this.salesOrderMapper = salesOrderMapper;
         this.salesDocumentQueryMapper = salesDocumentQueryMapper;
@@ -82,8 +82,8 @@ public class TraceVehicleByVinTool implements AgentTool {
     }
 
     @Override
-    public AgentRiskLevel riskLevel() {
-        return AgentRiskLevel.L1_READ;
+    public AiToolRiskLevel riskLevel() {
+        return AiToolRiskLevel.L1_READ;
     }
 
     @Override
@@ -92,13 +92,13 @@ public class TraceVehicleByVinTool implements AgentTool {
     }
 
     @Override
-    public List<String> requiredPermissions() {
+    public List<String> requiredAuthorities() {
         return List.of();
     }
 
     @Override
-    public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
-        TenantContext.CurrentUser current = currentUser(context);
+    public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
+        TenantContext.CurrentUser current = AgentToolSupport.currentUser(context);
         String vin = requireVin(arguments);
         VehicleUnit unit = vehicleMapper.selectOne(new LambdaQueryWrapper<VehicleUnit>()
                 .eq(VehicleUnit::getTenantId, current.tenantId())
@@ -107,7 +107,7 @@ public class TraceVehicleByVinTool implements AgentTool {
         if (unit == null) {
             throw BizException.notFound("Vehicle not found for VIN: " + vin);
         }
-        requireStore(context, unit.getStoreId());
+        AgentToolSupport.requireStore(context, unit.getStoreId());
 
         boolean costVisible = current.canViewVehicleCost();
         List<SalesOrder> orders = ordersForVin(current, vin);
@@ -121,14 +121,7 @@ public class TraceVehicleByVinTool implements AgentTool {
             data.put("costAndMargin", costAndMargin(current, unit, orders, deliveryRows));
         }
         data.put("auditTrail", auditTrail(vin));
-        return AgentToolResult.ok(sanitizer.sanitizeMap(data));
-    }
-
-    private TenantContext.CurrentUser currentUser(AgentToolContext context) {
-        if (context != null && context.currentUser() != null) {
-            return context.currentUser();
-        }
-        return TenantContext.require();
+        return ToolExecutionResult.ok(sanitizer.sanitizeMap(data));
     }
 
     private String requireVin(Map<String, Object> arguments) {
@@ -137,12 +130,6 @@ public class TraceVehicleByVinTool implements AgentTool {
             throw BizException.badRequest("vin is required");
         }
         return String.valueOf(raw).trim();
-    }
-
-    private void requireStore(AgentToolContext context, long storeId) {
-        if (context == null || !context.allowedStoreIds().contains(storeId)) {
-            throw BizException.forbidden("Store is outside the authorized Agent store subset");
-        }
     }
 
     private List<SalesOrder> ordersForVin(TenantContext.CurrentUser current, String vin) {

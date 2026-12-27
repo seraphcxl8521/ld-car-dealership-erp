@@ -2,7 +2,7 @@ package com.ld.cardealer.bootstrap;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ld.cardealer.agent.oauth.AgentJwtTokenCodec;
+import com.cxl.ai.copilot.oauth.security.AgentJwtTokenCodec;
 import com.ld.cardealer.bootstrap.config.SeedPasswords;
 import com.ld.cardealer.iam.application.AuthService;
 import org.junit.jupiter.api.AfterEach;
@@ -184,9 +184,9 @@ class AgentOAuthIntegrationTest {
                 .param("scope", SCOPE)
                 .param("state", "it-state"));
         assertThat(consent.path("clientName").asText()).isEqualTo("oauth-it-pkce");
-        assertThat(consent.path("tenantName").asText()).isEqualTo("华东汽车集团");
+        assertThat(consent.path("workspaceName").asText()).isEqualTo("华东汽车集团");
         assertThat(consent.path("scopes").toString()).contains(SCOPE);
-        assertThat(storeOptionIds(consent.path("availableStores"))).contains(1101L, 1102L);
+        assertThat(storeOptionIds(consent.path("resourceScopeOptions").path("store"))).contains(1101L, 1102L);
 
         String rejectedCode = approve(humanToken, clientId, redirectUri, "it-state", challenge,
                 List.of(1101L));
@@ -218,11 +218,11 @@ class AgentOAuthIntegrationTest {
         AgentJwtTokenCodec.AgentTokenClaims claims = agentJwtTokenCodec.parseAndVerify(accessToken);
         createdGrantIds.add(claims.grantId());
         assertThat(claims.act()).isEqualTo(AgentJwtTokenCodec.ACTOR_AGENT);
-        assertThat(claims.tenantId()).isEqualTo(TENANT_ID);
-        assertThat(claims.userId()).isEqualTo(GM_USER_ID);
+        assertThat(claims.tenantId()).isEqualTo(String.valueOf(TENANT_ID));
+        assertThat(claims.userId()).isEqualTo(String.valueOf(GM_USER_ID));
         assertThat(claims.clientId()).isEqualTo(clientId);
         assertThat(claims.scopes()).containsExactly(SCOPE);
-        assertThat(claims.allowedStoreIds()).containsExactly(1101L);
+        assertThat(claims.resourceScopes().get("store")).containsExactly("1101");
 
         Map<String, Object> grant = jdbcTemplate.queryForMap("""
                 SELECT tenant_id, user_id, client_id, status, scopes, refresh_token_hash
@@ -264,7 +264,7 @@ class AgentOAuthIntegrationTest {
         assertThat(nextRefreshToken).isNotBlank().isNotEqualTo(first.refreshToken());
         AgentJwtTokenCodec.AgentTokenClaims rotatedClaims = agentJwtTokenCodec.parseAndVerify(nextAccessToken);
         assertThat(rotatedClaims.grantId()).isEqualTo(first.grantId());
-        assertThat(rotatedClaims.allowedStoreIds()).containsExactly(1101L, 1102L);
+        assertThat(rotatedClaims.resourceScopes().get("store")).containsExactly("1101", "1102");
 
         String newRefreshHash = sha256Hex(nextRefreshToken);
         assertThat(jdbcTemplate.queryForObject(
@@ -300,7 +300,7 @@ class AgentOAuthIntegrationTest {
             JsonNode grantC2 = findGrant(grants, clientC2);
             assertThat(grantC1).isNotNull();
             assertThat(grantC2).isNotNull();
-            assertThat(grantC1.path("allowedStoreIds").toString()).contains("1101");
+            assertThat(grantC1.path("resourceScopes").path("store").toString()).contains("1101");
             assertThat(grantC1.path("status").asText()).isEqualTo("ACTIVE");
             assertThat(grantC2.path("status").asText()).isEqualTo("ACTIVE");
 
@@ -344,7 +344,12 @@ class AgentOAuthIntegrationTest {
 
     @Test
     void webConfigIsolatesAgentRoutesFromHumanSessionTokens() throws Exception {
-        mockMvc.perform(get("/mcp"))
+        mockMvc.perform(post("/mcp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"jsonrpc":"2.0","id":1,"method":"ping"}
+                                """))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("WWW-Authenticate", containsString("resource_metadata=")));
         mockMvc.perform(get("/api/agent/tools"))
@@ -413,7 +418,8 @@ class AgentOAuthIntegrationTest {
         payload.put("codeChallenge", challenge);
         payload.put("codeChallengeMethod", "S256");
         payload.put("approved", true);
-        payload.put("allowedStoreIds", allowedStoreIds);
+        payload.put("resourceScopes", Map.of("store",
+                allowedStoreIds.stream().map(String::valueOf).toList()));
         JsonNode decision = body(post("/oauth/authorize/decision")
                 .header("Authorization", "Bearer " + humanToken)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -467,7 +473,7 @@ class AgentOAuthIntegrationTest {
     private List<Long> storeOptionIds(JsonNode stores) {
         List<Long> ids = new ArrayList<>();
         for (JsonNode store : stores) {
-            ids.add(store.path("id").asLong());
+            ids.add(Long.parseLong(store.path("value").asText()));
         }
         return ids;
     }
