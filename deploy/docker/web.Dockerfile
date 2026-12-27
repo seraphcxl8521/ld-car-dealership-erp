@@ -14,9 +14,9 @@ RUN pnpm install --frozen-lockfile \
     && pnpm --filter @cxl-ai/ai-assistant-vue run build
 
 FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
-WORKDIR /build
+WORKDIR /repo/frontend-admin
 RUN corepack enable && corepack prepare pnpm@11.22.0 --activate
-# frontend-admin/package.json 使用 file:../../../cxl-ai-copilot-kit，从 /build 解析为 /cxl-ai-copilot-kit
+# frontend-admin/package.json 使用 file:../../cxl-ai-copilot-kit（与本地仓库同级布局一致）
 COPY --from=kit-builder /kit/packages/ai-assistant-core/package.json /cxl-ai-copilot-kit/packages/ai-assistant-core/package.json
 COPY --from=kit-builder /kit/packages/ai-assistant-core/dist /cxl-ai-copilot-kit/packages/ai-assistant-core/dist
 COPY --from=kit-builder /kit/packages/ai-assistant-vue/package.json /cxl-ai-copilot-kit/packages/ai-assistant-vue/package.json
@@ -32,7 +32,7 @@ RUN pnpm build
 FROM nginx:1.27-alpine AS runtime
 
 COPY deploy/docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
-COPY --from=builder /build/dist /usr/share/nginx/html
+COPY --from=builder /repo/frontend-admin/dist /usr/share/nginx/html
 
 ENV BACKEND_UPSTREAM=erp-backend:8080
 EXPOSE 80
