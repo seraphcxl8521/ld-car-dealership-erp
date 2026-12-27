@@ -49,6 +49,7 @@ docs/
 ├── demo-operation-manual.md
 ├── demo-playbook.md
 ├── FRONTEND.md
+├── mcp-integration-guide.md
 ├── PLANS.md
 ├── PRODUCT_SENSE.md
 ├── QUALITY_SCORE.md
@@ -79,7 +80,7 @@ docs/
 | Demo 操作与演示 | [docs/demo-operation-manual.md](docs/demo-operation-manual.md) · [docs/demo-playbook.md](docs/demo-playbook.md) | 操作步骤、演示故事与话术 |
 | 视觉、交互与内容设计规范 | [docs/DESIGN.md](docs/DESIGN.md) | 项目级设计约定 |
 | ERP 帮助助手（L0 只读问答） | [产品规格](docs/product-specs/ai-help-assistant.md) · [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md) | 构建期帮助知识包、OpenAI 兼容配置（`ERP_AI_*`）、PC 抽屉与离线检索降级 |
-| 外部 Agent 调用（L1 MCP + OAuth 2.1） | [产品规格](docs/product-specs/agent-mcp-integration.md) · [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md) | `erp-agent` 模块、Streamable HTTP `/mcp`、OAuth 2.1 / PKCE 与受控 DCR、门店子集委托、L1 只读工具、强制 PII 脱敏、独立限流与 `AGENT` 审计；操作手册见 [docs/help/agent-mcp-integration.md](docs/help/agent-mcp-integration.md) |
+| 外部 Agent 调用（L1 MCP + OAuth 2.1） | [MCP 应用接入教程](docs/mcp-integration-guide.md) · [产品规格](docs/product-specs/agent-mcp-integration.md) · [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md) | `erp-agent` 模块、Streamable HTTP `/mcp`、OAuth 2.1 / PKCE 与受控 DCR、门店子集委托、L1 只读工具、强制 PII 脱敏、独立限流与 `AGENT` 审计；客户端接入与 curl 步骤见 [docs/mcp-integration-guide.md](docs/mcp-integration-guide.md)，员工操作手册见 [docs/help/agent-mcp-integration.md](docs/help/agent-mcp-integration.md) |
 | 前端技术选型与实现约定 | [docs/FRONTEND.md](docs/FRONTEND.md) | 前端架构、状态、测试与边界 |
 | 计划的写法、模板与归档规则 | [docs/PLANS.md](docs/PLANS.md) | 新建或迁移执行计划前必读 |
 | 产品判断、优先级与领域背景 | [docs/PRODUCT_SENSE.md](docs/PRODUCT_SENSE.md) | 用户、场景、价值与取舍依据 |

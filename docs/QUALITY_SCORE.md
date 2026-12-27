@@ -14,9 +14,28 @@
 | 安全与隐私 | Baseline | Phase 1B 已落地 JWT/Refresh Token、登出黑名单、`token_version` 秒级踢下线、登录 5 次失败锁定 15 分钟、滑动窗口限流、Redis/内存双模式锁与状态存储、PII AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；2026-12-27 外部 Agent 安全基线实测通过：OAuth 2.1 / PKCE S256 + 受控 DCR（`localhost`/`127.0.0.1`/白名单 HTTPS 回调 + 按 IP 滑动窗口限流 429）、`auth_code` 60s 单次消费、Refresh 单次轮换、单应用撤销与 `token_version`/租户停用 401/403 秒级熔断、`GROUP_ADMIN` 窄化门店子集跨工具越权拒绝与跨租户隔离、`erp-agent` 仅写 `agt_*` 与无明文 PII 工具、底价/成本字段裁剪、`/oauth/consent` 不误路由、`erp-assistant` 零业务依赖；生产 Redis 真实实例压测、AJ-Captcha 与高敏配额未完成 |
 | 可靠性与运维 | Baseline | 本地与生产部署模板已提供；2026-12-22 生产编排补 `TZ=Asia/Shanghai` 且 CORS 来源通过 `erp.cors.allowed-origins` / `CORS_ALLOWED_ORIGINS` 配置化；2026-12-26 ADR-014 单槽发布在 192.168.0.200 实测真实切换窗口 9.20–9.24 秒（后端优雅停机 15s、容器 `stop_grace_period: 25s`，健康检查 3 秒节奏）；备份恢复与演练未执行 |
 | 体验与无障碍 | Passing | 2026-12-19 完成明暗主题、1024/720px 响应式、39 组页面/主题自动化文本对比度检查（0 失败）、键盘焦点走查与 axe-core WCAG 2.2 AA 自动化审计（过渡结束后 0 violations）；屏幕阅读器人工走查未做 |
-| 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次更新 AGENTS.md、README.md、README-DEMO.md、docs/RELIABILITY.md、ADR-003 与 core-beliefs（迁移基线分界原则：首次生产发布前可压平回单一 `V1`，发布后严禁修改既有 `V1` 及任何已发布迁移） |
+| 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次更新 AGENTS.md、README.md、README-DEMO.md、docs/mcp-integration-guide.md（MCP 应用接入教程）、docs/RELIABILITY.md、ADR-003 与 core-beliefs（迁移基线分界原则：首次生产发布前可压平回单一 `V1`，发布后严禁修改既有 `V1` 及任何已发布迁移） |
 
 ## 验证记录
+
+```text
+Date: 2026-12-27
+Environment: http://8.130.148.16:1080 (200 server, 7f2992a, prod profile)
+Checks:
+- GET /.well-known/oauth-protected-resource / .well-known/oauth-authorization-server
+- POST /mcp without token (401 + WWW-Authenticate)
+- POST /oauth/register (201 DCR client; 400 invalid_redirect_uri for external host)
+- OAuth 2.1 + PKCE S256: /oauth/authorize/decision -> /oauth/token -> refresh rotation
+- POST /mcp initialize / notifications/initialized / tools/list / tools/call (8 tools)
+- Store-subset denial, size=200 rejection, role-based cost pruning, PII masking, cross-tenant VIN denial
+- Grant revoke -> 401; per-minute rate limit -> 429; GET /api/audit-logs?actorType=AGENT
+Result: passed — discovery 200; unauthorized /mcp 401 with resource_metadata; DCR 201 (dcr_2137011819918868482), bad redirect 400; admin-a PKCE token issued, refresh rotated once and replay 400 invalid_grant; initialize serverInfo ld-car-dealership-erp/1.0.0 protocol 2025-03-26; initialized 202; tools/list 8 tools; all 8 tools isError=false; store 1102 denied with "Store is outside the authorized Agent store subset"; size=200 denied "size must not exceed 50"; sales-a1 trace has no costAndMargin/purchasePriceCents while gfinance-a does; customer mobiles masked (138****1003) with no 11-digit plaintext in responses; cross-tenant VIN denied; revoked token 401 "Agent grant is revoked or expired"; 31st sa-a1 tool call HTTP 429 "retry after 69 seconds"; audit query actorType=AGENT returned 51 rows covering 8 AGENT_TOOL_* actions + ANALYTICS_QUERY (46 SUCCESS / 5 FAIL), 0 rows with plaintext 11-digit mobile; docs/mcp-integration-guide.md added and README/README-DEMO/AGENTS synced
+Scope:
+- Validation used HTTP protocol-level scripted client (not Claude Desktop/Cursor/Dify). 200 DB was reinitialized from 98-table V1__demo_init.sql (16 demo users, 2 tenants, 6 orders, 15 vehicles, 4 customers, 1 pre-registered OAuth client); backup erp-before-reinit-20261227-101530.sql retained on 200. A DCR client and test grants for admin-a/sales-a1/gfinance-a were created during verification; admin-a demo-mcp-client grant was revoked and re-authorized with stores [1101,1102,1103].
+Unverified / failing:
+- Real Claude Desktop/Cursor/Dify client connection not executed
+- E2E Playwright and full backend/frontend test suites not rerun after docs-only change
+```
 
 ```text
 Date: 2026-12-27
