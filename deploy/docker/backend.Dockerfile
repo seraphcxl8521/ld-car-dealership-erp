@@ -1,8 +1,11 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-alpine AS kb-builder
+FROM --platform=$BUILDPLATFORM node:22-alpine AS kb-builder
 WORKDIR /build/repo
+COPY --from=cxl_kit /packages/knowledge-bundle-cli/src /build/cxl-ai-copilot-kit/packages/knowledge-bundle-cli/src
+ENV CXL_AI_COPILOT_KIT_DIR=/build/cxl-ai-copilot-kit
 COPY scripts/build-knowledge-bundle.mjs /build/repo/scripts/build-knowledge-bundle.mjs
+COPY scripts/knowledge-bundle.config.mjs /build/repo/scripts/knowledge-bundle.config.mjs
 COPY docs/help /build/repo/docs/help
 COPY docs/product-specs /build/repo/docs/product-specs
 COPY GLOSSARY.md /build/repo/GLOSSARY.md
@@ -10,8 +13,11 @@ COPY frontend-admin/src /build/repo/frontend-admin/src
 COPY backend/ /build/repo/backend/
 RUN node /build/repo/scripts/build-knowledge-bundle.mjs
 
-FROM maven:3.9-eclipse-temurin-21 AS builder
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21 AS builder
 WORKDIR /build/repo
+COPY --from=cxl_kit /java/ /build/cxl-ai-copilot-kit/java/
+RUN cd /build/cxl-ai-copilot-kit/java \
+    && mvn -B -ntp -DskipTests clean install
 COPY backend/ /build/repo/backend/
 COPY --from=kb-builder /build/repo/backend/erp-assistant/src/main/resources/knowledge-bundle /build/repo/backend/erp-assistant/src/main/resources/knowledge-bundle
 RUN cd /build/repo/backend \

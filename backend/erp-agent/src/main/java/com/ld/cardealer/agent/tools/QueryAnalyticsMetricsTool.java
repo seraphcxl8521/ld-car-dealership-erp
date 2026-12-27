@@ -1,10 +1,10 @@
 package com.ld.cardealer.agent.tools;
 
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.ld.cardealer.analytics.application.AnalyticsQueryService;
 import com.ld.cardealer.analytics.application.AnalyticsQueryService.AnalyticsQuerySpec;
 import com.ld.cardealer.common.BizException;
@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.Set;
 
 @Component
-public class QueryAnalyticsMetricsTool implements AgentTool {
+public class QueryAnalyticsMetricsTool implements AiTool {
 
     private static final Set<String> DOMAINS = Set.of("OPERATING", "FINANCE", "AFTERSALES", "CRM");
 
@@ -65,10 +65,10 @@ public class QueryAnalyticsMetricsTool implements AgentTool {
             """;
 
     private final AnalyticsQueryService analyticsQueryService;
-    private final AgentPiiSanitizer sanitizer;
+    private final PiiSanitizer sanitizer;
 
     public QueryAnalyticsMetricsTool(AnalyticsQueryService analyticsQueryService,
-                                     AgentPiiSanitizer sanitizer) {
+                                     PiiSanitizer sanitizer) {
         this.analyticsQueryService = analyticsQueryService;
         this.sanitizer = sanitizer;
     }
@@ -89,8 +89,8 @@ public class QueryAnalyticsMetricsTool implements AgentTool {
     }
 
     @Override
-    public AgentRiskLevel riskLevel() {
-        return AgentRiskLevel.L1_READ;
+    public AiToolRiskLevel riskLevel() {
+        return AiToolRiskLevel.L1_READ;
     }
 
     @Override
@@ -99,20 +99,21 @@ public class QueryAnalyticsMetricsTool implements AgentTool {
     }
 
     @Override
-    public List<String> requiredPermissions() {
+    public List<String> requiredAuthorities() {
         return List.of();
     }
 
     @Override
-    public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
+    public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
         String domain = requireDomain(arguments);
         List<String> metricCodes = metricCodes(arguments.get("metricCodes"));
         Map<String, Object> filters = filters(arguments.get("filters"));
         Long requestedStoreId = storeId(filters);
+        List<Long> allowedStores = AgentToolSupport.allowedStoreIds(context);
         if (requestedStoreId != null) {
-            requireStore(context, requestedStoreId);
-        } else if (context != null && context.allowedStoreIds().size() == 1) {
-            filters.put("storeId", context.allowedStoreIds().getFirst());
+            AgentToolSupport.requireStore(context, requestedStoreId);
+        } else if (allowedStores.size() == 1) {
+            filters.put("storeId", allowedStores.getFirst());
         }
         AnalyticsQuerySpec spec = new AnalyticsQuerySpec(
                 domain,
@@ -126,13 +127,7 @@ public class QueryAnalyticsMetricsTool implements AgentTool {
         Object result = analyticsQueryService.query(spec);
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) sanitizer.sanitize(result);
-        return AgentToolResult.ok(data);
-    }
-
-    private void requireStore(AgentToolContext context, long storeId) {
-        if (context == null || !context.allowedStoreIds().contains(storeId)) {
-            throw BizException.forbidden("Store is outside the authorized Agent store subset");
-        }
+        return ToolExecutionResult.ok(data);
     }
 
     private String requireDomain(Map<String, Object> arguments) {

@@ -81,6 +81,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/backend.Dockerfile
+      additional_contexts:
+        cxl_kit: ${CXL_AI_COPILOT_KIT_DIR:-../../../cxl-ai-copilot-kit}
     image: erp-backend:local
     restart: unless-stopped
     environment:
@@ -121,6 +123,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/web.Dockerfile
+      additional_contexts:
+        cxl_kit: ${CXL_AI_COPILOT_KIT_DIR:-../../../cxl-ai-copilot-kit}
     image: erp-web:local
     restart: unless-stopped
     environment:

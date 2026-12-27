@@ -1,11 +1,11 @@
 package com.ld.cardealer.agent.tools;
 
-import com.ld.cardealer.agent.tool.AgentPaginationGuard;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.core.tool.PaginationGuard;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.PageResult;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -25,16 +25,16 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class SearchSalesOrdersTool implements AgentTool {
+public class SearchSalesOrdersTool implements AiTool {
 
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final SalesOrderService salesOrderService;
     private final CustomerFacade customerFacade;
-    private final AgentPiiSanitizer piiSanitizer;
+    private final PiiSanitizer piiSanitizer;
 
     public SearchSalesOrdersTool(SalesOrderService salesOrderService, CustomerFacade customerFacade,
-                                 AgentPiiSanitizer piiSanitizer) {
+                                 PiiSanitizer piiSanitizer) {
         this.salesOrderService = salesOrderService;
         this.customerFacade = customerFacade;
         this.piiSanitizer = piiSanitizer;
@@ -56,8 +56,8 @@ public class SearchSalesOrdersTool implements AgentTool {
     }
 
     @Override
-    public AgentRiskLevel riskLevel() {
-        return AgentRiskLevel.L1_READ;
+    public AiToolRiskLevel riskLevel() {
+        return AiToolRiskLevel.L1_READ;
     }
 
     @Override
@@ -75,21 +75,18 @@ public class SearchSalesOrdersTool implements AgentTool {
     }
 
     @Override
-    public List<String> requiredPermissions() {
+    public List<String> requiredAuthorities() {
         return List.of();
     }
 
     @Override
-    public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
-        TenantContext.CurrentUser current = context.currentUser();
-        if (current == null) {
-            throw BizException.unauthorized("Agent context is missing current user");
-        }
-        AgentPaginationGuard.Page page = AgentPaginationGuard.resolve(arguments);
+    public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
+        TenantContext.CurrentUser current = AgentToolSupport.currentUser(context);
+        PaginationGuard.Page page = PaginationGuard.resolve(arguments);
         Long requestedStoreId = optionalLong(arguments, "storeId");
         long storeId;
         if (requestedStoreId != null) {
-            requireStore(context, requestedStoreId);
+            AgentToolSupport.requireStore(context, requestedStoreId);
             storeId = requestedStoreId;
         } else {
             storeId = current.currentStoreId();
@@ -118,7 +115,7 @@ public class SearchSalesOrdersTool implements AgentTool {
             data.put("size", result == null ? page.size() : result.size());
             data.put("summary", result == null || result.summary() == null
                     ? Map.of() : result.summary());
-            return AgentToolResult.ok(piiSanitizer.sanitizeMap(data));
+            return ToolExecutionResult.ok(piiSanitizer.sanitizeMap(data));
         } finally {
             restore(previous);
         }
@@ -155,12 +152,6 @@ public class SearchSalesOrdersTool implements AgentTool {
         row.put("deliveredAt", formatDateTime(order.getDeliveredAt()));
         row.put("expectedDeliveryDate", formatDate(order.getExpectedDeliveryDate()));
         return row;
-    }
-
-    private void requireStore(AgentToolContext context, long storeId) {
-        if (context.allowedStoreIds() == null || !context.allowedStoreIds().contains(storeId)) {
-            throw BizException.forbidden("Store is outside the authorized Agent store subset");
-        }
     }
 
     private TenantContext.CurrentUser withStore(TenantContext.CurrentUser user, long storeId) {

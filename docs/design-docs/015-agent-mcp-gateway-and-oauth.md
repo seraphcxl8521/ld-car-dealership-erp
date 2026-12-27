@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 决策日期：2026-12-26
-- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[Agent 调用产品规格](../product-specs/agent-mcp-integration.md)、[ADR-001 模块化单体与多租户](001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库核心模型](003-core-database-model.md)、[ADR-004 全链路操作审计](004-audit-trail-and-traceability.md)、[ADR-006 双 ECS 容器化生产拓扑](006-ecs-oss-docker-production-topology.md)、[ADR-007 领域本体与 Agent 语义层](007-domain-ontology-and-agent-readiness.md)、[ADR-008 数据分析模块](008-data-analytics-and-read-model.md)、[ADR-010 持久层与 SQL 边界](010-persistence-and-sql-boundaries.md)、[ADR-011 ERP 帮助助手](011-ai-help-assistant-and-knowledge-bundle.md)、[SECURITY.md](../SECURITY.md)
+- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[Agent 调用产品规格](../product-specs/agent-mcp-integration.md)、[ADR-001 模块化单体与多租户](001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库核心模型](003-core-database-model.md)、[ADR-004 全链路操作审计](004-audit-trail-and-traceability.md)、[ADR-006 双 ECS 容器化生产拓扑](006-ecs-oss-docker-production-topology.md)、[ADR-007 领域本体与 Agent 语义层](007-domain-ontology-and-agent-readiness.md)、[ADR-008 数据分析模块](008-data-analytics-and-read-model.md)、[ADR-010 持久层与 SQL 边界](010-persistence-and-sql-boundaries.md)、[ADR-011 ERP 帮助助手](011-ai-help-assistant-and-knowledge-bundle.md)、[ADR-016 接入通用 AI 基础库 `cxl-ai-copilot-kit`](016-cxl-ai-copilot-kit-integration.md)、[SECURITY.md](../SECURITY.md)
 
 ---
 
@@ -123,3 +123,9 @@ flowchart LR
   - **OAuth 2.1 / PKCE 与吊销测试**：验证完整 PKCE 授权码流、非法 `redirect_uri` 拦截、Refresh Token 轮换与重放拒绝、单应用撤销立即失效、`sys_user.token_version` 递增秒级熔断。
   - **多租户、门店子集与字段裁剪测试**：验证授权门店子集 `[S1]` 时查询 `[S2]` 被拒；租户 A 令牌不可访问租户 B；无底价角色调 VIN 成本工具时底价字段被裁剪；任意角色均无法通过 Agent 获取明文手机号/身份证号。
   - **MCP 协议、限流与审计测试**：验证 MCP `initialize` / `tools/list` / `tools/call` 端到端通过；列表分页超 50 条被限制；超频返回 `429`；每次工具调用均在 `sys_audit_log` 落库 `actor_type = AGENT` 与 `delegated_by_user_id`。
+
+---
+
+## 6. 演进关联（ADR-016）
+
+本 ADR 确立的 L1 只读边界、OAuth 2.1 / PKCE 与 MCP 协议契约、`erp:l1:read` Scope、`ERP_AGENT_*` 配置与 `agt_oauth_*` 表结构保持不变。自 [ADR-016](016-cxl-ai-copilot-kit-integration.md) 起，`erp-agent` 作为 `cxl-ai-copilot-kit` 的薄适配层运行：MCP 与 OAuth 能力分别接入 `agent-mcp-spring-boot-starter` 与 `agent-oauth-spring-boot-starter`，Agent 专属 SPI 与 `OAuthClientStore` / `OAuthGrantStore` 适配保留在 `erp-agent`，继续基于既有 MyBatis-Plus 表实现。仅供 `frontend-admin` 使用的 3 个 OAuth 内部接口（`/api/agent/oauth/consent-context`、`/api/agent/grants`、`/api/agent/grants/{id}/revoke`）前端 DTO 已对齐基础库通用 `resourceScopes` 模型，对外 OAuth/MCP 协议端点与响应语义不变；`/api/agent/tools` 薄 REST 入口保留。具体取舍见 ADR-016。

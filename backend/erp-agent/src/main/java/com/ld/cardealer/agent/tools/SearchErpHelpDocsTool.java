@@ -1,12 +1,14 @@
 package com.ld.cardealer.agent.tools;
 
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
-import com.ld.cardealer.assistant.knowledge.KnowledgeModels;
-import com.ld.cardealer.assistant.knowledge.KnowledgeSearchService;
+import com.cxl.ai.copilot.assistant.knowledge.KnowledgeModels;
+import com.cxl.ai.copilot.assistant.knowledge.KnowledgeSearchService;
+import com.cxl.ai.copilot.core.principal.PrincipalContext;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
+import com.ld.cardealer.assistant.spi.ErpPrincipalResolver;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.stereotype.Component;
@@ -17,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class SearchErpHelpDocsTool implements AgentTool {
+public class SearchErpHelpDocsTool implements AiTool {
 
     private static final int DEFAULT_LIMIT = 5;
     private static final int MAX_LIMIT = 10;
@@ -48,10 +50,10 @@ public class SearchErpHelpDocsTool implements AgentTool {
             """;
 
     private final KnowledgeSearchService knowledgeSearchService;
-    private final AgentPiiSanitizer sanitizer;
+    private final PiiSanitizer sanitizer;
 
     public SearchErpHelpDocsTool(KnowledgeSearchService knowledgeSearchService,
-                                 AgentPiiSanitizer sanitizer) {
+                                 PiiSanitizer sanitizer) {
         this.knowledgeSearchService = knowledgeSearchService;
         this.sanitizer = sanitizer;
     }
@@ -72,8 +74,8 @@ public class SearchErpHelpDocsTool implements AgentTool {
     }
 
     @Override
-    public AgentRiskLevel riskLevel() {
-        return AgentRiskLevel.L1_READ;
+    public AiToolRiskLevel riskLevel() {
+        return AiToolRiskLevel.L1_READ;
     }
 
     @Override
@@ -82,16 +84,18 @@ public class SearchErpHelpDocsTool implements AgentTool {
     }
 
     @Override
-    public List<String> requiredPermissions() {
+    public List<String> requiredAuthorities() {
         return List.of();
     }
 
     @Override
-    public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
+    public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
         String query = requireQuery(arguments);
         String module = optionalString(arguments.get("module"));
         int limit = limit(arguments.get("limit"));
-        KnowledgeModels.SearchResult searchResult = knowledgeSearchService.search(query, module, limit, List.of());
+        PrincipalContext principal = resolvePrincipal(context);
+        KnowledgeModels.SearchResult searchResult =
+                knowledgeSearchService.search(principal, query, module, limit, List.of());
         List<Map<String, Object>> hits = new ArrayList<>();
         if (searchResult != null && searchResult.hits() != null) {
             for (KnowledgeModels.SearchHit hit : searchResult.hits()) {
@@ -109,10 +113,8 @@ public class SearchErpHelpDocsTool implements AgentTool {
                 hits.add(row);
             }
         }
-        TenantContext.CurrentUser currentUser = context != null && context.currentUser() != null
-                ? context.currentUser() : TenantContext.peek();
         List<Map<String, Object>> routes = new ArrayList<>();
-        for (KnowledgeModels.Route route : knowledgeSearchService.lookupPermittedRoutes(currentUser, query, limit)) {
+        for (KnowledgeModels.Route route : knowledgeSearchService.lookupPermittedRoutes(principal, query, limit)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("path", route.path());
             row.put("title", route.title());
@@ -125,7 +127,15 @@ public class SearchErpHelpDocsTool implements AgentTool {
         data.put("searchMode", searchResult == null ? "EMPTY" : searchResult.mode());
         data.put("hits", hits);
         data.put("routes", routes);
-        return AgentToolResult.ok(sanitizer.sanitizeMap(data));
+        return ToolExecutionResult.ok(sanitizer.sanitizeMap(data));
+    }
+
+    private PrincipalContext resolvePrincipal(AiToolContext context) {
+        if (context != null && context.principal() != null) {
+            return context.principal();
+        }
+        TenantContext.CurrentUser current = TenantContext.peek();
+        return current == null ? null : ErpPrincipalResolver.toPrincipal(current);
     }
 
     private String requireQuery(Map<String, Object> arguments) {

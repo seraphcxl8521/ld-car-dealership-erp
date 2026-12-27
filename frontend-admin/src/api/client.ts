@@ -78,7 +78,7 @@ function buildHeaders(session: ReturnType<typeof useSessionStore>, options: Requ
   return headers
 }
 
-async function fetchWithAuth(
+export async function fetchWithAuth(
   path: string,
   options: RequestInit = {},
   retried = false,

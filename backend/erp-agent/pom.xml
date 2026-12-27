@@ -66,6 +66,14 @@
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.cxl.ai</groupId>
+            <artifactId>agent-mcp-spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cxl.ai</groupId>
+            <artifactId>agent-oauth-spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.modelcontextprotocol.sdk</groupId>
             <artifactId>mcp</artifactId>
             <exclusions>

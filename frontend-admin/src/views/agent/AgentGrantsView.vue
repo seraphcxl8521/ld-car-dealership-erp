@@ -33,9 +33,9 @@ function statusLabel(status: string): string {
   return status
 }
 
-function storeSummary(ids: number[] | null | undefined): string {
-  if (!ids || ids.length === 0) return '0 家'
-  return `${ids.length} 家（${ids.join('、')}）`
+function storeSummary(values: string[] | null | undefined): string {
+  if (!values || values.length === 0) return '0 家'
+  return `${values.length} 家（${values.join('、')}）`
 }
 
 async function revoke(row: AgentGrantView) {
@@ -109,7 +109,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="授权门店" min-width="180">
           <template #default="{ row }">
-            {{ storeSummary(row.allowedStoreIds) }}
+            {{ storeSummary(row.resourceScopes?.store) }}
           </template>
         </el-table-column>
         <el-table-column label="状态" width="100">

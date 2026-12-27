@@ -3,12 +3,12 @@ package com.ld.cardealer.agent.tools;
 import com.ld.cardealer.aftersales.application.AftersalesDocumentQuery;
 import com.ld.cardealer.aftersales.application.AftersalesService;
 import com.ld.cardealer.aftersales.domain.AftWorkOrder;
-import com.ld.cardealer.agent.tool.AgentPaginationGuard;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentTool;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiTool;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.core.tool.PaginationGuard;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -22,13 +22,13 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 @Component
-public class SearchAftersalesWorkOrdersTool implements AgentTool {
+public class SearchAftersalesWorkOrdersTool implements AiTool {
 
     private final AftersalesService aftersalesService;
-    private final AgentPiiSanitizer piiSanitizer;
+    private final PiiSanitizer piiSanitizer;
 
     public SearchAftersalesWorkOrdersTool(AftersalesService aftersalesService,
-                                          AgentPiiSanitizer piiSanitizer) {
+                                          PiiSanitizer piiSanitizer) {
         this.aftersalesService = aftersalesService;
         this.piiSanitizer = piiSanitizer;
     }
@@ -49,8 +49,8 @@ public class SearchAftersalesWorkOrdersTool implements AgentTool {
     }
 
     @Override
-    public AgentRiskLevel riskLevel() {
-        return AgentRiskLevel.L1_READ;
+    public AiToolRiskLevel riskLevel() {
+        return AiToolRiskLevel.L1_READ;
     }
 
     @Override
@@ -71,16 +71,16 @@ public class SearchAftersalesWorkOrdersTool implements AgentTool {
     }
 
     @Override
-    public List<String> requiredPermissions() {
+    public List<String> requiredAuthorities() {
         return List.of();
     }
 
     @Override
-    public AgentToolResult execute(AgentToolContext context, Map<String, Object> arguments) {
+    public ToolExecutionResult execute(AiToolContext context, Map<String, Object> arguments) {
         Map<String, Object> args = arguments == null ? Map.of() : arguments;
         Long storeId = parseLong(args.get("storeId"), "storeId");
-        requireStore(context, storeId);
-        AgentPaginationGuard.Page page = AgentPaginationGuard.resolve(args);
+        AgentToolSupport.requireStore(context, storeId);
+        PaginationGuard.Page page = PaginationGuard.resolve(args);
         String workOrderNo = text(args.get("workOrderNo"));
         String vin = text(args.get("vin"));
         String status = text(args.get("status"));
@@ -105,7 +105,7 @@ public class SearchAftersalesWorkOrdersTool implements AgentTool {
         if (result != null && result.summary() != null) {
             data.put("summary", result.summary());
         }
-        return AgentToolResult.ok(piiSanitizer.sanitizeMap(data));
+        return ToolExecutionResult.ok(piiSanitizer.sanitizeMap(data));
     }
 
     private Map<String, Object> toSummary(AftWorkOrder order) {
@@ -129,12 +129,6 @@ public class SearchAftersalesWorkOrdersTool implements AgentTool {
         item.put("settledAt", order.getSettledAt());
         item.put("closedAt", order.getClosedAt());
         return item;
-    }
-
-    private void requireStore(AgentToolContext context, Long storeId) {
-        if (storeId != null && (context == null || !context.allowedStoreIds().contains(storeId))) {
-            throw BizException.forbidden("Store is outside the authorized Agent store subset");
-        }
     }
 
     private <T> T withStore(Long storeId, Supplier<T> action) {

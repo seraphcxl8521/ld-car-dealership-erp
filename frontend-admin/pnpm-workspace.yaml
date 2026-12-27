@@ -6,3 +6,6 @@ minimumReleaseAgeExclude:
   - '@volar/typescript@2.4.34'
   - '@vue/language-core@3.4.3'
   - vue-tsc@3.4.3
+
+overrides:
+  '@cxl-ai/ai-assistant-core': 'file:../../../cxl-ai-copilot-kit/packages/ai-assistant-core'

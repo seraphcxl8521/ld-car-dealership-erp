@@ -1,10 +1,13 @@
 package com.ld.cardealer.agent.tools;
 
+import com.cxl.ai.copilot.core.error.AiException;
+import com.cxl.ai.copilot.core.principal.PrincipalContext;
+import com.cxl.ai.copilot.core.security.PiiSanitizer;
+import com.cxl.ai.copilot.core.tool.AiToolChannel;
+import com.cxl.ai.copilot.core.tool.AiToolContext;
+import com.cxl.ai.copilot.core.tool.AiToolRiskLevel;
+import com.cxl.ai.copilot.mcp.gateway.ToolExecutionResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ld.cardealer.agent.tool.AgentPiiSanitizer;
-import com.ld.cardealer.agent.tool.AgentRiskLevel;
-import com.ld.cardealer.agent.tool.AgentToolContext;
-import com.ld.cardealer.agent.tool.AgentToolResult;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.finance.domain.VehicleCostItem;
 import com.ld.cardealer.finance.infrastructure.VehicleCostItemMapper;
@@ -40,7 +43,7 @@ import static org.mockito.Mockito.when;
 
 class VehicleToolsTest {
 
-    private final AgentPiiSanitizer sanitizer = new AgentPiiSanitizer(new ObjectMapper());
+    private final PiiSanitizer sanitizer = new PiiSanitizer(new ObjectMapper());
 
     @Test
     void traceRejectsStoreOutsideAuthorizedSubset() {
@@ -52,7 +55,7 @@ class VehicleToolsTest {
         when(vehicleMapper.selectOne(any())).thenReturn(vehicle(1L, 1102L, "L6TESTVIN00000001"));
         TraceVehicleByVinTool tool = new TraceVehicleByVinTool(
                 vehicleMapper, orderMapper, documentMapper, costMapper, auditService, sanitizer);
-        AgentToolContext context = context(List.of("STORE_GM"), List.of(1101L));
+        AiToolContext context = context(List.of("STORE_GM"), List.of(1101L));
 
         assertThatThrownBy(() -> tool.execute(context, Map.of("vin", "L6TESTVIN00000001")))
                 .isInstanceOf(BizException.class)
@@ -80,19 +83,20 @@ class VehicleToolsTest {
         when(auditService.vinTimeline("L6TESTVIN00000002")).thenReturn(auditRows);
         TraceVehicleByVinTool tool = new TraceVehicleByVinTool(
                 vehicleMapper, orderMapper, documentMapper, costMapper, auditService, sanitizer);
-        AgentToolContext context = context(List.of("SALES_CONSULTANT"), List.of(1101L));
+        AiToolContext context = context(List.of("SALES_CONSULTANT"), List.of(1101L));
         assertThat(tool.name()).isEqualTo("trace_vehicle_by_vin");
-        assertThat(tool.riskLevel()).isEqualTo(AgentRiskLevel.L1_READ);
+        assertThat(tool.riskLevel()).isEqualTo(AiToolRiskLevel.L1_READ);
 
-        AgentToolResult result = tool.execute(context, Map.of("vin", "L6TESTVIN00000002"));
+        ToolExecutionResult result = tool.execute(context, Map.of("vin", "L6TESTVIN00000002"));
+        Map<String, Object> data = dataMap(result);
 
         assertThat(result.success()).isTrue();
-        assertThat(result.data()).doesNotContainKeys("costAndMargin");
-        String body = String.valueOf(result.data());
+        assertThat(data).doesNotContainKeys("costAndMargin");
+        String body = String.valueOf(data);
         assertThat(body).doesNotContain("purchasePriceCents", "snapshotCostCents",
                 "dynamicCostCents", "snapshotGrossMarginCents", "dynamicGrossMarginCents",
                 "13812345678").contains("138****5678");
-        List<?> trail = (List<?>) result.data().get("auditTrail");
+        List<?> trail = (List<?>) data.get("auditTrail");
         assertThat(trail).hasSize(20);
         verifyNoInteractions(costMapper);
     }
@@ -127,13 +131,13 @@ class VehicleToolsTest {
         when(auditService.vinTimeline("L6TESTVIN00000003")).thenReturn(List.of());
         TraceVehicleByVinTool tool = new TraceVehicleByVinTool(
                 vehicleMapper, orderMapper, documentMapper, costMapper, auditService, sanitizer);
-        AgentToolContext context = context(List.of("STORE_GM"), List.of(1101L));
+        AiToolContext context = context(List.of("STORE_GM"), List.of(1101L));
 
-        AgentToolResult result = tool.execute(context, Map.of("vin", "L6TESTVIN00000003"));
+        ToolExecutionResult result = tool.execute(context, Map.of("vin", "L6TESTVIN00000003"));
 
         assertThat(result.success()).isTrue();
         @SuppressWarnings("unchecked")
-        Map<String, Object> margin = (Map<String, Object>) result.data().get("costAndMargin");
+        Map<String, Object> margin = (Map<String, Object>) dataMap(result).get("costAndMargin");
         assertThat(margin).containsEntry("purchasePriceCents", 14_500_000L)
                 .containsEntry("revenueCents", 16_000_000L)
                 .containsEntry("snapshotCostCents", 14_400_000L)
@@ -147,12 +151,12 @@ class VehicleToolsTest {
         VehicleMapper vehicleMapper = mock(VehicleMapper.class);
         SearchVehicleInventoryTool tool = new SearchVehicleInventoryTool(
                 vehicleMapper, mock(VehicleSkuMapper.class), mock(VehicleSpuMapper.class), sanitizer);
-        AgentToolContext context = context(List.of("STORE_GM"), List.of(1101L));
+        AiToolContext context = context(List.of("STORE_GM"), List.of(1101L));
         assertThat(tool.name()).isEqualTo("search_vehicle_inventory");
-        assertThat(tool.riskLevel()).isEqualTo(AgentRiskLevel.L1_READ);
+        assertThat(tool.riskLevel()).isEqualTo(AiToolRiskLevel.L1_READ);
 
         assertThatThrownBy(() -> tool.execute(context, Map.of("size", 51)))
-                .isInstanceOf(BizException.class)
+                .isInstanceOf(AiException.class)
                 .hasMessageContaining("50");
         assertThatThrownBy(() -> tool.execute(context, Map.of("storeId", 1102)))
                 .isInstanceOf(BizException.class)
@@ -169,15 +173,16 @@ class VehicleToolsTest {
         when(vehicleMapper.selectList(any())).thenReturn(List.of(unit));
         SearchVehicleInventoryTool tool = new SearchVehicleInventoryTool(
                 vehicleMapper, mock(VehicleSkuMapper.class), mock(VehicleSpuMapper.class), sanitizer);
-        AgentToolContext context = context(List.of("SALES_CONSULTANT"), List.of(1101L));
+        AiToolContext context = context(List.of("SALES_CONSULTANT"), List.of(1101L));
 
-        AgentToolResult result = tool.execute(context, Map.of("page", 2, "size", 20, "keyword", "L6TEST"));
+        ToolExecutionResult result = tool.execute(context, Map.of("page", 2, "size", 20, "keyword", "L6TEST"));
+        Map<String, Object> data = dataMap(result);
 
         assertThat(result.success()).isTrue();
-        assertThat(result.data()).containsEntry("page", 2)
+        assertThat(data).containsEntry("page", 2)
                 .containsEntry("size", 20)
                 .containsEntry("total", 60L);
-        List<?> items = (List<?>) result.data().get("items");
+        List<?> items = (List<?>) data.get("items");
         assertThat(items).hasSize(1);
         @SuppressWarnings("unchecked")
         Map<String, Object> item = (Map<String, Object>) items.getFirst();
@@ -194,12 +199,12 @@ class VehicleToolsTest {
         when(vehicleMapper.selectList(any())).thenReturn(List.of(unit));
         SearchVehicleInventoryTool tool = new SearchVehicleInventoryTool(
                 vehicleMapper, mock(VehicleSkuMapper.class), mock(VehicleSpuMapper.class), sanitizer);
-        AgentToolContext context = context(List.of("STORE_GM"), List.of(1101L));
+        AiToolContext context = context(List.of("STORE_GM"), List.of(1101L));
 
-        AgentToolResult result = tool.execute(context, Map.of("storeId", 1101));
+        ToolExecutionResult result = tool.execute(context, Map.of("storeId", 1101));
 
         @SuppressWarnings("unchecked")
-        Map<String, Object> item = (Map<String, Object>) ((List<?>) result.data().get("items")).getFirst();
+        Map<String, Object> item = (Map<String, Object>) ((List<?>) dataMap(result).get("items")).getFirst();
         assertThat(item).containsEntry("purchasePriceCents", 14_500_000L);
         verify(vehicleMapper).selectList(any());
     }
@@ -239,10 +244,17 @@ class VehicleToolsTest {
                 List.of(), "2026-12-26 10:00:00");
     }
 
-    private AgentToolContext context(List<String> roles, List<Long> allowedStores) {
-        TenantContext.CurrentUser user = new TenantContext.CurrentUser(
-                1001L, 3002L, "sales-a1", 1101L, roles,
-                "STORE", "AGENT", 3002L, allowedStores, false);
-        return new AgentToolContext(user, "demo-client", 9001L, allowedStores);
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> dataMap(ToolExecutionResult result) {
+        return (Map<String, Object>) result.data();
+    }
+
+    private AiToolContext context(List<String> roles, List<Long> allowedStores) {
+        java.util.Set<String> stores = allowedStores.stream().map(String::valueOf)
+                .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+        PrincipalContext principal = new PrincipalContext(
+                "1001", "3002", PrincipalContext.DEFAULT_AUDIENCE,
+                java.util.Set.copyOf(roles), Map.of("store", stores), false, PrincipalContext.ActorType.AGENT);
+        return new AiToolContext(principal, AiToolChannel.MCP, "demo-client", "9001");
     }
 }
