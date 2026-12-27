@@ -40,6 +40,19 @@ erp:
     rate-limit:
       per-minute: ${ERP_AI_RATE_LIMIT_PER_MINUTE:10}
       per-day: ${ERP_AI_RATE_LIMIT_PER_DAY:200}
+  agent:
+    enabled: ${ERP_AGENT_ENABLED:true}
+    oauth:
+      issuer: ${ERP_AGENT_OAUTH_ISSUER}
+      dcr-enabled: ${ERP_AGENT_DCR_ENABLED:true}
+      allowed-redirect-hosts: ${ERP_AGENT_ALLOWED_REDIRECT_HOSTS:}
+      access-token-ttl-seconds: ${ERP_AGENT_OAUTH_ACCESS_TOKEN_TTL_SECONDS:3600}
+      refresh-token-ttl-seconds: ${ERP_AGENT_OAUTH_REFRESH_TOKEN_TTL_SECONDS:2592000}
+      dcr-rate-limit-per-minute: ${ERP_AGENT_DCR_RATE_LIMIT_PER_MINUTE:30}
+      dcr-rate-limit-window-seconds: ${ERP_AGENT_DCR_RATE_LIMIT_WINDOW_SECONDS:60}
+    rate-limit:
+      per-minute: ${ERP_AGENT_RATE_LIMIT_PER_MINUTE:30}
+      per-day: ${ERP_AGENT_RATE_LIMIT_PER_DAY:1000}
 
 springdoc:
   api-docs:

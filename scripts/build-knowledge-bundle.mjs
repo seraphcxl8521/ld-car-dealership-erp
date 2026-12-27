@@ -46,10 +46,11 @@ const REQUIRED_HELP_DOCS = [
   'audit-and-vin-trace',
   'platform-tenants-plans-and-support',
   'help-assistant-and-knowledge',
+  'agent-mcp-integration',
 ]
 const REQUIRED_MODULES = [
   'sales', 'vehicle', 'aftersales', 'finance', 'iam', 'master', 'crm',
-  'analytics', 'hr', 'approval', 'audit', 'platform', 'assistant',
+  'analytics', 'hr', 'approval', 'audit', 'platform', 'assistant', 'agent',
 ]
 const REQUIRED_ROUTES = [
   '/', '/dashboard', '/vehicles', '/vehicle/transfers', '/purchases',
@@ -61,7 +62,13 @@ const REQUIRED_ROUTES = [
   '/aftersales/stocktakes', '/aftersales/purchase-orders',
   '/analytics/operating', '/analytics/finance',
   '/hr/org', '/hr/attendance', '/hr/performance',
-  '/system/audit-logs', '/support-grants',
+  '/system/audit-logs', '/support-grants', '/settings/agent-grants',
+]
+// /settings/agent-grants is a personal security page visible to every logged-in tenant role.
+const AGENT_GRANTS_ROLES = [
+  'AFTERSALES_MANAGER', 'GROUP_ADMIN', 'GROUP_FINANCE', 'HR_ADMIN', 'QC_INSPECTOR',
+  'REGION_MANAGER', 'SALES_CONSULTANT', 'SALES_MANAGER', 'SERVICE_ADVISOR',
+  'STORE_FINANCE', 'STORE_GM', 'STORE_HR', 'TECHNICIAN', 'WAREHOUSE_KEEPER',
 ]
 const ALLOWED_LATIN_PUBLIC = [
   'PDI', 'VIN', 'FIFO', 'CRM', 'ERP', 'SKU', 'SPU', '4S', 'ROI', 'SOP', 'DMS',
@@ -70,7 +77,7 @@ const ALLOWED_LATIN_PUBLIC = [
   'CPL', 'CAC', 'DIO', 'ECS', 'RDS', 'L0', 'L1', 'L2', 'L3',
   'OpenAI', 'DeepSeek', 'Qwen', 'vLLM', 'OneAPI', 'Java', 'Maven', 'Spring',
   'MyBatis', 'Flyway', 'Vue', 'ECharts', 'Playwright', 'Element', 'Kingdee',
-  'Yonyou', 'Mock', 'Token', 'PC', 'PDA', 'APP',
+  'Yonyou', 'Mock', 'Token', 'PC', 'PDA', 'APP', 'MCP', 'OAuth', 'PII',
 ]
 const GLOSSARY_HEADINGS = new Map([
   ['用户运营与销售协同（CRM）', 'crm'],
@@ -97,6 +104,7 @@ const HELP_MODULE_PREFIXES = [
   ['platform', 'platform'],
   ['help-assistant', 'assistant'],
   ['assistant', 'assistant'],
+  ['agent-mcp', 'agent'],
 ]
 
 const TECHNICAL_TOKENS = [
@@ -585,6 +593,7 @@ async function buildRoutes() {
     roles: [],
     dynamic: false,
   })
+  // Top-level full-screen routes such as /oauth/consent are intentionally excluded from tenant route cards.
   const tenantBlock = /component:\s*AdminLayout,[\s\S]*?children:\s*\[([\s\S]*?)\n\s*\]\s*,?\s*\n\s*\}/.exec(routerText)
   if (!tenantBlock) {
     throw new Error('Cannot locate AdminLayout children in frontend router')
@@ -642,6 +651,11 @@ async function buildRoutes() {
       'STORE_GM',
       'WAREHOUSE_KEEPER',
     ]
+  }
+
+  const agentGrantsRoute = routes.find((route) => route.path === '/settings/agent-grants')
+  if (agentGrantsRoute) {
+    agentGrantsRoute.roles = [...AGENT_GRANTS_ROLES].sort(stableCompare)
   }
 
   for (const route of routes) {
@@ -716,6 +730,7 @@ function routeModule(routePath) {
   if (first === 'approvals') return 'approval'
   if (first === 'system') return 'audit'
   if (first === 'support-grants') return 'platform'
+  if (routePath === '/settings/agent-grants') return 'agent'
   return first
 }
 

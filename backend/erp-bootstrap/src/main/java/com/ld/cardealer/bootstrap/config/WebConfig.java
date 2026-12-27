@@ -1,5 +1,6 @@
 package com.ld.cardealer.bootstrap.config;
 
+import com.ld.cardealer.agent.oauth.AgentTokenAuthInterceptor;
 import com.ld.cardealer.iam.api.AuthInterceptor;
 import com.ld.cardealer.infra.web.ApiRateLimitInterceptor;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,13 +15,16 @@ import java.util.Arrays;
 public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
+    private final AgentTokenAuthInterceptor agentTokenAuthInterceptor;
     private final ApiRateLimitInterceptor apiRateLimitInterceptor;
     private final String[] allowedOrigins;
 
-    public WebConfig(AuthInterceptor authInterceptor, ApiRateLimitInterceptor apiRateLimitInterceptor,
+    public WebConfig(AuthInterceptor authInterceptor, AgentTokenAuthInterceptor agentTokenAuthInterceptor,
+                     ApiRateLimitInterceptor apiRateLimitInterceptor,
                      @Value("${erp.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}")
                      String allowedOrigins) {
         this.authInterceptor = authInterceptor;
+        this.agentTokenAuthInterceptor = agentTokenAuthInterceptor;
         this.apiRateLimitInterceptor = apiRateLimitInterceptor;
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
@@ -33,8 +37,14 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(apiRateLimitInterceptor)
                 .addPathPatterns("/api/**");
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/login", "/api/auth/refresh", "/api/platform/auth/login");
+                .addPathPatterns("/api/**", "/oauth/authorize/decision")
+                .excludePathPatterns("/api/auth/login", "/api/auth/refresh", "/api/platform/auth/login",
+                        "/.well-known/oauth-protected-resource",
+                        "/.well-known/oauth-authorization-server",
+                        "/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/revoke",
+                        "/mcp", "/mcp/**", "/api/agent/tools", "/api/agent/tools/**");
+        registry.addInterceptor(agentTokenAuthInterceptor)
+                .addPathPatterns("/mcp", "/mcp/**", "/api/agent/tools", "/api/agent/tools/**");
     }
 
     @Override

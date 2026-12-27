@@ -779,3 +779,9 @@ INSERT INTO hr_perf_review_item (id, tenant_id, store_id, review_id, plan_item_i
     (25102, 1001, 1101, 25001, 24102, 'ATTENDANCE_RATE', '考勤出勤率', 'ATTENDANCE_AUTO', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 100.0000, 100.00, 100.00, 20.00, 0.00, NULL, TRUE, '{"actual":100}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00'),
     (25103, 1001, 1101, 25001, 24103, 'MANAGER_REVIEW', '主管评分', 'MANUAL', 'WEIGHTED', 'POSITIVE', 20.00, 100.0000, 90.0000, 90.00, 100.00, 18.00, 0.00, '稳定发挥', TRUE, '{"actual":90}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00'),
     (25104, 1001, 1101, 25001, 24104, 'ATTENDANCE_LATE', '迟到扣分', 'ATTENDANCE_AUTO', 'DEDUCTION', 'NEGATIVE', 0.00, 0.0000, 0.0000, 0.00, 0.00, 0.00, 0.00, NULL, TRUE, '{"actual":0}', TIMESTAMP '2026-12-03 10:00:00', TIMESTAMP '2026-12-03 10:00:00');
+
+INSERT INTO agt_oauth_client (id, tenant_id, client_id, client_name, client_type, redirect_uris_json,
+                              allowed_scopes, status, created_at, updated_at) VALUES
+    (40101, 1001, 'demo-mcp-client', 'Demo MCP Client', 'PRE_REGISTERED',
+     '["http://127.0.0.1:*/callback","http://localhost:*/callback"]',
+     'erp:l1:read', 'ACTIVE', TIMESTAMP '2026-12-26 09:00:00', TIMESTAMP '2026-12-26 09:00:00');

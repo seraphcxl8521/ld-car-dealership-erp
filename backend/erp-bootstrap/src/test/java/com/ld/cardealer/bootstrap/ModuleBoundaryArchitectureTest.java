@@ -50,10 +50,11 @@ class ModuleBoundaryArchitectureTest {
     );
 
     private static final Set<String> ALL_TABLE_PREFIXES = Set.of(
-            "aft_", "ai_", "ana_", "apr_", "crm_", "ext_", "fin_", "hr_", "mst_", "plt_", "sal_", "sys_", "veh_"
+            "aft_", "agt_", "ai_", "ana_", "apr_", "crm_", "ext_", "fin_", "hr_", "mst_", "plt_", "sal_", "sys_", "veh_"
     );
 
     private static final Set<String> ASSISTANT_ALLOWED_MODULES = Set.of("erp-common", "erp-infra");
+    private static final Set<String> AGENT_ALLOWED_TABLES = Set.of("agt_oauth_client", "agt_oauth_grant");
 
     private static final Set<String> PLATFORM_TABLES = Set.of(
             "plt_tenant", "plt_tenant_plan", "plt_support_grant", "plt_platform_user",
@@ -293,7 +294,7 @@ class ModuleBoundaryArchitectureTest {
             String module = moduleDir.getFileName().toString();
             if (!module.startsWith("erp-") || "erp-assistant".equals(module)
                     || "erp-bootstrap".equals(module) || "erp-common".equals(module)
-                    || "erp-infra".equals(module)) {
+                    || "erp-infra".equals(module) || "erp-agent".equals(module)) {
                 continue;
             }
             Path pomFile = moduleDir.resolve("pom.xml");
@@ -315,6 +316,85 @@ class ModuleBoundaryArchitectureTest {
         assertThat(violations)
                 .as("erp-assistant depends only on erp-common/erp-infra; business modules never depend on it")
                 .isEmpty();
+    }
+
+    @Test
+    void businessModulesNeverDependOnErpAgent() throws IOException {
+        List<String> violations = new ArrayList<>();
+        for (Path moduleDir : repoDirectories(findRepoFile("backend"))) {
+            String module = moduleDir.getFileName().toString();
+            if (!module.startsWith("erp-") || "erp-agent".equals(module)
+                    || "erp-bootstrap".equals(module) || "erp-common".equals(module)
+                    || "erp-infra".equals(module)) {
+                continue;
+            }
+            Path pomFile = moduleDir.resolve("pom.xml");
+            if (Files.isRegularFile(pomFile)
+                    && Files.readString(pomFile).contains("<artifactId>erp-agent</artifactId>")) {
+                violations.add(module + " must not depend on erp-agent");
+            }
+            Path sourceRoot = moduleDir.resolve("src/main/java");
+            if (Files.isDirectory(sourceRoot)) {
+                for (Path source : javaFiles(sourceRoot)) {
+                    String code = Files.readString(source);
+                    if (Pattern.compile("import\\s+com\\.ld\\.cardealer\\.agent\\.").matcher(code).find()) {
+                        violations.add(module + ":" + source.getFileName() + " imports com.ld.cardealer.agent");
+                    }
+                }
+            }
+        }
+        assertThat(violations)
+                .as("Business modules must never depend on or import erp-agent")
+                .isEmpty();
+    }
+
+    @Test
+    void agentModuleOnlyWritesItsOwnAgtTables() throws IOException {
+        List<String> violations = new ArrayList<>();
+        Path agentRoot = findRepoFile("backend/erp-agent/src/main/java");
+        for (Path source : javaFiles(agentRoot)) {
+            String rel = repoRelative(source);
+            String code = Files.readString(source);
+            for (String table : tablesWrittenInSql(code)) {
+                if (!AGENT_ALLOWED_TABLES.contains(table)) {
+                    violations.add(rel + ":DML on " + table);
+                }
+            }
+            Matcher annotations = SQL_ANNOTATION.matcher(code);
+            while (annotations.find()) {
+                String sql = annotations.group(2) != null ? annotations.group(2) : annotations.group(1);
+                for (String table : tablesWrittenInSql(sql)) {
+                    if (!AGENT_ALLOWED_TABLES.contains(table)) {
+                        violations.add(rel + ":annotation DML on " + table);
+                    }
+                }
+            }
+            if (code.contains("jdbcTemplate.")) {
+                Matcher calls = Pattern.compile(
+                        "(?s)jdbcTemplate\\s*\\.\\s*(update|execute|batchUpdate)\\s*\\(")
+                        .matcher(code);
+                if (calls.find()) {
+                    violations.add(rel + ":raw JdbcTemplate write");
+                }
+            }
+        }
+        assertThat(violations)
+                .as("erp-agent may only INSERT/UPDATE/DELETE its own agt_* tables")
+                .isEmpty();
+    }
+
+    private List<String> tablesWrittenInSql(String sql) {
+        if (sql == null) {
+            return List.of();
+        }
+        List<String> tables = new ArrayList<>();
+        Matcher matcher = Pattern.compile(
+                "(?i)\\b(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+([a-z][a-z0-9_]+)")
+                .matcher(sql);
+        while (matcher.find()) {
+            tables.add(matcher.group(1).toLowerCase(Locale.ROOT));
+        }
+        return tables;
     }
 
     private String repoRelative(Path source) {

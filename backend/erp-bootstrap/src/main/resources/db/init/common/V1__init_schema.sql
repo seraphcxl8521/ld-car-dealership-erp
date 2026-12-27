@@ -2195,3 +2195,45 @@ CREATE TABLE ai_assistant_message (
 
 CREATE INDEX idx_ai_assistant_message_session ON ai_assistant_message (tenant_id, session_id, user_id, created_at);
 CREATE INDEX idx_ai_assistant_message_owner ON ai_assistant_message (tenant_id, user_id, created_at);
+
+-- ---------------------------------------------------------------------------
+-- 外部 Agent 调用网关域（erp-agent，租户级；agt_oauth_client 支持全局或租户级预注册）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE agt_oauth_client (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NULL COMMENT '租户ID（NULL表示全局预注册客户端）',
+    client_id VARCHAR(128) NOT NULL COMMENT 'OAuth客户端标识（全局唯一）',
+    client_name VARCHAR(128) NOT NULL COMMENT 'OAuth客户端名称',
+    client_type VARCHAR(32) NOT NULL COMMENT '客户端类型（PRE_REGISTERED-预注册/DCR-动态注册）',
+    redirect_uris_json JSON NOT NULL COMMENT '允许的回调地址JSON数组',
+    allowed_scopes VARCHAR(512) NOT NULL COMMENT '允许申请的权限范围（空格分隔）',
+    status VARCHAR(32) NOT NULL COMMENT '客户端状态（ACTIVE-启用/INACTIVE-停用/REVOKED-已撤销）',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间'
+) COMMENT='外部Agent OAuth客户端表';
+
+CREATE UNIQUE INDEX uk_agt_oauth_client_client_id ON agt_oauth_client (client_id);
+CREATE INDEX idx_agt_oauth_client_tenant ON agt_oauth_client (tenant_id, status);
+
+CREATE TABLE agt_oauth_grant (
+    id BIGINT PRIMARY KEY COMMENT '主键ID',
+    tenant_id BIGINT NOT NULL COMMENT '租户ID',
+    user_id BIGINT NOT NULL COMMENT '被委托员工用户ID',
+    client_id VARCHAR(128) NOT NULL COMMENT 'OAuth客户端标识（逻辑关联agt_oauth_client.client_id）',
+    scopes VARCHAR(512) NOT NULL COMMENT '本次授权权限范围（空格分隔）',
+    allowed_store_ids_json JSON NOT NULL COMMENT '授权门店子集JSON数组',
+    refresh_token_hash VARCHAR(128) COMMENT 'Refresh Token哈希（轮换后更新）',
+    status VARCHAR(32) NOT NULL COMMENT '授权状态（ACTIVE-生效/REVOKED-已撤销）',
+    last_used_at DATETIME(3) COMMENT '最近调用时间',
+    revoked_at DATETIME(3) COMMENT '撤销时间',
+    expires_at DATETIME(3) COMMENT '授权到期时间',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间'
+) COMMENT='员工Agent OAuth授权记录表';
+
+CREATE INDEX idx_agt_oauth_grant_owner ON agt_oauth_grant (tenant_id, user_id, status);
+CREATE INDEX idx_agt_oauth_grant_client ON agt_oauth_grant (tenant_id, client_id, status);
+CREATE UNIQUE INDEX uk_agt_oauth_grant_refresh ON agt_oauth_grant (refresh_token_hash);

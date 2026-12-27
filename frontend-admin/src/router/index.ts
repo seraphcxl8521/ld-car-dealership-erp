@@ -8,6 +8,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: () => import('../views/iam/LoginView.vue') },
+    { path: '/oauth/consent', component: () => import('../views/oauth/OAuthConsentView.vue') },
     { path: '/platform/login', component: () => import('../views/platform/PlatformLoginView.vue') },
     {
       path: '/',
@@ -47,6 +48,7 @@ const router = createRouter({
         { path: 'hr/attendance', component: () => import('../views/hr/HrAttendanceView.vue') },
         { path: 'hr/performance', component: () => import('../views/hr/HrPerformanceView.vue') },
         { path: 'support-grants', component: () => import('../views/platform/SupportGrantsView.vue') },
+        { path: 'settings/agent-grants', component: () => import('../views/agent/AgentGrantsView.vue') },
         { path: 'approvals', component: () => import('../views/approval/ApprovalCenterView.vue') },
       ],
     },
@@ -88,14 +90,14 @@ router.beforeEach(async (to) => {
     return true
   }
   if (!session.token) {
-    return '/login'
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
   if (!session.user) {
     try {
       await session.loadMe()
     } catch {
       session.logout()
-      return '/login'
+      return { path: '/login', query: { redirect: to.fullPath } }
     }
   }
   return true

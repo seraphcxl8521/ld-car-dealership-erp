@@ -9,10 +9,11 @@ import {
 } from './menu'
 
 describe('menu structure', () => {
-  it('defines two top-level items and seven business-domain groups', () => {
+  it('defines three top-level items and seven business-domain groups', () => {
     const config = buildMenuConfig(allowedOperatingTabs(['GROUP_ADMIN']))
 
-    expect(config.top.map((item) => item.label)).toEqual(['工作台', '审批中心'])
+    expect(config.top.map((item) => item.label)).toEqual(['工作台', '审批中心', '已授权 Agent 应用'])
+    expect(config.top.find((item) => item.path === '/settings/agent-grants')?.roles).toEqual([])
     expect(config.groups.map((group) => group.label)).toEqual([
       '客户运营（CRM）',
       '整车业务',
@@ -98,7 +99,7 @@ describe('role filtering', () => {
   it('shows all seven groups for GROUP_ADMIN', () => {
     const menu = resolveMenuForRoles(['GROUP_ADMIN'])
 
-    expect(menu.top.map((item) => item.label)).toEqual(['工作台', '审批中心'])
+    expect(menu.top.map((item) => item.label)).toEqual(['工作台', '审批中心', '已授权 Agent 应用'])
     expect(menu.groups).toHaveLength(7)
     expect(menu.groups.every((group) => group.items.length > 0)).toBe(true)
   })
@@ -149,6 +150,14 @@ describe('role filtering', () => {
       .toEqual(['售后工单', '配件库存', '配件采购', '配件调拨', '配件盘点'])
     expect(menu.groups.find((group) => group.label === '经营与分析')?.items.map((item) => item.label))
       .toEqual(['经营分析'])
+  })
+
+  it('keeps the personal Agent grants entry visible to every role', () => {
+    const leaf = buildMenuConfig([]).top.find((item) => item.label === '已授权 Agent 应用')
+    expect(leaf?.path).toBe('/settings/agent-grants')
+    expect(menuLeafVisible(leaf!, ['TECHNICIAN'])).toBe(true)
+    expect(resolveMenuForRoles(['SALES_CONSULTANT']).top.map((item) => item.label))
+      .toContain('已授权 Agent 应用')
   })
 
   it('hides empty groups when a role has no items in a domain', () => {

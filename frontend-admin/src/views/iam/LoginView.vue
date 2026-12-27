@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useSessionStore } from '../../stores/session'
+import { resolveLoginRedirect } from '../../utils/redirect'
 import ThemeToggle from '../../components/ThemeToggle.vue'
 
+const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const loading = ref(false)
@@ -41,7 +43,7 @@ async function submit() {
   loading.value = true
   try {
     await session.login(tenantId, form.username, form.password)
-    router.push('/dashboard')
+    await router.push(resolveLoginRedirect(route.query.redirect))
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '登录失败')
   } finally {

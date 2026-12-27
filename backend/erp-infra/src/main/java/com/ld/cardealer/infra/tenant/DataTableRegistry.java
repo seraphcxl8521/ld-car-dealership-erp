@@ -17,7 +17,8 @@ public final class DataTableRegistry {
             "mst_part_spu", "mst_part_sku", "mst_customer", "mst_customer_vehicle",
             "mst_file_object", "mst_supplier", "sys_store_brand", "ext_esign_contract",
             "apr_rule", "sys_outbox_event", "crm_channel", "crm_processed_event",
-            "hr_ext_sync_config", "ai_assistant_session", "ai_assistant_message"
+            "hr_ext_sync_config", "ai_assistant_session", "ai_assistant_message",
+            "agt_oauth_client", "agt_oauth_grant"
     );
     private static final Set<String> STORE_SINGLE_TABLES = Set.of(
             "veh_vehicle_unit", "veh_vehicle_txn", "veh_purchase_order",

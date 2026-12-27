@@ -61,7 +61,8 @@ function handleRefreshFailure() {
     typeof window !== 'undefined' &&
     window.location.pathname !== '/login'
   ) {
-    window.location.assign('/login')
+    const current = `${window.location.pathname}${window.location.search}`
+    window.location.assign(`/login?redirect=${encodeURIComponent(current)}`)
   }
 }
 

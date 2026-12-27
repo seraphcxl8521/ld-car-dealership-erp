@@ -1,7 +1,7 @@
 # Architecture
 
 > 职责：记录已确认的系统结构、模块边界、依赖关系、数据归属与运行拓扑。
-> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)；2026-12-22 定稿持久层写法与 SQL 边界，见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)；2026-12-24 新增第 15 个后端模块 `erp-assistant` ERP 帮助助手与构建期帮助知识包，全库扩充至 96 张业务表，见 [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)；2026-12-25 定稿单据时间模型（全库 `DATETIME(3)` + `Asia/Shanghai`）与统一服务端分页、受控流式 CSV 导出，见 [ADR-012](docs/design-docs/012-document-time-model-and-query-standards.md) 与 [ADR-013](docs/design-docs/013-document-query-pagination-and-csv-export.md)；2026-12-26 定稿单槽 Docker 发布与 30 秒停机窗口，见 [ADR-014](docs/design-docs/014-single-slot-release-within-30s.md)）。
+> 当前状态：架构与技术选型已定稿（基线日期：2026-12-17；2026-12-18 更新生产起步拓扑为双 ECS + OSS 全容器化，并同步 ADR-007 领域本体约束，见 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md) 与 [ADR-007](docs/design-docs/007-domain-ontology-and-agent-readiness.md)；2026-12-20 新增第 13 个后端模块 `erp-analytics` 只读分析域与 3 张 `ana_*` 轻汇总表，见 [ADR-008](docs/design-docs/008-data-analytics-and-read-model.md)；2026-12-21 全库 94 张业务表统一增加可空预留扩展字段 `extra_json`，并定稿第 14 个后端模块 `erp-hr` 人力组织、考勤与绩效架构，见 [ADR-009](docs/design-docs/009-hr-org-attendance-and-performance.md)；2026-12-22 定稿持久层写法与 SQL 边界，见 [ADR-010](docs/design-docs/010-persistence-and-sql-boundaries.md)；2026-12-24 新增第 15 个后端模块 `erp-assistant` ERP 帮助助手与构建期帮助知识包，全库扩充至 96 张业务表，见 [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md)；2026-12-25 定稿单据时间模型（全库 `DATETIME(3)` + `Asia/Shanghai`）与统一服务端分页、受控流式 CSV 导出，见 [ADR-012](docs/design-docs/012-document-time-model-and-query-standards.md) 与 [ADR-013](docs/design-docs/013-document-query-pagination-and-csv-export.md)；2026-12-26 定稿单槽 Docker 发布与 30 秒停机窗口，见 [ADR-014](docs/design-docs/014-single-slot-release-within-30s.md)；2026-12-27 新增第 16 个后端模块 `erp-agent` 外部 Agent 调用网关、官方 MCP Java SDK、OAuth 2.1 / PKCE 委托授权与 2 张 `agt_oauth_*` 表（全库 98 张业务表），见 [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md)）。
 
 ## 1. 系统上下文与定位
 
@@ -97,6 +97,7 @@ flowchart TB
 | `erp-finance` | 业务财务域 | 应收/应付台账、定金/尾款/退款、售后结算收款、聚合支付/POS 流水与日终对账、**会计期间管理与 `PeriodPolicy` 实现**、单车成本与双口径毛利核算、开票记录、财务导出（金蝶/用友模板） | 会计科目总账与借贷凭证 |
 | `erp-analytics` | 只读数据分析域（CQRS 轻读侧，第 13 个后端模块） | 经营分析 5 个 Tab（订单/库存/客户/售后维保/CRM 获客与留存）、财务分析 4 个 Tab（双口径毛利/现金流/风控敞口/关账合规与集团合并抵消）、`ana_*` 轻汇总表定时与事件增量重算、双模式短缓存、流式 UTF-8 BOM CSV 审计导出、白名单只读查询契约 `POST /api/analytics/query`；仅依赖 `erp-common` 与 `erp-infra` | 任何业务域写操作、审批状态机、AI 自由 SQL 查询、二期预测/预算分析 |
 | `erp-assistant` | ERP 帮助助手域（第 15 个后端模块，Demo 已实现） | L0 只读使用问答（操作指引、业务规则与口径、拦截排查）、构建期 `KnowledgeBundle` 加载与内存 BM25 检索、OpenAI 兼容 SSE + Tools 客户端、离线检索降级、本人会话历史与点踩反馈、限流与保留策略；依赖 `erp-common` 与 `erp-infra` | 实时业务数据查询、任何业务写操作或审批发起、租户自定义知识上传或自填 API Key（归 L1/L2 后续能力） |
+| `erp-agent` | 外部 Agent 调用网关（第 16 个后端模块，已实现，见 [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md)） | 统一 `AgentToolRegistry`（对外暴露官方 MCP Java SDK 2.2.1 Streamable HTTP `/mcp` 与可选 REST Tool 端点 `/api/agent/tools`，并预留给内置 `erp-assistant` 复用）、OAuth 2.1 / PKCE 远程授权与受控 DCR（含按 IP 限流）、门店子集委托与单应用撤销、`TenantStatusPolicy` 租户状态校验、首批 4 组 8 个 L1 只读洞察工具、强制 PII 脱敏、独立限流（30/分、1000/天）与全量 `AGENT` 审计；单向只读编排各业务域与 `erp-analytics`，仅依赖 `erp-common`/`erp-infra` 及只读 Facade | 任何非 `agt_*` 业务表写操作、L2/L3 写动作（留后续阶段）、L4 高危动作（永不注册）、客户明文 PII 解密、自由 SQL |
 | `erp-integration` | 外部集成域（规划中，尚未建 Maven 模块） | 目标职责：统一外部适配层（企微/钉钉、通用电子签章合同 `ext_esign_contract`、聚合支付/POS、行驶证/VIN OCR）、回调验签与幂等网关、经 `FileObjectFacade` 登记/读取签章 PDF；当前 Demo 仅由 `erp-infra` 提供模拟电子签章与支付单能力 | 业务状态机决策（销售与售后各自保留业务状态机） |
 | `erp-bootstrap` | 启动装配层 | Spring Boot 启动入口、全局配置、Flyway 迁移脚本聚合、OpenAPI 文档 | 业务逻辑 |
 
@@ -116,10 +117,19 @@ flowchart TD
     Boot --> Analytics["erp-analytics"]
     Boot --> HR["erp-hr"]
     Boot --> Assistant["erp-assistant"]
+    Boot --> Agent["erp-agent"]
     Analytics --> Infra
     HR --> Infra
     HR --> Approval
     Assistant --> Infra
+    Agent -. "只读 Facade / 端口" .-> Sales
+    Agent -. "只读 Facade / 端口" .-> Vehicle
+    Agent -. "只读 Facade / 端口" .-> Aftersales
+    Agent -. "只读 Facade / 端口" .-> CRM
+    Agent -. "只读 Facade / 端口" .-> Finance
+    Agent -. "只读 Facade / 端口" .-> Master
+    Agent --> Analytics
+    Agent --> Assistant
 
     Sales --> Vehicle
     Sales --> Finance
@@ -172,6 +182,7 @@ flowchart TD
 9. **持久层与 SQL 边界（ADR-010）**：业务模块的实体读写统一走 MyBatis-Plus Mapper；`JdbcTemplate` 只在 `erp-analytics`（只读聚合）、`erp-platform`（平台表）与 `erp-infra`（基础设施）白名单模块保留，业务模块存量 `JdbcTemplate` 已全部清零（基线文件为空）。所有 SQL 值必须参数化，禁止拼接数值/输入与 `${}`；`erp-analytics` 的 Service 不得直接注入 `JdbcTemplate`，SQL 文本统一放在 `analytics/infrastructure` 的查询类或 Mapper，`ana_*` 写入统一走 `AnalyticsReadModelMapper`。守卫由 `ModuleBoundaryArchitectureTest` 持续检查应用层 SQL 字面量、Mapper 跨模块访问、租户谓词与 `@InterceptorIgnore`。
 10. **权限与组织边界（一期口径）**：一期以内置角色模板（`sys_role` + `sys_user_role`）为主，`REGION` 大区数据范围由 `erp-iam` 的授权门店集合（`sys_user_role.scope_store_id` → `StoreAccessService.permittedStores`）核算；`hr_department` 仅归 `erp-hr` 人事组织，不参与权限核算。`sys_role_permission` 动态权限码与重型 `sys_org_unit` 组织树归入二期。
 11. **帮助助手边界（ADR-011）**：`erp-assistant` 仅依赖 `erp-common` 与 `erp-infra`，不读取业务表实时数据、不执行任何业务写操作或审批；只读取构建期生成的 `KnowledgeBundle`（`docs/help/**`、产品规格、`GLOSSARY.md`、前端路由与后端守卫摘要），并通过部署级 `ERP_AI_*` 配置可选调用 OpenAI 兼容 API；无 Key 或外部模型异常时自动降级为离线检索。对话记录 `ai_assistant_session` / `ai_assistant_message` 按 `(tenant_id, user_id)` 本人隔离，任何角色不可跨用户读取；对外发送排除业务单据与客户 PII。前端仅在租户后台提供右下角抽屉，不覆盖平台运营端与移动端。
+12. **外部 Agent 调用网关边界（ADR-015）**：`erp-agent` 仅依赖 `erp-common`、`erp-infra`、`erp-analytics`、`erp-assistant` 与各业务域只读 Facade/查询服务，任何业务模块不得反向依赖或导入 `erp-agent`；`erp-agent` 仅可对自身 `agt_oauth_client` / `agt_oauth_grant` 执行写操作，禁止任何非 `agt_*` 业务表 DML、禁止 `JdbcTemplate` 写入、禁止自由 SQL；`/mcp` 与 `/api/agent/tools/**` 由 `AgentTokenAuthInterceptor` 独立鉴权，不接受人工会话 JWT；工具输出经 `AgentPiiSanitizer` 强制脱敏手机号与身份证号，不注册任何明文 PII 解密工具；门店范围强制取 `员工当前授权门店 ∩ grant.allowed_store_ids`，并将 `ALL_TENANT`/`REGION` 收窄为仅该交集的门店范围。守卫由 `ModuleBoundaryArchitectureTest` 与 `AgentMcpGatewayIntegrationTest`/`AgentOAuthIntegrationTest` 强制检查。
 
 ## 4. 数据归属、多租户隔离与一致性
 
@@ -208,7 +219,7 @@ flowchart TD
 ### 4.4 数据规模演进与分库分表预留约束
 - 演进顺序：**双 ECS 自建 Docker MySQL/Redis 起步 → 迁回托管 RDS/Tair + ALB 消除单点 → RDS 读写分离与冷数据归档 → 大租户按 `tenant_id` 动态路由独立库 → 按业务域垂直分库 → 阿里云 PolarDB-X / ShardingSphere 按 `tenant_id` 水平分片**（详见 [ADR-001](docs/design-docs/001-modular-monolith-and-multi-tenancy.md) 与 [ADR-006](docs/design-docs/006-ecs-oss-docker-production-topology.md)）。
 - 建表与编码必须遵守 7 条强约束：**禁用自增主键（统一 Snowflake/TSID `BIGINT`）、`tenant_id` 作为核心联合索引最左前缀、禁用数据库物理外键与跨模块 SQL JOIN、业务唯一索引包含 `tenant_id`、严禁跨租户写事务、所有表必须带中文表备注且所有字段必须带中文列注释（MySQL/H2 `COMMENT`）、所有业务表必须具备非空 `created_at`（`DEFAULT CURRENT_TIMESTAMP`）与 `updated_at`（`DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`）且由 `SchemaInitIntegrationTest` 强制门禁**；同时全库每一张业务表必须具备可空 `extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）'`（详见 [ADR-003](docs/design-docs/003-core-database-model.md) 与 [core-beliefs.md](docs/design-docs/core-beliefs.md)）。
-- **单据时间模型与查询导出（ADR-012、ADR-013）**：全库 96 张业务表 296 个单据时间列统一使用 `DATETIME(3)`，统一时区 `Asia/Shanghai`；列表类单据统一服务端分页与筛选（前端 `useDocumentQuery` + `DocumentFilterBar` / `DocumentPagination` / `DocumentSummaryBar`），受控 CSV 导出默认为 10,000 条上限，经 `DocumentExportService` 做权限校验、手机号脱敏、限流与双留痕审计。
+- **单据时间模型与查询导出（ADR-012、ADR-013）**：全库 98 张业务表 303 个时间列统一使用 `DATETIME(3)`，统一时区 `Asia/Shanghai`；列表类单据统一服务端分页与筛选（前端 `useDocumentQuery` + `DocumentFilterBar` / `DocumentPagination` / `DocumentSummaryBar`），受控 CSV 导出默认为 10,000 条上限，经 `DocumentExportService` 做权限校验、手机号脱敏、限流与双留痕审计。
 
 ## 5. 核心业务状态机与审批边界
 
@@ -251,6 +262,7 @@ ld-car-dealership-erp/
 │   ├── erp-analytics/           # 只读分析域：经营/财务分析、ana_* 汇总、CSV 审计导出
 │   ├── erp-hr/                  # 人力组织域：hr_department 部门树、员工档案、考勤同步与绩效
 │   ├── erp-assistant/           # ERP 帮助助手域：L0 只读问答、KnowledgeBundle 检索与 OpenAI 兼容 SSE
+│   ├── erp-agent/               # 外部 Agent 调用网关：L1 MCP + OAuth 2.1 / PKCE、Tool Registry、门店子集委托、限流与全量审计
 │   │   └── erp-bootstrap/           # 启动类、application-*.yml、db/init 基线 + db/migration (Flyway)
 ├── frontend-admin/              # Vue 3 + TS + Element Plus (PC 租户后台 + 平台运营端)
 ├── frontend-mobile/             # Vue 3 + TS + Vant / uni-app (暂缓/规划中，当前仅保留边界说明)
@@ -289,6 +301,7 @@ ld-car-dealership-erp/
   - [ADR-012: 单据时间模型、存储类型与列表查询规范](docs/design-docs/012-document-time-model-and-query-standards.md)
   - [ADR-013: 单据统一分页查询、界面布局与受控 CSV 导出规范](docs/design-docs/013-document-query-pagination-and-csv-export.md)
   - [ADR-014: 单槽 Docker 发布与 30 秒停机窗口](docs/design-docs/014-single-slot-release-within-30s.md)
+  - [ADR-015: 外部 Agent 调用网关（`erp-agent`）、官方 MCP Java SDK 与 OAuth 2.1 委托授权架构](docs/design-docs/015-agent-mcp-gateway-and-oauth.md)
 
 ## 更新规则
 
