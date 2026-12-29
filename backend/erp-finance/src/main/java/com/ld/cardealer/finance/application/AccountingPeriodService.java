@@ -41,8 +41,20 @@ public class AccountingPeriodService implements PeriodPolicy {
     private static final Set<String> STATUSES = Set.of("OPEN", "CLOSED", "REOPENED");
 
     public record PeriodQuery(String status, String periodMonth, String keyword,
-                              String timeField, String startDate, String endDate) {
+                              String timeField, String startDate, String endDate,
+                              String sortField, String sortOrder) {
+        public PeriodQuery(String status, String periodMonth, String keyword,
+                           String timeField, String startDate, String endDate) {
+            this(status, periodMonth, keyword, timeField, startDate, endDate, null, null);
+        }
     }
+
+    private static final Map<String, String> SORT_COLUMNS = Map.of(
+            "storeId", "store_id",
+            "periodMonth", "period_month",
+            "status", "status",
+            "closedAt", "closed_at",
+            "reopenReason", "reopen_reason");
 
     private final AccountingPeriodMapper accountingPeriodMapper;
     private final AuditService auditService;
@@ -126,12 +138,14 @@ public class AccountingPeriodService implements PeriodPolicy {
     public PageResult<AccountingPeriod> pagePeriods(PageRequest pageRequest, PeriodQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
         long total = countPeriods(current, filter);
-        List<AccountingPeriod> items = total > 0 && pageRequest.offset() < total
-                ? accountingPeriodMapper.selectList(filterQuery(current, filter)
-                        .orderByDesc("period_month")
-                        .orderByAsc("store_id")
-                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
-                : List.of();
+        List<AccountingPeriod> items = List.of();
+        if (total > 0 && pageRequest.offset() < total) {
+            QueryWrapper<AccountingPeriod> query = filterQuery(current, filter);
+            FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                    SORT_COLUMNS, "period_month", false, "store_id", true);
+            items = accountingPeriodMapper.selectList(query
+                    .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
+        }
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size());
     }
 
@@ -158,10 +172,13 @@ public class AccountingPeriodService implements PeriodPolicy {
                         FinanceQuerySupport.text(period.getReopenReason()),
                         FinanceQuerySupport.dateTime(period.getCreatedAt())),
                 () -> countPeriods(current, filter),
-                (page, size) -> accountingPeriodMapper.selectList(filterQuery(current, filter)
-                        .orderByDesc("period_month")
-                        .orderByAsc("store_id")
-                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+                (page, size) -> {
+                    QueryWrapper<AccountingPeriod> query = filterQuery(current, filter);
+                    FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                            SORT_COLUMNS, "period_month", false, "store_id", true);
+                    return accountingPeriodMapper.selectList(query
+                            .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
+                });
     }
 
     private long countPeriods(TenantContext.CurrentUser current, PeriodQuery filter) {

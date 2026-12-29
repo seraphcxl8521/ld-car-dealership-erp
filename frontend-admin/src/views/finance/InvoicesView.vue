@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
@@ -8,7 +8,7 @@ import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -62,7 +62,8 @@ const inputForm = reactive({
   archiveRef: '',
 })
 const reason = ref('')
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaults: { direction: 'OUTPUT', bizType: '', accountingPeriod: '' },
   defaultTimeField: 'issuedAt',
 })
@@ -110,6 +111,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -278,21 +286,29 @@ onMounted(load)
         </template>
       </DocumentFilterBar>
       <DocumentSummaryBar :items="summaryItems()" />
-      <el-table v-loading="loading" :data="invoices" size="small" empty-text="暂无发票">
-        <el-table-column prop="invoice_no" label="发票号" min-width="210" />
-        <el-table-column prop="biz_type" label="业务类型" width="150" />
-        <el-table-column label="业务单号" min-width="150">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="invoices"
+        size="small"
+        empty-text="暂无发票"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="invoice_no" label="发票号" min-width="210" sortable="custom" />
+        <el-table-column prop="biz_type" label="业务类型" width="150" sortable="custom" />
+        <el-table-column prop="biz_id" label="业务单号" min-width="150" sortable="custom">
           <template #default="{ row }">{{ bizNo(row) }}</template>
         </el-table-column>
-        <el-table-column prop="buyer_name" label="购方/销方" min-width="140" />
-        <el-table-column label="不含税金额" width="130">
+        <el-table-column prop="buyer_name" label="购方/销方" min-width="140" sortable="custom" />
+        <el-table-column prop="amount_cents" label="不含税金额" width="130" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.amount_cents" /></template>
         </el-table-column>
-        <el-table-column label="税额" width="110">
+        <el-table-column prop="tax_cents" label="税额" width="110" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.tax_cents" /></template>
         </el-table-column>
-        <el-table-column prop="accounting_period" label="账期" width="100" />
-        <el-table-column label="状态" width="120">
+        <el-table-column prop="accounting_period" label="账期" width="100" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="120" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
         <el-table-column label="操作" width="260">

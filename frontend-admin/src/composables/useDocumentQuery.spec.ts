@@ -106,4 +106,41 @@ describe('useDocumentQuery', () => {
     expect(state.query.keyword).toBe('VIN')
     expect(state.query.direction).toBe('IN')
   })
+
+  it('restores sort state from url and includes sort params in query', async () => {
+    const { state } = await setup('/list?sortField=orderNo&sortOrder=asc')
+    expect(state.query.sortField).toBe('orderNo')
+    expect(state.query.sortOrder).toBe('asc')
+
+    const params = state.buildQueryParams()
+    expect(params.get('sortField')).toBe('orderNo')
+    expect(params.get('sortOrder')).toBe('asc')
+  })
+
+  it('updates sort in url, resets page and clears sort on reset', async () => {
+    const { router, state } = await setup('/list?page=3')
+    await state.setSort('orderNo', 'descending')
+    await flushPromises()
+    expect(state.query.sortField).toBe('orderNo')
+    expect(state.query.sortOrder).toBe('desc')
+    expect(state.query.page).toBe(1)
+    expect(router.currentRoute.value.query).toMatchObject({
+      page: '1',
+      sortField: 'orderNo',
+      sortOrder: 'desc',
+    })
+
+    await state.reset()
+    await flushPromises()
+    expect(state.query.sortField).toBe('')
+    expect(state.query.sortOrder).toBe('')
+    expect(router.currentRoute.value.query.sortField).toBeUndefined()
+    expect(router.currentRoute.value.query.sortOrder).toBeUndefined()
+  })
+
+  it('ignores invalid sort order and clears sort field', async () => {
+    const { state } = await setup('/list?sortField=orderNo&sortOrder=sideways')
+    expect(state.query.sortField).toBe('')
+    expect(state.query.sortOrder).toBe('')
+  })
 })

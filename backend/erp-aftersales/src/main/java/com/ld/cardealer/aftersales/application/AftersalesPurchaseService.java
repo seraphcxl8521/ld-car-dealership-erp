@@ -13,6 +13,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftersalesDocumentQueryMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.common.PageRequest;
@@ -60,6 +61,9 @@ public class AftersalesPurchaseService {
     public static final java.util.Map<String, DocumentTimeQuery.Field> RETURN_TIME_FIELDS = java.util.Map.of(
             "returnedAt", new DocumentTimeQuery.Field("returnedAt", "returned_at", DocumentTimeQuery.Kind.DATETIME),
             "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> SORT_FIELDS = Set.of(
+            "po_no", "purchase_scope", "tax_included_total_cents",
+            "freight_cents", "received_qty", "settlement_owner", "status");
     private static final Set<String> PURCHASE_STATUSES = Set.of(
             "DRAFT", "PENDING_APPROVAL", "APPROVED", "PARTIAL_RECEIVED", "COMPLETED", "CANCELLED");
     private static final List<String> EXPORT_HEADERS = List.of(
@@ -142,6 +146,9 @@ public class AftersalesPurchaseService {
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         List<Long> supplierIds = matchingSupplierIds(request.keyword());
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = Objects.requireNonNullElse(documentQueryMapper.countPurchaseOrders(
                 current.tenantId(), current.currentStoreId(), statuses, supplierId, likeKeyword,
                 supplierIds.isEmpty() ? null : supplierIds,
@@ -156,7 +163,7 @@ public class AftersalesPurchaseService {
                 window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
                 window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
                 window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         enrichSupplierNames(current.tenantId(), rows);
         Map<String, Object> summary = purchaseSummary(current, total, statuses, supplierId,
                 likeKeyword, supplierIds, window);
@@ -171,6 +178,9 @@ public class AftersalesPurchaseService {
         List<Long> supplierIds = matchingSupplierIds(request.keyword());
         String likeKeyword = request.likeKeyword();
         List<Long> effectiveSupplierIds = supplierIds.isEmpty() ? null : supplierIds;
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         boolean canViewCost = current.canViewPartCost();
         List<String> headers = canViewCost ? EXPORT_HEADERS
                 : EXPORT_HEADERS.stream().filter(header -> !header.equals("不含税成本(元)")).toList();
@@ -199,7 +209,7 @@ public class AftersalesPurchaseService {
                             window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
                             window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
                             window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
-                            size, (long) (page - 1) * size);
+                            size, (long) (page - 1) * size, sortField, sortAsc);
                     enrichSupplierNames(current.tenantId(), batch);
                     if (canViewCost) {
                         enrichPurchaseCosts(current.tenantId(), batch);

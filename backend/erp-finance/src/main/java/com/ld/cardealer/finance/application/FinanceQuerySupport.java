@@ -2,6 +2,7 @@ package com.ld.cardealer.finance.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.infra.tenant.TenantContext;
@@ -20,6 +21,23 @@ public final class FinanceQuerySupport {
     public static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private FinanceQuerySupport() {
+    }
+
+    public static void applySort(QueryWrapper<?> query, String sortField, String sortOrder,
+                                 Map<String, String> columns, String defaultColumn, boolean defaultAsc,
+                                 String tieColumn, boolean tieAsc) {
+        DocumentSort.Spec sort = DocumentSort.resolve(sortField, sortOrder, columns.keySet());
+        if (sort == null) {
+            query.orderBy(true, defaultAsc, defaultColumn);
+            if (tieColumn != null) {
+                query.orderBy(true, tieAsc, tieColumn);
+            }
+            return;
+        }
+        query.orderBy(true, sort.asc(), columns.get(sort.field()));
+        if (tieColumn != null) {
+            query.orderBy(true, sort.asc(), tieColumn);
+        }
     }
 
     public static void applyTenantAndStoreScope(QueryWrapper<?> query, TenantContext.CurrentUser current) {

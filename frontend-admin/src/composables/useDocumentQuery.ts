@@ -5,6 +5,21 @@ export const DOCUMENT_PAGE_SIZES = [10, 20, 50, 100] as const
 
 export type DocumentQueryScalar = string | number | boolean
 
+export type DocumentSortOrder = '' | 'asc' | 'desc'
+
+export interface TableSortChange {
+  prop?: string | null
+  order?: 'ascending' | 'descending' | null
+}
+
+export function sortDefault(
+  sortField: string,
+  sortOrder: DocumentSortOrder,
+): { prop: string; order: 'ascending' | 'descending' } | undefined {
+  if (!sortField || !sortOrder) return undefined
+  return { prop: sortField, order: sortOrder === 'asc' ? 'ascending' : 'descending' }
+}
+
 export interface DocumentQueryOptions<
   C extends Record<string, DocumentQueryScalar> = Record<string, DocumentQueryScalar>,
 > {
@@ -23,6 +38,8 @@ export interface DocumentQueryBaseState {
   status: string
   timeField: string
   dateRange: [string, string] | null
+  sortField: string
+  sortOrder: DocumentSortOrder
 }
 
 export type DocumentQueryState<C extends Record<string, DocumentQueryScalar>> = DocumentQueryBaseState & C
@@ -59,6 +76,8 @@ export function useDocumentQuery<
     status: '',
     timeField: defaultTimeField,
     dateRange: null as [string, string] | null,
+    sortField: '',
+    sortOrder: '' as DocumentSortOrder,
     ...defaults,
   }) as unknown as DocumentQueryState<C>
 
@@ -89,6 +108,12 @@ export function useDocumentQuery<
       query.dateRange = [startDate, endDate]
     }
 
+    const rawSortOrder = readString(source.sortOrder)
+    const nextSortOrder: DocumentSortOrder = rawSortOrder === 'asc' || rawSortOrder === 'desc' ? rawSortOrder : ''
+    const nextSortField = nextSortOrder ? readString(source.sortField) : ''
+    if (query.sortField !== nextSortField) query.sortField = nextSortField
+    if (query.sortOrder !== nextSortOrder) query.sortOrder = nextSortOrder
+
     for (const key of customKeys) {
       const fallback = defaults[key]
       const raw = readString(source[key])
@@ -109,7 +134,10 @@ export function useDocumentQuery<
 
   function buildRouteQuery(): LocationQueryRaw {
     const next: LocationQueryRaw = { ...route.query }
-    const managed = ['page', 'size', 'keyword', 'status', 'timeField', 'startDate', 'endDate', ...customKeys]
+    const managed = [
+      'page', 'size', 'keyword', 'status', 'timeField', 'startDate', 'endDate',
+      'sortField', 'sortOrder', ...customKeys,
+    ]
     for (const key of managed) delete next[key]
 
     next.page = String(query.page)
@@ -121,6 +149,10 @@ export function useDocumentQuery<
     if (query.dateRange) {
       if (query.dateRange[0]) next.startDate = query.dateRange[0]
       if (query.dateRange[1]) next.endDate = query.dateRange[1]
+    }
+    if (query.sortField && query.sortOrder) {
+      next.sortField = query.sortField
+      next.sortOrder = query.sortOrder
     }
     for (const key of customKeys) {
       const value = bag[key]
@@ -142,6 +174,10 @@ export function useDocumentQuery<
     if (query.dateRange) {
       if (query.dateRange[0]) params.set('startDate', query.dateRange[0])
       if (query.dateRange[1]) params.set('endDate', query.dateRange[1])
+    }
+    if (query.sortField && query.sortOrder) {
+      params.set('sortField', query.sortField)
+      params.set('sortOrder', query.sortOrder)
     }
     for (const key of customKeys) {
       const value = bag[key]
@@ -191,9 +227,23 @@ export function useDocumentQuery<
     query.status = ''
     query.timeField = defaultTimeField
     query.dateRange = null
+    query.sortField = ''
+    query.sortOrder = ''
     for (const key of customKeys) bag[key] = defaults[key]
     await syncUrl()
   }
 
-  return { query, search, reset, buildQueryParams, syncUrl }
+  async function setSort(prop: string | null | undefined, order: 'ascending' | 'descending' | null): Promise<void> {
+    if (!prop || !order) {
+      query.sortField = ''
+      query.sortOrder = ''
+    } else {
+      query.sortField = prop
+      query.sortOrder = order === 'ascending' ? 'asc' : 'desc'
+    }
+    query.page = 1
+    await syncUrl()
+  }
+
+  return { query, search, reset, buildQueryParams, syncUrl, setSort }
 }

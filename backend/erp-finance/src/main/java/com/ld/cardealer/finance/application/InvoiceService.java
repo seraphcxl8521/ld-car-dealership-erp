@@ -44,8 +44,24 @@ public class InvoiceService {
     private static final Set<String> DIRECTIONS = Set.of("OUTPUT", "INPUT");
 
     public record InvoiceQuery(String direction, String bizType, String status, String accountingPeriod,
-                               String keyword, String timeField, String startDate, String endDate) {
+                               String keyword, String timeField, String startDate, String endDate,
+                               String sortField, String sortOrder) {
+        public InvoiceQuery(String direction, String bizType, String status, String accountingPeriod,
+                            String keyword, String timeField, String startDate, String endDate) {
+            this(direction, bizType, status, accountingPeriod, keyword, timeField, startDate, endDate,
+                    null, null);
+        }
     }
+
+    private static final Map<String, String> SORT_COLUMNS = Map.of(
+            "invoice_no", "invoice_no",
+            "biz_type", "biz_type",
+            "biz_id", "biz_id",
+            "buyer_name", "buyer_name",
+            "amount_cents", "amount_cents",
+            "tax_cents", "tax_cents",
+            "accounting_period", "accounting_period",
+            "status", "status");
 
     public record IssueRequest(String bizType, long bizId, String invoiceType, String buyerName,
                                String buyerTaxNo, String invoiceCode, BigDecimal taxRate,
@@ -91,9 +107,10 @@ public class InvoiceService {
         long total = count(current, filter);
         List<Map<String, Object>> items = new ArrayList<>();
         if (total > 0 && pageRequest.offset() < total) {
-            List<InvoiceRecord> records = invoiceRecordMapper.selectList(filterQuery(current, filter)
-                    .orderByDesc("created_at")
-                    .orderByDesc("id")
+            QueryWrapper<InvoiceRecord> query = filterQuery(current, filter);
+            FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                    SORT_COLUMNS, "created_at", false, "id", false);
+            List<InvoiceRecord> records = invoiceRecordMapper.selectList(query
                     .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
             for (InvoiceRecord record : records) {
                 items.add(toRow(record));
@@ -141,10 +158,13 @@ public class InvoiceService {
                         FinanceQuerySupport.text(invoice.getArchiveRef()),
                         FinanceQuerySupport.dateTime(invoice.getCreatedAt())),
                 () -> count(current, filter),
-                (page, size) -> invoiceRecordMapper.selectList(filterQuery(current, filter)
-                        .orderByDesc("created_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+                (page, size) -> {
+                    QueryWrapper<InvoiceRecord> query = filterQuery(current, filter);
+                    FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                            SORT_COLUMNS, "created_at", false, "id", false);
+                    return invoiceRecordMapper.selectList(query
+                            .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
+                });
     }
 
     private long count(TenantContext.CurrentUser current, InvoiceQuery filter) {

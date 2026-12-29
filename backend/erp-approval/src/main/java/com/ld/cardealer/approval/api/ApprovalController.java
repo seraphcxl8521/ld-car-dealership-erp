@@ -34,10 +34,12 @@ public class ApprovalController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(approvalFacade.todo(PageRequest.of(page, size),
                 new ApprovalFacade.ApprovalQuery("todo", bizType, status, keyword,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/mine")
@@ -49,10 +51,12 @@ public class ApprovalController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(approvalFacade.mine(PageRequest.of(page, size),
                 new ApprovalFacade.ApprovalQuery("mine", bizType, status, keyword,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/export")
@@ -63,9 +67,11 @@ public class ApprovalController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return approvalFacade.export(new ApprovalFacade.ApprovalQuery(scope, bizType, status,
-                keyword, timeField, startDate, endDate));
+                keyword, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/{instanceId}")

@@ -80,10 +80,12 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(paymentService.pagePaymentOrders(PageRequest.of(page, size),
                 new PaymentService.PaymentOrderQuery(status, payChannel, keyword,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/payment-orders/export")
@@ -93,9 +95,11 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return paymentService.exportPaymentOrders(new PaymentService.PaymentOrderQuery(status,
-                payChannel, keyword, timeField, startDate, endDate));
+                payChannel, keyword, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/payment-txns")
@@ -108,10 +112,12 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(paymentService.pagePaymentTxns(PageRequest.of(page, size),
                 new PaymentService.PaymentTxnQuery(direction, payChannel, accountingPeriod,
-                        keyword, timeField, startDate, endDate)));
+                        keyword, timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/payment-txns/export")
@@ -122,9 +128,11 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return paymentService.exportPaymentTxns(new PaymentService.PaymentTxnQuery(direction,
-                payChannel, accountingPeriod, keyword, timeField, startDate, endDate));
+                payChannel, accountingPeriod, keyword, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @PostMapping("/transfers")
@@ -160,10 +168,12 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(accountingPeriodService.pagePeriods(PageRequest.of(page, size),
                 new AccountingPeriodService.PeriodQuery(status, periodMonth, keyword,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/accounting-periods/export")
@@ -173,9 +183,11 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return accountingPeriodService.exportPeriods(new AccountingPeriodService.PeriodQuery(
-                status, periodMonth, keyword, timeField, startDate, endDate));
+                status, periodMonth, keyword, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @PostMapping("/accounting-periods/{periodMonth}/reopen")
@@ -203,10 +215,12 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(payableService.page(PageRequest.of(page, size),
                 new PayableService.PayableQuery(status, supplierId, overdueOnly, keyword,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/payables/export")
@@ -217,9 +231,11 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return payableService.export(new PayableService.PayableQuery(status, supplierId,
-                overdueOnly, keyword, timeField, startDate, endDate));
+                overdueOnly, keyword, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/receivables")
@@ -232,10 +248,12 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(receivableFacade.page(PageRequest.of(page, size),
                 new ReceivableFacade.ReceivableQuery(status, bizType, overdueOnly, keyword,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/receivables/export")
@@ -246,9 +264,11 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return receivableFacade.export(new ReceivableFacade.ReceivableQuery(status, bizType,
-                overdueOnly, keyword, timeField, startDate, endDate));
+                overdueOnly, keyword, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/payables/{id}")
@@ -273,10 +293,12 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(invoiceService.page(PageRequest.of(page, size),
                 new InvoiceService.InvoiceQuery(direction, bizType, status, accountingPeriod,
-                        keyword, timeField, startDate, endDate)));
+                        keyword, timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/invoices/export")
@@ -288,9 +310,11 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return invoiceService.export(new InvoiceService.InvoiceQuery(direction, bizType, status,
-                accountingPeriod, keyword, timeField, startDate, endDate));
+                accountingPeriod, keyword, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/invoices/{id}")
@@ -349,10 +373,12 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(refundService.page(PageRequest.of(page, size),
                 new RefundService.RefundQuery(status, bizType, keyword,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/refunds/export")
@@ -362,9 +388,11 @@ public class PaymentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return refundService.export(new RefundService.RefundQuery(status, bizType, keyword,
-                timeField, startDate, endDate));
+                timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/refunds/{id}")
@@ -395,10 +423,12 @@ public class PaymentController {
             @RequestParam(required = false) String month,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(reconciliationService.page(PageRequest.of(page, size),
                 new ReconciliationService.ReconciliationQuery(status, parseBillDate(billDate), month,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/reconciliation-batches/export")
@@ -408,9 +438,11 @@ public class PaymentController {
             @RequestParam(required = false) String month,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return reconciliationService.export(new ReconciliationService.ReconciliationQuery(status,
-                parseBillDate(billDate), month, timeField, startDate, endDate));
+                parseBillDate(billDate), month, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @PostMapping("/reconciliation-batches")

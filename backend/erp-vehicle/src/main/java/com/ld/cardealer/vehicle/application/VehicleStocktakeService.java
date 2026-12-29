@@ -3,6 +3,7 @@ package com.ld.cardealer.vehicle.application;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -39,6 +40,9 @@ public class VehicleStocktakeService {
                     "stocktake_date", DocumentTimeQuery.Kind.DATE),
             "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
     private static final Set<String> STATUSES = Set.of("IN_PROGRESS", "COMPLETED", "CANCELLED");
+    private static final Set<String> SORT_FIELDS = Set.of(
+            "stocktakeNo", "isBlind", "bookCount", "countedCount", "gainCount", "lossCount",
+            "status", "stocktakeDate", "createdAt");
     private static final List<String> EXPORT_HEADERS = List.of(
             "盘点单号", "是否盲盘", "账面数量", "实盘数量", "盘盈", "盘亏",
             "状态", "盘点基准日", "完成时间", "创建时间");
@@ -76,6 +80,9 @@ public class VehicleStocktakeService {
         VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = Objects.requireNonNullElse(documentQueryMapper.countStocktakes(
                 current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -86,7 +93,7 @@ public class VehicleStocktakeService {
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                 window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
                 window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         return PageResult.of(items, total, request.page().page(), request.page().size());
     }
 
@@ -96,6 +103,9 @@ public class VehicleStocktakeService {
         VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         Map<String, Object> filters = new LinkedHashMap<>();
         filters.put("status", request.status());
         filters.put("keyword", request.keyword());
@@ -115,7 +125,7 @@ public class VehicleStocktakeService {
                         window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                         window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
                         window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
-                        size, (long) (page - 1) * size));
+                        size, (long) (page - 1) * size, sortField, sortAsc));
     }
 
     private List<?> stocktakeCsvRow(StocktakeOrder order) {

@@ -32,6 +32,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -75,7 +76,7 @@ class VehicleToolsTest {
         when(vehicleMapper.selectOne(any())).thenReturn(unit);
         when(orderMapper.selectList(any())).thenReturn(List.of());
         when(documentMapper.listDeliveries(anyLong(), anyLong(), isNull(), any(), isNull(),
-                isNull(), isNull(), isNull(), isNull(), anyInt(), anyLong())).thenReturn(List.of());
+                isNull(), isNull(), isNull(), isNull(), anyInt(), anyLong(), isNull(), anyBoolean())).thenReturn(List.of());
         List<AuditLogView> auditRows = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
             auditRows.add(auditRow(i, "客户手机 13812345678 交车跟进"));
@@ -123,7 +124,7 @@ class VehicleToolsTest {
         delivery.put("vin", "L6TESTVIN00000003");
         delivery.put("accounting_period", "2026-12");
         when(documentMapper.listDeliveries(anyLong(), anyLong(), isNull(), any(), isNull(),
-                isNull(), isNull(), isNull(), isNull(), anyInt(), anyLong())).thenReturn(List.of(delivery));
+                isNull(), isNull(), isNull(), isNull(), anyInt(), anyLong(), isNull(), anyBoolean())).thenReturn(List.of(delivery));
         when(costMapper.selectList(any())).thenReturn(List.of(
                 costItem(14_000_000L, "ADD", "2026-11"),
                 costItem(500_000L, "ADD", "2026-12"),

@@ -46,8 +46,21 @@ public class PayableService {
     private static final Set<String> STATUSES = Set.of("UNPAID", "PARTIAL_PAID", "PAID", "CLOSED");
 
     public record PayableQuery(String status, Long supplierId, Boolean overdueOnly, String keyword,
-                               String timeField, String startDate, String endDate) {
+                               String timeField, String startDate, String endDate,
+                               String sortField, String sortOrder) {
+        public PayableQuery(String status, Long supplierId, Boolean overdueOnly, String keyword,
+                            String timeField, String startDate, String endDate) {
+            this(status, supplierId, overdueOnly, keyword, timeField, startDate, endDate, null, null);
+        }
     }
+
+    private static final Map<String, String> SORT_COLUMNS = Map.of(
+            "payable_no", "payable_no",
+            "store_id", "store_id",
+            "adjusted_amount_cents", "adjusted_amount_cents",
+            "paid_amount_cents", "paid_amount_cents",
+            "outstanding", "(adjusted_amount_cents - paid_amount_cents)",
+            "status", "status");
 
     public record PayablePaymentRequest(long amountCents, String voucherNote, Long voucherFileId) {
     }
@@ -90,9 +103,10 @@ public class PayableService {
         long total = count(current, filter);
         List<Map<String, Object>> items = List.of();
         if (total > 0 && pageRequest.offset() < total) {
-            List<Payable> payables = payableMapper.selectList(filterQuery(current, filter)
-                    .orderByDesc("created_at")
-                    .orderByDesc("id")
+            QueryWrapper<Payable> query = filterQuery(current, filter);
+            FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                    SORT_COLUMNS, "created_at", false, "id", false);
+            List<Payable> payables = payableMapper.selectList(query
                     .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
             items = enrich(current.tenantId(), payables);
         }
@@ -135,9 +149,10 @@ public class PayableService {
                 },
                 () -> count(current, filter),
                 (page, size) -> {
-                    List<Payable> payables = payableMapper.selectList(filterQuery(current, filter)
-                            .orderByDesc("created_at")
-                            .orderByDesc("id")
+                    QueryWrapper<Payable> query = filterQuery(current, filter);
+                    FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                            SORT_COLUMNS, "created_at", false, "id", false);
+                    List<Payable> payables = payableMapper.selectList(query
                             .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
                     Collection<Long> receiptIds = new ArrayList<>();
                     for (Payable payable : payables) {

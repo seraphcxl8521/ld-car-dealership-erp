@@ -145,7 +145,7 @@ public class TraceVehicleByVinTool implements AiTool {
                                                        VehicleUnit unit, String vin) {
         List<Map<String, Object>> rows = salesDocumentQueryMapper.listDeliveries(
                 current.tenantId(), unit.getStoreId(), null, "%" + vin + "%", null,
-                null, null, null, null, AUDIT_TRAIL_LIMIT, 0L);
+                null, null, null, null, AUDIT_TRAIL_LIMIT, 0L, null, false);
         if (rows == null) {
             return List.of();
         }

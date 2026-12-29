@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { ApprovalInstance } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
 import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
 
 interface PageResult<T> {
@@ -28,7 +28,8 @@ const selected = ref<ApprovalInstance | null>(null)
 const detailVisible = ref(false)
 const rules = ref<Array<Record<string, unknown>>>([])
 const rulesVisible = ref(false)
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaults: { bizType: '' },
   defaultTimeField: 'createdAt',
 })
@@ -68,6 +69,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -163,17 +171,25 @@ onMounted(load)
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <el-table v-loading="loading" :data="items" size="small" empty-text="暂无审批">
-        <el-table-column prop="title" label="标题" min-width="180" />
-        <el-table-column prop="bizType" label="业务类型" width="150" />
-        <el-table-column prop="bizNo" label="业务单号" min-width="150" />
-        <el-table-column label="状态" width="110">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="items"
+        size="small"
+        empty-text="暂无审批"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="title" label="标题" min-width="180" sortable="custom" />
+        <el-table-column prop="bizType" label="业务类型" width="150" sortable="custom" />
+        <el-table-column prop="bizNo" label="业务单号" min-width="150" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="110" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
-        <el-table-column label="进度" width="90">
+        <el-table-column prop="currentStep" label="进度" width="90" sortable="custom">
           <template #default="{ row }">{{ row.currentStep }} / {{ row.totalSteps }}</template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" min-width="160" />
+        <el-table-column prop="createdAt" label="创建时间" min-width="160" sortable="custom" />
         <el-table-column label="操作" width="250">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
@@ -228,24 +244,24 @@ onMounted(load)
           <el-descriptions-item label="申请人 ID">{{ selected.applicantId }}</el-descriptions-item>
         </el-descriptions>
         <el-table class="tasks" :data="selected.tasks" size="small">
-          <el-table-column prop="stepNo" label="步骤" width="70" />
-          <el-table-column label="审批角色" min-width="130">
+          <el-table-column prop="stepNo" label="步骤" width="70" sortable />
+          <el-table-column prop="roleName" label="审批角色" min-width="130" sortable>
             <template #default="{ row }">{{ row.roleName ?? row.roleCode ?? '-' }}</template>
           </el-table-column>
-          <el-table-column prop="action" label="动作" width="110" />
-          <el-table-column prop="comment" label="意见" min-width="140" />
+          <el-table-column prop="action" label="动作" width="110" sortable />
+          <el-table-column prop="comment" label="意见" min-width="140" sortable />
         </el-table>
       </template>
     </el-dialog>
 
     <el-dialog v-model="rulesVisible" title="审批规则（只读）" width="760px">
       <el-table :data="rules" size="small" empty-text="暂无规则">
-        <el-table-column prop="bizType" label="业务类型" width="150" />
-        <el-table-column prop="storeId" label="门店" width="90" />
-        <el-table-column prop="ruleName" label="规则名称" min-width="160" />
-        <el-table-column prop="priority" label="优先级" width="80" />
-        <el-table-column prop="status" label="状态" width="100" />
-        <el-table-column prop="stepsJson" label="审批步骤" min-width="200" />
+        <el-table-column prop="bizType" label="业务类型" width="150" sortable />
+        <el-table-column prop="storeId" label="门店" width="90" sortable />
+        <el-table-column prop="ruleName" label="规则名称" min-width="160" sortable />
+        <el-table-column prop="priority" label="优先级" width="80" sortable />
+        <el-table-column prop="status" label="状态" width="100" sortable />
+        <el-table-column prop="stepsJson" label="审批步骤" min-width="200" sortable />
       </el-table>
     </el-dialog>
   </div>

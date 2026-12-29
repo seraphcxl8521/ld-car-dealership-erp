@@ -2,8 +2,10 @@ package com.ld.cardealer.crm.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -88,8 +90,23 @@ public class CrmAcquisitionService {
     }
 
     public record LeadQuery(String status, Long ownerUserId, Long channelId, Long campaignId,
-                            String keyword, String timeField, String startDate, String endDate) {
+                            String keyword, String timeField, String startDate, String endDate,
+                            String sortField, String sortOrder) {
+        public LeadQuery(String status, Long ownerUserId, Long channelId, Long campaignId,
+                         String keyword, String timeField, String startDate, String endDate) {
+            this(status, ownerUserId, channelId, campaignId, keyword, timeField, startDate, endDate,
+                    null, null);
+        }
     }
+
+    private static final Map<String, SFunction<CrmLead, ?>> LEAD_SORT_COLUMNS = Map.of(
+            "lead.leadNo", CrmLead::getLeadNo,
+            "lead.customerName", CrmLead::getCustomerName,
+            "maskedMobile", CrmLead::getMobile,
+            "lead.isGroupDuplicate", CrmLead::getIsGroupDuplicate,
+            "lead.intentionLevel", CrmLead::getIntentionLevel,
+            "lead.status", CrmLead::getStatus,
+            "lead.nextFollowAt", CrmLead::getNextFollowAt);
 
     public record LeadView(CrmLead lead, String maskedMobile, List<DuplicateCandidate> duplicates,
                            List<CrmLeadFollowUp> followUps) {
@@ -398,10 +415,16 @@ public class CrmAcquisitionService {
 
     private List<CrmLead> leadPage(TenantContext.CurrentUser current, LeadQuery filter,
                                    int size, long offset) {
-        return leadMapper.selectList(leadQuery(current, filter)
-                .orderByDesc(CrmLead::getCreatedAt)
-                .orderByDesc(CrmLead::getId)
-                .last("LIMIT " + size + " OFFSET " + offset));
+        LambdaQueryWrapper<CrmLead> wrapper = leadQuery(current, filter);
+        DocumentSort.Spec sort = DocumentSort.resolve(filter.sortField(), filter.sortOrder(),
+                LEAD_SORT_COLUMNS.keySet());
+        if (sort == null) {
+            wrapper.orderByDesc(CrmLead::getCreatedAt).orderByDesc(CrmLead::getId);
+        } else {
+            wrapper.orderBy(true, sort.asc(), LEAD_SORT_COLUMNS.get(sort.field()))
+                    .orderBy(true, sort.asc(), CrmLead::getId);
+        }
+        return leadMapper.selectList(wrapper.last("LIMIT " + size + " OFFSET " + offset));
     }
 
     private LambdaQueryWrapper<CrmLead> leadQuery(TenantContext.CurrentUser current, LeadQuery filter) {

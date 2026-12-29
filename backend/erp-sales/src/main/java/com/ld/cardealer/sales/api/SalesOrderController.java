@@ -40,10 +40,12 @@ public class SalesOrderController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(salesOrderService.listCurrentStore(SalesDocumentQuery.of(
                 page, size, status, keyword, salesConsultantId, orderMode, paymentMethod,
-                timeField, startDate, endDate)));
+                timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/export")
@@ -55,10 +57,12 @@ public class SalesOrderController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return salesOrderService.exportOrders(SalesDocumentQuery.of(
                 null, null, status, keyword, salesConsultantId, orderMode, paymentMethod,
-                timeField, startDate, endDate));
+                timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/{orderId}")
@@ -74,9 +78,11 @@ public class SalesOrderController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(salesOrderService.listDeliveries(SalesDocumentQuery.forDelivery(
-                page, size, keyword, accountingPeriod, timeField, startDate, endDate)));
+                page, size, keyword, accountingPeriod, timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/delivery-records/export")
@@ -85,9 +91,11 @@ public class SalesOrderController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return salesOrderService.exportDeliveries(SalesDocumentQuery.forDelivery(
-                null, null, keyword, accountingPeriod, timeField, startDate, endDate));
+                null, null, keyword, accountingPeriod, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/{orderId}/contracts")

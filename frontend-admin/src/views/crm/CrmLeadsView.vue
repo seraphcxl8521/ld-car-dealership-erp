@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
@@ -7,7 +7,7 @@ import type { CrmCampaign, CrmChannel, CrmLeadView } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
 import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -25,11 +25,13 @@ const loading = ref(false)
 const saving = ref(false)
 const exporting = ref(false)
 const createVisible = ref(false)
+const tableRef = ref<{ clearSort: () => void } | null>(null)
 const {
   query,
   search,
   reset,
   buildQueryParams,
+  setSort,
 } = useDocumentQuery({
   defaults: { channelId: '', campaignId: '', ownerUserId: '' },
   defaultTimeField: 'createdAt',
@@ -91,6 +93,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -278,21 +287,29 @@ onMounted(load)
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <el-table v-loading="loading" :data="leads" size="small" empty-text="暂无线索">
-        <el-table-column prop="lead.leadNo" label="线索编号" min-width="170" />
-        <el-table-column prop="lead.customerName" label="客户" min-width="100" />
-        <el-table-column prop="maskedMobile" label="手机号" min-width="130" />
-        <el-table-column label="撞单" width="100">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="leads"
+        size="small"
+        empty-text="暂无线索"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="lead.leadNo" label="线索编号" min-width="170" sortable="custom" />
+        <el-table-column prop="lead.customerName" label="客户" min-width="100" sortable="custom" />
+        <el-table-column prop="maskedMobile" label="手机号" min-width="130" sortable="custom" />
+        <el-table-column prop="lead.isGroupDuplicate" label="撞单" width="100" sortable="custom">
           <template #default="{ row }">
             <el-tag v-if="row.lead.isGroupDuplicate" type="warning" effect="light">撞单提示</el-tag>
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column prop="lead.intentionLevel" label="意向" width="70" />
-        <el-table-column label="状态" width="100">
+        <el-table-column prop="lead.intentionLevel" label="意向" width="70" sortable="custom" />
+        <el-table-column prop="lead.status" label="状态" width="100" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.lead.status" /></template>
         </el-table-column>
-        <el-table-column prop="lead.nextFollowAt" label="下次跟进" min-width="160" />
+        <el-table-column prop="lead.nextFollowAt" label="下次跟进" min-width="160" sortable="custom" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
             <el-button link type="primary" @click="openLead(row)">详情</el-button>

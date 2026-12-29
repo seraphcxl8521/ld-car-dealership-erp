@@ -10,7 +10,7 @@ import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/D
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
 
 type ActiveTab = 'orders' | 'deliveries'
@@ -59,6 +59,8 @@ const exporting = ref(false)
 const saving = ref(false)
 const createVisible = ref(false)
 
+const orderTableRef = ref<{ clearSort: () => void } | null>(null)
+const deliveryTableRef = ref<{ clearSort: () => void } | null>(null)
 const orderQuery = useDocumentQuery({
   defaultTimeField: 'createdAt',
   defaults: { salesConsultantId: '', orderMode: '', paymentMethod: '' },
@@ -144,6 +146,8 @@ function captureSnapshot(tab: ActiveTab): Record<string, unknown> {
     status: state.status,
     timeField: state.timeField,
     dateRange: state.dateRange ? [...state.dateRange] : null,
+    sortField: state.sortField,
+    sortOrder: state.sortOrder,
   }
   if (tab === 'orders') {
     snapshot.salesConsultantId = orderFilter.salesConsultantId
@@ -241,6 +245,13 @@ async function handleOrderSearch() {
 
 async function handleOrderReset() {
   await orderQuery.reset()
+  await nextTick()
+  orderTableRef.value?.clearSort()
+  await loadOrders()
+}
+
+async function handleOrderSortChange({ prop, order }: TableSortChange) {
+  await orderQuery.setSort(prop, order ?? null)
   await loadOrders()
 }
 
@@ -251,6 +262,13 @@ async function handleDeliverySearch() {
 
 async function handleDeliveryReset() {
   await deliveryQuery.reset()
+  await nextTick()
+  deliveryTableRef.value?.clearSort()
+  await loadDeliveries()
+}
+
+async function handleDeliverySortChange({ prop, order }: TableSortChange) {
+  await deliveryQuery.setSort(prop, order ?? null)
   await loadDeliveries()
 }
 
@@ -415,19 +433,27 @@ watch(
         </template>
       </DocumentFilterBar>
       <DocumentSummaryBar :items="orderSummaryItems" />
-      <el-table v-loading="loading" :data="orders" size="small" empty-text="暂无销售订单">
-        <el-table-column prop="orderNo" label="订单号" min-width="190" />
-        <el-table-column prop="vin" label="VIN" min-width="140" />
-        <el-table-column label="成交价" width="140">
+      <el-table
+        ref="orderTableRef"
+        v-loading="loading"
+        :data="orders"
+        size="small"
+        empty-text="暂无销售订单"
+        :default-sort="sortDefault(orderFilter.sortField, orderFilter.sortOrder)"
+        @sort-change="handleOrderSortChange"
+      >
+        <el-table-column prop="orderNo" label="订单号" min-width="190" sortable="custom" />
+        <el-table-column prop="vin" label="VIN" min-width="140" sortable="custom" />
+        <el-table-column prop="vehicleSalePriceCents" label="成交价" width="140" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.vehicleSalePriceCents" /></template>
         </el-table-column>
-        <el-table-column label="已收" width="130">
+        <el-table-column prop="paidAmountCents" label="已收" width="130" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.paidAmountCents" /></template>
         </el-table-column>
-        <el-table-column label="状态" width="130">
+        <el-table-column prop="status" label="状态" width="130" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+        <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
             <el-button link type="primary" @click="router.push(`/sales-orders/${row.id}`)">
@@ -469,16 +495,24 @@ watch(
         </template>
       </DocumentFilterBar>
       <DocumentSummaryBar :items="deliverySummaryItems" />
-      <el-table v-loading="loading" :data="deliveries" size="small" empty-text="暂无交车记录">
-        <el-table-column prop="order_no" label="订单号" min-width="180" />
-        <el-table-column prop="vin" label="VIN" min-width="150" />
+      <el-table
+        ref="deliveryTableRef"
+        v-loading="loading"
+        :data="deliveries"
+        size="small"
+        empty-text="暂无交车记录"
+        :default-sort="sortDefault(deliveryFilter.sortField, deliveryFilter.sortOrder)"
+        @sort-change="handleDeliverySortChange"
+      >
+        <el-table-column prop="order_no" label="订单号" min-width="180" sortable="custom" />
+        <el-table-column prop="vin" label="VIN" min-width="150" sortable="custom" />
         <el-table-column prop="customer_name" label="客户" min-width="110" />
         <el-table-column prop="customer_mobile" label="手机号" width="130" />
-        <el-table-column label="合格证" width="100">
+        <el-table-column prop="certificate_handed_over" label="合格证" width="100" sortable="custom">
           <template #default="{ row }">{{ row.certificate_handed_over ? '已移交' : '未移交' }}</template>
         </el-table-column>
-        <el-table-column prop="accounting_period" label="财务账期" width="110" />
-        <el-table-column prop="delivered_at" label="交车时间" min-width="170" />
+        <el-table-column prop="accounting_period" label="财务账期" width="110" sortable="custom" />
+        <el-table-column prop="delivered_at" label="交车时间" min-width="170" sortable="custom" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
             <el-button link type="primary" @click="router.push(`/sales-orders/${row.order_id}`)">

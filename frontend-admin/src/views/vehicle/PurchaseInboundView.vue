@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { PageResult, PurchaseOrder, VehicleSku, VehicleUnit } from '../../api/types'
@@ -9,7 +9,7 @@ import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/D
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 const vehicleSkus = ref<VehicleSku[]>([])
 const purchases = ref<PurchaseOrder[]>([])
@@ -19,7 +19,8 @@ const loading = ref(false)
 const saving = ref(false)
 const exporting = ref(false)
 const createVisible = ref(false)
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaultTimeField: 'createdAt',
 })
 const form = reactive({
@@ -83,6 +84,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -155,16 +163,24 @@ onMounted(load)
         @export="exportCsv"
       />
       <DocumentSummaryBar :items="summaryItems" />
-      <el-table v-loading="loading" :data="purchases" size="small" empty-text="暂无采购单">
-        <el-table-column prop="poNo" label="采购单号" min-width="190" />
-        <el-table-column prop="supplierName" label="供应商" min-width="150" />
-        <el-table-column label="金额" width="140">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="purchases"
+        size="small"
+        empty-text="暂无采购单"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="poNo" label="采购单号" min-width="190" sortable="custom" />
+        <el-table-column prop="supplierName" label="供应商" min-width="150" sortable="custom" />
+        <el-table-column prop="totalAmountCents" label="金额" width="140" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.totalAmountCents" /></template>
         </el-table-column>
-        <el-table-column label="状态" width="120">
+        <el-table-column prop="status" label="状态" width="120" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" min-width="180" />
+        <el-table-column prop="createdAt" label="创建时间" min-width="180" sortable="custom" />
       </el-table>
       <DocumentPagination
         v-model:page="query.page"

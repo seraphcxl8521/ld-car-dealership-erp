@@ -9,7 +9,7 @@ import DocumentPagination from '../../components/DocumentPagination.vue'
 import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 type ActiveTab = 'work-orders' | 'receptions'
 
@@ -43,6 +43,8 @@ const customers = ref<Customer[]>([])
 const appointments = ref<CrmAppointment[]>([])
 const advisors = ref<IamUser[]>([])
 
+const workOrderTableRef = ref<{ clearSort: () => void } | null>(null)
+const receptionTableRef = ref<{ clearSort: () => void } | null>(null)
 const workOrderQuery = useDocumentQuery({
   defaultTimeField: 'createdAt',
   defaults: { serviceAdvisorId: '', orderType: '' },
@@ -64,6 +66,8 @@ function captureSnapshot(tab: ActiveTab): Record<string, unknown> {
     status: state.status,
     timeField: state.timeField,
     dateRange: state.dateRange ? [...state.dateRange] : null,
+    sortField: state.sortField,
+    sortOrder: state.sortOrder,
   }
   if (tab === 'work-orders') {
     snapshot.serviceAdvisorId = workOrderFilter.serviceAdvisorId
@@ -225,6 +229,13 @@ async function searchWorkOrders() {
 
 async function resetWorkOrders() {
   await workOrderQuery.reset()
+  await nextTick()
+  workOrderTableRef.value?.clearSort()
+  await loadWorkOrders()
+}
+
+async function handleWorkOrderSortChange({ prop, order }: TableSortChange) {
+  await workOrderQuery.setSort(prop, order ?? null)
   await loadWorkOrders()
 }
 
@@ -235,6 +246,13 @@ async function searchReceptions() {
 
 async function resetReceptions() {
   await receptionQuery.reset()
+  await nextTick()
+  receptionTableRef.value?.clearSort()
+  await loadReceptions()
+}
+
+async function handleReceptionSortChange({ prop, order }: TableSortChange) {
+  await receptionQuery.setSort(prop, order ?? null)
   await loadReceptions()
 }
 
@@ -411,22 +429,30 @@ onMounted(async () => {
 
       <DocumentSummaryBar :items="summaryItems" />
 
-      <el-table v-loading="loading" :data="workOrders" size="small" empty-text="暂无售后工单">
-        <el-table-column prop="woNo" label="工单号" min-width="190" />
-        <el-table-column prop="vin" label="VIN" min-width="150" />
-        <el-table-column prop="plateNo" label="车牌" width="110" />
+      <el-table
+        ref="workOrderTableRef"
+        v-loading="loading"
+        :data="workOrders"
+        size="small"
+        empty-text="暂无售后工单"
+        :default-sort="sortDefault(workOrderFilter.sortField, workOrderFilter.sortOrder)"
+        @sort-change="handleWorkOrderSortChange"
+      >
+        <el-table-column prop="woNo" label="工单号" min-width="190" sortable="custom" />
+        <el-table-column prop="vin" label="VIN" min-width="150" sortable="custom" />
+        <el-table-column prop="plateNo" label="车牌" width="110" sortable="custom" />
         <el-table-column prop="customerName" label="客户" min-width="100" />
-        <el-table-column prop="repairType" label="类型" width="110" />
-        <el-table-column label="应收" width="130">
+        <el-table-column prop="repairType" label="类型" width="110" sortable="custom" />
+        <el-table-column prop="receivableTotalCents" label="应收" width="130" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.receivableTotalCents" /></template>
         </el-table-column>
-        <el-table-column label="已收" width="120">
+        <el-table-column prop="paidTotalCents" label="已收" width="120" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.paidTotalCents" /></template>
         </el-table-column>
-        <el-table-column label="状态" width="140">
+        <el-table-column prop="status" label="状态" width="140" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+        <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
         <el-table-column label="操作" width="90">
           <template #default="{ row }">
             <el-button link type="primary" @click="router.push(`/aftersales/work-orders/${row.id}`)">
@@ -459,17 +485,25 @@ onMounted(async () => {
         @export="exportReceptions"
       />
 
-      <el-table v-loading="loading" :data="receptions" size="small" empty-text="暂无接车环检单">
-        <el-table-column prop="receptionNo" label="环检单号" min-width="190" />
-        <el-table-column prop="vin" label="VIN" min-width="150" />
-        <el-table-column prop="plateNo" label="车牌" width="110" />
-        <el-table-column prop="mileageKm" label="里程(km)" width="100" />
-        <el-table-column prop="customerComplaint" label="客户诉求" min-width="180" />
-        <el-table-column label="状态" width="130">
+      <el-table
+        ref="receptionTableRef"
+        v-loading="loading"
+        :data="receptions"
+        size="small"
+        empty-text="暂无接车环检单"
+        :default-sort="sortDefault(receptionFilter.sortField, receptionFilter.sortOrder)"
+        @sort-change="handleReceptionSortChange"
+      >
+        <el-table-column prop="receptionNo" label="环检单号" min-width="190" sortable="custom" />
+        <el-table-column prop="vin" label="VIN" min-width="150" sortable="custom" />
+        <el-table-column prop="plateNo" label="车牌" width="110" sortable="custom" />
+        <el-table-column prop="mileageKm" label="里程(km)" width="100" sortable="custom" />
+        <el-table-column prop="customerComplaint" label="客户诉求" min-width="180" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="130" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
-        <el-table-column prop="arrivedAt" label="到店时间" min-width="170" />
-        <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+        <el-table-column prop="arrivedAt" label="到店时间" min-width="170" sortable="custom" />
+        <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
       </el-table>
       <DocumentPagination
         v-model:page="receptionFilter.page"

@@ -34,9 +34,11 @@ public class PurchaseController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(purchaseService.listCurrentStore(VehicleDocumentQuery.of(
-                page, size, status, keyword, null, timeField, startDate, endDate)));
+                page, size, status, keyword, null, timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/export")
@@ -45,9 +47,11 @@ public class PurchaseController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return purchaseService.export(VehicleDocumentQuery.of(
-                null, null, status, keyword, null, timeField, startDate, endDate));
+                null, null, status, keyword, null, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @PostMapping("/inbound")

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.common.PageRequest;
@@ -82,6 +83,10 @@ public class SalesOrderService {
             "DELIVERY_APPROVED", "DELIVERED", "REFUNDING", "CANCELLED");
     private static final Set<String> ORDER_MODES = Set.of("SPOT", "PRE_ORDER");
     private static final Set<String> PAYMENT_METHODS = Set.of("FULL", "FINANCE");
+    private static final Set<String> ORDER_SORT_FIELDS = Set.of(
+            "orderNo", "vin", "vehicleSalePriceCents", "paidAmountCents", "status", "createdAt");
+    private static final Set<String> DELIVERY_SORT_FIELDS = Set.of(
+            "order_no", "vin", "certificate_handed_over", "accounting_period", "delivered_at");
     private static final List<String> ORDER_EXPORT_HEADERS = List.of(
             "订单号", "VIN", "客户姓名", "客户手机号", "销售顾问ID", "订单模式", "付款方式",
             "成交总额(元)", "已收总额(元)", "状态", "签约时间", "交车时间", "创建时间");
@@ -324,6 +329,9 @@ public class SalesOrderService {
         SalesDocumentQuery.TimeWindow window = SalesDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), ORDER_SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
         Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
         long total = Objects.requireNonNullElse(documentQueryMapper.countOrders(
@@ -342,7 +350,7 @@ public class SalesOrderService {
                 window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
                 window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
                 window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         Map<String, Object> amounts = documentQueryMapper.sumOrderAmounts(
                 current.tenantId(), current.currentStoreId(), statuses,
                 request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
@@ -366,6 +374,9 @@ public class SalesOrderService {
         SalesDocumentQuery.TimeWindow window = SalesDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), ORDER_SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
         Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
         Map<String, Object> filters = new LinkedHashMap<>();
@@ -396,7 +407,7 @@ public class SalesOrderService {
                         window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
                         window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
                         window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate"),
-                        size, (long) (page - 1) * size));
+                        size, (long) (page - 1) * size, sortField, sortAsc));
     }
 
     private List<?> orderCsvRow(SalesOrder order, Map<Long, Customer> customers) {
@@ -437,6 +448,9 @@ public class SalesOrderService {
                 request.timeField(), request.startDate(), request.endDate(),
                 DELIVERY_TIME_FIELDS, "deliveredAt");
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), DELIVERY_SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
         Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
         long total = Objects.requireNonNullElse(documentQueryMapper.countDeliveries(
@@ -449,7 +463,7 @@ public class SalesOrderService {
                 likeKeyword, effectiveCustomerIds,
                 window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         Map<Long, Customer> customers = loadCustomers(current.tenantId(),
                 rows.stream().map(row -> toLongOrNull(row.get("customer_id"))).toList());
         List<Map<String, Object>> items = new ArrayList<>();
@@ -473,6 +487,9 @@ public class SalesOrderService {
                 request.timeField(), request.startDate(), request.endDate(),
                 DELIVERY_TIME_FIELDS, "deliveredAt");
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), DELIVERY_SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
         Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
         Map<String, Object> filters = new LinkedHashMap<>();
@@ -496,7 +513,7 @@ public class SalesOrderService {
                             likeKeyword, effectiveCustomerIds,
                             window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
                             window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                            size, (long) (page - 1) * size);
+                            size, (long) (page - 1) * size, sortField, sortAsc);
                     Map<Long, Customer> customers = loadCustomers(current.tenantId(),
                             batch.stream().map(row -> toLongOrNull(row.get("customer_id"))).toList());
                     for (Map<String, Object> row : batch) {

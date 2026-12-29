@@ -45,7 +45,17 @@ public interface SalesDocumentQueryMapper {
             <if test="deliveredEnd != null">AND delivered_at &lt; #{deliveredEnd}</if>
             <if test="expectedDeliveryStart != null">AND expected_delivery_date &gt;= #{expectedDeliveryStart}</if>
             <if test="expectedDeliveryEnd != null">AND expected_delivery_date &lt;= #{expectedDeliveryEnd}</if>
-            ORDER BY created_at DESC, id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'orderNo'">order_no</when>
+              <when test="sortField == 'vin'">vin</when>
+              <when test="sortField == 'vehicleSalePriceCents'">vehicle_sale_price_cents</when>
+              <when test="sortField == 'paidAmountCents'">paid_amount_cents</when>
+              <when test="sortField == 'status'">status</when>
+              <otherwise>created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -66,7 +76,9 @@ public interface SalesDocumentQueryMapper {
                                 @Param("expectedDeliveryStart") LocalDate expectedDeliveryStart,
                                 @Param("expectedDeliveryEnd") LocalDate expectedDeliveryEnd,
                                 @Param("limit") int limit,
-                                @Param("offset") long offset);
+                                @Param("offset") long offset,
+                                @Param("sortField") String sortField,
+                                @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -197,7 +209,16 @@ public interface SalesDocumentQueryMapper {
             <if test="deliveredEnd != null">AND d.delivered_at &lt; #{deliveredEnd}</if>
             <if test="createdStart != null">AND d.created_at &gt;= #{createdStart}</if>
             <if test="createdEnd != null">AND d.created_at &lt; #{createdEnd}</if>
-            ORDER BY d.delivered_at DESC, d.id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'order_no'">o.order_no</when>
+              <when test="sortField == 'vin'">d.vin</when>
+              <when test="sortField == 'certificate_handed_over'">d.certificate_handed_over</when>
+              <when test="sortField == 'accounting_period'">d.accounting_period</when>
+              <otherwise>d.delivered_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            d.id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -211,7 +232,9 @@ public interface SalesDocumentQueryMapper {
                                              @Param("createdStart") LocalDateTime createdStart,
                                              @Param("createdEnd") LocalDateTime createdEnd,
                                              @Param("limit") int limit,
-                                             @Param("offset") long offset);
+                                             @Param("offset") long offset,
+                                             @Param("sortField") String sortField,
+                                             @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>

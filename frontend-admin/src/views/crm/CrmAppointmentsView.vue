@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
@@ -7,7 +7,7 @@ import type { CrmAppointment } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
 import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -24,7 +24,8 @@ const exporting = ref(false)
 const rescheduleVisible = ref(false)
 const active = ref<CrmAppointment | null>(null)
 const rescheduleForm = reactive({ appointedAt: '' })
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaultTimeField: 'appointedAt',
 })
 const statusOptions = [
@@ -61,6 +62,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -147,16 +155,24 @@ onMounted(load)
         @reset="handleReset"
         @export="exportCsv"
       />
-      <el-table v-loading="loading" :data="appointments" size="small" empty-text="暂无预约">
-        <el-table-column prop="apptNo" label="预约号" min-width="160" />
-        <el-table-column prop="vin" label="VIN" min-width="150" />
-        <el-table-column prop="plateNo" label="车牌" width="110" />
-        <el-table-column prop="appointedAt" label="预约时间" min-width="170" />
-        <el-table-column prop="serviceType" label="服务类型" width="110" />
-        <el-table-column label="状态" width="100">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="appointments"
+        size="small"
+        empty-text="暂无预约"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="apptNo" label="预约号" min-width="160" sortable="custom" />
+        <el-table-column prop="vin" label="VIN" min-width="150" sortable="custom" />
+        <el-table-column prop="plateNo" label="车牌" width="110" sortable="custom" />
+        <el-table-column prop="appointedAt" label="预约时间" min-width="170" sortable="custom" />
+        <el-table-column prop="serviceType" label="服务类型" width="110" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="100" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
-        <el-table-column prop="receptionId" label="接车单 ID" min-width="150" />
+        <el-table-column prop="receptionId" label="接车单 ID" min-width="150" sortable="custom" />
         <el-table-column label="操作" min-width="260">
           <template #default="{ row }">
             <el-button v-if="row.status === 'CONFIRMED'" link type="primary" @click="openReschedule(row)">

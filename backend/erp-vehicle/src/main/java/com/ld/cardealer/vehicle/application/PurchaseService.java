@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -52,6 +53,8 @@ public class PurchaseService {
             "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
     private static final Set<String> STATUSES = Set.of(
             "DRAFT", "PENDING_APPROVAL", "APPROVED", "PARTIAL_RECEIVED", "COMPLETED", "CANCELLED");
+    private static final Set<String> SORT_FIELDS = Set.of(
+            "poNo", "supplierName", "totalAmountCents", "status", "createdAt");
     private static final List<String> EXPORT_HEADERS = List.of(
             "采购单号", "供应商", "采购总额(元)", "状态", "审批通过时间", "预计到车日", "完成时间", "创建时间");
 
@@ -113,6 +116,9 @@ public class PurchaseService {
         VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = Objects.requireNonNullElse(documentQueryMapper.countPurchases(
                 current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -125,7 +131,7 @@ public class PurchaseService {
                 window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
                 window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
                 window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalCount", total);
         if (current.canViewVehicleCost()) {
@@ -146,6 +152,9 @@ public class PurchaseService {
         VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         boolean canViewCost = current.canViewVehicleCost();
         List<String> headers = canViewCost ? EXPORT_HEADERS
                 : EXPORT_HEADERS.stream().filter(header -> !header.equals("采购总额(元)")).toList();
@@ -170,7 +179,7 @@ public class PurchaseService {
                         window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
                         window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
                         window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
-                        size, (long) (page - 1) * size));
+                        size, (long) (page - 1) * size, sortField, sortAsc));
     }
 
     private List<?> purchaseCsvRow(PurchaseOrder order, boolean canViewCost) {

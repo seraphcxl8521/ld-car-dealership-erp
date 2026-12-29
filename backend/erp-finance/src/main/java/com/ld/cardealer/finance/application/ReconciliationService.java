@@ -62,8 +62,22 @@ public class ReconciliationService {
     private static final Set<String> STATUSES = Set.of("MATCHED", "HAS_DIFF", "RESOLVED");
 
     public record ReconciliationQuery(String status, LocalDate billDate, String month,
-                                      String timeField, String startDate, String endDate) {
+                                      String timeField, String startDate, String endDate,
+                                      String sortField, String sortOrder) {
+        public ReconciliationQuery(String status, LocalDate billDate, String month,
+                                   String timeField, String startDate, String endDate) {
+            this(status, billDate, month, timeField, startDate, endDate, null, null);
+        }
     }
+
+    private static final Map<String, String> SORT_COLUMNS = Map.of(
+            "batch.batchNo", "batch_no",
+            "batch.billDate", "bill_date",
+            "batch.payChannel", "pay_channel",
+            "batch.localCount", "local_count",
+            "batch.channelCount", "channel_count",
+            "batch.diffCount", "diff_count",
+            "status", "status");
 
     private final ReconciliationBatchMapper batchMapper;
     private final ReconciliationDiffMapper diffMapper;
@@ -99,9 +113,10 @@ public class ReconciliationService {
         long total = count(current, filter);
         List<BatchView> items = new ArrayList<>();
         if (total > 0 && pageRequest.offset() < total) {
-            List<ReconciliationBatch> batches = batchMapper.selectList(filterQuery(current, filter)
-                    .orderByDesc("bill_date")
-                    .orderByDesc("id")
+            QueryWrapper<ReconciliationBatch> query = filterQuery(current, filter);
+            FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                    SORT_COLUMNS, "bill_date", false, "id", false);
+            List<ReconciliationBatch> batches = batchMapper.selectList(query
                     .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
             for (ReconciliationBatch batch : batches) {
                 items.add(toView(batch));
@@ -137,10 +152,13 @@ public class ReconciliationService {
                         FinanceQuerySupport.dateTime(batch.getResolvedAt()),
                         FinanceQuerySupport.dateTime(batch.getCreatedAt())),
                 () -> count(current, filter),
-                (page, size) -> batchMapper.selectList(filterQuery(current, filter)
-                        .orderByDesc("bill_date")
-                        .orderByDesc("id")
-                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+                (page, size) -> {
+                    QueryWrapper<ReconciliationBatch> query = filterQuery(current, filter);
+                    FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                            SORT_COLUMNS, "bill_date", false, "id", false);
+                    return batchMapper.selectList(query
+                            .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
+                });
     }
 
     private long count(TenantContext.CurrentUser current, ReconciliationQuery filter) {

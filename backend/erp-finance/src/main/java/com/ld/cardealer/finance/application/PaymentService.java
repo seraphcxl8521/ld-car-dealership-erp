@@ -58,12 +58,42 @@ public class PaymentService {
     private static final Set<String> TXN_DIRECTIONS = Set.of("IN", "OUT");
 
     public record PaymentOrderQuery(String status, String payChannel, String keyword,
-                                    String timeField, String startDate, String endDate) {
+                                    String timeField, String startDate, String endDate,
+                                    String sortField, String sortOrder) {
+        public PaymentOrderQuery(String status, String payChannel, String keyword,
+                                 String timeField, String startDate, String endDate) {
+            this(status, payChannel, keyword, timeField, startDate, endDate, null, null);
+        }
     }
 
     public record PaymentTxnQuery(String direction, String payChannel, String accountingPeriod,
-                                  String keyword, String timeField, String startDate, String endDate) {
+                                  String keyword, String timeField, String startDate, String endDate,
+                                  String sortField, String sortOrder) {
+        public PaymentTxnQuery(String direction, String payChannel, String accountingPeriod,
+                               String keyword, String timeField, String startDate, String endDate) {
+            this(direction, payChannel, accountingPeriod, keyword, timeField, startDate, endDate,
+                    null, null);
+        }
     }
+
+    private static final Map<String, String> PAYMENT_ORDER_SORT_COLUMNS = Map.of(
+            "payOrderNo", "pay_order_no",
+            "bizType", "biz_type",
+            "bizId", "biz_id",
+            "payChannel", "pay_channel",
+            "amountCents", "amount_cents",
+            "status", "status",
+            "voucherNote", "voucher_note",
+            "createdAt", "created_at");
+
+    private static final Map<String, String> PAYMENT_TXN_SORT_COLUMNS = Map.of(
+            "txnNo", "txn_no",
+            "direction", "direction",
+            "payChannel", "pay_channel",
+            "amountCents", "amount_cents",
+            "accountingPeriod", "accounting_period",
+            "payOrderId", "pay_order_id",
+            "occurredAt", "occurred_at");
 
     public record CreateTransferRequest(long arId, long amountCents, String voucherNote) {
     }
@@ -125,12 +155,14 @@ public class PaymentService {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current);
         long total = countPaymentOrders(current, filter);
-        List<PaymentOrder> items = total > 0 && pageRequest.offset() < total
-                ? paymentOrderMapper.selectList(paymentOrderQuery(current, filter)
-                        .orderByDesc("created_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
-                : List.of();
+        List<PaymentOrder> items = List.of();
+        if (total > 0 && pageRequest.offset() < total) {
+            QueryWrapper<PaymentOrder> query = paymentOrderQuery(current, filter);
+            FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                    PAYMENT_ORDER_SORT_COLUMNS, "created_at", false, "id", false);
+            items = paymentOrderMapper.selectList(query
+                    .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
+        }
         Map<String, Object> summary = paymentOrderSummary(current, filter, total);
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
     }
@@ -163,22 +195,27 @@ public class PaymentService {
                         FinanceQuerySupport.dateTime(order.getPaidAt()),
                         FinanceQuerySupport.dateTime(order.getCreatedAt())),
                 () -> countPaymentOrders(current, filter),
-                (page, size) -> paymentOrderMapper.selectList(paymentOrderQuery(current, filter)
-                        .orderByDesc("created_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+                (page, size) -> {
+                    QueryWrapper<PaymentOrder> query = paymentOrderQuery(current, filter);
+                    FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                            PAYMENT_ORDER_SORT_COLUMNS, "created_at", false, "id", false);
+                    return paymentOrderMapper.selectList(query
+                            .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
+                });
     }
 
     public PageResult<PaymentTxn> pagePaymentTxns(PageRequest pageRequest, PaymentTxnQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current);
         long total = countPaymentTxns(current, filter);
-        List<PaymentTxn> items = total > 0 && pageRequest.offset() < total
-                ? paymentTxnMapper.selectList(paymentTxnQuery(current, filter)
-                        .orderByDesc("occurred_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
-                : List.of();
+        List<PaymentTxn> items = List.of();
+        if (total > 0 && pageRequest.offset() < total) {
+            QueryWrapper<PaymentTxn> query = paymentTxnQuery(current, filter);
+            FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                    PAYMENT_TXN_SORT_COLUMNS, "occurred_at", false, "id", false);
+            items = paymentTxnMapper.selectList(query
+                    .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
+        }
         Map<String, Object> summary = paymentTxnSummary(current, filter, total);
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
     }
@@ -212,10 +249,13 @@ public class PaymentService {
                         FinanceQuerySupport.dateTime(txn.getOccurredAt()),
                         FinanceQuerySupport.dateTime(txn.getCreatedAt())),
                 () -> countPaymentTxns(current, filter),
-                (page, size) -> paymentTxnMapper.selectList(paymentTxnQuery(current, filter)
-                        .orderByDesc("occurred_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+                (page, size) -> {
+                    QueryWrapper<PaymentTxn> query = paymentTxnQuery(current, filter);
+                    FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                            PAYMENT_TXN_SORT_COLUMNS, "occurred_at", false, "id", false);
+                    return paymentTxnMapper.selectList(query
+                            .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
+                });
     }
 
     private long countPaymentOrders(TenantContext.CurrentUser current, PaymentOrderQuery filter) {

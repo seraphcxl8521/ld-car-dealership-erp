@@ -72,10 +72,12 @@ public class HrPerformanceController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return ApiResponse.ok(performanceService.listReviews(PageRequest.of(page, size),
                 new HrPerformanceService.ReviewQuery(periodKey, employeeId, status, keyword,
-                        timeField, startDate, endDate)));
+                        timeField, startDate, endDate, sortField, sortOrder)));
     }
 
     @GetMapping("/reviews/export")
@@ -86,9 +88,11 @@ public class HrPerformanceController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String timeField,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
         return performanceService.exportReviews(new HrPerformanceService.ReviewQuery(periodKey,
-                employeeId, status, keyword, timeField, startDate, endDate));
+                employeeId, status, keyword, timeField, startDate, endDate, sortField, sortOrder));
     }
 
     @GetMapping("/reviews/{reviewId}")

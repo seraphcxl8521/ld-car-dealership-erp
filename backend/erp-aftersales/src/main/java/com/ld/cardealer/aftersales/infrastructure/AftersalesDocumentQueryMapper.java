@@ -17,8 +17,8 @@ public interface AftersalesDocumentQueryMapper {
 
     @Select("""
             <script>
-            SELECT * FROM aft_work_order
-            WHERE tenant_id = #{tenantId} AND store_id = #{storeId}
+            SELECT w.* FROM aft_work_order w
+            WHERE w.tenant_id = #{tenantId} AND w.store_id = #{storeId}
             <if test="statuses != null and statuses.size() > 0">
               AND status IN
               <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
@@ -43,9 +43,21 @@ public interface AftersalesDocumentQueryMapper {
             <if test="settledEnd != null">AND settled_at &lt; #{settledEnd}</if>
             <if test="closedStart != null">AND closed_at &gt;= #{closedStart}</if>
             <if test="closedEnd != null">AND closed_at &lt; #{closedEnd}</if>
-            <if test="promisedStart != null">AND promised_finish_at &gt;= #{promisedStart}</if>
-            <if test="promisedEnd != null">AND promised_finish_at &lt; #{promisedEnd}</if>
-            ORDER BY created_at DESC, id DESC
+            <if test="promisedStart != null">AND w.promised_finish_at &gt;= #{promisedStart}</if>
+            <if test="promisedEnd != null">AND w.promised_finish_at &lt; #{promisedEnd}</if>
+            ORDER BY
+            <choose>
+              <when test="sortField == 'woNo'">w.wo_no</when>
+              <when test="sortField == 'vin'">w.vin</when>
+              <when test="sortField == 'plateNo'">w.plate_no</when>
+              <when test="sortField == 'repairType'">w.repair_type</when>
+              <when test="sortField == 'receivableTotalCents'">w.receivable_total_cents</when>
+              <when test="sortField == 'paidTotalCents'">w.paid_total_cents</when>
+              <when test="sortField == 'status'">w.status</when>
+              <otherwise>w.created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            w.id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -65,7 +77,9 @@ public interface AftersalesDocumentQueryMapper {
                                       @Param("promisedStart") LocalDateTime promisedStart,
                                       @Param("promisedEnd") LocalDateTime promisedEnd,
                                       @Param("limit") int limit,
-                                      @Param("offset") long offset);
+                                      @Param("offset") long offset,
+                                      @Param("sortField") String sortField,
+                                      @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -180,7 +194,19 @@ public interface AftersalesDocumentQueryMapper {
             <if test="createdEnd != null">AND created_at &lt; #{createdEnd}</if>
             <if test="arrivedStart != null">AND arrived_at &gt;= #{arrivedStart}</if>
             <if test="arrivedEnd != null">AND arrived_at &lt; #{arrivedEnd}</if>
-            ORDER BY created_at DESC, id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'receptionNo'">reception_no</when>
+              <when test="sortField == 'vin'">vin</when>
+              <when test="sortField == 'plateNo'">plate_no</when>
+              <when test="sortField == 'mileageKm'">mileage_km</when>
+              <when test="sortField == 'customerComplaint'">customer_complaint</when>
+              <when test="sortField == 'status'">status</when>
+              <when test="sortField == 'arrivedAt'">arrived_at</when>
+              <otherwise>created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -193,7 +219,9 @@ public interface AftersalesDocumentQueryMapper {
                                       @Param("arrivedStart") LocalDateTime arrivedStart,
                                       @Param("arrivedEnd") LocalDateTime arrivedEnd,
                                       @Param("limit") int limit,
-                                      @Param("offset") long offset);
+                                      @Param("offset") long offset,
+                                      @Param("sortField") String sortField,
+                                      @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -254,7 +282,19 @@ public interface AftersalesDocumentQueryMapper {
             <if test="expectedArrivalEnd != null">AND o.expected_arrival_date &lt;= #{expectedArrivalEnd}</if>
             <if test="completedStart != null">AND o.completed_at &gt;= #{completedStart}</if>
             <if test="completedEnd != null">AND o.completed_at &lt; #{completedEnd}</if>
-            ORDER BY o.created_at DESC, o.id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'po_no'">o.po_no</when>
+              <when test="sortField == 'purchase_scope'">o.purchase_scope</when>
+              <when test="sortField == 'tax_included_total_cents'">o.tax_included_total_cents</when>
+              <when test="sortField == 'freight_cents'">o.freight_cents</when>
+              <when test="sortField == 'received_qty'">received_qty</when>
+              <when test="sortField == 'settlement_owner'">o.settlement_owner</when>
+              <when test="sortField == 'status'">o.status</when>
+              <otherwise>o.created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            o.id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -273,7 +313,9 @@ public interface AftersalesDocumentQueryMapper {
                                                  @Param("completedStart") LocalDateTime completedStart,
                                                  @Param("completedEnd") LocalDateTime completedEnd,
                                                  @Param("limit") int limit,
-                                                 @Param("offset") long offset);
+                                                 @Param("offset") long offset,
+                                                 @Param("sortField") String sortField,
+                                                 @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -384,7 +426,17 @@ public interface AftersalesDocumentQueryMapper {
             <if test="shippedEnd != null">AND shipped_at &lt; #{shippedEnd}</if>
             <if test="receivedStart != null">AND received_at &gt;= #{receivedStart}</if>
             <if test="receivedEnd != null">AND received_at &lt; #{receivedEnd}</if>
-            ORDER BY created_at DESC, id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'transfer_no'">transfer_no</when>
+              <when test="sortField == 'from_store_id'">from_store_id</when>
+              <when test="sortField == 'to_store_id'">to_store_id</when>
+              <when test="sortField == 'total_cost_cents'">total_cost_cents</when>
+              <when test="sortField == 'status'">status</when>
+              <otherwise>created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -400,7 +452,9 @@ public interface AftersalesDocumentQueryMapper {
                                             @Param("receivedStart") LocalDateTime receivedStart,
                                             @Param("receivedEnd") LocalDateTime receivedEnd,
                                             @Param("limit") int limit,
-                                            @Param("offset") long offset);
+                                            @Param("offset") long offset,
+                                            @Param("sortField") String sortField,
+                                            @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -479,7 +533,17 @@ public interface AftersalesDocumentQueryMapper {
             <if test="stocktakeDateEnd != null">AND stocktake_date &lt;= #{stocktakeDateEnd}</if>
             <if test="completedStart != null">AND completed_at &gt;= #{completedStart}</if>
             <if test="completedEnd != null">AND completed_at &lt; #{completedEnd}</if>
-            ORDER BY created_at DESC, id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'stocktake_no'">stocktake_no</when>
+              <when test="sortField == 'scope_type'">scope_type</when>
+              <when test="sortField == 'warehouse_id'">warehouse_id</when>
+              <when test="sortField == 'total_diff_cost_cents'">total_diff_cost_cents</when>
+              <when test="sortField == 'status'">status</when>
+              <otherwise>created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -494,7 +558,9 @@ public interface AftersalesDocumentQueryMapper {
                                              @Param("completedStart") LocalDateTime completedStart,
                                              @Param("completedEnd") LocalDateTime completedEnd,
                                              @Param("limit") int limit,
-                                             @Param("offset") long offset);
+                                             @Param("offset") long offset,
+                                             @Param("sortField") String sortField,
+                                             @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>

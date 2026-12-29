@@ -6,6 +6,7 @@ import com.ld.cardealer.approval.api.ApprovalCompletedEvent;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -56,6 +57,8 @@ public class VehicleTransferService {
     private static final Set<String> STATUSES = Set.of(
             "DRAFT", "PENDING_APPROVAL", "APPROVED", "SHIPPED", "RECEIVED", "CANCELLED");
     private static final Set<String> DIRECTIONS = Set.of("OUT", "IN");
+    private static final Set<String> SORT_FIELDS = Set.of(
+            "transferNo", "fromStoreId", "toStoreId", "totalCostCents", "status", "createdAt");
     private static final List<String> EXPORT_HEADERS = List.of(
             "调拨单号", "调出店", "调入店", "调拨成本(元)", "状态",
             "审批通过时间", "发车时间", "收车时间", "创建时间");
@@ -108,6 +111,9 @@ public class VehicleTransferService {
         VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = Objects.requireNonNullElse(documentQueryMapper.countTransfers(
                 current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -118,7 +124,7 @@ public class VehicleTransferService {
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                 window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
                 window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalCount", total);
         if (current.canViewVehicleCost()) {
@@ -139,6 +145,9 @@ public class VehicleTransferService {
         VehicleDocumentQuery.TimeWindow window = VehicleDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         boolean canViewCost = current.canViewVehicleCost();
         List<String> headers = canViewCost ? EXPORT_HEADERS
                 : EXPORT_HEADERS.stream().filter(header -> !header.equals("调拨成本(元)")).toList();
@@ -162,7 +171,7 @@ public class VehicleTransferService {
                         window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                         window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
                         window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
-                        size, (long) (page - 1) * size));
+                        size, (long) (page - 1) * size, sortField, sortAsc));
     }
 
     private String normalizeDirection(String direction) {

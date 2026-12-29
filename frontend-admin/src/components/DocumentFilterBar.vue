@@ -38,11 +38,29 @@ const shortcuts = [
     },
   },
   {
+    text: '昨日',
+    value: () => {
+      const now = new Date()
+      const yesterday = new Date(now)
+      yesterday.setDate(now.getDate() - 1)
+      return [yesterday, yesterday]
+    },
+  },
+  {
     text: '近 7 天',
     value: () => {
       const end = new Date()
       const start = new Date()
       start.setDate(start.getDate() - 6)
+      return [start, end]
+    },
+  },
+  {
+    text: '近 30 天',
+    value: () => {
+      const end = new Date()
+      const start = new Date()
+      start.setDate(start.getDate() - 29)
       return [start, end]
     },
   },
