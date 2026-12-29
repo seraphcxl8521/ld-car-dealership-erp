@@ -6,7 +6,7 @@ COMPOSE_FILE="${COMPOSE_FILE:-${DEPLOY_DIR}/docker-compose.yml}"
 ENV_FILE="${ENV_FILE:-${DEPLOY_DIR}/.env}"
 SRC_DIR="${SRC_DIR:-${DEPLOY_DIR}/../src}"
 CXL_AI_COPILOT_KIT_DIR="${CXL_AI_COPILOT_KIT_DIR:-${SRC_DIR}/../cxl-ai-copilot-kit}"
-PUBLIC_URL="${PUBLIC_URL:-http://127.0.0.1:1080/}"
+PUBLIC_URL="${PUBLIC_URL:-http://127.0.0.1:10010/}"
 ROLLBACK_FILE="${DEPLOY_DIR}/.last_release_tag"
 
 [[ -f "${ENV_FILE}" ]] || { echo "Missing ${ENV_FILE}" >&2; exit 1; }

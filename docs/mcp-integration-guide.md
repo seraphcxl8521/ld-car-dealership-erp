@@ -26,7 +26,7 @@ MCP 入口地址必须对应实际部署的入口，且 OAuth issuer（`ERP_AGEN
 | 部署方式 | MCP 地址 | 授权确认页地址 | 说明 |
 | --- | --- | --- | --- |
 | 单机 Docker / 生产 Nginx | `http://<host>:<port>/mcp` 或 `https://<domain>/mcp` | 同源 `/oauth/consent` | 推荐。Nginx 将 `/mcp`、`/.well-known/oauth-*`、`/oauth/authorize`、`/oauth/token`、`/oauth/register`、`/oauth/revoke`、`/oauth/authorize/decision` 反代到后端，`/oauth/consent` 由前端 SPA 提供，同源无跨域问题 |
-| 公网 Demo（200 服务器） | `http://8.130.148.16:1080/mcp` | `http://8.130.148.16:1080/oauth/consent` | 当前线上入口，`ERP_AGENT_OAUTH_ISSUER=http://8.130.148.16:1080` |
+| 公网 Demo（200 服务器） | `http://8.130.148.16:10010/mcp` | `http://8.130.148.16:10010/oauth/consent` | 当前线上入口，`ERP_AGENT_OAUTH_ISSUER=http://8.130.148.16:10010` |
 | 本机 `make demo-up` | `http://localhost:8080/mcp` | `http://localhost:5173/oauth/consent?...` | 仅后端直连调试用；本机前后端分端口且 Vite 未代理 `/oauth/*`，浏览器同意授权需走同源反代（Docker 或 Nginx），否则授权页无法回跳 |
 
 注意：
@@ -62,7 +62,7 @@ ERP_AGENT_RATE_LIMIT_PER_DAY=1000
 
 ### 3.1 支持远程 MCP + OAuth 的客户端
 
-在支持 Streamable HTTP 远端 MCP 的客户端里新增服务器，URL 填 MCP 入口地址（例如 `https://erp.example.com/mcp` 或 `http://8.130.148.16:1080/mcp`），不要手工填写 access token：
+在支持 Streamable HTTP 远端 MCP 的客户端里新增服务器，URL 填 MCP 入口地址（例如 `https://erp.example.com/mcp` 或 `http://8.130.148.16:10010/mcp`），不要手工填写 access token：
 
 1. 客户端请求 `/mcp`，收到 `401` 与 `WWW-Authenticate: Bearer resource_metadata="<issuer>/.well-known/oauth-protected-resource"`，再拉取 `/.well-known/oauth-protected-resource` 与 `/.well-known/oauth-authorization-server`。
 2. 客户端打开浏览器到 `/oauth/authorize`（未使用预注册客户端时先调用 `/oauth/register` 获取 `client_id`），携带 PKCE `code_challenge` 与 `S256`。
@@ -96,7 +96,7 @@ npx -y mcp-remote https://erp.example.com/mcp
 下面的命令适用于任何已部署的入口，只需设置 `BASE`。示例假设回调为 `http://127.0.0.1:8787/callback`（需使用支持该回调的客户端，或通过 DCR 注册）。
 
 ```bash
-export BASE=https://erp.example.com      # 200 服务器则改为 http://8.130.148.16:1080
+export BASE=https://erp.example.com      # 200 服务器则改为 http://8.130.148.16:10010
 export CLIENT_ID=demo-mcp-client
 export REDIRECT_URI=http://127.0.0.1:8787/callback
 export SCOPE=erp:l1:read
@@ -394,7 +394,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/oauth/revoke" \
 | 现象 | 可能原因 | 处理 |
 | --- | --- | --- |
 | 访问 `/mcp` 返回 401 `Missing bearer token` | 未带 Bearer 或客户端没有走 OAuth | 先按 `WWW-Authenticate` 的 `resource_metadata` 拉取发现文档，再走 OAuth 2.1 |
-| 发现文档里的 issuer 不是当前域名 | `ERP_AGENT_OAUTH_ISSUER` 配错或未注入容器 | 改成实际访问的 scheme+host+port，重启后端；不要混用 `http://localhost:8080` 与 `http://8.130.148.16:1080` |
+| 发现文档里的 issuer 不是当前域名 | `ERP_AGENT_OAUTH_ISSUER` 配错或未注入容器 | 改成实际访问的 scheme+host+port，重启后端；不要混用 `http://localhost:8080` 与 `http://8.130.148.16:10010` |
 | 授权确认页 404 或“无法完成授权” | H2 Demo 前后端分端口；或回调地址不在白名单 | 使用同源 Nginx/Docker 入口；DCR 回调用 `http://127.0.0.1:<port>/callback` 或白名单 HTTPS 域名 |
 | `POST /oauth/register` 返回 400 `invalid_redirect_uri` | 回调域名不是 localhost/127.0.0.1 且不在 `ERP_AGENT_ALLOWED_REDIRECT_HOSTS` | 改用本地回调或把域名加入白名单 |
 | 授权码/刷新令牌返回 400 `invalid_grant` | 授权码过期（60s）或已使用；refresh 已轮换或授权已撤销 | 重新走授权流程；刷新只使用最新 refresh token |
@@ -408,6 +408,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/oauth/revoke" \
 ## 10. 验证记录与当前边界
 
 - 2026-12-27 已在 `http://8.130.148.16:1080` 真实公网入口验证：发现文档、`/oauth/consent` 200、未授权 `/mcp` 401、DCR 201、`admin-a` PKCE 授权换取 token、`initialize`、`tools/list`（8 个工具）、8 个工具成功调用、门店越权拒绝、`size=200` 拒绝、`sales-a1` 与 `gfinance-a` 底价裁剪差异、手机号硬脱敏、跨租户 VIN 拒绝、Refresh 单次轮换、撤销后 401、每分钟 30 次限流 429 与 `AGENT` 审计查询。详见 [docs/QUALITY_SCORE.md](QUALITY_SCORE.md)。
+- 2026-12-29 公网入口已迁移至 `http://8.130.148.16:10010`，已验证首页、`/login`、`/oauth/consent` 返回 200，OAuth discovery 的 resource/issuer 指向 10010，Demo `sales-a1` 登录与帮助助手在线模式正常，`GET /mcp` 返回预期 405；完整 MCP 工具调用流程尚未在新端口重跑，沿用 2026-12-27 的 1080 端口验证记录。
 - 尚未在真实 Claude Desktop / Cursor / Dify 中逐客户端验证；当前验证基于 HTTP 协议级客户端与自动化脚本。
 - `make demo-up`（H2 5173/8080 分端口）只适合后端协议调试；要完整走浏览器授权确认页，请使用同源 Nginx/Docker 部署（例如 `deploy/local` 或 200 服务器）。
 - 当前没有客户端管理 UI/API；关闭 DCR 时需要通过运维预置 `agt_oauth_client` 记录。
