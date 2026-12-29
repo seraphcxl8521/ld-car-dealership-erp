@@ -19,6 +19,20 @@
 ## 验证记录
 
 ```text
+Date: 2026-12-29
+Environment: http://8.130.148.16:10010 (200 server, 9bb6860, prod profile; public port migrated from 1080)
+Checks:
+- GET / /login /oauth/consent (200)
+- GET /.well-known/oauth-protected-resource / .well-known/oauth-authorization-server (resource/issuer use 10010)
+- POST /api/auth/login with Demo sales-a1 and GET /api/auth/me
+- GET /api/assistant/suggestions (online mode)
+- GET /mcp (405 expected); old port 1080 closed
+Result: passed — public entry switched to 10010 end-to-end; Demo login and assistant online mode verified; MCP OAuth discovery points to 10010.
+Unverified / failing:
+- Full MCP OAuth + tools/call flow was last verified on 2026-12-27 at port 1080 and was not rerun after the port-only migration.
+```
+
+```text
 Date: 2026-12-27
 Environment: http://8.130.148.16:1080 (200 server, 7f2992a, prod profile)
 Checks:
