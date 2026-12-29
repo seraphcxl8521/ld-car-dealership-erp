@@ -389,6 +389,40 @@ class DocumentTimeQueryIntegrationTest {
         assertThat(receivable.get("items").isArray()).isTrue();
     }
 
+    @Test
+    void listSortingHonorsWhitelistAndRejectsUnknownField() throws Exception {
+        String sales = login(1001, "sales-a1");
+        long idA = 990000201L;
+        long idB = 990000202L;
+        try {
+            insertSalesOrder(idA, "SO-SORT-A-" + idA, LocalDateTime.of(2026, 12, 25, 10, 0));
+            insertSalesOrder(idB, "SO-SORT-B-" + idB, LocalDateTime.of(2026, 12, 25, 11, 0));
+
+            JsonNode asc = body(get("/api/sales-orders")
+                    .header("Authorization", "Bearer " + sales)
+                    .param("keyword", "SO-SORT-")
+                    .param("sortField", "orderNo")
+                    .param("sortOrder", "asc"));
+            assertThat(asc.get("items").findValuesAsText("orderNo")).containsExactly(
+                    "SO-SORT-A-" + idA, "SO-SORT-B-" + idB);
+
+            JsonNode desc = body(get("/api/sales-orders")
+                    .header("Authorization", "Bearer " + sales)
+                    .param("keyword", "SO-SORT-")
+                    .param("sortField", "orderNo")
+                    .param("sortOrder", "desc"));
+            assertThat(desc.get("items").findValuesAsText("orderNo")).containsExactly(
+                    "SO-SORT-B-" + idB, "SO-SORT-A-" + idA);
+
+            mockMvc.perform(get("/api/sales-orders")
+                            .header("Authorization", "Bearer " + sales)
+                            .param("sortField", "drop_table"))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            jdbcTemplate.update("DELETE FROM sal_order WHERE id IN (?, ?)", idA, idB);
+        }
+    }
+
     private void insertSalesOrder(long id, String orderNo, LocalDateTime createdAt) {
         Timestamp ts = Timestamp.valueOf(createdAt);
         jdbcTemplate.update("""

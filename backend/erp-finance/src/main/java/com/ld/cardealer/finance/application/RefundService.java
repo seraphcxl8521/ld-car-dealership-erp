@@ -49,8 +49,22 @@ public class RefundService {
             "PENDING_APPROVAL", "APPROVED", "PROCESSING", "SUCCESS", "FAILED", "REJECTED");
 
     public record RefundQuery(String status, String bizType, String keyword,
-                              String timeField, String startDate, String endDate) {
+                              String timeField, String startDate, String endDate,
+                              String sortField, String sortOrder) {
+        public RefundQuery(String status, String bizType, String keyword,
+                           String timeField, String startDate, String endDate) {
+            this(status, bizType, keyword, timeField, startDate, endDate, null, null);
+        }
     }
+
+    private static final Map<String, String> SORT_COLUMNS = Map.of(
+            "refundNo", "refund_no",
+            "bizType", "biz_type",
+            "bizId", "biz_id",
+            "refundCents", "refund_cents",
+            "penaltyCents", "penalty_cents",
+            "reason", "reason",
+            "status", "status");
 
     private final RefundOrderMapper refundOrderMapper;
     private final ReceivableMapper receivableMapper;
@@ -77,12 +91,14 @@ public class RefundService {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current, "Current role cannot view refund orders");
         long total = count(current, filter);
-        List<RefundOrder> items = total > 0 && pageRequest.offset() < total
-                ? refundOrderMapper.selectList(filterQuery(current, filter)
-                        .orderByDesc("created_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
-                : List.of();
+        List<RefundOrder> items = List.of();
+        if (total > 0 && pageRequest.offset() < total) {
+            QueryWrapper<RefundOrder> query = filterQuery(current, filter);
+            FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                    SORT_COLUMNS, "created_at", false, "id", false);
+            items = refundOrderMapper.selectList(query
+                    .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
+        }
         Map<String, Object> summary = summary(current, filter, total);
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
     }
@@ -119,10 +135,13 @@ public class RefundService {
                         FinanceQuerySupport.dateTime(refund.getRefundedAt()),
                         FinanceQuerySupport.dateTime(refund.getCreatedAt())),
                 () -> count(current, filter),
-                (page, size) -> refundOrderMapper.selectList(filterQuery(current, filter)
-                        .orderByDesc("created_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+                (page, size) -> {
+                    QueryWrapper<RefundOrder> query = filterQuery(current, filter);
+                    FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                            SORT_COLUMNS, "created_at", false, "id", false);
+                    return refundOrderMapper.selectList(query
+                            .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
+                });
     }
 
     private long count(TenantContext.CurrentUser current, RefundQuery filter) {

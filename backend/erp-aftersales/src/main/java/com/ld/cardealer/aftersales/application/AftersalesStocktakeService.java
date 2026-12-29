@@ -13,6 +13,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftersalesDocumentQueryMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -51,6 +52,8 @@ public class AftersalesStocktakeService {
             "stocktakeDate", new DocumentTimeQuery.Field("stocktakeDate",
                     "stocktake_date", DocumentTimeQuery.Kind.DATE),
             "completedAt", new DocumentTimeQuery.Field("completedAt", "completed_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> SORT_FIELDS = Set.of(
+            "stocktake_no", "scope_type", "warehouse_id", "total_diff_cost_cents", "status");
     private static final Set<String> STATUSES = Set.of(
             "IN_PROGRESS", "PENDING_APPROVAL", "COMPLETED", "CANCELLED");
     private static final List<String> EXPORT_HEADERS = List.of(
@@ -114,6 +117,9 @@ public class AftersalesStocktakeService {
         AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = Objects.requireNonNullElse(documentQueryMapper.countStocktakes(
                 current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -124,7 +130,7 @@ public class AftersalesStocktakeService {
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                 window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
                 window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         return PageResult.of(rows, total, request.page().page(), request.page().size());
     }
 
@@ -134,6 +140,9 @@ public class AftersalesStocktakeService {
         AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         Map<String, Object> filters = new LinkedHashMap<>();
         filters.put("status", request.status());
         filters.put("keyword", request.keyword());
@@ -153,7 +162,7 @@ public class AftersalesStocktakeService {
                         window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                         window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
                         window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
-                        size, (long) (page - 1) * size));
+                        size, (long) (page - 1) * size, sortField, sortAsc));
     }
 
     private List<?> stocktakeCsvRow(Map<String, Object> row) {

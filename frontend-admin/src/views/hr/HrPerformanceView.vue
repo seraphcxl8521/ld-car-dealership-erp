@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
 import DocumentPagination from '../../components/DocumentPagination.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
 
 interface PlanItem {
@@ -109,7 +109,8 @@ const selectedReview = ref<ReviewView | null>(null)
 const loading = ref(false)
 const exporting = ref(false)
 const activeTab = ref('reviews')
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaults: { periodKey: '', employeeId: '' },
   defaultTimeField: 'createdAt',
 })
@@ -185,6 +186,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -449,29 +457,38 @@ onMounted(load)
               </el-form-item>
             </template>
           </DocumentFilterBar>
-          <el-table v-loading="loading" :data="reviews" size="small" empty-text="暂无考核单" @row-click="selectReview">
-            <el-table-column prop="review.reviewNo" label="考核单号" min-width="180" />
-            <el-table-column label="员工" width="120">
+          <el-table
+            ref="tableRef"
+            v-loading="loading"
+            :data="reviews"
+            size="small"
+            empty-text="暂无考核单"
+            :default-sort="sortDefault(query.sortField, query.sortOrder)"
+            @row-click="selectReview"
+            @sort-change="handleSortChange"
+          >
+            <el-table-column prop="review.reviewNo" label="考核单号" min-width="180" sortable="custom" />
+            <el-table-column prop="review.employeeId" label="员工" width="120">
               <template #default="{ row }">{{ row.employee?.employeeName ?? row.review.employeeId }}</template>
             </el-table-column>
-            <el-table-column prop="review.periodKey" label="周期" width="100" />
-            <el-table-column prop="review.storeId" label="门店" width="80" />
-            <el-table-column label="总分" width="90">
+            <el-table-column prop="review.periodKey" label="周期" width="100" sortable="custom" />
+            <el-table-column prop="review.storeId" label="门店" width="80" sortable="custom" />
+            <el-table-column prop="review.systemTotalScore" label="总分" width="90" sortable="custom">
               <template #default="{ row }">{{ Number(row.review.systemTotalScore).toFixed(2) }}</template>
             </el-table-column>
-            <el-table-column label="系统定档 / 最终定档" width="160">
+            <el-table-column prop="review.systemGrade" label="系统定档 / 最终定档" width="160" sortable="custom">
               <template #default="{ row }">
                 {{ row.review.systemGrade || '-' }} / {{ row.review.finalGrade || '-' }}
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="120">
+            <el-table-column prop="review.status" label="状态" width="120" sortable="custom">
               <template #default="{ row }">
                 <el-tag :type="row.review.status === 'CONFIRMED' ? 'success' : row.review.status === 'PENDING_APPROVAL' ? 'warning' : 'info'">
                   {{ statusLabels[row.review.status] ?? row.review.status }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="快照" width="80">
+            <el-table-column prop="review.snapshotFrozen" label="快照" width="80" sortable="custom">
               <template #default="{ row }">{{ row.review.snapshotFrozen ? '已固化' : '可刷新' }}</template>
             </el-table-column>
             <el-table-column label="操作" width="280">
@@ -558,17 +575,17 @@ onMounted(load)
             </el-descriptions-item>
           </el-descriptions>
           <el-table :data="selectedReview.items" size="small">
-            <el-table-column prop="itemName" label="指标" min-width="130" />
-            <el-table-column prop="sourceType" label="来源" width="130" />
-            <el-table-column prop="scoringMode" label="计分模式" width="110" />
-            <el-table-column prop="weight" label="权重%" width="80" />
-            <el-table-column prop="targetValue" label="目标值" width="90" />
-            <el-table-column prop="actualValue" label="实际值" width="90" />
-            <el-table-column prop="score" label="得分" width="80" />
-            <el-table-column prop="weightedScore" label="加权分" width="90" />
-            <el-table-column prop="deductionScore" label="扣分" width="80" />
-            <el-table-column prop="manualComment" label="说明" min-width="160" show-overflow-tooltip />
-            <el-table-column label="快照" width="80">
+            <el-table-column prop="itemName" label="指标" min-width="130" sortable />
+            <el-table-column prop="sourceType" label="来源" width="130" sortable />
+            <el-table-column prop="scoringMode" label="计分模式" width="110" sortable />
+            <el-table-column prop="weight" label="权重%" width="80" sortable />
+            <el-table-column prop="targetValue" label="目标值" width="90" sortable />
+            <el-table-column prop="actualValue" label="实际值" width="90" sortable />
+            <el-table-column prop="score" label="得分" width="80" sortable />
+            <el-table-column prop="weightedScore" label="加权分" width="90" sortable />
+            <el-table-column prop="deductionScore" label="扣分" width="80" sortable />
+            <el-table-column prop="manualComment" label="说明" min-width="160" sortable show-overflow-tooltip />
+            <el-table-column prop="snapshotFlag" label="快照" width="80" sortable>
               <template #default="{ row }">{{ row.snapshotFlag ? '已固化' : '未固化' }}</template>
             </el-table-column>
           </el-table>
@@ -578,18 +595,23 @@ onMounted(load)
       <el-tab-pane label="考核方案" name="plans">
         <el-card>
           <el-table v-loading="loading" :data="plans" size="small" empty-text="暂无考核方案">
-            <el-table-column prop="plan.planCode" label="方案编码" min-width="150" />
-            <el-table-column prop="plan.planName" label="方案名称" min-width="180" />
-            <el-table-column prop="plan.periodType" label="周期" width="100" />
-            <el-table-column prop="plan.storeId" label="适用门店" width="100" />
-            <el-table-column prop="plan.jobTitle" label="适用岗位" width="130" />
-            <el-table-column label="自评" width="80">
+            <el-table-column prop="plan.planCode" label="方案编码" min-width="150" sortable />
+            <el-table-column prop="plan.planName" label="方案名称" min-width="180" sortable />
+            <el-table-column prop="plan.periodType" label="周期" width="100" sortable />
+            <el-table-column prop="plan.storeId" label="适用门店" width="100" sortable />
+            <el-table-column prop="plan.jobTitle" label="适用岗位" width="130" sortable />
+            <el-table-column prop="plan.enableSelfEval" label="自评" width="80" sortable>
               <template #default="{ row }">{{ row.plan.enableSelfEval ? '开启' : '关闭' }}</template>
             </el-table-column>
-            <el-table-column label="指标项" width="80">
+            <el-table-column
+              label="指标项"
+              width="80"
+              sortable
+              :sort-method="(a: PlanView, b: PlanView) => (a.items?.length ?? 0) - (b.items?.length ?? 0)"
+            >
               <template #default="{ row }">{{ row.items?.length ?? 0 }}</template>
             </el-table-column>
-            <el-table-column prop="plan.status" label="状态" width="90" />
+            <el-table-column prop="plan.status" label="状态" width="90" sortable />
             <el-table-column v-if="canConfigPlan" label="操作" width="210">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openPlanDialog(row)">编辑</el-button>

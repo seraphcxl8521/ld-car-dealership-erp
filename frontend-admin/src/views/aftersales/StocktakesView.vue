@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { AftStocktakeOrder } from '../../api/types'
@@ -7,7 +7,7 @@ import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
 import DocumentPagination from '../../components/DocumentPagination.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -28,6 +28,7 @@ const countVisible = ref(false)
 const countTarget = ref<AftStocktakeOrder | null>(null)
 const countItems = ref<Array<{ itemId: string; countedQty: number; remark: string }>>([])
 
+const tableRef = ref<{ clearSort: () => void } | null>(null)
 const queryState = useDocumentQuery({
   defaultTimeField: 'createdAt',
 })
@@ -71,6 +72,13 @@ async function search() {
 
 async function reset() {
   await queryState.reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await queryState.setSort(prop, order ?? null)
   await load()
 }
 
@@ -179,14 +187,22 @@ onMounted(load)
         @export="exportCsv"
       />
 
-      <el-table v-loading="loading" :data="stocktakes" size="small" empty-text="暂无盘点单">
-        <el-table-column prop="stocktake_no" label="盘点单号" min-width="170" />
-        <el-table-column prop="scope_type" label="范围" width="100" />
-        <el-table-column prop="warehouse_id" label="仓库" width="100" />
-        <el-table-column label="差异成本" width="130">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="stocktakes"
+        size="small"
+        empty-text="暂无盘点单"
+        :default-sort="sortDefault(filter.sortField, filter.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="stocktake_no" label="盘点单号" min-width="170" sortable="custom" />
+        <el-table-column prop="scope_type" label="范围" width="100" sortable="custom" />
+        <el-table-column prop="warehouse_id" label="仓库" width="100" sortable="custom" />
+        <el-table-column prop="total_diff_cost_cents" label="差异成本" width="130" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.total_diff_cost_cents" /></template>
         </el-table-column>
-        <el-table-column label="状态" width="130">
+        <el-table-column prop="status" label="状态" width="130" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
         <el-table-column label="操作" width="260">
@@ -225,11 +241,11 @@ onMounted(load)
 
     <el-dialog v-model="countVisible" title="录入实盘数量" width="640px">
       <el-table :data="countItems" size="small">
-        <el-table-column prop="itemId" label="明细 ID" min-width="170" />
-        <el-table-column label="实盘数量">
+        <el-table-column prop="itemId" label="明细 ID" min-width="170" sortable />
+        <el-table-column prop="countedQty" label="实盘数量" sortable>
           <template #default="{ row }"><el-input-number v-model="row.countedQty" :min="0" /></template>
         </el-table-column>
-        <el-table-column label="备注">
+        <el-table-column prop="remark" label="备注" sortable>
           <template #default="{ row }"><el-input v-model="row.remark" /></template>
         </el-table-column>
       </el-table>

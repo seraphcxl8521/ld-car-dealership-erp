@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { PaymentOrder } from '../../api/types'
@@ -8,7 +8,7 @@ import DocumentPagination from '../../components/DocumentPagination.vue'
 import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -63,11 +63,15 @@ const receivableTotal = ref(0)
 const receivableLoading = ref(false)
 const receivableExporting = ref(false)
 const receivableSummary = ref<Record<string, string | number | null | undefined>>({})
+const arTableRef = ref<{ clearSort: () => void } | null>(null)
+const payTableRef = ref<{ clearSort: () => void } | null>(null)
+const txnTableRef = ref<{ clearSort: () => void } | null>(null)
 const {
   query: arQuery,
   search: arSearch,
   reset: arReset,
   buildQueryParams: arParams,
+  setSort: arSetSort,
 } = useDocumentQuery({
   defaults: { bizType: '', overdueOnly: false },
   defaultTimeField: 'createdAt',
@@ -101,6 +105,7 @@ const {
   search: paySearch,
   reset: payReset,
   buildQueryParams: payParams,
+  setSort: paySetSort,
 } = useDocumentQuery({
   defaults: { payChannel: '' },
   defaultTimeField: 'createdAt',
@@ -137,6 +142,7 @@ const {
   search: txnSearch,
   reset: txnReset,
   buildQueryParams: txnParams,
+  setSort: txnSetSort,
 } = useDocumentQuery({
   defaults: { direction: '', payChannel: '', accountingPeriod: '' },
   defaultTimeField: 'occurredAt',
@@ -225,6 +231,13 @@ async function handleArSearch() {
 
 async function handleArReset() {
   await arReset()
+  await nextTick()
+  arTableRef.value?.clearSort()
+  await loadReceivables()
+}
+
+async function handleArSortChange({ prop, order }: TableSortChange) {
+  await arSetSort(prop, order ?? null)
   await loadReceivables()
 }
 
@@ -266,6 +279,13 @@ async function handlePaySearch() {
 
 async function handlePayReset() {
   await payReset()
+  await nextTick()
+  payTableRef.value?.clearSort()
+  await loadPayments()
+}
+
+async function handlePaySortChange({ prop, order }: TableSortChange) {
+  await paySetSort(prop, order ?? null)
   await loadPayments()
 }
 
@@ -307,6 +327,13 @@ async function handleTxnSearch() {
 
 async function handleTxnReset() {
   await txnReset()
+  await nextTick()
+  txnTableRef.value?.clearSort()
+  await loadTxns()
+}
+
+async function handleTxnSortChange({ prop, order }: TableSortChange) {
+  await txnSetSort(prop, order ?? null)
   await loadTxns()
 }
 
@@ -363,15 +390,21 @@ async function handleTabChange(name: string | number) {
   }
   if (name === 'receivables') {
     await arReset()
+    await nextTick()
+    arTableRef.value?.clearSort()
     await loadReceivables()
     return
   }
   if (name === 'payments') {
     await payReset()
+    await nextTick()
+    payTableRef.value?.clearSort()
     await loadPayments()
     return
   }
   await txnReset()
+  await nextTick()
+  txnTableRef.value?.clearSort()
   await loadTxns()
 }
 
@@ -415,16 +448,16 @@ onMounted(() => {
           size="small"
           empty-text="当前没有待复核收款单"
         >
-          <el-table-column prop="payOrderNo" label="收款单号" min-width="200" />
-          <el-table-column prop="bizId" label="订单 ID" min-width="170" />
-          <el-table-column prop="payChannel" label="渠道" width="130" />
-          <el-table-column label="金额" width="140">
+          <el-table-column prop="payOrderNo" label="收款单号" min-width="200" sortable />
+          <el-table-column prop="bizId" label="订单 ID" min-width="170" sortable />
+          <el-table-column prop="payChannel" label="渠道" width="130" sortable />
+          <el-table-column prop="amountCents" label="金额" width="140" sortable>
             <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
           </el-table-column>
-          <el-table-column label="状态" width="150">
+          <el-table-column prop="status" label="状态" width="150" sortable>
             <template #default="{ row }"><StatusTag :status="row.status" /></template>
           </el-table-column>
-          <el-table-column prop="voucherNote" label="回单说明" min-width="200" />
+          <el-table-column prop="voucherNote" label="回单说明" min-width="200" sortable />
           <el-table-column label="操作" width="190">
             <template #default="{ row }">
               <el-button
@@ -481,25 +514,33 @@ onMounted(() => {
           </template>
         </DocumentFilterBar>
         <DocumentSummaryBar :items="arSummaryItems()" />
-        <el-table v-loading="receivableLoading" :data="receivables" size="small" empty-text="暂无应收单">
-          <el-table-column prop="arNo" label="应收单号" min-width="200" />
-          <el-table-column prop="bizType" label="业务类型" width="140" />
-          <el-table-column prop="bizId" label="业务单据 ID" min-width="150" />
-          <el-table-column prop="payerName" label="付款方" min-width="130" />
-          <el-table-column prop="feeCategory" label="费用类别" width="140" />
-          <el-table-column label="应收金额" width="130">
+        <el-table
+          ref="arTableRef"
+          v-loading="receivableLoading"
+          :data="receivables"
+          size="small"
+          empty-text="暂无应收单"
+          :default-sort="sortDefault(arQuery.sortField, arQuery.sortOrder)"
+          @sort-change="handleArSortChange"
+        >
+          <el-table-column prop="arNo" label="应收单号" min-width="200" sortable="custom" />
+          <el-table-column prop="bizType" label="业务类型" width="140" sortable="custom" />
+          <el-table-column prop="bizId" label="业务单据 ID" min-width="150" sortable="custom" />
+          <el-table-column prop="payerName" label="付款方" min-width="130" sortable="custom" />
+          <el-table-column prop="feeCategory" label="费用类别" width="140" sortable="custom" />
+          <el-table-column prop="receivableCents" label="应收金额" width="130" sortable="custom">
             <template #default="{ row }"><MoneyText :cents="row.receivableCents" /></template>
           </el-table-column>
-          <el-table-column label="已收" width="120">
+          <el-table-column prop="receivedCents" label="已收" width="120" sortable="custom">
             <template #default="{ row }"><MoneyText :cents="row.receivedCents" /></template>
           </el-table-column>
-          <el-table-column label="未收" width="120">
+          <el-table-column prop="unpaid" label="未收" width="120" sortable="custom">
             <template #default="{ row }"><MoneyText :cents="receivableOutstanding(row)" /></template>
           </el-table-column>
-          <el-table-column label="状态" width="120">
+          <el-table-column prop="status" label="状态" width="120" sortable="custom">
             <template #default="{ row }"><StatusTag :status="row.status" /></template>
           </el-table-column>
-          <el-table-column prop="dueDate" label="到期日" width="120" />
+          <el-table-column prop="dueDate" label="到期日" width="120" sortable="custom" />
         </el-table>
         <DocumentPagination
           v-model:page="arQuery.page"
@@ -538,19 +579,27 @@ onMounted(() => {
           </template>
         </DocumentFilterBar>
         <DocumentSummaryBar :items="paySummaryItems()" />
-        <el-table v-loading="paymentLoading" :data="payments" size="small" empty-text="暂无支付单">
-          <el-table-column prop="payOrderNo" label="支付单号" min-width="200" />
-          <el-table-column prop="bizType" label="业务类型" width="140" />
-          <el-table-column prop="bizId" label="业务单据 ID" min-width="150" />
-          <el-table-column prop="payChannel" label="渠道" width="130" />
-          <el-table-column label="金额" width="140">
+        <el-table
+          ref="payTableRef"
+          v-loading="paymentLoading"
+          :data="payments"
+          size="small"
+          empty-text="暂无支付单"
+          :default-sort="sortDefault(payQuery.sortField, payQuery.sortOrder)"
+          @sort-change="handlePaySortChange"
+        >
+          <el-table-column prop="payOrderNo" label="支付单号" min-width="200" sortable="custom" />
+          <el-table-column prop="bizType" label="业务类型" width="140" sortable="custom" />
+          <el-table-column prop="bizId" label="业务单据 ID" min-width="150" sortable="custom" />
+          <el-table-column prop="payChannel" label="渠道" width="130" sortable="custom" />
+          <el-table-column prop="amountCents" label="金额" width="140" sortable="custom">
             <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
           </el-table-column>
-          <el-table-column label="状态" width="150">
+          <el-table-column prop="status" label="状态" width="150" sortable="custom">
             <template #default="{ row }"><StatusTag :status="row.status" /></template>
           </el-table-column>
-          <el-table-column prop="voucherNote" label="回单说明" min-width="180" />
-          <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+          <el-table-column prop="voucherNote" label="回单说明" min-width="180" sortable="custom" />
+          <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
         </el-table>
         <DocumentPagination
           v-model:page="payQuery.page"
@@ -605,16 +654,24 @@ onMounted(() => {
           </template>
         </DocumentFilterBar>
         <DocumentSummaryBar :items="txnSummaryItems()" />
-        <el-table v-loading="txnLoading" :data="txns" size="small" empty-text="暂无资金流水">
-          <el-table-column prop="txnNo" label="流水号" min-width="200" />
-          <el-table-column prop="direction" label="方向" width="80" />
-          <el-table-column prop="payChannel" label="渠道" width="130" />
-          <el-table-column label="金额" width="140">
+        <el-table
+          ref="txnTableRef"
+          v-loading="txnLoading"
+          :data="txns"
+          size="small"
+          empty-text="暂无资金流水"
+          :default-sort="sortDefault(txnQuery.sortField, txnQuery.sortOrder)"
+          @sort-change="handleTxnSortChange"
+        >
+          <el-table-column prop="txnNo" label="流水号" min-width="200" sortable="custom" />
+          <el-table-column prop="direction" label="方向" width="80" sortable="custom" />
+          <el-table-column prop="payChannel" label="渠道" width="130" sortable="custom" />
+          <el-table-column prop="amountCents" label="金额" width="140" sortable="custom">
             <template #default="{ row }"><MoneyText :cents="row.amountCents" /></template>
           </el-table-column>
-          <el-table-column prop="accountingPeriod" label="账期" width="100" />
-          <el-table-column prop="payOrderId" label="支付单 ID" min-width="170" />
-          <el-table-column prop="occurredAt" label="发生时间" min-width="170" />
+          <el-table-column prop="accountingPeriod" label="账期" width="100" sortable="custom" />
+          <el-table-column prop="payOrderId" label="支付单 ID" min-width="170" sortable="custom" />
+          <el-table-column prop="occurredAt" label="发生时间" min-width="170" sortable="custom" />
         </el-table>
         <DocumentPagination
           v-model:page="txnQuery.page"

@@ -17,13 +17,24 @@ public record SalesDocumentQuery(
         String accountingPeriod,
         String timeField,
         String startDate,
-        String endDate
+        String endDate,
+        String sortField,
+        String sortOrder
 ) {
 
     public static SalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
                                         Long salesConsultantId, String orderMode,
                                         String paymentMethod, String timeField,
                                         String startDate, String endDate) {
+        return of(page, size, status, keyword, salesConsultantId, orderMode, paymentMethod,
+                timeField, startDate, endDate, null, null);
+    }
+
+    public static SalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
+                                        Long salesConsultantId, String orderMode,
+                                        String paymentMethod, String timeField,
+                                        String startDate, String endDate,
+                                        String sortField, String sortOrder) {
         return new SalesDocumentQuery(
                 PageRequest.of(page, size),
                 status,
@@ -34,12 +45,22 @@ public record SalesDocumentQuery(
                 null,
                 timeField,
                 startDate,
-                endDate);
+                endDate,
+                normalize(sortField),
+                normalize(sortOrder));
     }
 
     public static SalesDocumentQuery forDelivery(Integer page, Integer size, String keyword,
                                                  String accountingPeriod, String timeField,
                                                  String startDate, String endDate) {
+        return forDelivery(page, size, keyword, accountingPeriod, timeField, startDate, endDate,
+                null, null);
+    }
+
+    public static SalesDocumentQuery forDelivery(Integer page, Integer size, String keyword,
+                                                 String accountingPeriod, String timeField,
+                                                 String startDate, String endDate,
+                                                 String sortField, String sortOrder) {
         return new SalesDocumentQuery(
                 PageRequest.of(page, size),
                 null,
@@ -50,7 +71,9 @@ public record SalesDocumentQuery(
                 normalize(accountingPeriod),
                 timeField,
                 startDate,
-                endDate);
+                endDate,
+                normalize(sortField),
+                normalize(sortOrder));
     }
 
     public String likeKeyword() {

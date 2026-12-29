@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { CrmCareTask, CrmTouchLog } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
 import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -23,7 +23,8 @@ const exporting = ref(false)
 const activeTask = ref<CrmCareTask | null>(null)
 const resultVisible = ref(false)
 const touchVisible = ref(false)
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaults: { storeId: '', assigneeUserId: '' },
   defaultTimeField: 'dueDate',
 })
@@ -77,6 +78,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -193,13 +201,21 @@ onMounted(load)
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <el-table v-loading="loading" :data="tasks" size="small" empty-text="暂无关怀任务">
-        <el-table-column prop="taskNo" label="任务编号" min-width="160" />
-        <el-table-column prop="careType" label="类型" min-width="160" />
-        <el-table-column prop="vin" label="VIN" min-width="140" />
-        <el-table-column prop="dueDate" label="到期日" width="110" />
-        <el-table-column prop="assigneeUserId" label="负责人" width="100" />
-        <el-table-column label="状态" width="100">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="tasks"
+        size="small"
+        empty-text="暂无关怀任务"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="taskNo" label="任务编号" min-width="160" sortable="custom" />
+        <el-table-column prop="careType" label="类型" min-width="160" sortable="custom" />
+        <el-table-column prop="vin" label="VIN" min-width="140" sortable="custom" />
+        <el-table-column prop="dueDate" label="到期日" width="110" sortable="custom" />
+        <el-table-column prop="assigneeUserId" label="负责人" width="100" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="100" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
         <el-table-column label="操作" min-width="200">
@@ -220,17 +236,17 @@ onMounted(load)
     <el-card class="section">
       <template #header>触达记录</template>
       <el-table :data="touchLogs" size="small" empty-text="暂无触达记录">
-        <el-table-column prop="channel" label="渠道" width="140" />
-        <el-table-column prop="contentSummary" label="内容摘要" min-width="180" />
-        <el-table-column label="状态" width="130">
+        <el-table-column prop="channel" label="渠道" width="140" sortable />
+        <el-table-column prop="contentSummary" label="内容摘要" min-width="180" sortable />
+        <el-table-column prop="sendStatus" label="状态" width="130" sortable>
           <template #default="{ row }">
             <el-tag v-if="row.sendStatus === 'DELIVERED'" type="success" effect="light">已送达</el-tag>
             <StatusTag v-else :status="row.sendStatus" />
           </template>
         </el-table-column>
-        <el-table-column prop="extMsgId" label="外部消息号" min-width="180" />
-        <el-table-column prop="failReason" label="失败/拦截原因" min-width="200" />
-        <el-table-column prop="createdAt" label="时间" min-width="160" />
+        <el-table-column prop="extMsgId" label="外部消息号" min-width="180" sortable />
+        <el-table-column prop="failReason" label="失败/拦截原因" min-width="200" sortable />
+        <el-table-column prop="createdAt" label="时间" min-width="160" sortable />
       </el-table>
     </el-card>
 

@@ -9,7 +9,7 @@ import DocumentPagination from '../../components/DocumentPagination.vue'
 import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 type ActiveTab = 'transfers' | 'stocktakes'
 
@@ -47,6 +47,8 @@ const stocktakeVisible = ref(false)
 const activeStocktake = ref<VehicleStocktakeOrder | null>(null)
 const countVins = ref('')
 
+const transferTableRef = ref<{ clearSort: () => void } | null>(null)
+const stocktakeTableRef = ref<{ clearSort: () => void } | null>(null)
 const transferQuery = useDocumentQuery({
   defaultTimeField: 'createdAt',
   defaults: { direction: '' },
@@ -106,6 +108,8 @@ function captureSnapshot(tab: ActiveTab): Record<string, unknown> {
     status: state.status,
     timeField: state.timeField,
     dateRange: state.dateRange ? [...state.dateRange] : null,
+    sortField: state.sortField,
+    sortOrder: state.sortOrder,
   }
   if (tab === 'transfers') {
     snapshot.direction = transferFilter.direction
@@ -188,6 +192,13 @@ async function handleTransferSearch() {
 
 async function handleTransferReset() {
   await transferQuery.reset()
+  await nextTick()
+  transferTableRef.value?.clearSort()
+  await loadTransfers()
+}
+
+async function handleTransferSortChange({ prop, order }: TableSortChange) {
+  await transferQuery.setSort(prop, order ?? null)
   await loadTransfers()
 }
 
@@ -198,6 +209,13 @@ async function handleStocktakeSearch() {
 
 async function handleStocktakeReset() {
   await stocktakeQuery.reset()
+  await nextTick()
+  stocktakeTableRef.value?.clearSort()
+  await loadStocktakes()
+}
+
+async function handleStocktakeSortChange({ prop, order }: TableSortChange) {
+  await stocktakeQuery.setSort(prop, order ?? null)
   await loadStocktakes()
 }
 
@@ -398,17 +416,25 @@ onMounted(async () => {
           </template>
         </DocumentFilterBar>
         <DocumentSummaryBar :items="transferSummaryItems" />
-        <el-table v-loading="loading" :data="transfers" size="small" empty-text="暂无整车调拨单">
-          <el-table-column prop="transferNo" label="调拨单号" min-width="170" />
-          <el-table-column prop="fromStoreId" label="调出店" width="90" />
-          <el-table-column prop="toStoreId" label="调入店" width="90" />
-          <el-table-column label="调拨成本" width="140">
+        <el-table
+          ref="transferTableRef"
+          v-loading="loading"
+          :data="transfers"
+          size="small"
+          empty-text="暂无整车调拨单"
+          :default-sort="sortDefault(transferFilter.sortField, transferFilter.sortOrder)"
+          @sort-change="handleTransferSortChange"
+        >
+          <el-table-column prop="transferNo" label="调拨单号" min-width="170" sortable="custom" />
+          <el-table-column prop="fromStoreId" label="调出店" width="90" sortable="custom" />
+          <el-table-column prop="toStoreId" label="调入店" width="90" sortable="custom" />
+          <el-table-column prop="totalCostCents" label="调拨成本" width="140" sortable="custom">
             <template #default="{ row }"><MoneyText :cents="row.totalCostCents" /></template>
           </el-table-column>
-          <el-table-column label="状态" width="130">
+          <el-table-column prop="status" label="状态" width="130" sortable="custom">
             <template #default="{ row }"><StatusTag :status="row.status" /></template>
           </el-table-column>
-          <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+          <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
           <el-table-column label="操作" min-width="240">
             <template #default="{ row }">
               <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="action(row, 'submit')">
@@ -442,11 +468,11 @@ onMounted(async () => {
       <el-card class="section">
         <template #header>车辆质损隔离</template>
         <el-table :data="vehicles" size="small" empty-text="暂无在库车辆">
-          <el-table-column prop="vin" label="VIN" min-width="170" />
-          <el-table-column label="库存状态" width="120">
+          <el-table-column prop="vin" label="VIN" min-width="170" sortable />
+          <el-table-column prop="status" label="库存状态" width="120" sortable>
             <template #default="{ row }"><StatusTag :status="row.status" /></template>
           </el-table-column>
-          <el-table-column label="质损状态" width="130">
+          <el-table-column prop="damageStatus" label="质损状态" width="130" sortable>
             <template #default="{ row }"><StatusTag :status="row.damageStatus" /></template>
           </el-table-column>
           <el-table-column label="操作" width="230">
@@ -488,20 +514,28 @@ onMounted(async () => {
         @reset="handleStocktakeReset"
         @export="exportStocktakes"
       />
-      <el-table v-loading="loading" :data="stocktakes" size="small" empty-text="暂无盘点单">
-        <el-table-column prop="stocktakeNo" label="盘点单号" min-width="180" />
-        <el-table-column label="盲盘" width="80">
+      <el-table
+        ref="stocktakeTableRef"
+        v-loading="loading"
+        :data="stocktakes"
+        size="small"
+        empty-text="暂无盘点单"
+        :default-sort="sortDefault(stocktakeFilter.sortField, stocktakeFilter.sortOrder)"
+        @sort-change="handleStocktakeSortChange"
+      >
+        <el-table-column prop="stocktakeNo" label="盘点单号" min-width="180" sortable="custom" />
+        <el-table-column prop="isBlind" label="盲盘" width="80" sortable="custom">
           <template #default="{ row }">{{ row.isBlind ? '是' : '否' }}</template>
         </el-table-column>
-        <el-table-column prop="bookCount" label="账面数" width="90" />
-        <el-table-column prop="countedCount" label="实盘数" width="90" />
-        <el-table-column prop="gainCount" label="盘盈" width="80" />
-        <el-table-column prop="lossCount" label="盘亏" width="80" />
-        <el-table-column label="状态" width="120">
+        <el-table-column prop="bookCount" label="账面数" width="90" sortable="custom" />
+        <el-table-column prop="countedCount" label="实盘数" width="90" sortable="custom" />
+        <el-table-column prop="gainCount" label="盘盈" width="80" sortable="custom" />
+        <el-table-column prop="lossCount" label="盘亏" width="80" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="120" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
-        <el-table-column prop="stocktakeDate" label="盘点基准日" width="130" />
-        <el-table-column prop="createdAt" label="创建时间" min-width="170" />
+        <el-table-column prop="stocktakeDate" label="盘点基准日" width="130" sortable="custom" />
+        <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
         <el-table-column label="操作" width="120">
           <template #default="{ row }">
             <el-button link type="primary" @click="openStocktake(row)">

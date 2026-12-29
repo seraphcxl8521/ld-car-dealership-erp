@@ -33,7 +33,16 @@ public interface VehicleDocumentQueryMapper {
             <if test="expectedArrivalEnd != null">AND expected_arrival_date &lt;= #{expectedArrivalEnd}</if>
             <if test="completedStart != null">AND completed_at &gt;= #{completedStart}</if>
             <if test="completedEnd != null">AND completed_at &lt; #{completedEnd}</if>
-            ORDER BY created_at DESC, id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'poNo'">po_no</when>
+              <when test="sortField == 'supplierName'">supplier_name</when>
+              <when test="sortField == 'totalAmountCents'">total_amount_cents</when>
+              <when test="sortField == 'status'">status</when>
+              <otherwise>created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -50,7 +59,9 @@ public interface VehicleDocumentQueryMapper {
                                       @Param("completedStart") LocalDateTime completedStart,
                                       @Param("completedEnd") LocalDateTime completedEnd,
                                       @Param("limit") int limit,
-                                      @Param("offset") long offset);
+                                      @Param("offset") long offset,
+                                      @Param("sortField") String sortField,
+                                      @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -144,7 +155,17 @@ public interface VehicleDocumentQueryMapper {
             <if test="shippedEnd != null">AND o.shipped_at &lt; #{shippedEnd}</if>
             <if test="receivedStart != null">AND o.received_at &gt;= #{receivedStart}</if>
             <if test="receivedEnd != null">AND o.received_at &lt; #{receivedEnd}</if>
-            ORDER BY o.created_at DESC, o.id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'transferNo'">o.transfer_no</when>
+              <when test="sortField == 'fromStoreId'">o.from_store_id</when>
+              <when test="sortField == 'toStoreId'">o.to_store_id</when>
+              <when test="sortField == 'totalCostCents'">o.total_cost_cents</when>
+              <when test="sortField == 'status'">o.status</when>
+              <otherwise>o.created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            o.id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -160,7 +181,9 @@ public interface VehicleDocumentQueryMapper {
                                       @Param("receivedStart") LocalDateTime receivedStart,
                                       @Param("receivedEnd") LocalDateTime receivedEnd,
                                       @Param("limit") int limit,
-                                      @Param("offset") long offset);
+                                      @Param("offset") long offset,
+                                      @Param("sortField") String sortField,
+                                      @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -253,7 +276,20 @@ public interface VehicleDocumentQueryMapper {
             <if test="stocktakeDateEnd != null">AND stocktake_date &lt;= #{stocktakeDateEnd}</if>
             <if test="completedStart != null">AND completed_at &gt;= #{completedStart}</if>
             <if test="completedEnd != null">AND completed_at &lt; #{completedEnd}</if>
-            ORDER BY created_at DESC, id DESC
+            ORDER BY
+            <choose>
+              <when test="sortField == 'stocktakeNo'">stocktake_no</when>
+              <when test="sortField == 'isBlind'">is_blind</when>
+              <when test="sortField == 'bookCount'">book_count</when>
+              <when test="sortField == 'countedCount'">counted_count</when>
+              <when test="sortField == 'gainCount'">gain_count</when>
+              <when test="sortField == 'lossCount'">loss_count</when>
+              <when test="sortField == 'status'">status</when>
+              <when test="sortField == 'stocktakeDate'">stocktake_date</when>
+              <otherwise>created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
             LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -268,7 +304,9 @@ public interface VehicleDocumentQueryMapper {
                                         @Param("completedStart") LocalDateTime completedStart,
                                         @Param("completedEnd") LocalDateTime completedEnd,
                                         @Param("limit") int limit,
-                                        @Param("offset") long offset);
+                                        @Param("offset") long offset,
+                                        @Param("sortField") String sortField,
+                                        @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>

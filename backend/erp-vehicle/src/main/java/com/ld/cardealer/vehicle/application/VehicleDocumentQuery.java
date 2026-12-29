@@ -14,12 +14,20 @@ public record VehicleDocumentQuery(
         String direction,
         String timeField,
         String startDate,
-        String endDate
+        String endDate,
+        String sortField,
+        String sortOrder
 ) {
 
     public static VehicleDocumentQuery of(Integer page, Integer size, String status, String keyword,
                                           String direction, String timeField, String startDate,
                                           String endDate) {
+        return of(page, size, status, keyword, direction, timeField, startDate, endDate, null, null);
+    }
+
+    public static VehicleDocumentQuery of(Integer page, Integer size, String status, String keyword,
+                                          String direction, String timeField, String startDate,
+                                          String endDate, String sortField, String sortOrder) {
         return new VehicleDocumentQuery(
                 PageRequest.of(page, size),
                 status,
@@ -27,7 +35,9 @@ public record VehicleDocumentQuery(
                 normalize(direction),
                 timeField,
                 startDate,
-                endDate);
+                endDate,
+                normalize(sortField),
+                normalize(sortOrder));
     }
 
     public String likeKeyword() {

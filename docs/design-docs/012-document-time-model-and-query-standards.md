@@ -84,6 +84,12 @@
      - `startDate`（可选，`YYYY-MM-DD`，闭区间起点 `00:00:00.000`）
      - `endDate`（可选，`YYYY-MM-DD`，转换后为次日开区间 `< endDate + 1 day 00:00:00.000`，避免 `DATETIME(3)` 漏掉 `23:59:59.001–999`）
    - 默认按 `created_at`（开单/创建时间）过滤；高频单据通过 `timeField` 白名单支持切换主业务时间维度（详见第 4 节）。
+3. **单据列表排序契约（2026-12-30 补充）**：
+   - 所有单据分页列表 API 统一支持可选查询参数 `sortField`（排序字段）与 `sortOrder`（`asc` / `desc`）；未传时保持各接口原有默认排序。
+   - `sortField` 必须命中各接口代码内白名单（`DocumentSort.resolve`），非法字段返回 400；MyBatis SQL 使用 `<choose>` 固定列名分支拼接 `ORDER BY`，不使用 `${}`，并在排序方向后追加同向 `id` 作为稳定 tie-breaker。
+   - 导出接口同样支持 `sortField` / `sortOrder`，与列表排序保持一致。
+   - 跨模块关联字段（客户姓名/手机号、供应商名称、采购单号、员工姓名等经 Facade/端口 enrich 的字段）**不支持排序**，表头不显示排序箭头，以遵守 ADR-010 的模块边界与 TD-003 只减不增约束。
+   - 前端 `useDocumentQuery` 统一管理 `sortField` / `sortOrder` 状态、URL 同步与 `setSort`；列表页本模块数据列（「操作」列除外）使用 `sortable="custom"` + `@sort-change`，重置时调用 `clearSort()` 清除表头箭头。
 
 ---
 

@@ -201,7 +201,18 @@ public interface AprInstanceMapper {
                                  <if test="rs.scopeStoreId != 0">AND i.store_id = #{rs.scopeStoreId}</if>)
                               </foreach>
                            </if>))
-            ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}
+            ORDER BY
+            <choose>
+              <when test="sortField == 'title'">i.title</when>
+              <when test="sortField == 'bizType'">i.biz_type</when>
+              <when test="sortField == 'bizNo'">i.biz_no</when>
+              <when test="sortField == 'status'">i.status</when>
+              <when test="sortField == 'currentStep'">i.current_step</when>
+              <otherwise>i.created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            i.id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
     List<Map<String, Object>> pageTodo(@Param("tenantId") long tenantId,
@@ -213,7 +224,9 @@ public interface AprInstanceMapper {
                                        @Param("startInclusive") LocalDateTime startInclusive,
                                        @Param("endInclusive") LocalDateTime endInclusive,
                                        @Param("limit") int limit,
-                                       @Param("offset") long offset);
+                                       @Param("offset") long offset,
+                                       @Param("sortField") String sortField,
+                                       @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -274,7 +287,18 @@ public interface AprInstanceMapper {
               AND i.status IN
               <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
             </if>
-            ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}
+            ORDER BY
+            <choose>
+              <when test="sortField == 'title'">i.title</when>
+              <when test="sortField == 'bizType'">i.biz_type</when>
+              <when test="sortField == 'bizNo'">i.biz_no</when>
+              <when test="sortField == 'status'">i.status</when>
+              <when test="sortField == 'currentStep'">i.current_step</when>
+              <otherwise>i.created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            i.id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
     List<Map<String, Object>> pageMine(@Param("tenantId") long tenantId,
@@ -286,7 +310,9 @@ public interface AprInstanceMapper {
                                        @Param("startInclusive") LocalDateTime startInclusive,
                                        @Param("endInclusive") LocalDateTime endInclusive,
                                        @Param("limit") int limit,
-                                       @Param("offset") long offset);
+                                       @Param("offset") long offset,
+                                       @Param("sortField") String sortField,
+                                       @Param("sortAsc") boolean sortAsc);
 
     @Select("""
             <script>
@@ -346,7 +372,18 @@ public interface AprInstanceMapper {
               AND i.status IN
               <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
             </if>
-            ORDER BY i.created_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}
+            ORDER BY
+            <choose>
+              <when test="sortField == 'title'">i.title</when>
+              <when test="sortField == 'bizType'">i.biz_type</when>
+              <when test="sortField == 'bizNo'">i.biz_no</when>
+              <when test="sortField == 'status'">i.status</when>
+              <when test="sortField == 'currentStep'">i.current_step</when>
+              <otherwise>i.created_at</otherwise>
+            </choose>
+            <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>,
+            i.id <choose><when test="sortAsc">ASC</when><otherwise>DESC</otherwise></choose>
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
     List<Map<String, Object>> pageVisible(@Param("tenantId") long tenantId,
@@ -357,5 +394,7 @@ public interface AprInstanceMapper {
                                           @Param("startInclusive") LocalDateTime startInclusive,
                                           @Param("endInclusive") LocalDateTime endInclusive,
                                           @Param("limit") int limit,
-                                          @Param("offset") long offset);
+                                          @Param("offset") long offset,
+                                          @Param("sortField") String sortField,
+                                          @Param("sortAsc") boolean sortAsc);
 }

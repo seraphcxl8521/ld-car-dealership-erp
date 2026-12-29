@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
@@ -8,7 +8,7 @@ import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -46,7 +46,8 @@ const selected = ref<Payable | null>(null)
 const detailVisible = ref(false)
 const payVisible = ref(false)
 const form = reactive({ amountCents: 1, voucherNote: '', voucherFileId: '' })
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaults: { supplierId: '', overdueOnly: false },
   defaultTimeField: 'createdAt',
 })
@@ -85,6 +86,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -199,21 +207,29 @@ onMounted(load)
         </template>
       </DocumentFilterBar>
       <DocumentSummaryBar :items="summaryItems()" />
-      <el-table v-loading="loading" :data="payables" size="small" empty-text="暂无应付单">
-        <el-table-column prop="payable_no" label="应付单号" min-width="190" />
-        <el-table-column prop="store_id" label="归属门店" width="100" />
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="payables"
+        size="small"
+        empty-text="暂无应付单"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="payable_no" label="应付单号" min-width="190" sortable="custom" />
+        <el-table-column prop="store_id" label="归属门店" width="100" sortable="custom" />
         <el-table-column prop="supplier_name" label="供应商" min-width="160" />
         <el-table-column prop="po_no" label="采购单号" min-width="180" />
-        <el-table-column label="应付金额" width="130">
+        <el-table-column prop="adjusted_amount_cents" label="应付金额" width="130" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.adjusted_amount_cents" /></template>
         </el-table-column>
-        <el-table-column label="已付" width="120">
+        <el-table-column prop="paid_amount_cents" label="已付" width="120" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.paid_amount_cents" /></template>
         </el-table-column>
-        <el-table-column label="未付" width="120">
+        <el-table-column prop="outstanding" label="未付" width="120" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="outstanding(row)" /></template>
         </el-table-column>
-        <el-table-column label="状态" width="130">
+        <el-table-column prop="status" label="状态" width="130" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
         <el-table-column label="操作" width="190">
@@ -259,12 +275,12 @@ onMounted(load)
           </el-descriptions-item>
         </el-descriptions>
         <el-table :data="selected.payments ?? []" size="small" class="dialog-table">
-          <el-table-column prop="pay_order_no" label="付款单号" min-width="180" />
-          <el-table-column label="金额" width="120">
+          <el-table-column prop="pay_order_no" label="付款单号" min-width="180" sortable />
+          <el-table-column prop="amount_cents" label="金额" width="120" sortable>
             <template #default="{ row }"><MoneyText :cents="row.amount_cents" /></template>
           </el-table-column>
-          <el-table-column prop="voucher_note" label="回单备注" min-width="160" />
-          <el-table-column prop="created_at" label="登记时间" min-width="170" />
+          <el-table-column prop="voucher_note" label="回单备注" min-width="160" sortable />
+          <el-table-column prop="created_at" label="登记时间" min-width="170" sortable />
         </el-table>
       </template>
     </el-dialog>

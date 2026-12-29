@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { AccountingPeriod } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
 import DocumentPagination from '../../components/DocumentPagination.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -20,7 +20,8 @@ const total = ref(0)
 const loading = ref(false)
 const exporting = ref(false)
 const acting = ref<string | null>(null)
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaults: { periodMonth: '' },
   defaultTimeField: 'createdAt',
 })
@@ -56,6 +57,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -147,14 +155,22 @@ onMounted(load)
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <el-table v-loading="loading" :data="periods" size="small" empty-text="暂无账期">
-        <el-table-column prop="storeId" label="门店" width="100" />
-        <el-table-column prop="periodMonth" label="账期" width="120" />
-        <el-table-column label="状态" width="130">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="periods"
+        size="small"
+        empty-text="暂无账期"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="storeId" label="门店" width="100" sortable="custom" />
+        <el-table-column prop="periodMonth" label="账期" width="120" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="130" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
-        <el-table-column prop="closedAt" label="关账时间" min-width="180" />
-        <el-table-column prop="reopenReason" label="反关账原因" min-width="180" />
+        <el-table-column prop="closedAt" label="关账时间" min-width="180" sortable="custom" />
+        <el-table-column prop="reopenReason" label="反关账原因" min-width="180" sortable="custom" />
         <el-table-column label="操作" width="200">
           <template #default="{ row }">
             <el-button

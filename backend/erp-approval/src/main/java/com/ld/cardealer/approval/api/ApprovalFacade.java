@@ -9,6 +9,7 @@ import com.ld.cardealer.approval.infrastructure.AprInstanceMapper;
 import com.ld.cardealer.approval.infrastructure.AprRuleMapper;
 import com.ld.cardealer.approval.infrastructure.AprTaskMapper;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -70,8 +71,16 @@ public class ApprovalFacade {
     }
 
     public record ApprovalQuery(String scope, String bizType, String status, String keyword,
-                                String timeField, String startDate, String endDate) {
+                                String timeField, String startDate, String endDate,
+                                String sortField, String sortOrder) {
+        public ApprovalQuery(String scope, String bizType, String status, String keyword,
+                             String timeField, String startDate, String endDate) {
+            this(scope, bizType, status, keyword, timeField, startDate, endDate, null, null);
+        }
     }
+
+    private static final Set<String> SORT_FIELDS = Set.of(
+            "title", "bizType", "bizNo", "status", "currentStep", "createdAt");
 
     private record ResolvedFilter(String bizType, Set<String> statuses, String keywordPattern,
                                   String timeColumn, LocalDateTime startInclusive,
@@ -411,6 +420,9 @@ public class ApprovalFacade {
             return PageResult.of(List.of(), 0L, pageRequest.page(), pageRequest.size());
         }
         List<AprInstanceMapper.RoleScopeParam> roleScopes = resolveTodoRoleScopes(current.tenantId(), current.userId());
+        DocumentSort.Spec sort = DocumentSort.resolve(query.sortField(), query.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = nvl(instanceMapper.countTodo(current.tenantId(), current.userId(), roleScopes,
                 filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
                 filter.startInclusive(), filter.endInclusive()));
@@ -419,7 +431,7 @@ public class ApprovalFacade {
             List<Map<String, Object>> rows = instanceMapper.pageTodo(current.tenantId(), current.userId(), roleScopes,
                     filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
                     filter.startInclusive(), filter.endInclusive(),
-                    pageRequest.size(), pageRequest.offset());
+                    pageRequest.size(), pageRequest.offset(), sortField, sortAsc);
             for (Map<String, Object> row : rows) {
                 long id = ((Number) row.get("id")).longValue();
                 views.add(toView(row, tasksInternal(id)));
@@ -431,6 +443,9 @@ public class ApprovalFacade {
     public PageResult<ApprovalInstanceView> mine(PageRequest pageRequest, ApprovalQuery query) {
         TenantContext.CurrentUser current = TenantContext.require();
         ResolvedFilter filter = resolveFilter(query);
+        DocumentSort.Spec sort = DocumentSort.resolve(query.sortField(), query.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = nvl(instanceMapper.countMine(current.tenantId(), current.userId(),
                 filter.bizType(), filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
                 filter.startInclusive(), filter.endInclusive()));
@@ -439,7 +454,7 @@ public class ApprovalFacade {
             List<Map<String, Object>> rows = instanceMapper.pageMine(current.tenantId(), current.userId(),
                     filter.bizType(), filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
                     filter.startInclusive(), filter.endInclusive(),
-                    pageRequest.size(), pageRequest.offset());
+                    pageRequest.size(), pageRequest.offset(), sortField, sortAsc);
             for (Map<String, Object> row : rows) {
                 long id = ((Number) row.get("id")).longValue();
                 views.add(toView(row, tasksInternal(id)));
@@ -452,6 +467,9 @@ public class ApprovalFacade {
         TenantContext.CurrentUser current = TenantContext.require();
         ResolvedFilter filter = resolveFilter(query);
         String scope = query.scope() == null ? "" : query.scope().trim().toLowerCase();
+        DocumentSort.Spec sort = DocumentSort.resolve(query.sortField(), query.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         Map<String, Object> auditFilters = new LinkedHashMap<>();
         auditFilters.put("scope", scope.isEmpty() ? "all" : scope);
         auditFilters.put("bizType", filter.bizType());
@@ -473,7 +491,7 @@ public class ApprovalFacade {
                     (page, size) -> excludesPending ? List.of() : instanceMapper.pageTodo(
                             current.tenantId(), current.userId(), roleScopes, filter.bizType(),
                             filter.keywordPattern(), filter.timeColumn(), filter.startInclusive(),
-                            filter.endInclusive(), size, (long) (page - 1) * size));
+                            filter.endInclusive(), size, (long) (page - 1) * size, sortField, sortAsc));
         }
         if ("mine".equals(scope)) {
             return exportService.export("APPROVAL", "APR_INSTANCE", "approvals", auditFilters, headers,
@@ -484,7 +502,7 @@ public class ApprovalFacade {
                     (page, size) -> instanceMapper.pageMine(current.tenantId(), current.userId(),
                             filter.bizType(), filter.statuses(), filter.keywordPattern(),
                             filter.timeColumn(), filter.startInclusive(), filter.endInclusive(),
-                            size, (long) (page - 1) * size));
+                            size, (long) (page - 1) * size, sortField, sortAsc));
         }
         return exportService.export("APPROVAL", "APR_INSTANCE", "approvals", auditFilters, headers,
                 this::exportRow,
@@ -493,7 +511,8 @@ public class ApprovalFacade {
                         filter.startInclusive(), filter.endInclusive())),
                 (page, size) -> instanceMapper.pageVisible(current.tenantId(), filter.bizType(),
                         filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
-                        filter.startInclusive(), filter.endInclusive(), size, (long) (page - 1) * size));
+                        filter.startInclusive(), filter.endInclusive(), size, (long) (page - 1) * size,
+                        sortField, sortAsc));
     }
 
     private List<?> exportRow(Map<String, Object> row) {

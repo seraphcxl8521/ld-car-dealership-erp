@@ -13,6 +13,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftersalesDocumentQueryMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -46,6 +47,8 @@ public class AftersalesTransferService {
             "createdAt", new DocumentTimeQuery.Field("createdAt", "created_at", DocumentTimeQuery.Kind.DATETIME),
             "shippedAt", new DocumentTimeQuery.Field("shippedAt", "shipped_at", DocumentTimeQuery.Kind.DATETIME),
             "receivedAt", new DocumentTimeQuery.Field("receivedAt", "received_at", DocumentTimeQuery.Kind.DATETIME));
+    private static final Set<String> SORT_FIELDS = Set.of(
+            "transfer_no", "from_store_id", "to_store_id", "total_cost_cents", "status");
     private static final Set<String> STATUSES = Set.of(
             "DRAFT", "APPROVED", "SHIPPED", "RECEIVED", "CANCELLED");
     private static final Set<String> DIRECTIONS = Set.of("OUT", "IN");
@@ -104,6 +107,9 @@ public class AftersalesTransferService {
         AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = Objects.requireNonNullElse(documentQueryMapper.countTransfers(
                 current.tenantId(), current.currentStoreId(), statuses, normalizedDirection, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -114,7 +120,7 @@ public class AftersalesTransferService {
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                 window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
                 window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         boolean canViewCost = current.canViewPartCost();
         if (!canViewCost) {
             for (Map<String, Object> row : rows) {
@@ -141,6 +147,9 @@ public class AftersalesTransferService {
         AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         boolean canViewCost = current.canViewPartCost();
         List<String> headers = canViewCost ? EXPORT_HEADERS
                 : EXPORT_HEADERS.stream().filter(header -> !header.equals("调拨总成本(元)")).toList();
@@ -166,7 +175,7 @@ public class AftersalesTransferService {
                         window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                         window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
                         window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
-                        size, (long) (page - 1) * size));
+                        size, (long) (page - 1) * size, sortField, sortAsc));
     }
 
     private String normalizeDirection(String direction) {

@@ -14,6 +14,7 @@ import com.ld.cardealer.aftersales.infrastructure.AftersalesDocumentQueryMapper;
 import com.ld.cardealer.aftersales.infrastructure.AftersalesQueryMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.Money;
 import com.ld.cardealer.common.PageRequest;
@@ -74,6 +75,12 @@ public class AftersalesService {
             "RECEPTION", "ESTIMATED", "DISPATCHED", "IN_REPAIR", "QC_PASSED",
             "SETTLED", "CLOSED", "CANCELLED");
     private static final Set<String> RECEPTION_STATUSES = Set.of("DRAFT", "CONVERTED", "CANCELLED");
+    private static final Set<String> RECEPTION_SORT_FIELDS = Set.of(
+            "receptionNo", "vin", "plateNo", "mileageKm", "customerComplaint",
+            "status", "arrivedAt", "createdAt");
+    private static final Set<String> WORK_ORDER_SORT_FIELDS = Set.of(
+            "woNo", "vin", "plateNo", "repairType",
+            "receivableTotalCents", "paidTotalCents", "status", "createdAt");
     private static final List<String> WORK_ORDER_EXPORT_HEADERS = List.of(
             "工单号", "接车单号", "VIN", "车牌号", "客户姓名", "客户手机号", "服务顾问ID",
             "维修类型", "状态", "工时费(元)", "配件费(元)", "优惠(元)", "应收总额(元)",
@@ -292,6 +299,10 @@ public class AftersalesService {
         AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), RECEPTION_TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(),
+                RECEPTION_SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = Objects.requireNonNullElse(documentQueryMapper.countReceptions(
                 current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -300,7 +311,7 @@ public class AftersalesService {
                 current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                 window.dateTimeStart("arrivedAt"), window.dateTimeEnd("arrivedAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         return PageResult.of(items, total, request.page().page(), request.page().size());
     }
 
@@ -310,6 +321,10 @@ public class AftersalesService {
         AftersalesDocumentQuery.TimeWindow window = AftersalesDocumentQuery.TimeWindow.resolve(
                 request.timeField(), request.startDate(), request.endDate(), RECEPTION_TIME_FIELDS);
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(),
+                RECEPTION_SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         return documentExportService.export(
                 "AFTERSALES", "AFT_RECEPTION", "aft_receptions", exportFilters(request),
                 RECEPTION_EXPORT_HEADERS,
@@ -322,7 +337,7 @@ public class AftersalesService {
                         current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                         window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
                         window.dateTimeStart("arrivedAt"), window.dateTimeEnd("arrivedAt"),
-                        size, (long) (page - 1) * size));
+                        size, (long) (page - 1) * size, sortField, sortAsc));
     }
 
     private List<?> receptionCsvRow(AftReception reception) {
@@ -536,6 +551,10 @@ public class AftersalesService {
                 request.timeField(), request.startDate(), request.endDate(), WORK_ORDER_TIME_FIELDS);
         List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(),
+                WORK_ORDER_SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         long total = Objects.requireNonNullElse(documentQueryMapper.countWorkOrders(
                 current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId, orderType,
                 likeKeyword, customerIds.isEmpty() ? null : customerIds,
@@ -550,7 +569,7 @@ public class AftersalesService {
                 window.dateTimeStart("settledAt"), window.dateTimeEnd("settledAt"),
                 window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
                 window.dateTimeStart("promisedFinishAt"), window.dateTimeEnd("promisedFinishAt"),
-                request.page().size(), request.page().offset());
+                request.page().size(), request.page().offset(), sortField, sortAsc);
         enrichWorkOrderCustomers(items);
         Map<String, Object> summary = workOrderSummary(current, total, statuses, serviceAdvisorId,
                 orderType, likeKeyword, customerIds, window);
@@ -566,6 +585,10 @@ public class AftersalesService {
                 request.timeField(), request.startDate(), request.endDate(), WORK_ORDER_TIME_FIELDS);
         List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
         String likeKeyword = request.likeKeyword();
+        DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(),
+                WORK_ORDER_SORT_FIELDS);
+        String sortField = DocumentSort.field(sort);
+        boolean sortAsc = DocumentSort.asc(sort);
         List<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
         boolean canViewCost = current.canViewPartCost();
         List<String> headers = canViewCost
@@ -594,7 +617,7 @@ public class AftersalesService {
                             window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
                             window.dateTimeStart("promisedFinishAt"),
                             window.dateTimeEnd("promisedFinishAt"),
-                            size, (long) (page - 1) * size);
+                            size, (long) (page - 1) * size, sortField, sortAsc);
                     enrichWorkOrderCustomers(batch);
                     if (canViewCost) {
                         enrichWorkOrderCosts(batch);

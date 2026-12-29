@@ -2,10 +2,12 @@ package com.ld.cardealer.hr.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.approval.api.ApprovalFacade;
 import com.ld.cardealer.common.BizException;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -79,8 +81,22 @@ public class HrPerformanceService {
     }
 
     public record ReviewQuery(String periodKey, Long employeeId, String status, String keyword,
-                              String timeField, String startDate, String endDate) {
+                              String timeField, String startDate, String endDate,
+                              String sortField, String sortOrder) {
+        public ReviewQuery(String periodKey, Long employeeId, String status, String keyword,
+                           String timeField, String startDate, String endDate) {
+            this(periodKey, employeeId, status, keyword, timeField, startDate, endDate, null, null);
+        }
     }
+
+    private static final Map<String, SFunction<HrPerfReview, ?>> REVIEW_SORT_COLUMNS = Map.of(
+            "review.reviewNo", HrPerfReview::getReviewNo,
+            "review.periodKey", HrPerfReview::getPeriodKey,
+            "review.storeId", HrPerfReview::getStoreId,
+            "review.systemTotalScore", HrPerfReview::getSystemTotalScore,
+            "review.systemGrade", HrPerfReview::getSystemGrade,
+            "review.status", HrPerfReview::getStatus,
+            "review.snapshotFrozen", HrPerfReview::getSnapshotFrozen);
 
     private record ReviewExportRow(HrPerfReview review, String employeeName) {
     }
@@ -308,9 +324,8 @@ public class HrPerformanceService {
         if (total > 0 && pageRequest.offset() < total) {
             LambdaQueryWrapper<HrPerfReview> pageQuery = reviewQuery(current, filter, resolved);
             if (pageQuery != null) {
+                applyReviewSort(pageQuery, filter);
                 List<HrPerfReview> reviews = reviewMapper.selectList(pageQuery
-                        .orderByDesc(HrPerfReview::getCreatedAt)
-                        .orderByDesc(HrPerfReview::getId)
                         .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
                 for (HrPerfReview review : reviews) {
                     views.add(reviewView(review));
@@ -358,9 +373,8 @@ public class HrPerformanceService {
                     if (query == null) {
                         return List.of();
                     }
+                    applyReviewSort(query, filter);
                     List<HrPerfReview> reviews = reviewMapper.selectList(query
-                            .orderByDesc(HrPerfReview::getCreatedAt)
-                            .orderByDesc(HrPerfReview::getId)
                             .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
                     List<Long> employeeIds = reviews.stream().map(HrPerfReview::getEmployeeId)
                             .distinct().toList();
@@ -376,6 +390,17 @@ public class HrPerformanceService {
                     }
                     return rows;
                 });
+    }
+
+    private static void applyReviewSort(LambdaQueryWrapper<HrPerfReview> wrapper, ReviewQuery filter) {
+        DocumentSort.Spec sort = DocumentSort.resolve(filter.sortField(), filter.sortOrder(),
+                REVIEW_SORT_COLUMNS.keySet());
+        if (sort == null) {
+            wrapper.orderByDesc(HrPerfReview::getCreatedAt).orderByDesc(HrPerfReview::getId);
+        } else {
+            wrapper.orderBy(true, sort.asc(), REVIEW_SORT_COLUMNS.get(sort.field()))
+                    .orderBy(true, sort.asc(), HrPerfReview::getId);
+        }
     }
 
     private LambdaQueryWrapper<HrPerfReview> reviewQuery(TenantContext.CurrentUser current,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import { useSessionStore } from '../../stores/session'
@@ -9,7 +9,7 @@ import DocumentPagination from '../../components/DocumentPagination.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -25,7 +25,8 @@ const exporting = ref(false)
 const exportingBatches = ref(false)
 const creating = ref(false)
 const session = useSessionStore()
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaults: { billDate: '', month: '' },
   defaultTimeField: 'billDate',
 })
@@ -69,6 +70,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -260,23 +268,31 @@ onMounted(load)
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <el-table v-loading="loading" :data="batches" size="small" empty-text="暂无对账批次">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="batches"
+        size="small"
+        empty-text="暂无对账批次"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
         <el-table-column type="expand">
           <template #default="{ row }">
             <el-table :data="row.diffs" size="small" empty-text="该批次无差异">
-              <el-table-column prop="diffType" label="差异类型" width="160" />
-              <el-table-column prop="payOrderNo" label="支付单号" min-width="180" />
-              <el-table-column label="通道金额" width="120">
+              <el-table-column prop="diffType" label="差异类型" width="160" sortable />
+              <el-table-column prop="payOrderNo" label="支付单号" min-width="180" sortable />
+              <el-table-column prop="channelAmountCents" label="通道金额" width="120" sortable>
                 <template #default="{ row: diff }">
                   <MoneyText :cents="diff.channelAmountCents" />
                 </template>
               </el-table-column>
-              <el-table-column label="本地金额" width="120">
+              <el-table-column prop="localAmountCents" label="本地金额" width="120" sortable>
                 <template #default="{ row: diff }">
                   <MoneyText :cents="diff.localAmountCents" />
                 </template>
               </el-table-column>
-              <el-table-column label="处理状态" width="110">
+              <el-table-column prop="handleStatus" label="处理状态" width="110" sortable>
                 <template #default="{ row: diff }">
                   <StatusTag :status="diff.handleStatus" />
                 </template>
@@ -300,13 +316,13 @@ onMounted(load)
             </el-table>
           </template>
         </el-table-column>
-        <el-table-column prop="batch.batchNo" label="批次号" min-width="180" />
-        <el-table-column prop="batch.billDate" label="账单日期" width="120" />
-        <el-table-column prop="batch.payChannel" label="渠道" width="150" />
-        <el-table-column prop="batch.localCount" label="本地笔数" width="90" />
-        <el-table-column prop="batch.channelCount" label="通道笔数" width="90" />
-        <el-table-column prop="batch.diffCount" label="差异笔数" width="90" />
-        <el-table-column label="状态" width="130">
+        <el-table-column prop="batch.batchNo" label="批次号" min-width="180" sortable="custom" />
+        <el-table-column prop="batch.billDate" label="账单日期" width="120" sortable="custom" />
+        <el-table-column prop="batch.payChannel" label="渠道" width="150" sortable="custom" />
+        <el-table-column prop="batch.localCount" label="本地笔数" width="90" sortable="custom" />
+        <el-table-column prop="batch.channelCount" label="通道笔数" width="90" sortable="custom" />
+        <el-table-column prop="batch.diffCount" label="差异笔数" width="90" sortable="custom" />
+        <el-table-column prop="batch.status" label="状态" width="130" sortable="custom">
           <template #default="{ row }">
             <StatusTag :status="row.batch.status" />
           </template>

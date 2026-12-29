@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { RefundOrder } from '../../api/types'
@@ -8,7 +8,7 @@ import DocumentPagination from '../../components/DocumentPagination.vue'
 import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -24,7 +24,8 @@ const summary = ref<Record<string, string | number | null | undefined>>({})
 const loading = ref(false)
 const exporting = ref(false)
 const acting = ref<string | null>(null)
-const { query, search, reset, buildQueryParams } = useDocumentQuery({
+const tableRef = ref<{ clearSort: () => void } | null>(null)
+const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
   defaults: { bizType: '' },
   defaultTimeField: 'createdAt',
 })
@@ -68,6 +69,13 @@ async function handleSearch() {
 
 async function handleReset() {
   await reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await setSort(prop, order ?? null)
   await load()
 }
 
@@ -173,18 +181,26 @@ onMounted(load)
         </template>
       </DocumentFilterBar>
       <DocumentSummaryBar :items="summaryItems()" />
-      <el-table v-loading="loading" :data="refunds" size="small" empty-text="暂无退款单">
-        <el-table-column prop="refundNo" label="退款单号" min-width="180" />
-        <el-table-column prop="bizType" label="业务类型" width="130" />
-        <el-table-column prop="bizId" label="业务单据 ID" min-width="170" />
-        <el-table-column label="实退金额" width="130">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="refunds"
+        size="small"
+        empty-text="暂无退款单"
+        :default-sort="sortDefault(query.sortField, query.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="refundNo" label="退款单号" min-width="180" sortable="custom" />
+        <el-table-column prop="bizType" label="业务类型" width="130" sortable="custom" />
+        <el-table-column prop="bizId" label="业务单据 ID" min-width="170" sortable="custom" />
+        <el-table-column prop="refundCents" label="实退金额" width="130" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.refundCents" /></template>
         </el-table-column>
-        <el-table-column label="违约金" width="120">
+        <el-table-column prop="penaltyCents" label="违约金" width="120" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.penaltyCents" /></template>
         </el-table-column>
-        <el-table-column prop="reason" label="原因" min-width="180" />
-        <el-table-column label="状态" width="130">
+        <el-table-column prop="reason" label="原因" min-width="180" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="130" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
         <el-table-column label="操作" min-width="220">

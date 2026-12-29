@@ -36,8 +36,25 @@ public class ReceivableFacade {
             Set.of("UNPAID", "PARTIAL_PAID", "PAID", "REFUNDED", "CLOSED");
 
     public record ReceivableQuery(String status, String bizType, Boolean overdueOnly, String keyword,
-                                  String timeField, String startDate, String endDate) {
+                                  String timeField, String startDate, String endDate,
+                                  String sortField, String sortOrder) {
+        public ReceivableQuery(String status, String bizType, Boolean overdueOnly, String keyword,
+                               String timeField, String startDate, String endDate) {
+            this(status, bizType, overdueOnly, keyword, timeField, startDate, endDate, null, null);
+        }
     }
+
+    private static final Map<String, String> SORT_COLUMNS = Map.of(
+            "arNo", "ar_no",
+            "bizType", "biz_type",
+            "bizId", "biz_id",
+            "payerName", "payer_name",
+            "feeCategory", "fee_category",
+            "receivableCents", "receivable_cents",
+            "receivedCents", "received_cents",
+            "unpaid", "(receivable_cents - received_cents)",
+            "status", "status",
+            "dueDate", "due_date");
 
     private final ReceivableMapper receivableMapper;
     private final DocumentExportService exportService;
@@ -117,12 +134,14 @@ public class ReceivableFacade {
     public PageResult<Receivable> page(PageRequest pageRequest, ReceivableQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
         long total = count(current, filter);
-        List<Receivable> items = total > 0 && pageRequest.offset() < total
-                ? receivableMapper.selectList(filterQuery(current, filter)
-                        .orderByDesc("created_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()))
-                : List.of();
+        List<Receivable> items = List.of();
+        if (total > 0 && pageRequest.offset() < total) {
+            QueryWrapper<Receivable> query = filterQuery(current, filter);
+            FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                    SORT_COLUMNS, "created_at", false, "id", false);
+            items = receivableMapper.selectList(query
+                    .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
+        }
         Map<String, Object> summary = summary(current, filter, total);
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
     }
@@ -156,10 +175,13 @@ public class ReceivableFacade {
                         FinanceQuerySupport.dateTime(ar.getPaidAt()),
                         FinanceQuerySupport.dateTime(ar.getCreatedAt())),
                 () -> count(current, filter),
-                (page, size) -> receivableMapper.selectList(filterQuery(current, filter)
-                        .orderByDesc("created_at")
-                        .orderByDesc("id")
-                        .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
+                (page, size) -> {
+                    QueryWrapper<Receivable> query = filterQuery(current, filter);
+                    FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
+                            SORT_COLUMNS, "created_at", false, "id", false);
+                    return receivableMapper.selectList(query
+                            .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size));
+                });
     }
 
     private long count(TenantContext.CurrentUser current, ReceivableQuery filter) {

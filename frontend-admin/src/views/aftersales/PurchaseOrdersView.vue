@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
@@ -8,7 +8,7 @@ import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/D
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface Supplier {
   id: string
@@ -78,6 +78,7 @@ const returnTarget = ref<PurchaseOrder | null>(null)
 const returnForm = reactive({ reason: '', batchId: '', qty: 1 })
 const receiptRows = ref<Array<Record<string, unknown>>>([])
 
+const tableRef = ref<{ clearSort: () => void } | null>(null)
 const queryState = useDocumentQuery({
   defaultTimeField: 'createdAt',
   defaults: { supplierId: '' },
@@ -155,6 +156,13 @@ async function search() {
 
 async function reset() {
   await queryState.reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await queryState.setSort(prop, order ?? null)
   await load()
 }
 
@@ -362,21 +370,29 @@ onMounted(load)
 
       <DocumentSummaryBar :items="summaryItems" />
 
-      <el-table v-loading="loading" :data="orders" size="small" empty-text="暂无采购单">
-        <el-table-column prop="po_no" label="采购单号" min-width="190" />
-        <el-table-column prop="purchase_scope" label="模式" width="130" />
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="orders"
+        size="small"
+        empty-text="暂无采购单"
+        :default-sort="sortDefault(filter.sortField, filter.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="po_no" label="采购单号" min-width="190" sortable="custom" />
+        <el-table-column prop="purchase_scope" label="模式" width="130" sortable="custom" />
         <el-table-column prop="supplier_name" label="供应商" min-width="160" />
-        <el-table-column label="含税金额" width="130">
+        <el-table-column prop="tax_included_total_cents" label="含税金额" width="130" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.tax_included_total_cents" /></template>
         </el-table-column>
-        <el-table-column label="运费" width="110">
+        <el-table-column prop="freight_cents" label="运费" width="110" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.freight_cents" /></template>
         </el-table-column>
-        <el-table-column label="收货进度" width="110">
+        <el-table-column prop="received_qty" label="收货进度" width="110" sortable="custom">
           <template #default="{ row }">{{ row.received_qty ?? 0 }} / {{ row.ordered_qty ?? 0 }}</template>
         </el-table-column>
-        <el-table-column prop="settlement_owner" label="应付归属" width="120" />
-        <el-table-column label="状态" width="140">
+        <el-table-column prop="settlement_owner" label="应付归属" width="120" sortable="custom" />
+        <el-table-column prop="status" label="状态" width="140" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
         <el-table-column label="操作" width="320">
@@ -453,12 +469,12 @@ onMounted(load)
         </el-descriptions>
         <el-table :data="selected.items" size="small" class="dialog-table">
           <el-table-column prop="sku_name" label="配件" min-width="170" />
-          <el-table-column prop="qty" label="订购" width="80" />
-          <el-table-column prop="received_qty" label="已收" width="80" />
-          <el-table-column label="含税单价" width="120">
+          <el-table-column prop="qty" label="订购" width="80" sortable />
+          <el-table-column prop="received_qty" label="已收" width="80" sortable />
+          <el-table-column prop="tax_included_price_cents" label="含税单价" width="120" sortable>
             <template #default="{ row }"><MoneyText :cents="row.tax_included_price_cents" /></template>
           </el-table-column>
-          <el-table-column label="不含税单价" width="120">
+          <el-table-column prop="tax_excluded_price_cents" label="不含税单价" width="120" sortable>
             <template #default="{ row }"><MoneyText :cents="row.tax_excluded_price_cents" /></template>
           </el-table-column>
         </el-table>
@@ -467,8 +483,8 @@ onMounted(load)
 
     <el-dialog v-model="receiveVisible" title="分批收货" width="620px">
       <el-table :data="receiveItems" size="small">
-        <el-table-column prop="poItemId" label="采购明细 ID" min-width="180" />
-        <el-table-column label="本次收货数量" width="180">
+        <el-table-column prop="poItemId" label="采购明细 ID" min-width="180" sortable />
+        <el-table-column prop="qty" label="本次收货数量" width="180" sortable>
           <template #default="{ row }"><el-input-number v-model="row.qty" :min="0" /></template>
         </el-table-column>
       </el-table>

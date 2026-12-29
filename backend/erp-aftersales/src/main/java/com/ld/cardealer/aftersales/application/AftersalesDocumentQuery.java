@@ -13,17 +13,27 @@ public record AftersalesDocumentQuery(
         String keyword,
         String timeField,
         String startDate,
-        String endDate
+        String endDate,
+        String sortField,
+        String sortOrder
 ) {
     public static AftersalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
                                              String timeField, String startDate, String endDate) {
+        return of(page, size, status, keyword, timeField, startDate, endDate, null, null);
+    }
+
+    public static AftersalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
+                                             String timeField, String startDate, String endDate,
+                                             String sortField, String sortOrder) {
         return new AftersalesDocumentQuery(
                 PageRequest.of(page, size),
                 status,
                 normalize(keyword),
                 timeField,
                 startDate,
-                endDate);
+                endDate,
+                normalize(sortField),
+                normalize(sortOrder));
     }
 
     public boolean hasKeyword() {

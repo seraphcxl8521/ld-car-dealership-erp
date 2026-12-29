@@ -19,6 +19,17 @@
 ## 验证记录
 
 ```text
+Date: 2026-12-30
+Environment: local dev (H2 demo profile; frontend-admin vitest)
+Checks:
+- frontend-admin: npm run typecheck (vue-tsc --noEmit) passed; npm test 12 files / 55 tests passed (incl. 3 new sort URL/state cases)
+- backend: mvn -pl erp-bootstrap -am -Dtest=ModuleBoundaryArchitectureTest,DocumentTimeQueryIntegrationTest test passed
+  (listSortingHonorsWhitelistAndRejectsUnknownField: sortField=orderNo asc/desc ordering + unknown sortField 400)
+- backend: DocumentTimeQueryIntegrationTest, VehicleSalesDocumentQueryIntegrationTest, AftersalesDocumentQueryIntegrationTest, FinanceDocumentQueryIntegrationTest passed
+Result: passed — table-header server-side sorting whitelist works for in-module columns; cross-module enriched fields (customer/supplier/employee) are not sortable.
+```
+
+```text
 Date: 2026-12-29
 Environment: http://8.130.148.16:10010 (200 server, 9bb6860, prod profile; public port migrated from 1080)
 Checks:

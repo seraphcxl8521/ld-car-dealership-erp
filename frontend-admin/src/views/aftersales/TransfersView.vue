@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { AftTransferOrder } from '../../api/types'
@@ -8,7 +8,7 @@ import DocumentPagination from '../../components/DocumentPagination.vue'
 import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
-import { useDocumentQuery } from '../../composables/useDocumentQuery'
+import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 
 interface PageResult<T> {
   items: T[]
@@ -26,6 +26,7 @@ const exporting = ref(false)
 const creating = ref(false)
 const createVisible = ref(false)
 
+const tableRef = ref<{ clearSort: () => void } | null>(null)
 const queryState = useDocumentQuery({
   defaultTimeField: 'createdAt',
   defaults: { direction: '' },
@@ -95,6 +96,13 @@ async function search() {
 
 async function reset() {
   await queryState.reset()
+  await nextTick()
+  tableRef.value?.clearSort()
+  await load()
+}
+
+async function handleSortChange({ prop, order }: TableSortChange) {
+  await queryState.setSort(prop, order ?? null)
   await load()
 }
 
@@ -190,14 +198,22 @@ onMounted(load)
 
       <DocumentSummaryBar :items="summaryItems" />
 
-      <el-table v-loading="loading" :data="transfers" size="small" empty-text="暂无调拨单">
-        <el-table-column prop="transfer_no" label="调拨单号" min-width="170" />
-        <el-table-column prop="from_store_id" label="调出店" width="90" />
-        <el-table-column prop="to_store_id" label="调入店" width="90" />
-        <el-table-column label="总成本" width="130">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="transfers"
+        size="small"
+        empty-text="暂无调拨单"
+        :default-sort="sortDefault(filter.sortField, filter.sortOrder)"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="transfer_no" label="调拨单号" min-width="170" sortable="custom" />
+        <el-table-column prop="from_store_id" label="调出店" width="90" sortable="custom" />
+        <el-table-column prop="to_store_id" label="调入店" width="90" sortable="custom" />
+        <el-table-column prop="total_cost_cents" label="总成本" width="130" sortable="custom">
           <template #default="{ row }"><MoneyText :cents="row.total_cost_cents" /></template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="status" label="状态" width="110" sortable="custom">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
         <el-table-column label="操作" width="300">

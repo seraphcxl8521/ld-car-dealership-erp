@@ -2,8 +2,10 @@ package com.ld.cardealer.crm.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.common.CsvExportWriter;
+import com.ld.cardealer.common.DocumentSort;
 import com.ld.cardealer.common.DocumentTimeQuery;
 import com.ld.cardealer.common.PageRequest;
 import com.ld.cardealer.common.PageResult;
@@ -92,12 +94,39 @@ public class CrmCareService {
     }
 
     public record TaskQuery(String status, Long storeId, Long assigneeUserId, String keyword,
-                            String timeField, String startDate, String endDate) {
+                            String timeField, String startDate, String endDate,
+                            String sortField, String sortOrder) {
+        public TaskQuery(String status, Long storeId, Long assigneeUserId, String keyword,
+                         String timeField, String startDate, String endDate) {
+            this(status, storeId, assigneeUserId, keyword, timeField, startDate, endDate, null, null);
+        }
     }
 
     public record AppointmentQuery(String status, String keyword,
-                                   String timeField, String startDate, String endDate) {
+                                   String timeField, String startDate, String endDate,
+                                   String sortField, String sortOrder) {
+        public AppointmentQuery(String status, String keyword,
+                                String timeField, String startDate, String endDate) {
+            this(status, keyword, timeField, startDate, endDate, null, null);
+        }
     }
+
+    private static final Map<String, SFunction<CrmCareTask, ?>> TASK_SORT_COLUMNS = Map.of(
+            "taskNo", CrmCareTask::getTaskNo,
+            "careType", CrmCareTask::getCareType,
+            "vin", CrmCareTask::getVin,
+            "dueDate", CrmCareTask::getDueDate,
+            "assigneeUserId", CrmCareTask::getAssigneeUserId,
+            "status", CrmCareTask::getStatus);
+
+    private static final Map<String, SFunction<CrmServiceAppointment, ?>> APPOINTMENT_SORT_COLUMNS = Map.of(
+            "apptNo", CrmServiceAppointment::getApptNo,
+            "vin", CrmServiceAppointment::getVin,
+            "plateNo", CrmServiceAppointment::getPlateNo,
+            "appointedAt", CrmServiceAppointment::getAppointedAt,
+            "serviceType", CrmServiceAppointment::getServiceType,
+            "status", CrmServiceAppointment::getStatus,
+            "receptionId", CrmServiceAppointment::getReceptionId);
 
     private record CustomerInfo(String customerName, String mobile) {
     }
@@ -343,10 +372,16 @@ public class CrmCareService {
 
     private List<CrmCareTask> taskPage(TenantContext.CurrentUser current, TaskQuery filter,
                                        int size, long offset) {
-        return taskMapper.selectList(taskQuery(current, filter)
-                .orderByAsc(CrmCareTask::getDueDate)
-                .orderByDesc(CrmCareTask::getId)
-                .last("LIMIT " + size + " OFFSET " + offset));
+        LambdaQueryWrapper<CrmCareTask> wrapper = taskQuery(current, filter);
+        DocumentSort.Spec sort = DocumentSort.resolve(filter.sortField(), filter.sortOrder(),
+                TASK_SORT_COLUMNS.keySet());
+        if (sort == null) {
+            wrapper.orderByAsc(CrmCareTask::getDueDate).orderByDesc(CrmCareTask::getId);
+        } else {
+            wrapper.orderBy(true, sort.asc(), TASK_SORT_COLUMNS.get(sort.field()))
+                    .orderBy(true, sort.asc(), CrmCareTask::getId);
+        }
+        return taskMapper.selectList(wrapper.last("LIMIT " + size + " OFFSET " + offset));
     }
 
     private LambdaQueryWrapper<CrmCareTask> taskQuery(TenantContext.CurrentUser current, TaskQuery filter) {
@@ -815,10 +850,17 @@ public class CrmCareService {
     private List<CrmServiceAppointment> appointmentPage(TenantContext.CurrentUser current,
                                                         AppointmentQuery filter,
                                                         int size, long offset) {
-        return appointmentMapper.selectList(appointmentQuery(current, filter)
-                .orderByAsc(CrmServiceAppointment::getAppointedAt)
-                .orderByDesc(CrmServiceAppointment::getId)
-                .last("LIMIT " + size + " OFFSET " + offset));
+        LambdaQueryWrapper<CrmServiceAppointment> wrapper = appointmentQuery(current, filter);
+        DocumentSort.Spec sort = DocumentSort.resolve(filter.sortField(), filter.sortOrder(),
+                APPOINTMENT_SORT_COLUMNS.keySet());
+        if (sort == null) {
+            wrapper.orderByAsc(CrmServiceAppointment::getAppointedAt)
+                    .orderByDesc(CrmServiceAppointment::getId);
+        } else {
+            wrapper.orderBy(true, sort.asc(), APPOINTMENT_SORT_COLUMNS.get(sort.field()))
+                    .orderBy(true, sort.asc(), CrmServiceAppointment::getId);
+        }
+        return appointmentMapper.selectList(wrapper.last("LIMIT " + size + " OFFSET " + offset));
     }
 
     private LambdaQueryWrapper<CrmServiceAppointment> appointmentQuery(
