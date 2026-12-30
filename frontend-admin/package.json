@@ -12,6 +12,7 @@
   "dependencies": {
     "@cxl-ai/ai-assistant-core": "file:../../cxl-ai-copilot-kit/packages/ai-assistant-core",
     "@cxl-ai/ai-assistant-vue": "file:../../cxl-ai-copilot-kit/packages/ai-assistant-vue",
+    "@element-plus/icons-vue": "^2.3.2",
     "echarts": "^6.1.0",
     "element-plus": "2.14.9",
     "pinia": "3.0.4",

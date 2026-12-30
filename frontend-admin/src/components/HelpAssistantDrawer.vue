@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Close } from '@element-plus/icons-vue'
 import {
   splitAssistantContent,
   useAssistant,
@@ -15,7 +16,7 @@ import { createErpAssistantClient } from '../api/assistant'
 const route = useRoute()
 const router = useRouter()
 
-const open = ref(false)
+const open = defineModel<boolean>('open', { default: false })
 const historyDialog = ref(false)
 const feedbackDialog = ref(false)
 const feedbackTargetId = ref('')
@@ -69,15 +70,19 @@ watch(
   () => void scrollToBottom(),
 )
 
-async function toggleOpen() {
-  open.value = !open.value
-  if (open.value) {
+async function closeDrawer() {
+  open.value = false
+  cancelAssistant()
+}
+
+watch(open, async (isOpen) => {
+  if (isOpen) {
     await Promise.all([loadSuggestions(currentPath.value), loadSessions()])
     await scrollToBottom()
   } else {
     cancelAssistant()
   }
-}
+})
 
 async function selectSession(sessionId: string) {
   if (sending.value) return
@@ -206,28 +211,6 @@ onBeforeUnmount(() => cancelAssistant())
 
 <template>
   <div class="assistant-root">
-    <el-button
-      v-if="!open"
-      class="assistant-fab"
-      type="primary"
-      circle
-      aria-label="打开 ERP 帮助助手"
-      title="ERP 帮助助手"
-      @click="toggleOpen"
-    >
-      <span class="fab-glyph">?</span>
-    </el-button>
-    <el-button
-      v-else
-      class="assistant-fab assistant-fab-close"
-      circle
-      aria-label="收起 ERP 帮助助手"
-      title="收起帮助助手"
-      @click="toggleOpen"
-    >
-      <span class="fab-glyph">×</span>
-    </el-button>
-
     <transition name="assistant-slide">
       <aside v-if="open" class="assistant-drawer" aria-label="ERP 帮助助手">
         <header class="assistant-header">
@@ -243,6 +226,9 @@ onBeforeUnmount(() => cancelAssistant())
           <div class="assistant-header-actions">
             <el-button link size="small" @click="startNewSession">新建</el-button>
             <el-button link size="small" @click="historyDialog = true">历史</el-button>
+            <el-button link size="small" aria-label="关闭AI助手" title="关闭" @click="closeDrawer">
+              <el-icon><Close /></el-icon>
+            </el-button>
           </div>
         </header>
 
@@ -419,35 +405,6 @@ onBeforeUnmount(() => cancelAssistant())
   inset: 0;
   pointer-events: none;
   z-index: 2000;
-}
-.assistant-fab {
-  position: fixed;
-  right: var(--space-6);
-  bottom: var(--space-6);
-  width: 52px;
-  height: 52px;
-  pointer-events: auto;
-  box-shadow: var(--shadow-pop);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  transition: transform var(--motion-fast) var(--ease-standard);
-}
-.assistant-fab:hover {
-  transform: translateY(-2px);
-}
-.assistant-fab-close {
-  right: calc(min(420px, 100vw - 32px) + var(--space-4));
-  top: var(--space-4);
-  bottom: auto;
-  width: 36px;
-  height: 36px;
-  font-size: var(--font-size-md);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  border-color: var(--color-separator-strong);
-}
-.fab-glyph {
-  line-height: 1;
 }
 .assistant-drawer {
   position: fixed;
@@ -777,20 +734,9 @@ onBeforeUnmount(() => cancelAssistant())
   opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .assistant-fab,
   .assistant-slide-enter-active,
   .assistant-slide-leave-active {
     transition: none;
-  }
-}
-@media (max-width: 720px) {
-  .assistant-fab {
-    right: var(--space-4);
-    bottom: var(--space-4);
-  }
-  .assistant-fab-close {
-    right: var(--space-3);
-    top: var(--space-3);
   }
 }
 </style>
