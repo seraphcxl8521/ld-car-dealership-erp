@@ -72,6 +72,7 @@ cxl:
         per-minute: ${ERP_AI_RATE_LIMIT_PER_MINUTE:10}
         per-day: ${ERP_AI_RATE_LIMIT_PER_DAY:200}
       assistant-tools: []
+    # Test classpath shadows src/main/resources/application.yml; resource-metadata-url is supplied by AgentOAuthIntegrationTest's @SpringBootTest properties.
     mcp:
       enabled: ${ERP_AGENT_ENABLED:true}
       path: /mcp
