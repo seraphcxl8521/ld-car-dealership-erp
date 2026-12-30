@@ -24,6 +24,7 @@
 | [015-agent-mcp-gateway-and-oauth.md](015-agent-mcp-gateway-and-oauth.md) | Accepted | 外部 Agent 调用网关（`erp-agent`）、官方 MCP Java SDK（Streamable HTTP）与 OAuth 2.1 / PKCE 委托授权架构 | 2026-12-26 |
 | [016-cxl-ai-copilot-kit-integration.md](016-cxl-ai-copilot-kit-integration.md) | Accepted | 接入通用 AI 基础库 `cxl-ai-copilot-kit`：四块能力全量接入、薄适配层与 SPI 归属、既有存储兼容与 BuildKit 构建发布 | 2026-12-27 |
 | [017-reusable-ai-platform-extraction-blueprint.md](017-reusable-ai-platform-extraction-blueprint.md) | Draft | 跨项目可复用 AI 助手与外部 Agent 网关抽象蓝图（私有包矩阵、SPI 边界、耦合剥离清单与分阶段落地路线） | 2026-12-27 |
+| [018-auth-redis-shedlock-http-and-mysql-test-standardization.md](018-auth-redis-shedlock-http-and-mysql-test-standardization.md) | Accepted | 鉴权（Sa-Token + Redis）、Redis（Redisson 收敛）、定时任务（ShedLock JDBC）、前端 HTTP（axios）、MCP SDK 依赖收口与去 H2 真实 MySQL/Redis 测试底座标准化 | 2026-12-30 |
 
 ## 状态约定
 
