@@ -11,8 +11,8 @@ public final class DataTableRegistry {
     private static final Map<String, DataTableCategory> TABLES = new LinkedHashMap<>();
     private static final Set<String> TENANT_SHARED_TABLES = Set.of(
             "plt_tenant", "plt_tenant_plan", "plt_support_grant",
-            "plt_platform_user", "plt_platform_session", "plt_support_session", "plt_audit_log",
-            "sys_store", "sys_role", "sys_permission", "sys_user", "sys_user_role", "sys_user_session",
+            "plt_platform_user", "plt_support_session", "plt_audit_log",
+            "sys_store", "sys_role", "sys_permission", "sys_user", "sys_user_role",
             "sys_audit_log", "mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
             "mst_part_spu", "mst_part_sku", "mst_customer", "mst_customer_vehicle",
             "mst_file_object", "mst_supplier", "sys_store_brand", "ext_esign_contract",
@@ -57,6 +57,7 @@ public final class DataTableRegistry {
     static {
         TENANT_SHARED_TABLES.forEach(table -> TABLES.put(table, table.startsWith("plt_")
                 ? DataTableCategory.PLATFORM : DataTableCategory.TENANT_SHARED));
+        TABLES.put("shedlock", DataTableCategory.PLATFORM);
         STORE_SINGLE_TABLES.stream()
                 .filter(table -> !STORE_ITEM_INHERITED_TABLES.contains(table))
                 .forEach(table -> TABLES.put(table, DataTableCategory.STORE_SINGLE));

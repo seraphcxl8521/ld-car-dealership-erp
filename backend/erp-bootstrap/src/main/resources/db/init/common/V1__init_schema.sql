@@ -1,6 +1,6 @@
 -- Flyway baseline schema for fresh databases (ADR-007 final model).
--- Flattened single V1 baseline: 82 business tables, logical references only, no auto-increment columns.
--- Every table and column carries a Chinese COMMENT; every table has NOT NULL created_at/updated_at.
+-- Flattened single V1 baseline: 97 tables, logical references only, no auto-increment columns.
+-- Every table and column carries a Chinese COMMENT; every business table has NOT NULL created_at/updated_at (shedlock is exempt as a third-party framework table).
 -- Do not modify this file once the first production release has shipped; append V2+ migrations instead.
 
 -- ---------------------------------------------------------------------------
@@ -55,17 +55,6 @@ CREATE TABLE plt_platform_user (
 
 CREATE UNIQUE INDEX uk_plt_platform_user_username ON plt_platform_user (username);
 
-CREATE TABLE plt_platform_session (
-    token VARCHAR(96) PRIMARY KEY COMMENT '平台会话令牌',
-    platform_user_id BIGINT NOT NULL COMMENT '平台账号ID',
-    expires_at DATETIME(3) NOT NULL COMMENT '过期时间',
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
-    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间'
-) COMMENT='平台运营会话表';
-
-CREATE INDEX idx_plt_platform_session_user ON plt_platform_session (platform_user_id);
-
 CREATE TABLE plt_support_grant (
     id BIGINT PRIMARY KEY COMMENT '主键ID',
     target_tenant_id BIGINT NOT NULL COMMENT '被授权排查的目标租户ID',
@@ -113,6 +102,14 @@ CREATE TABLE plt_audit_log (
 
 CREATE INDEX idx_plt_audit_tenant ON plt_audit_log (target_tenant_id, created_at);
 CREATE INDEX idx_plt_audit_user ON plt_audit_log (platform_user_id, created_at);
+
+CREATE TABLE shedlock (
+    name VARCHAR(64) NOT NULL COMMENT '定时任务锁名称',
+    lock_until TIMESTAMP(3) NOT NULL COMMENT '锁定截止时间',
+    locked_at TIMESTAMP(3) NOT NULL COMMENT '加锁时间',
+    locked_by VARCHAR(255) NOT NULL COMMENT '加锁实例标识',
+    PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='ShedLock 分布式定时任务锁表（第三方框架表，豁免时间戳与扩展列约束）';
 
 -- ---------------------------------------------------------------------------
 -- 组织架构、角色权限与安全基础设施域（erp-iam / erp-infra）
@@ -184,27 +181,6 @@ CREATE TABLE sys_user_role (
 ) COMMENT='用户角色关联表';
 
 CREATE UNIQUE INDEX uk_sys_user_role ON sys_user_role (tenant_id, user_id, role_id, scope_store_id);
-
-CREATE TABLE sys_user_session (
-    token VARCHAR(96) PRIMARY KEY COMMENT '会话令牌',
-    tenant_id BIGINT NOT NULL COMMENT '租户ID',
-    user_id BIGINT NOT NULL COMMENT '用户ID',
-    current_store_id BIGINT NOT NULL COMMENT '当前门店ID',
-    expires_at DATETIME(3) NOT NULL COMMENT '会话过期时间',
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-    jti VARCHAR(64) COMMENT '最新 Access Token 的 JTI',
-    refresh_jti VARCHAR(64) COMMENT 'Refresh Token 的 JTI',
-    refresh_token_hash VARCHAR(128) COMMENT 'Refresh Token 的 SHA-256 哈希',
-    refresh_expires_at DATETIME(3) COMMENT 'Refresh Token 过期时间',
-    revoked_at DATETIME(3) COMMENT '会话撤销时间（登出或强制踢下线）',
-    last_used_at DATETIME(3) COMMENT '会话最近使用时间',
-    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',
-    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间'
-) COMMENT='用户会话表';
-
-CREATE INDEX idx_sys_user_session_active ON sys_user_session (tenant_id, user_id, revoked_at);
-CREATE INDEX idx_sys_user_session_refresh ON sys_user_session (tenant_id, refresh_jti);
-CREATE INDEX idx_sys_user_session_user ON sys_user_session (tenant_id, user_id);
 
 CREATE TABLE sys_audit_log (
     id BIGINT PRIMARY KEY COMMENT '主键ID',

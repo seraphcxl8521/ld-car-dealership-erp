@@ -10,8 +10,8 @@ public class ErpTenantLineHandler implements TenantLineHandler {
 
     private static final Set<String> PLATFORM_TABLES = Set.of(
             "plt_tenant", "plt_tenant_plan", "plt_support_grant",
-            "plt_platform_user", "plt_platform_session", "plt_support_session", "plt_audit_log",
-            "agt_oauth_client");
+            "plt_platform_user", "plt_support_session", "plt_audit_log",
+            "agt_oauth_client", "shedlock");
 
     @Override
     public Expression getTenantId() {
