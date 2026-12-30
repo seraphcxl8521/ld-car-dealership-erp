@@ -1,6 +1,6 @@
 # Issue #50 验收缺陷修复实现计划（A12 打回缺陷 `DEF-01` ~ `DEF-12`）
 
-- 状态：Active（待执行，已确认，2026-12-30）
+- 状态：Completed（2026-12-30）
 - 负责人：主任务协调器
 - 创建日期：2026-12-30
 - 关联 Issue：[Issue #50](https://github.com/seraphcxl8521/ld-car-dealership-erp/issues/50)
@@ -8,7 +8,7 @@
 - 关联验收报告：[2026-12-30-auth-redis-shedlock-http-acceptance.md](../completed/2026-12-30-auth-redis-shedlock-http-acceptance.md)（验收结论：打回修复，P0 × 1、P1 × 3、P2 × 8）
 - 主工作树：`/Volumes/Data_Mac/Workspace/orca/workspaces/ld-car-dealership-erp/auth-redis-scheduler-http`
 - 主分支：`seraphcxl8521/auth-redis-scheduler-http`（基线提交 `2be704c`）
-- 子任务 Spec 目录：`docs/exec-plans/active/2026-12-30-issue50-acceptance-bugfix-specs/`
+- 子任务 Spec 目录：`docs/exec-plans/completed/2026-12-30-issue50-acceptance-bugfix-specs/`
 
 ## 目标与修复范围
 
@@ -60,13 +60,13 @@
 
 | 编号 | 波次 | 智能体 | 难度分 | 工作树 / 分支 | 派发时间 | 状态 | 最近巡检时间与摘要 | 已完成工作（熔断交接用） |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `F01` | W1 | `devin` | 3 | `feat/issue50-F01` | 2026-12-30 22:53 | Done（`ctx_6ac551d70de8`，待合并） | 2026-12-30 22:56 worker_done：修复 `PayableMapper` 两处 UPDATE 求值，新增 50% 付款回归用例 | `PayableMapper.java`、`PayableAndInvoiceRegistrationIntegrationTest.java` |
-| `F02` | W1 | `devin` | 2 | `feat/issue50-F02` | 2026-12-30 22:53 | Done（`ctx_ee8de60535fd`，待合并） | 2026-12-30 22:59 worker_done：`AnalyticsSummaryService` 改用 `supportDateTime`，新增 4 个单测，`mvn -q -pl erp-analytics test` 通过 | `AnalyticsSummaryService.java`、`AnalyticsSummaryServiceTest.java`、`erp-analytics/pom.xml` |
-| `F03` | W1 | `devin` | 3 | `feat/issue50-F03` | 2026-12-30 22:53 | Done（`ctx_1c3abaa45118`，待合并） | 2026-12-30 23:05 worker_done：补齐 MCP 绝对 `resource-metadata-url`、AI `RedissonClient` fail-fast、父 POM Surefire 统一配置；`mvn -q test` 通过且 `new InMemory` 主代码扫描为空 | `application.yml`、`AgentOAuthIntegrationTest.java`、`ErpAiRateLimiter.java`、`AssistantConfig.java`、`ErpEphemeralStateStore.java`、`backend/pom.xml`、`erp-bootstrap/pom.xml` 及对应单测 |
-| `F04` | W1 | `devin` | 3 | `feat/issue50-F04` | 2026-12-30 22:53 | Done（`ctx_8df25a59f80a`，待合并） | 2026-12-30 23:01 worker_done：删除 `demo-refresh-token` 残留，修复 4 个 E2E spec 抽屉/文案/401 断言；frontend 57 tests + typecheck 通过 | `http.ts`、`main-flow/platform-flow/assistant/theme-responsive.spec.ts` |
-| `F05` | W1 | `devin` | 2 | `feat/issue50-F05` | 2026-12-30 22:53 | Done（`ctx_29638e2cad8d`，待合并） | 2026-12-30 23:00 worker_done：售后/CRM E2E 改为抽屉化定位与渠道占位符断言，tsc 校验通过 | `aftersales-flow.spec.ts`、`crm-flow.spec.ts` |
-| `F06` | W1 | `devin` | 1 | `feat/issue50-F06` | 2026-12-30 22:56 | Done（`ctx_d1dc3cafca0a`，待合并） | 2026-12-30 23:02 worker_done：同步 15 个遗留文档/报告文件口径与 ADR-018 计数 35→34；rg 校验剩余命中均为历史/废弃说明 | `README.md`、`README-DEMO.md`、`docs/*` 等 15 个文件 |
-| `F07` | W2 | `claude` | 3 | 主工作树 | 待派发 | Pending | - | - |
+| `F01` | W1 | `devin` | 3 | `feat/issue50-F01` | 2026-12-30 22:53 | Done（`ctx_6ac551d70de8`，已合并） | 2026-12-30 22:56 worker_done：修复 `PayableMapper` 两处 UPDATE 求值，新增 50% 付款回归用例 | `PayableMapper.java`、`PayableAndInvoiceRegistrationIntegrationTest.java` |
+| `F02` | W1 | `devin` | 2 | `feat/issue50-F02` | 2026-12-30 22:53 | Done（`ctx_ee8de60535fd`，已合并） | 2026-12-30 22:59 worker_done：`AnalyticsSummaryService` 改用 `supportDateTime`，新增 4 个单测，`mvn -q -pl erp-analytics test` 通过 | `AnalyticsSummaryService.java`、`AnalyticsSummaryServiceTest.java`、`erp-analytics/pom.xml` |
+| `F03` | W1 | `devin` | 3 | `feat/issue50-F03` | 2026-12-30 22:53 | Done（`ctx_1c3abaa45118`，已合并） | 2026-12-30 23:05 worker_done：补齐 MCP 绝对 `resource-metadata-url`、AI `RedissonClient` fail-fast、父 POM Surefire 统一配置；`mvn -q test` 通过且 `new InMemory` 主代码扫描为空 | `application.yml`、`AgentOAuthIntegrationTest.java`、`ErpAiRateLimiter.java`、`AssistantConfig.java`、`ErpEphemeralStateStore.java`、`backend/pom.xml`、`erp-bootstrap/pom.xml` 及对应单测 |
+| `F04` | W1 | `devin` | 3 | `feat/issue50-F04` | 2026-12-30 22:53 | Done（`ctx_8df25a59f80a`，已合并） | 2026-12-30 23:01 worker_done：删除 `demo-refresh-token` 残留，修复 4 个 E2E spec 抽屉/文案/401 断言；frontend 57 tests + typecheck 通过 | `http.ts`、`main-flow/platform-flow/assistant/theme-responsive.spec.ts` |
+| `F05` | W1 | `devin` | 2 | `feat/issue50-F05` | 2026-12-30 22:53 | Done（`ctx_29638e2cad8d`，已合并） | 2026-12-30 23:00 worker_done：售后/CRM E2E 改为抽屉化定位与渠道占位符断言，tsc 校验通过 | `aftersales-flow.spec.ts`、`crm-flow.spec.ts` |
+| `F06` | W1 | `devin` | 1 | `feat/issue50-F06` | 2026-12-30 22:56 | Done（`ctx_d1dc3cafca0a`，已合并） | 2026-12-30 23:02 worker_done：同步 15 个遗留文档/报告文件口径与 ADR-018 计数 35→34；rg 校验剩余命中均为历史/废弃说明 | `README.md`、`README-DEMO.md`、`docs/*` 等 15 个文件 |
+| `F07` | W2 | `devin` | 3 | 主工作树 | 2026-12-30 23:07 | Done（`ctx_89476750319f`） | 2026-12-30 23:12 worker_done：全部定向回归通过，补 `@Autowired` 修复合流启动回归，更新 `QUALITY_SCORE.md` 与本计划结果 | `ErpEphemeralStateStore.java`、`docs/QUALITY_SCORE.md`、本计划 |
 
 ## 验证（基础范围）
 
@@ -77,6 +77,11 @@
 
 ## 结果（完成后填写）
 
-- 实际结果：待执行
-- 验证证据：待执行
-- 遗留问题：待执行
+- 实际结果：F01~F06 已合流到主工作树，F07 完成基础范围回归验证且全部通过；验证过程中发现并修复合流引入的 1 处启动回归（`ErpEphemeralStateStore` 在 F03 增加测试用 delegate 构造器后形成多构造器且未标注注入点，Spring 报 `No default constructor found`，导致集成测试上下文加载失败；为 `ObjectProvider<RedissonClient>` 构造器补 `@Autowired` 后恢复）。6 个受影响 E2E spec 无需追加修改即全绿。
+- 验证证据（均为 2026-12-30 本轮真实执行，工作树基于 `eb1ed47` + 本次修复/文档改动）：
+  - `JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-backend` -> exit 0（知识包构建 + 非 integration 单测/静态门禁；22 个测试类 / 106 项，0 failures / 0 errors / 0 skipped）。
+  - `cd frontend-admin && pnpm test` -> exit 0（13 test files / 57 tests passed）；`JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-frontend` -> exit 0（`vue-tsc --noEmit` + `vite build`）。
+  - `JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-integration TEST_CLASS='AftersalesPurchaseIntegrationTest,PayableAndInvoiceRegistrationIntegrationTest,AuditTrailIntegrationTest,Phase3BDataAnalyticsIntegrationTest,Phase3B2AftersalesCrmAnalyticsIntegrationTest,AgentOAuthIntegrationTest'` -> exit 0，真实 Docker MySQL 8.0（`erp_test`）+ Redis 7（DB 1）上 6 类 35/35 通过（AftersalesPurchase 5、PayableAndInvoiceRegistration 3、AuditTrail 5、Phase3BDataAnalytics 10、Phase3B2AftersalesCrmAnalytics 5、AgentOAuth 7）。
+  - `cd e2e && pnpm exec playwright test tests/main-flow.spec.ts tests/platform-flow.spec.ts tests/assistant.spec.ts tests/theme-responsive.spec.ts tests/aftersales-flow.spec.ts tests/crm-flow.spec.ts` -> exit 0，默认 `playwright.config.ts` 自动复位 `erp_demo` + Redis DB 0、重建最新 JAR 并启动 `:8080/:5173`，6 个 spec 共 9 passed (36.0s)；运行结束后 `:8080/:5173` 无残留监听进程。
+  - 详细记录已写入 `docs/QUALITY_SCORE.md` 验证记录首条与「当前基线」自动化测试行。
+- 遗留问题：其余历史业务集成测试类与全量 Playwright E2E 未在本轮运行（本轮为受影响的 6 个集成类 + 6 个 E2E spec 定向回归）；Docker 镜像构建、外部 LLM 在线链路与生产环境备份恢复演练未运行。另发现范围外同源缺陷：`backend/erp-finance/src/main/java/com/ld/cardealer/finance/infrastructure/ReceivableMapper.java` 的 `applyPayment`（L12-23）同样先更新 `received_cents` 再在 `CASE` 中重复加 `#{amountCents}`，可导致累计收款 50% 即提前置 `PAID`；本轮未改动，已登记 `docs/exec-plans/tech-debt-tracker.md` 的 `TD-020`。

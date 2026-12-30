@@ -26,6 +26,7 @@
 | TD-017 | 运维 | 2026-12-22 已通过 `erp.cors.allowed-origins` 将 CORS 允许来源配置化，生产环境由 `CORS_ALLOWED_ORIGINS` 注入并在 `application-prod.yml` 启用代理头识别；尚余日志仍为带 MDC 的文本格式，未切换为 JSON 结构化输出 | 仅日志采集与检索能力待增强 | Open | 将日志格式切换为 JSON 结构化输出（`logging.structured.format.console`），并在 `ProductionConfigTest` 补断言 |
 | TD-018 | 前端 | 二期前端入口尚未建设：移动端 H5/小程序（`frontend-mobile` 仅边界说明）、SKU 上下架审批/套餐 BOM/整车在途验车/PDI 自动派单/意向金与附加项等二期业务页面 | 一期仅覆盖 PC 后台，二期业务无前端入口 | Open | 二期立项时按产品规格补齐移动端与二期页面，并复用现有 token 与路由懒加载 |
 | TD-019 | 测试环境 | 2026-12-30 ADR-018 已落地 Docker MySQL 8.0（`erp_test`）+ Redis 7（DB 1）真实集成测试底座，8 个核心集成测试类 49/49 通过；其余历史业务集成测试类全量尚未在真实环境重跑；`erp-integration` 与 `frontend-mobile` 仍在路线图中 | 生产级数据库/缓存行为与外部集成未全量实测 | Open | 在真实 Docker MySQL 8 + Redis 7 运行后端全量集成测试并补登结果；按 ADR-002/ADR-006 推进 `erp-integration` 与 `frontend-mobile` |
+| TD-020 | 财务 | `backend/erp-finance/src/main/java/com/ld/cardealer/finance/infrastructure/ReceivableMapper.java` 的 `applyPayment`（L12-23）与已修复的 `PayableMapper` 同源：MySQL 单表 UPDATE 的 SET 从左到右求值，先更新 `received_cents = received_cents + #{amountCents}`，随后 `CASE WHEN received_cents + #{amountCents} >= receivable_cents` 重复累加，累计收款达到 50% 即可能提前置 `PAID` 并写入 `paid_at` | 部分收款应收单状态与 `paid_at` 可能提前置为已收清，影响收款登记与对账 | Open | 按 `PayableMapper` 修复方式将 `status`/`paid_at` 的 `CASE` 移到 `received_cents` 赋值之前，并补 50% 部分收款保持 `PARTIAL_PAID` 的集成用例（F01 发现、未纳入本轮 DEF-01~DEF-12 修复范围） |
 
 ## 记录格式
 

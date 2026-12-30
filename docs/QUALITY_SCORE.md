@@ -8,7 +8,7 @@
 | 维度 | 状态 | 当前证据 |
 | --- | --- | --- |
 | 产品验收 | Not measured | Demo 垂直切片主流程已实现；完整产品规格验收未执行 |
-| 自动化测试 | Passing（基础范围） | 2026-12-30 T15 实测：`JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-backend` 退出码 0（知识包构建 + 全部非 integration 单测/静态门禁通过）；`make verify-integration TEST_CLASS='SchemaInitIntegrationTest,Phase1BSecurityInfraIntegrationTest,PasswordChangeIntegrationTest,PlatformIntegrationTest,OutboxIntegrationTest,AgentOAuthIntegrationTest,AgentMcpGatewayIntegrationTest,AssistantIntegrationTest'` 退出码 0，真实 Docker MySQL 8.0（`erp_test`）+ Redis 7（DB 1）上 8 个核心集成测试类 49/49 通过（SchemaInit 7、Phase1BSecurityInfra 9、PasswordChange 2、Platform 5、Outbox 2、AgentOAuth 7、AgentMcpGateway 6、Assistant 11）；`make verify-frontend` 退出码 0（`vue-tsc --noEmit` + `vite build`）；T16 实测 `cd frontend-admin && pnpm test` 13 个测试文件 / 57 个用例通过。未跑：其余历史业务集成测试类全量、Playwright E2E 实际回归（`make verify-e2e` 本轮仅完成配置适配）。历史 2026-12-27 全量单测与独立验收记录（51 个测试类 / 306 项）保留在下方验证记录 |
+| 自动化测试 | Passing（基础范围） | 2026-12-30 F07 合流基础范围回归实测：`make verify-backend` exit 0（22 个测试类 / 106 项）；`pnpm test` 13 files / 57 tests；`make verify-frontend` exit 0；`make verify-integration TEST_CLASS='AftersalesPurchaseIntegrationTest,PayableAndInvoiceRegistrationIntegrationTest,AuditTrailIntegrationTest,Phase3BDataAnalyticsIntegrationTest,Phase3B2AftersalesCrmAnalyticsIntegrationTest,AgentOAuthIntegrationTest'` exit 0（真实 MySQL 8.0 + Redis 7，6 类 35/35）；Playwright 6 个定向 spec 9 passed (36.0s)；详见验证记录首条。2026-12-30 T15 实测：`JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-backend` 退出码 0（知识包构建 + 全部非 integration 单测/静态门禁通过）；`make verify-integration TEST_CLASS='SchemaInitIntegrationTest,Phase1BSecurityInfraIntegrationTest,PasswordChangeIntegrationTest,PlatformIntegrationTest,OutboxIntegrationTest,AgentOAuthIntegrationTest,AgentMcpGatewayIntegrationTest,AssistantIntegrationTest'` 退出码 0，真实 Docker MySQL 8.0（`erp_test`）+ Redis 7（DB 1）上 8 个核心集成测试类 49/49 通过（SchemaInit 7、Phase1BSecurityInfra 9、PasswordChange 2、Platform 5、Outbox 2、AgentOAuth 7、AgentMcpGateway 6、Assistant 11）；`make verify-frontend` 退出码 0（`vue-tsc --noEmit` + `vite build`）；T16 实测 `cd frontend-admin && pnpm test` 13 个测试文件 / 57 个用例通过。未跑：其余历史业务集成测试类全量、Playwright E2E 实际回归（`make verify-e2e` 本轮仅完成配置适配）。历史 2026-12-27 全量单测与独立验收记录（51 个测试类 / 306 项）保留在下方验证记录 |
 | 构建与静态检查 | Passing | 2026-12-30：`make verify-backend` 退出码 0（含知识包构建与架构/SQL/POM 静态门禁）；`make verify-frontend` 退出码 0（`vue-tsc --noEmit` + `vite build`）；路由动态 `import()` 与手动 vendor 分包已落地，Vite >500 kB 告警已消除 |
 | 数据与 schema 一致性 | Passing | 2026-12-30 T15 `SchemaInitIntegrationTest` 7/7 在真实 Docker MySQL 8.0（`erp_test`）通过：单一 `V1` 基线共 97 张表（96 张业务表 + `shedlock` 第三方框架表，按业务域分节；0 条 `ALTER TABLE`、0 物理外键、0 `AUTO_INCREMENT`；删除 `sys_user_session` / `plt_platform_session`，新增 `shedlock`）；96 张业务表 `created_at`/`updated_at` 均为 `DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`、`updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP(3)`，均含可空 `extra_json JSON` 且注释为预留扩展JSON；当前基线静态统计 294 个 `DATETIME(3)` 列（96 个 `created_at` + 96 个 `updated_at` + 102 个业务时间列）、21 个 `DATE` 列、业务表 0 个 `TIMESTAMP` 类型列，`shedlock` 含 2 个 `TIMESTAMP(3)` 列按框架表豁免；`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`）；`make generate-db-schema` 已重生成 `docs/generated/db-schema.md`（97 张表，连续执行无 diff，源文件 sha256=9fb69c24b1d71b3ecd73200ee7b96d276111aa2d94e3d916dfe3a7fc2305c65f），`rg` 确认无 `sys_user_session` / `plt_platform_session` 且含 `shedlock` |
 | 安全与隐私 | Baseline | 2026-12-30 ADR-018 起租户员工与平台运营会话已迁入 Sa-Token + Redis（双 `StpLogic`、7d/2h 滑动续期、`kickout` 与 `sys_user.token_version` 联动，外部 Agent OAuth 校验 `token_version` 熔断），Redis 全仓收敛至 Redisson 单连接池并移除 `erp.redis.enabled` 内存降级、`StringRedisTemplate` 与 `KEYS` 路径；登录 5 次失败锁定 15 分钟、Redisson `RScript` 滑动窗口限流、PII AES-256-GCM 加密与 HMAC 盲索引、`X-Trace-Id` MDC 追踪；T15 已在真实 Redis 7（DB 1）跑通 `Phase1BSecurityInfraIntegrationTest` 9 项、`PasswordChangeIntegrationTest` 2 项、`AgentOAuthIntegrationTest` 7 项与 `AgentMcpGatewayIntegrationTest` 6 项（含 OAuth 2.1 / PKCE S256、受控 DCR 按 IP 限流、门店子集越权拒绝、跨租户隔离、`erp-agent` 仅写 `agt_*`、无明文 PII 工具、成本字段裁剪、`/oauth/consent` 不误路由）；生产 Redis 真实实例压测、AJ-Captcha、高敏配额与完整安全专项验收未完成 |
@@ -17,6 +17,25 @@
 | 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；2026-12-30 同步 AGENTS.md、ARCHITECTURE.md、docs/SECURITY.md、docs/FRONTEND.md、docs/RELIABILITY.md、docs/QUALITY_SCORE.md 与 `docs/generated/db-schema.md` 记录 ADR-018 落地事实；README.md / README-DEMO.md 中的 H2 旧描述尚未在 T16 范围内同步 |
 
 ## 验证记录
+
+```text
+Date: 2026-12-30
+Environment: local dev (Docker Colima MySQL 8.0 ld-car-dealer-erp-mysql 127.0.0.1:3306 + Redis 7 ld-car-dealer-erp-redis 127.0.0.1:6379; frontend-admin; Chrome headless)
+Commit: working tree (Issue #50 F01~F06 已合并到 eb1ed47，F07 修复 ErpEphemeralStateStore 构造注入与文档更新未提交)
+Checks:
+- F07: JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-backend -> exit 0（知识包构建 + 全部非 integration 单测/静态门禁；22 个测试类 / 106 项，0 failures / 0 errors / 0 skipped）
+- F07: cd frontend-admin && pnpm test -> exit 0（13 test files / 57 tests passed）
+- F07: JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-frontend -> exit 0（vue-tsc --noEmit + vite build）
+- F07: JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-integration TEST_CLASS='AftersalesPurchaseIntegrationTest,PayableAndInvoiceRegistrationIntegrationTest,AuditTrailIntegrationTest,Phase3BDataAnalyticsIntegrationTest,Phase3B2AftersalesCrmAnalyticsIntegrationTest,AgentOAuthIntegrationTest' -> exit 0，真实 Docker MySQL 8.0（erp_test）+ Redis 7（DB 1）上 6 个集成测试类 35/35 通过（AftersalesPurchase 5、PayableAndInvoiceRegistration 3、AuditTrail 5、Phase3BDataAnalytics 10、Phase3B2AftersalesCrmAnalytics 5、AgentOAuth 7，0 failures / 0 errors）
+- F07: cd e2e && pnpm exec playwright test tests/main-flow.spec.ts tests/platform-flow.spec.ts tests/assistant.spec.ts tests/theme-responsive.spec.ts tests/aftersales-flow.spec.ts tests/crm-flow.spec.ts -> exit 0，默认 playwright.config.ts 自动复位 erp_demo + Redis DB 0、重建最新 JAR 并启动 :8080/:5173，6 个 spec 共 9 passed (36.0s)
+- F07 发现并修复合流回归：F03 为 ErpEphemeralStateStore 增加测试用 delegate 构造器后形成多构造器且未标注注入点，Spring 启动报 No default constructor found，导致集成测试上下文加载失败；为 ObjectProvider 构造器补 @Autowired 后重跑 6 个集成类与 6 个 E2E spec 全绿
+Result: passed for listed checks（上述命令均为本轮真实执行）
+Unverified / failing:
+- 其余历史业务集成测试类与全量 Playwright E2E 未在本轮运行（本轮仅定向运行受影响的 6 个集成类与 6 个 E2E spec）
+- Docker 镜像构建、外部 LLM 在线链路与生产环境备份恢复演练未运行
+Follow-up:
+- 需要时执行全量 make verify-integration 与 make verify-e2e 并补登结果
+```
 
 ```text
 Date: 2026-12-30
