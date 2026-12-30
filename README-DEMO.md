@@ -102,12 +102,13 @@ CRM 用户运营：`crm_channel`、`crm_campaign`、`crm_lead`、`crm_lead_follo
 ```bash
 make verify
 make verify-backend
+make verify-integration
 make verify-frontend
 make verify-e2e
 make demo-verify
 ```
 
-`make verify-e2e` 使用本机 Chrome，由 Playwright 托管前后端，覆盖：
+`make verify-backend` 只跑非 integration 单测与静态门禁；`make verify-integration` 使用真实 Docker MySQL 8.0（`erp_test`）+ Redis 7（DB 1），可通过 `TEST_CLASS=...` 定向测试类；`make verify-frontend` 执行 `vue-tsc --noEmit` 与 `vite build`。`make verify-e2e` 启动前通过 `make demo-infra-reset` 拉起并重置 Docker MySQL 8.0 `erp_demo` + Redis DB 0，再由 Playwright 托管前后端并使用本机 Chrome，覆盖：
 
 - 库管登录并扫码入库
 - 销售建单锁车

@@ -1,15 +1,15 @@
 # 全链路操作审计与追溯产品规格（Audit Trail & Traceability）
 
 - 状态：Approved
-- 最近更新：2026-12-21
-- 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[GLOSSARY.md](../../GLOSSARY.md)、[ADR-004 全链路操作审计](../design-docs/004-audit-trail-and-traceability.md)、[组织架构与权限规格](iam-and-permissions.md)、[SECURITY.md](../SECURITY.md)
+- 最近更新：2026-12-30
+- 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[GLOSSARY.md](../../GLOSSARY.md)、[ADR-004 全链路操作审计](../design-docs/004-audit-trail-and-traceability.md)、[ADR-018 基础设施标准化](../design-docs/018-auth-redis-shedlock-http-and-mysql-test-standardization.md)、[组织架构与权限规格](iam-and-permissions.md)、[SECURITY.md](../SECURITY.md)
 
 ---
 
 ## 1. 背景、问题与目标用户
 
 全仓已完成核心业务写操作的审计埋点，并已完成第一轮加固；以下为最初排查出的四类缺口与一处能力空白（均已落地，见“当前落地状态”）：
-1. **16 个写接口漏记审计**：涵盖 `erp-iam` 认证链路（登录/刷新/登出/切换门店）、`erp-crm`（更新线索、更新关怀规则、维保预约 5 个动作）、`erp-aftersales`（创建合同、实盘录入）、`erp-hr`（组织同步）、`erp-analytics`（手动重算）及 `erp-platform`（平台登录）。
+1. **16 个写接口漏记审计**：涵盖 `erp-iam` 认证链路（登录/登出/切换门店；原刷新接口已按 ADR-018 下线）、`erp-crm`（更新线索、更新关怀规则、维保预约 5 个动作）、`erp-aftersales`（创建合同、实盘录入）、`erp-hr`（组织同步）、`erp-analytics`（手动重算）及 `erp-platform`（平台登录）。
 2. **失败审计几乎空白**：`AuthInterceptor` 与 `GlobalExceptionHandler` 对 401/403 及写操作拒绝未统一落库 `result = FAIL`，且缺少独立事务（`REQUIRES_NEW`）防回滚丢失。
 3. **风险等级与上下文字段缺失**：`AuditService` 误判导致 `risk_level` 全为 `NORMAL`，且缺少来源 IP（`client_ip`）、链路号（`trace_id`）及高危变更的字段级对比（`changed_fields_json`）。
 4. **缺少查看入口**：租户侧无通用操作审计查询接口与 PC 管理页面，也无 VIN 整车追溯与单据内嵌操作时间轴。
@@ -43,7 +43,7 @@
 ## 3. 核心业务规则
 
 ### 3.1 采集补齐清单（16 处写接口）
-- **`erp-iam`（4）**：`POST /api/auth/login`（成功/失败均记 `AUTH`）、`POST /api/auth/refresh`、`POST /api/auth/logout`、`PUT /api/auth/store`（切换门店）。
+- **`erp-iam`（3 项 + 后续新增）**：`POST /api/auth/login`（成功/失败均记 `AUTH`）、`POST /api/auth/logout`、`PUT /api/auth/store`（切换门店）；原 `POST /api/auth/refresh` 已按 ADR-018 下线，`POST /api/auth/change-password` 已补记 `AUTH` 审计。
 - **`erp-crm`（7）**：`PUT /api/crm/leads/{id}`、`PUT /api/crm/care-rules/{id}`、以及维保预约 `POST /api/crm/appointments`、`PUT .../reschedule`、`POST .../cancel`、`POST .../arrive`、`POST .../no-show`。
 - **`erp-aftersales`（2）**：`POST /api/aftersales/work-orders/{woId}/contracts`、`POST /api/aftersales/stocktakes/{id}/count`。
 - **`erp-hr`（1）**：`POST /api/hr/sync/organization`（与考勤同步对齐，除 `hr_ext_sync_log` 外同步写 `sys_audit_log`）。

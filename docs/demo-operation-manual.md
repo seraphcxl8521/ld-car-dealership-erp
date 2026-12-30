@@ -95,7 +95,7 @@ make demo-verify
 - 平台入口：`http://localhost:5173/platform/login`，账号 `platform-admin`（密码同统一 demo 密码）。
 - 租户管理：`/platform/tenants` 可开通新租户（同时初始化首店、11 个内置角色与集团管理员）、暂停/恢复租户、查看租户详情（配额、授权、平台审计）。
 - 套餐管理：`/platform/plans` 新建/启停套餐。
-- 技术支持授权：租户管理员（如 `admin-a`，租户 1001）在 `/support-grants` 签发 `READ_ONLY` 授权；平台在 `/platform/support-grants` 点击“只读进入”后以 `IMPERSONATED` 身份只读访问该租户，所有操作写入租户审计；租户撤销后支持会话立即失效（403）。
+- 技术支持授权：租户管理员（如 `admin-a`，租户 1001）在 `/support-grants` 签发 `READ_ONLY` 授权；平台在 `/platform/support-grants` 点击“只读进入”后以 `IMPERSONATED` 身份只读访问该租户，所有操作写入租户审计；租户撤销后支持会话立即失效（下一次请求返回 401）。
 
 ## 3. 核心成交链路操作步骤
 

@@ -1,8 +1,8 @@
 # 组织架构、多租户与权限体系产品规格（IAM & Permissions）
 
 - 状态：Approved
-- 最近更新：2026-12-21
-- 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[SECURITY.md](../SECURITY.md)、[ADR-001 多租户隔离](../design-docs/001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)
+- 最近更新：2026-12-30
+- 关联文档：[产品规格索引](index.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[SECURITY.md](../SECURITY.md)、[ADR-001 多租户隔离](../design-docs/001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库模型](../design-docs/003-core-database-model.md)、[ADR-004 审计追溯](../design-docs/004-audit-trail-and-traceability.md)、[ADR-018 基础设施标准化](../design-docs/018-auth-redis-shedlock-http-and-mysql-test-standardization.md)
 
 ---
 
@@ -34,7 +34,7 @@
 1. **租户强隔离**：`tenant_id` 仅从服务端验签通过的 Token/会话解析注入 `TenantContext`，严禁信任前端请求参数；MyBatis-Plus 拦截器对所有租户表强制注入 `tenant_id = ?`。
 2. **双通道认证与多端独立会话**：
    - 支持手机号+密码（强哈希）与企业微信/钉钉扫码登录；无公开自注册。
-   - PC 端与移动端分别签发独立 Access Token + Refresh Token（Redis 存会话态）；`sys_user.token_version` 变更（离职/禁用/强制下线）立即使旧 Token 失效。
+   - PC 端与移动端分别签发独立 Sa-Token 有状态 Token（Redis 存会话态，滑动续期，支持多端并发）；`sys_user.token_version` 变更（离职/禁用/强制下线）立即调用 `StpLogic.kickout` 使旧 Token 失效（ADR-018 已下线 Access/Refresh JWT 与刷新接口）。
 3. **RBAC 功能权限（默认拒绝）**：
    - 一期以内置角色模板（`sys_role` + `sys_user_role`）为主，后端按角色码与数据范围校验；前端仅作视图显隐。
    - `sys_role_permission` 动态权限码（覆盖 `MENU` / `BUTTON` / `API` 的细粒度授权）与重型 `sys_org_unit` 组织树归入二期；当前不使用 `sys_role_permission` 做细粒度接口鉴权。
@@ -81,7 +81,7 @@
 ### 3.4 企微 / 钉钉组织同步与离职秒级踢下线
 - **职责分离（与 [ADR-009](../design-docs/009-hr-org-attendance-and-performance.md) 对齐）**：部门树（`hr_department`）、员工人事档案（`hr_employee`）、考勤日结及企微/钉钉单向组织同步归属 `erp-hr`；ERP 系统登录账号（`sys_user`）、业务角色（`sys_user_role`）与门店数据权限在 `erp-iam` 本地自治维护，两者通过可空 `hr_employee.user_id` 逻辑关联。
 - **同步不覆盖原则**：定时增量/全量同步或外部回调触发时，**严禁覆盖或清空老员工在 ERP 中已配置的业务角色**；仅对首次开通账号的新员工按默认最小角色赋权。
-- **离职立即熔断**：`erp-hr` 同步或手工检测到员工离职时，发布 `EmployeeResignedEvent`；`erp-iam` 订阅后将关联 `sys_user.status` 置为 `RESIGNED`、递增 `token_version` 并清除其在 Redis 中的所有 PC/移动端 Refresh Token，实现**秒级强制下线**，同时记录 `sys_audit_log`。
+- **离职立即熔断**：`erp-hr` 同步或手工检测到员工离职时，发布 `EmployeeResignedEvent`；`erp-iam` 订阅后将关联 `sys_user.status` 置为 `RESIGNED`、递增 `token_version` 并调用 `StpLogic.kickout(userId)` 撤销其在 Redis 中的所有 PC/移动端会话，实现**秒级强制下线**，同时记录 `sys_audit_log`。
 
 ### 3.5 SaaS 平台端严格隔离与限时技术支持授权
 - **默认零可见**：`erp-platform` 平台运营账号无权访问任何业务域 API，也无法直接构造租户 Token 查看车行数据。
@@ -129,7 +129,7 @@
 ### AC-5：SaaS 平台端默认隔离与租户限时支持授权
 - **Given** SaaS 平台运营管理员账号未获租户 A 授权。
 - **When** 尝试查询租户 A 的销售订单；随后租户 A 的 `GROUP_ADMIN` 开启 2 小时只读技术支持授权，平台工程师进入排查后租户管理员点击“撤销授权”。
-- **Then** 未授权时直接返回 `403`；授权期间只读操作成功且在租户 A 的 `sys_audit_log` 中清晰标记 `IMPERSONATED` 与工程师工号，写操作被拦截；撤销授权后工程师会话立即失效。
+- **Then** 未授权时直接返回 `403`；授权期间只读操作成功且在租户 A 的 `sys_audit_log` 中清晰标记 `IMPERSONATED` 与工程师工号，写操作被拦截；撤销授权后工程师会话立即失效（下一次请求返回 `401`）。
 
 ### AC-6：协作单据明细继承可见性与跨店写边界
 - **Given** 门店 A 发起整车调拨单 TR-1 调往门店 B（含 1 条明细），集团总部门店 A 发起集采采购单 PO-1 直发目标门店 B；门店 C 与两单无关。

@@ -2,7 +2,7 @@
 
 面向多门店 4S 店车行集团的**多租户 SaaS ERP**。仓库同时包含已定稿的架构、产品与领域设计文档，以及可本机运行的 Demo 垂直切片。
 
-> **当前状态（2026-12-27）**：架构与产品基线已定稿（ADR-001 ~ ADR-015、12 份 `Approved` 产品规格 + 1 份暂缓/规划中、离线架构总览与 6 大业务域交互泳道图）；可运行 Demo 已落地，覆盖 `采购入库 → VIN 在库 → 建单锁车 → 线下转账出纳复核 → PDI → 交车转客户档案`，并补齐交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限与 Agent 委托审计；售后已落地配件调拨、盘点、反结算、返修、配件采购收货/退货、应付付款登记、销项发票登记/红冲/作废/重开与反结算发票卡控；CRM 已落地渠道/活动/线索/跟进/撞单提示/成交归因/ROI、5 类首期关怀规则与任务、demo 触达与 DND/频控、维保预约与到店转接车、最小 Outbox 与消费幂等；`erp-analytics` 已落地经营分析 5 个 Tab 与财务分析 4 个 Tab、下钻与 CSV 导出；`erp-assistant` 已落地 ERP 帮助助手（L0 只读使用问答、构建期帮助知识包、PC 抽屉与离线检索降级）；`erp-agent` 已落地外部 Agent L1 MCP + OAuth 2.1 网关（`/mcp` Streamable HTTP、预注册与受控 DCR、门店子集授权确认页与撤销、8 个 L1 只读工具、强制 PII 脱敏、独立限流与全量 `AGENT` 审计）。目录模型按 ADR-007 落地为 `Brand → SPU → SKU`，数据库使用单一初始化基线，全部业务表与字段带中文注释；Demo 种子品牌为领克、极氪、吉利、宝马、奔驰。
+> **当前状态（2026-12-30）**：架构与产品基线已定稿（ADR-001 ~ ADR-018，其中 ADR-017 为 Draft、12 份 `Approved` 产品规格 + 1 份暂缓/规划中、离线架构总览与 6 大业务域交互泳道图）；可运行 Demo 已落地，覆盖 `采购入库 → VIN 在库 → 建单锁车 → 线下转账出纳复核 → PDI → 交车转客户档案`，并补齐交车守卫、特批审批、账期守卫、双口径毛利、门店品牌授权、声明式数据权限与 Agent 委托审计；售后已落地配件调拨、盘点、反结算、返修、配件采购收货/退货、应付付款登记、销项发票登记/红冲/作废/重开与反结算发票卡控；CRM 已落地渠道/活动/线索/跟进/撞单提示/成交归因/ROI、5 类首期关怀规则与任务、demo 触达与 DND/频控、维保预约与到店转接车、最小 Outbox 与消费幂等；`erp-analytics` 已落地经营分析 5 个 Tab 与财务分析 4 个 Tab、下钻与 CSV 导出；`erp-assistant` 已落地 ERP 帮助助手（L0 只读使用问答、构建期帮助知识包、PC 抽屉与离线检索降级）；`erp-agent` 已落地外部 Agent L1 MCP + OAuth 2.1 网关（`/mcp` Streamable HTTP、预注册与受控 DCR、门店子集授权确认页与撤销、8 个 L1 只读工具、强制 PII 脱敏、独立限流与全量 `AGENT` 审计）。目录模型按 ADR-007 落地为 `Brand → SPU → SKU`，数据库使用单一初始化基线，全部业务表与字段带中文注释；Demo 种子品牌为领克、极氪、吉利、宝马、奔驰。基础设施已按 ADR-018 标准化：租户员工与平台运营使用 Sa-Token + Redis 双通道、Redis 收敛 Redisson 单连接池、5 个定时任务接入 ShedLock JDBC、前端 REST/CSV 收口 `tenantHttp`/`platformHttp` 双 axios 实例（助手 SSE 保留原生 `fetch`），并移除 H2、切到真实 Docker MySQL 8.0（`erp_demo` / `erp_test`）+ Redis 7（DB 0 / DB 1）的演示与测试底座；全库保持 97 张表（96 张业务表 + 第三方框架表 `shedlock`）。
 
 ## 快速开始（Demo）
 
@@ -12,8 +12,11 @@
 make demo-up            # 启动 Docker MySQL 8.0 + Redis 7、Demo 后端（8080）与前端（5173）
 make demo-reset         # 重置 erp_demo 数据库与 Redis DB 0，下次启动重新初始化
 make demo-verify        # 重置 erp_demo 与 Redis DB 0 并串行执行 5 个演示故事，生成截图与 HTML 演示页
-make verify             # 重建知识包 + 后端测试 + 前端 typecheck/build
-make verify-e2e         # Playwright 主流程（使用本机 Chrome）
+make verify             # 重建知识包 + verify-backend + verify-frontend（不含集成测试与 E2E）
+make verify-backend     # 非 integration 后端单测与静态门禁（无需 MySQL/Redis）
+make verify-integration # 真实 Docker MySQL 8.0 erp_test + Redis 7 DB 1 运行集成测试
+make verify-frontend    # 前端 vue-tsc 类型检查 + vite build
+make verify-e2e         # Playwright 主流程（本机 Chrome；启动前自动重置 Docker erp_demo + Redis DB 0）
 make build-knowledge    # 重新生成帮助助手 KnowledgeBundle（含覆盖与中文门禁）
 make generate-db-init   # 重新生成 demo 单文件初始化 SQL
 make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
@@ -38,7 +41,7 @@ make generate-db-schema # 从 schema-only 基线重新生成 db-schema.md
 - **前端 Demo**：`frontend-admin`，Vue 3 + TypeScript + Element Plus，覆盖登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车确认、售后工单、配件库存、配件调拨、配件盘点、配件采购、应付管理、发票管理、账期管理、退款复核、日终对账、审批中心、CRM 线索、CRM 关怀任务、CRM 预约、CRM 渠道 ROI、经营分析、财务分析、部门与员工、考勤与同步、绩效考核、平台运营页面、ERP 帮助助手抽屉、OAuth 授权确认页与「已授权 Agent 应用」管理页。
 - **数据库与中间件**：MySQL 8.0（本地 Demo 为 Docker `erp_demo`）+ Redis 7（DB 0）+ Flyway；全库 97 张表（96 张业务表 + 第三方框架表 `shedlock`）按业务域分节压平为单一 `V1` 基线（含 2 张 `agt_oauth_*` 表），业务表全部带中文表备注与字段注释，均具备 `created_at` / `updated_at` 与 `extra_json`（`shedlock` 在 Schema 门禁中显式豁免）；鉴权使用 Sa-Token 有状态随机 Token + Redis（ADR-018）；当前未上线，原 `V2`~`V20` 增量已全部并入 `V1`，`db/migration/common/` 与 `db/migration/demo/` 仅保留 `.gitkeep`。
 - **初始化与迁移**：生产基线 [V1__init_schema.sql](backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql)；demo/local-docker 使用由公共基线与 [demo_seed.sql](backend/erp-bootstrap/src/main/resources/db/seed/demo/demo_seed.sql) 生成的单文件 [V1__demo_init.sql](backend/erp-bootstrap/src/main/resources/db/init/demo/V1__demo_init.sql)，一次 Flyway 初始化完成。生产 Profile 不加载 demo 数据；首次生产发布后结构变更只能通过 `V2+` 增量迁移追加。
-- **测试与文档生成**：后端 51 个测试类 / 306 项测试（含 `erp-agent` 独立集成验收、OAuth 2.1 / PKCE、DCR、门店子集越权、PII 脱敏、限流与审计）覆盖初始化基线、中文注释、租户隔离、收款复核、交车链路、帮助助手与外部 Agent 网关；Playwright 覆盖主流程；`make build-knowledge` 确定性生成 KnowledgeBundle，并执行覆盖门禁（必选手册/模块/租户路由）与中文优先语言门禁；`make verify`、`make demo-up`、`make docker-build` 和 `deploy/docker/backend.Dockerfile` 每次发布前都重新生成知识包，不复用旧产物；[SchemaDocGenerator.java](backend/erp-bootstrap/src/test/java/com/ld/cardealer/bootstrap/SchemaDocGenerator.java) 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
+- **测试与文档生成**：`make verify-backend` 只跑非 integration 单测与静态门禁（2026-12-30 实测 22 个测试类 / 106 项，覆盖架构/SQL/POM 守卫、租户隔离、收款复核、帮助助手与外部 Agent 等）；`make verify-integration` 在真实 Docker MySQL 8.0（`erp_test`）+ Redis 7（DB 1）运行 `@Tag("integration")` 测试（当前 34 个集成测试类）；`make verify-frontend` 执行 `vue-tsc --noEmit` 与 `vite build`。`make build-knowledge` 确定性生成 KnowledgeBundle，并执行覆盖门禁（必选手册/模块/租户路由）与中文优先语言门禁；`make verify`、`make demo-up`、`make docker-build` 和 `deploy/docker/backend.Dockerfile` 每次发布前都重新生成知识包，不复用旧产物；`make generate-db-schema` 通过 [scripts/generate-db-schema.mjs](scripts/generate-db-schema.mjs) 静态解析 `V1__init_schema.sql` 生成 [docs/generated/db-schema.md](docs/generated/db-schema.md)。
 - **部署模板**：`deploy/local`（MySQL 8.0 + Redis 7 + MinIO 本地 Docker 仿真）与 `deploy/prod`（双 ECS 生产拓扑模板）。
 
 尚未在 Demo 中实现的能力（移动端页面、真实签章/支付/OCR/OSS、真实短信/企微、Outbox 外部通道等）见 [README-DEMO.md](README-DEMO.md) 与 [QUALITY_SCORE.md](docs/QUALITY_SCORE.md)。
@@ -102,7 +105,7 @@ ld-car-dealership-erp/
 | --- | --- |
 | Demo 使用、账号与验证 | [README-DEMO.md](README-DEMO.md) · [Demo 操作手册](docs/demo-operation-manual.md) · [Demo 演示流程](docs/demo-playbook.md) |
 | 系统整体架构与模块边界 | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| 架构决策记录（ADR-001 ~ ADR-015） | [docs/design-docs/index.md](docs/design-docs/index.md) |
+| 架构决策记录（ADR-001 ~ ADR-018，ADR-017 为 Draft） | [docs/design-docs/index.md](docs/design-docs/index.md) |
 | 产品规格（12 份 Approved + 1 份暂缓/规划中） | [docs/product-specs/index.md](docs/product-specs/index.md) |
 | ERP 帮助助手与知识库 | [产品规格](docs/product-specs/ai-help-assistant.md) · [ADR-011](docs/design-docs/011-ai-help-assistant-and-knowledge-bundle.md) · [全模块操作手册](docs/help/) · [知识包构建脚本](scripts/build-knowledge-bundle.mjs) |
 | 外部 Agent MCP 接入 | [MCP 应用接入教程](docs/mcp-integration-guide.md) · [产品规格](docs/product-specs/agent-mcp-integration.md) · [ADR-015](docs/design-docs/015-agent-mcp-gateway-and-oauth.md) · [授权操作手册](docs/help/agent-mcp-integration.md) |

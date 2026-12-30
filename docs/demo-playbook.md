@@ -186,7 +186,7 @@
 |---|---|---|---|
 | 平台开通租户 | `/platform/login` → `/platform/tenants` | `platform-admin` | 开通新租户并初始化首店、11 个内置角色与集团管理员 |
 | 套餐与配额 | `/platform/plans` | `platform-admin` | 新建/启停套餐，租户详情查看配额 |
-| 技术支持授权 | 租户 `/support-grants` → 平台 `/platform/support-grants` | `admin-a` + `platform-admin` | 租户签发 `READ_ONLY` 授权，平台只读进入，撤销后 403 |
+| 技术支持授权 | 租户 `/support-grants` → 平台 `/platform/support-grants` | `admin-a` + `platform-admin` | 租户签发 `READ_ONLY` 授权，平台只读进入，撤销后支持会话立即失效（401） |
 | 租户品牌对比 | 登录页切换租户 | `sales-a1` vs `sales-b1` | 集团名称、Logo、主色与标题随租户切换 |
 | 配件采购与应付 | `/aftersales/purchase-orders`、`/finance/payables` | `parts-a2`、`aftmgr-a2`、`gfinance-a` | 采购单审批、分批收货按数量分摊运费、生成应付与付款登记 |
 | 销项发票与反结算 | `/finance/invoices`、售后工单 | `gfinance-a`、`sa-a1`、`aftmgr-a1` | 开票后反结算被 409 卡控，红冲后审批通过，重开关联原票 |
