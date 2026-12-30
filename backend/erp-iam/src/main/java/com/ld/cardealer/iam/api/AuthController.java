@@ -34,11 +34,6 @@ public class AuthController {
         return ApiResponse.ok(authService.login(request));
     }
 
-    @PostMapping("/refresh")
-    public ApiResponse<AuthService.LoginResponse> refresh(@RequestBody AuthService.RefreshRequest request) {
-        return ApiResponse.ok(authService.refresh(request.refreshToken()));
-    }
-
     @PostMapping("/logout")
     public ApiResponse<Void> logout(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         TenantContext.CurrentUser current = TenantContext.require();

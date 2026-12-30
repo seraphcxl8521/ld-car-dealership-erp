@@ -4,42 +4,33 @@ import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.platform.SupportSessionResolver;
 import com.ld.cardealer.infra.platform.TenantStatusPolicy;
-import com.ld.cardealer.infra.security.JwtTokenProvider;
+import com.ld.cardealer.infra.security.ErpStpKit;
 import com.ld.cardealer.infra.security.SecurityStateStore;
 import com.ld.cardealer.infra.tenant.TenantBrandingQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.iam.infrastructure.IamRoleMapper;
-import com.ld.cardealer.iam.infrastructure.IamSessionMapper;
 import com.ld.cardealer.iam.infrastructure.IamStoreMapper;
 import com.ld.cardealer.iam.infrastructure.IamUserMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Supplier;
 
 @Service
 public class AuthService {
 
-    public record LoginRequest(String tenantId, String username, String password, String storeId) {
+    public record LoginRequest(String tenantId, String username, String password, String storeId,
+                               String device) {
     }
 
-    public record LoginResponse(String token, String refreshToken, int expiresInSeconds) {
-    }
-
-    public record RefreshRequest(String refreshToken) {
+    public record LoginResponse(String token, int expiresInSeconds) {
     }
 
     public record ChangePasswordRequest(String oldPassword, String newPassword) {
@@ -53,40 +44,35 @@ public class AuthService {
     private static final java.util.regex.Pattern THEME_COLOR = java.util.regex.Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final IamUserMapper userMapper;
-    private final IamSessionMapper sessionMapper;
     private final IamStoreMapper storeMapper;
     private final IamRoleMapper roleMapper;
     private final TenantBrandingQuery tenantBrandingQuery;
     private final StoreAccessService storeAccessService;
     private final TenantStatusPolicy tenantStatusPolicy;
     private final SupportSessionResolver supportSessionResolver;
-    private final JwtTokenProvider jwtTokenProvider;
     private final SecurityStateStore securityStateStore;
     private final AuditService auditService;
     private final int loginMaxFailures;
     private final long loginLockSeconds;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public AuthService(IamUserMapper userMapper, IamSessionMapper sessionMapper,
+    public AuthService(IamUserMapper userMapper,
                        IamStoreMapper storeMapper, IamRoleMapper roleMapper,
                        TenantBrandingQuery tenantBrandingQuery,
                        StoreAccessService storeAccessService,
                        TenantStatusPolicy tenantStatusPolicy,
                        SupportSessionResolver supportSessionResolver,
-                       JwtTokenProvider jwtTokenProvider,
                        SecurityStateStore securityStateStore,
                        AuditService auditService,
                        @Value("${erp.security.login-max-failures:5}") int loginMaxFailures,
                        @Value("${erp.security.login-lock-seconds:900}") long loginLockSeconds) {
         this.userMapper = userMapper;
-        this.sessionMapper = sessionMapper;
         this.storeMapper = storeMapper;
         this.roleMapper = roleMapper;
         this.tenantBrandingQuery = tenantBrandingQuery;
         this.storeAccessService = storeAccessService;
         this.tenantStatusPolicy = tenantStatusPolicy;
         this.supportSessionResolver = supportSessionResolver;
-        this.jwtTokenProvider = jwtTokenProvider;
         this.securityStateStore = securityStateStore;
         this.auditService = auditService;
         this.loginMaxFailures = loginMaxFailures;
@@ -151,17 +137,12 @@ public class AuthService {
         long storeId = storeAccessService.requireStore(
                 tenantId, user.id(), dataScope, requestedStoreId);
 
-        String sid = UUID.randomUUID().toString().replace("-", "");
-        String accessToken = jwtTokenProvider.issueAccessToken(
-                user.id(), tenantId, sid, user.tokenVersion());
-        String refreshToken = jwtTokenProvider.issueRefreshToken(
-                user.id(), tenantId, sid, user.tokenVersion());
-        JwtTokenProvider.Claims accessClaims = jwtTokenProvider.parseAndVerify(accessToken);
-        JwtTokenProvider.Claims refreshClaims = jwtTokenProvider.parseAndVerify(refreshToken);
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime refreshExpiresAt = now.plusSeconds(jwtTokenProvider.refreshTtlSeconds());
-        sessionMapper.insert(sid, tenantId, user.id(), storeId, refreshExpiresAt, now,
-                accessClaims.jti(), refreshClaims.jti(), sha256Hex(refreshToken));
+        String device = request.device() == null || request.device().isBlank()
+                ? "PC" : request.device().trim();
+        ErpStpKit.TENANT.login(user.id(), device);
+        String token = ErpStpKit.TENANT.getTokenValue();
+        ErpStpKit.setTenantSessionAttrs(token, tenantId, storeId);
+
         TenantContext.CurrentUser permissionUser = new TenantContext.CurrentUser(
                 tenantId, user.id(), user.realName(), storeId,
                 roles(tenantId, user.id(), storeId), dataScope, "HUMAN", null,
@@ -169,96 +150,14 @@ public class AuthService {
         auditService.record("AUTH", "AUTH_LOGIN_SUCCESS", "AUTH", user.id(), username, null,
                 "Login succeeded for user " + username + " at store " + storeId,
                 "SUCCESS", "NORMAL", null, permissionUser);
-        return new LoginResponse(accessToken, refreshToken, (int) jwtTokenProvider.accessTtlSeconds());
+        return new LoginResponse(token, (int) ErpStpKit.TENANT_ACTIVE_TIMEOUT);
     }
 
-    public LoginResponse refresh(String refreshToken) {
-        JwtTokenProvider.Claims claims = jwtTokenProvider.parseAndVerify(refreshToken);
-        if (!JwtTokenProvider.REFRESH.equals(claims.act())) {
-            throw BizException.unauthorized("Refresh token is required");
-        }
-        if (securityStateStore.isTokenBlacklisted(claims.jti())) {
-            throw BizException.unauthorized("Refresh token has been revoked");
-        }
-        return withTenantContext(claims.tenantId(), () -> refreshInternal(refreshToken, claims));
-    }
-
-    private LoginResponse refreshInternal(String refreshToken, JwtTokenProvider.Claims claims) {
-        List<Map<String, Object>> sessions = sessionMapper.findForRefresh(
-                claims.sid(), claims.tenantId(), claims.userId());
-        if (sessions.isEmpty()) {
-            throw BizException.unauthorized("Session expired or invalid");
-        }
-        SessionRow session = mapSession(sessions.getFirst());
-        if (session.revokedAt() != null
-                || !claims.jti().equals(session.refreshJti())
-                || !sha256Hex(refreshToken).equals(session.refreshTokenHash())) {
-            throw BizException.unauthorized("Refresh token has been revoked");
-        }
-        LocalDateTime now = LocalDateTime.now();
-        if (session.refreshExpiresAt() == null || session.refreshExpiresAt().isBefore(now)
-                || session.expiresAt().isBefore(now)) {
-            throw BizException.unauthorized("Refresh token expired");
-        }
-        UserRow user = requireActiveUser(claims.tenantId(), claims.userId());
-        if (user.tokenVersion() != claims.tokenVersion() || !"ACTIVE".equals(user.status())) {
-            throw BizException.unauthorized("Refresh token has been revoked");
-        }
-        if (!tenantStatusPolicy.isUsable(claims.tenantId())) {
-            throw BizException.forbidden("Tenant is suspended or expired");
-        }
-        String newAccess = jwtTokenProvider.issueAccessToken(
-                user.id(), claims.tenantId(), claims.sid(), user.tokenVersion());
-        String newRefresh = jwtTokenProvider.issueRefreshToken(
-                user.id(), claims.tenantId(), claims.sid(), user.tokenVersion());
-        JwtTokenProvider.Claims newAccessClaims = jwtTokenProvider.parseAndVerify(newAccess);
-        JwtTokenProvider.Claims newRefreshClaims = jwtTokenProvider.parseAndVerify(newRefresh);
-        LocalDateTime newRefreshExpiresAt = now.plusSeconds(jwtTokenProvider.refreshTtlSeconds());
-        int updated = sessionMapper.rotateRefresh(newAccessClaims.jti(), newRefreshClaims.jti(),
-                sha256Hex(newRefresh), newRefreshExpiresAt, now, claims.tenantId(),
-                claims.sid(), claims.jti());
-        if (updated == 0) {
-            throw BizException.unauthorized("Refresh token has already been used");
-        }
-        securityStateStore.blacklistToken(claims.jti(),
-                Duration.ofSeconds(Math.max(1, claims.remainingSeconds())));
-        TenantContext.CurrentUser refreshedUser = new TenantContext.CurrentUser(
-                user.tenantId(), user.id(), user.realName(), session.currentStoreId(),
-                roles(user.tenantId(), user.id(), session.currentStoreId()),
-                dataScope(user.tenantId(), user.id(), session.currentStoreId()), "HUMAN", null,
-                storeAccessService.permittedStores(user.tenantId(), user.id(),
-                        dataScope(user.tenantId(), user.id(), session.currentStoreId())), false);
-        auditService.record("AUTH", "AUTH_REFRESH", "AUTH", user.id(), null, null,
-                "Access token refreshed", "SUCCESS", "NORMAL", null, refreshedUser);
-        return new LoginResponse(newAccess, newRefresh, (int) jwtTokenProvider.accessTtlSeconds());
-    }
-
-    public void logout(String accessToken) {
-        JwtTokenProvider.Claims claims;
-        try {
-            claims = jwtTokenProvider.parseAndVerify(accessToken);
-        } catch (BizException ignored) {
+    public void logout(String token) {
+        if (token == null || token.isBlank()) {
             return;
         }
-        if (!JwtTokenProvider.ACCESS.equals(claims.act())) {
-            return;
-        }
-        securityStateStore.blacklistToken(claims.jti(),
-                Duration.ofSeconds(Math.max(1, claims.remainingSeconds())));
-        List<Map<String, Object>> rows = sessionMapper.findForLogout(
-                claims.sid(), claims.tenantId(), claims.userId());
-        LocalDateTime now = LocalDateTime.now();
-        if (!rows.isEmpty()) {
-            Map<String, Object> row = rows.getFirst();
-            Object refreshJti = row.get("refresh_jti");
-            LocalDateTime refreshExpiresAt = toLocalDateTime(
-                    toTimestamp(row.get("refresh_expires_at")));
-            if (refreshJti != null && refreshExpiresAt != null && refreshExpiresAt.isAfter(now)) {
-                securityStateStore.blacklistToken(String.valueOf(refreshJti),
-                        Duration.between(now, refreshExpiresAt));
-            }
-        }
-        sessionMapper.revokeSession(now, claims.sid(), claims.tenantId(), claims.userId());
+        ErpStpKit.TENANT.logoutByTokenValue(token);
     }
 
     public void changePassword(TenantContext.CurrentUser current, ChangePasswordRequest request) {
@@ -278,7 +177,7 @@ public class AuthService {
         LocalDateTime now = LocalDateTime.now();
         userMapper.updatePassword(current.tenantId(), current.userId(), encoder.encode(newPassword), now);
         userMapper.incrementTokenVersion(current.tenantId(), current.userId());
-        sessionMapper.revokeAllForUser(now, current.tenantId(), current.userId());
+        ErpStpKit.TENANT.kickout(current.userId());
         auditService.record("AUTH", "AUTH_PASSWORD_CHANGE", "AUTH", current.userId(), null, null,
                 "Password changed; all sessions revoked", "SUCCESS", "NORMAL", null);
     }
@@ -298,7 +197,7 @@ public class AuthService {
             if (updated == 0) {
                 throw BizException.notFound("User not found");
             }
-            sessionMapper.revokeAllForUser(LocalDateTime.now(), tenantId, userId);
+            ErpStpKit.TENANT.kickout(userId);
             Long version = userMapper.tokenVersion(tenantId, userId);
             return version == null ? 0L : version;
         });
@@ -310,41 +209,30 @@ public class AuthService {
             return withTenantContext(support.targetTenantId(),
                     () -> authenticateSupportSession(support));
         }
-        if (token == null || token.split("\\.").length != 3) {
-            throw BizException.forbidden("Session expired or invalid");
+        Object loginId = token == null || token.isBlank()
+                ? null : ErpStpKit.TENANT.getLoginIdByToken(token);
+        if (loginId == null) {
+            throw BizException.unauthorized("Session expired or invalid");
         }
-        JwtTokenProvider.Claims claims = jwtTokenProvider.parseAndVerify(token);
-        if (!JwtTokenProvider.ACCESS.equals(claims.act())) {
-            throw BizException.unauthorized("Access token is required");
+        Long tenantId = ErpStpKit.getTenantId(token);
+        Long storeId = ErpStpKit.getCurrentStoreId(token);
+        if (tenantId == null || tenantId <= 0 || storeId == null) {
+            throw BizException.unauthorized("Session expired or invalid");
         }
-        if (securityStateStore.isTokenBlacklisted(claims.jti())) {
-            throw BizException.unauthorized("Token has been revoked");
-        }
-        return withTenantContext(claims.tenantId(), () -> authenticateInternal(claims));
+        long userId = Long.parseLong(String.valueOf(loginId));
+        return withTenantContext(tenantId, () -> authenticateInternal(tenantId, userId, storeId, token));
     }
 
-    private TenantContext.CurrentUser authenticateInternal(JwtTokenProvider.Claims claims) {
-        UserRow user = requireActiveUser(claims.tenantId(), claims.userId());
-        if (user.tokenVersion() != claims.tokenVersion()) {
-            throw BizException.unauthorized("Token has been revoked");
-        }
+    private TenantContext.CurrentUser authenticateInternal(long tenantId, long userId, long currentStoreId,
+                                                           String token) {
+        UserRow user = requireActiveUser(tenantId, userId);
         if (!"ACTIVE".equals(user.status())) {
             throw BizException.forbidden("User is not active");
         }
-        if (!tenantStatusPolicy.isUsable(claims.tenantId())) {
+        if (!tenantStatusPolicy.isUsable(tenantId)) {
             throw BizException.forbidden("Tenant is suspended or expired");
         }
-        List<Map<String, Object>> sessions = sessionMapper.findForAuthenticate(
-                claims.sid(), claims.tenantId(), claims.userId());
-        if (sessions.isEmpty()) {
-            throw BizException.unauthorized("Session expired or invalid");
-        }
-        Map<String, Object> session = sessions.getFirst();
-        if (session.get("revoked_at") != null) {
-            throw BizException.unauthorized("Session has been revoked");
-        }
-        long currentStoreId = ((Number) session.get("current_store_id")).longValue();
-        sessionMapper.touchLastUsed(LocalDateTime.now(), claims.sid(), claims.tenantId(), claims.userId());
+        ErpStpKit.TENANT.updateLastActiveToNow(token);
         String dataScope = dataScope(user.tenantId(), user.id(), currentStoreId);
         List<Long> permittedStores = storeAccessService.permittedStores(
                 user.tenantId(), user.id(), dataScope);
@@ -352,6 +240,14 @@ public class AuthService {
                 user.tenantId(), user.id(), user.realName(), currentStoreId,
                 roles(user.tenantId(), user.id(), currentStoreId), dataScope, "HUMAN", null,
                 permittedStores, false);
+    }
+
+    public Long extractTenantIdFromToken(String token) {
+        try {
+            return ErpStpKit.getTenantId(token);
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     private TenantContext.CurrentUser authenticateSupportSession(
@@ -445,16 +341,10 @@ public class AuthService {
                 current.actorType(), current.delegatedByUserId(), stores, true);
     }
 
-    public void updateSessionStore(String accessToken, long storeId) {
-        JwtTokenProvider.Claims claims;
+    public void updateSessionStore(String token, long storeId) {
         try {
-            claims = jwtTokenProvider.parseAndVerify(accessToken);
-        } catch (BizException ex) {
-            return;
-        }
-        int updated = sessionMapper.updateCurrentStore(storeId, claims.sid(),
-                claims.tenantId(), claims.userId());
-        if (updated == 0) {
+            ErpStpKit.updateCurrentStoreId(token, storeId);
+        } catch (IllegalStateException ex) {
             throw BizException.forbidden("Session is invalid");
         }
     }
@@ -492,33 +382,6 @@ public class AuthService {
                 rs.getInt("token_version"));
     }
 
-    private SessionRow mapSession(Map<String, Object> row) {
-        return new SessionRow(
-                String.valueOf(row.get("token")),
-                ((Number) row.get("tenant_id")).longValue(),
-                ((Number) row.get("user_id")).longValue(),
-                ((Number) row.get("current_store_id")).longValue(),
-                toLocalDateTime(row.get("expires_at")),
-                toLocalDateTime(row.get("revoked_at")),
-                row.get("refresh_jti") == null ? null : String.valueOf(row.get("refresh_jti")),
-                row.get("refresh_token_hash") == null ? null
-                        : String.valueOf(row.get("refresh_token_hash")),
-                toLocalDateTime(row.get("refresh_expires_at")));
-    }
-
-    private LocalDateTime toLocalDateTime(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof LocalDateTime dateTime) {
-            return dateTime;
-        }
-        if (value instanceof Timestamp timestamp) {
-            return timestamp.toLocalDateTime();
-        }
-        return LocalDateTime.parse(value.toString().replace(' ', 'T'));
-    }
-
     private <T> T withTenantContext(long tenantId, Supplier<T> action) {
         TenantContext.CurrentUser previous = TenantContext.peek();
         if (previous != null && previous.tenantId() == tenantId) {
@@ -541,36 +404,7 @@ public class AuthService {
         return hash.startsWith("$2y$") ? "$2a$" + hash.substring(4) : hash;
     }
 
-    private String sha256Hex(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception ex) {
-            throw new IllegalStateException("Failed to hash refresh token", ex);
-        }
-    }
-
-    private LocalDateTime toLocalDateTime(Timestamp timestamp) {
-        return timestamp == null ? null : timestamp.toLocalDateTime();
-    }
-
-    private Timestamp toTimestamp(Object value) {
-        if (value instanceof Timestamp ts) {
-            return ts;
-        }
-        if (value instanceof LocalDateTime ldt) {
-            return Timestamp.valueOf(ldt);
-        }
-        return null;
-    }
-
     private record UserRow(long id, long tenantId, String passwordHash, String realName,
                            long primaryStoreId, String status, int tokenVersion) {
-    }
-
-    private record SessionRow(String sid, long tenantId, long userId, long currentStoreId,
-                              LocalDateTime expiresAt, LocalDateTime revokedAt,
-                              String refreshJti, String refreshTokenHash,
-                              LocalDateTime refreshExpiresAt) {
     }
 }
