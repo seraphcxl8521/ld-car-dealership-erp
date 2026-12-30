@@ -29,8 +29,11 @@ test('aftersales work order: reception, esign guard, FIFO issue, QC, settle, cas
   await login(sa, 'sa-a1')
   await sa.goto(`${BASE_URL}/aftersales/work-orders`)
   await expect(sa.getByRole('heading', { name: '售后工单' })).toBeVisible()
-  await sa.getByPlaceholder('例如 VIN-AFT-DEMO-001').fill(vin)
-  await sa.getByRole('button', { name: '接车并开单' }).click()
+  await sa.getByRole('button', { name: '新建接车/开单' }).click()
+  const createDrawer = sa.locator('.el-drawer').filter({ hasText: '新建接车' })
+  await expect(createDrawer).toBeVisible()
+  await createDrawer.getByPlaceholder('例如 VIN-AFT-DEMO-001').fill(vin)
+  await createDrawer.getByRole('button', { name: '接车并开单' }).click()
   await expect(sa.getByRole('heading', { name: '售后工单详情' })).toBeVisible()
   const orderUrl = sa.url()
 
