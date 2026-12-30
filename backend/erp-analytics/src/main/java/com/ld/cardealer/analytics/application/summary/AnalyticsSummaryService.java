@@ -226,10 +226,10 @@ public class AnalyticsSummaryService {
             long purchasePrice = unit.get("purchase_price_cents") == null
                     ? 0L : ((Number) unit.get("purchase_price_cents")).longValue();
             row.put("stockPurchaseCostCents", toLong(row.get("stockPurchaseCostCents")) + purchasePrice);
-            Timestamp inbound = (Timestamp) unit.get("inbound_at");
+            LocalDateTime inbound = supportDateTime(unit.get("inbound_at"));
             long ageDays = inbound == null ? 0L
                     : Math.max(0L, java.time.temporal.ChronoUnit.DAYS.between(
-                            inbound.toLocalDateTime().toLocalDate(), snapshotDate));
+                            inbound.toLocalDate(), snapshotDate));
             if (ageDays <= 30) {
                 increment(row, "age030Count");
             } else if (ageDays <= 60) {
@@ -712,7 +712,7 @@ public class AnalyticsSummaryService {
         return ((Number) value).longValue();
     }
 
-    private LocalDateTime supportDateTime(Object value) {
+    static LocalDateTime supportDateTime(Object value) {
         if (value == null) {
             return null;
         }
