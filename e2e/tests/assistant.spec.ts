@@ -17,7 +17,7 @@ test('help assistant offline drawer: ask, permission-filtered jump, and feedback
   await page.goto(`${BASE_URL}/sales-orders`)
   await expect(page.getByRole('heading', { name: '销售订单' })).toBeVisible()
 
-  await page.getByRole('button', { name: '打开 ERP 帮助助手' }).click()
+  await page.getByRole('button', { name: 'AI助手', exact: true }).click()
   const drawer = page.getByRole('complementary', { name: 'ERP 帮助助手', exact: true })
   await expect(drawer).toBeVisible()
   await expect(drawer.getByText('请勿输入客户手机号、身份证号等敏感信息')).toBeVisible()
@@ -36,7 +36,7 @@ test('help assistant offline drawer: ask, permission-filtered jump, and feedback
   await expect(drawer).toHaveCount(0)
 
   // Re-open, ask a finance-closing question: must not expose /finance/periods to sales consultant.
-  await page.getByRole('button', { name: '打开 ERP 帮助助手' }).click()
+  await page.getByRole('button', { name: 'AI助手', exact: true }).click()
   const input = drawer.locator('textarea')
   await input.fill('怎么把上个月已经关账的账期重新打开？')
   await drawer.getByRole('button', { name: '发送' }).click()

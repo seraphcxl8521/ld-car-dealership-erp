@@ -109,7 +109,6 @@ function clearChannelSession(channel: AuthChannel): void {
     useSessionStore().logout()
   } catch {
     removeStorage('demo-token')
-    removeStorage('demo-refresh-token')
   }
 }
 

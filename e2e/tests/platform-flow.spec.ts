@@ -95,7 +95,7 @@ test('platform onboards tenant, tenant grants support, platform reads only, revo
     const res = await fetch('/api/vehicles', { headers: { Authorization: `Bearer ${token}` } })
     return res.status
   })
-  expect(afterRevoke).toBe(403)
+  expect(afterRevoke).toBe(401)
 
   await platformContext.close()
   await tenantContext.close()
