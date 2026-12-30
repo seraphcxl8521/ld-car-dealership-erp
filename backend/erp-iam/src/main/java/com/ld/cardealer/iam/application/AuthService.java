@@ -42,6 +42,9 @@ public class AuthService {
     public record RefreshRequest(String refreshToken) {
     }
 
+    public record ChangePasswordRequest(String oldPassword, String newPassword) {
+    }
+
     public record SessionUser(long tenantId, long userId, String userName, long storeId,
                               String storeName, List<Long> allowedStores, List<String> roles,
                               String tenantName, String tenantLogoUrl, String tenantThemeColor) {
@@ -256,6 +259,37 @@ public class AuthService {
             }
         }
         sessionMapper.revokeSession(now, claims.sid(), claims.tenantId(), claims.userId());
+    }
+
+    public void changePassword(TenantContext.CurrentUser current, ChangePasswordRequest request) {
+        String oldPassword = request == null || request.oldPassword() == null ? "" : request.oldPassword();
+        String newPassword = request == null || request.newPassword() == null ? "" : request.newPassword();
+        if (oldPassword.isBlank() || newPassword.isBlank()) {
+            throw BizException.badRequest("oldPassword and newPassword are required");
+        }
+        validateNewPassword(newPassword);
+        UserRow user = requireActiveUser(current.tenantId(), current.userId());
+        if (!encoder.matches(oldPassword, normalizeBcrypt(user.passwordHash()))) {
+            throw BizException.badRequest("原密码不正确");
+        }
+        if (encoder.matches(newPassword, normalizeBcrypt(user.passwordHash()))) {
+            throw BizException.badRequest("新密码不能与原密码相同");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        userMapper.updatePassword(current.tenantId(), current.userId(), encoder.encode(newPassword), now);
+        userMapper.incrementTokenVersion(current.tenantId(), current.userId());
+        sessionMapper.revokeAllForUser(now, current.tenantId(), current.userId());
+        auditService.record("AUTH", "AUTH_PASSWORD_CHANGE", "AUTH", current.userId(), null, null,
+                "Password changed; all sessions revoked", "SUCCESS", "NORMAL", null);
+    }
+
+    private void validateNewPassword(String newPassword) {
+        if (newPassword.length() < 8 || newPassword.length() > 64) {
+            throw BizException.badRequest("New password length must be between 8 and 64");
+        }
+        if (!newPassword.matches(".*[A-Za-z].*") || !newPassword.matches(".*\\d.*")) {
+            throw BizException.badRequest("New password must contain both letters and digits");
+        }
     }
 
     public long revokeUserTokens(long tenantId, long userId) {

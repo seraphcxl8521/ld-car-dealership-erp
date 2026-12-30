@@ -25,6 +25,9 @@ public class PlatformAuthService implements PlatformSessionResolver {
     public record PlatformSessionUser(long platformUserId, String username, String realName) {
     }
 
+    public record ChangePasswordRequest(String oldPassword, String newPassword) {
+    }
+
     private final JdbcTemplate jdbcTemplate;
     private final PlatformAuditService auditService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
@@ -123,6 +126,58 @@ public class PlatformAuthService implements PlatformSessionResolver {
     public PlatformSessionUser me() {
         PlatformContext.PlatformUser user = PlatformContext.require();
         return new PlatformSessionUser(user.platformUserId(), user.username(), user.realName());
+    }
+
+    public void changePassword(ChangePasswordRequest request) {
+        PlatformContext.PlatformUser current = PlatformContext.require();
+        String oldPassword = request == null || request.oldPassword() == null ? "" : request.oldPassword();
+        String newPassword = request == null || request.newPassword() == null ? "" : request.newPassword();
+        if (oldPassword.isBlank() || newPassword.isBlank()) {
+            throw BizException.badRequest("oldPassword and newPassword are required");
+        }
+        validateNewPassword(newPassword);
+        List<PlatformUserRow> users = jdbcTemplate.query("""
+                        SELECT id, username, password_hash, real_name, status
+                        FROM plt_platform_user WHERE id = ?
+                        """,
+                (rs, rowNum) -> mapUser(rs), current.platformUserId());
+        if (users.isEmpty()) {
+            throw BizException.notFound("Platform user not found");
+        }
+        PlatformUserRow user = users.getFirst();
+        if (!encoder.matches(oldPassword, normalizeBcrypt(user.passwordHash()))) {
+            throw BizException.badRequest("原密码不正确");
+        }
+        if (encoder.matches(newPassword, normalizeBcrypt(user.passwordHash()))) {
+            throw BizException.badRequest("新密码不能与原密码相同");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        jdbcTemplate.update("""
+                        UPDATE plt_platform_user SET password_hash = ?, updated_at = ? WHERE id = ?
+                        """,
+                encoder.encode(newPassword), now, user.id());
+        jdbcTemplate.update("""
+                        UPDATE plt_platform_session SET expires_at = ? WHERE platform_user_id = ?
+                        """,
+                now.minusSeconds(1), user.id());
+        jdbcTemplate.update("""
+                        INSERT INTO plt_audit_log
+                        (id, platform_user_id, platform_user_name, action, target_tenant_id,
+                         target_type, target_id, summary, result, created_at, updated_at)
+                        VALUES (?, ?, ?, 'PLATFORM_PASSWORD_CHANGE', NULL, 'PLATFORM_USER', ?,
+                                ?, 'SUCCESS', ?, ?)
+                        """,
+                com.baomidou.mybatisplus.core.toolkit.IdWorker.getId(), user.id(), user.realName(),
+                user.id(), "Platform user " + user.username() + " changed password", now, now);
+    }
+
+    private void validateNewPassword(String newPassword) {
+        if (newPassword.length() < 8 || newPassword.length() > 64) {
+            throw BizException.badRequest("New password length must be between 8 and 64");
+        }
+        if (!newPassword.matches(".*[A-Za-z].*") || !newPassword.matches(".*\\d.*")) {
+            throw BizException.badRequest("New password must contain both letters and digits");
+        }
     }
 
     private PlatformUserRow mapUser(ResultSet rs) throws SQLException {

@@ -111,6 +111,13 @@ public interface IamUserMapper {
             """)
     int incrementTokenVersion(@Param("tenantId") long tenantId, @Param("id") long id);
 
+    @Update("""
+            UPDATE sys_user SET password_hash = #{passwordHash}, updated_at = #{now}
+            WHERE tenant_id = #{tenantId} AND id = #{id}
+            """)
+    int updatePassword(@Param("tenantId") long tenantId, @Param("id") long id,
+                       @Param("passwordHash") String passwordHash, @Param("now") LocalDateTime now);
+
     @Select("""
             SELECT token_version FROM sys_user WHERE tenant_id = #{tenantId} AND id = #{id}
             """)

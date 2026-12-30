@@ -5,7 +5,7 @@
 
 ## 当前状态
 
-当前 `frontend-admin` 使用 Vue 3 + Element Plus 实现 Demo 页面（登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车、售后工单/详情/配件库存、CRM、数据分析、HR、技术支持授权与平台运营端），并在租户后台右下角提供 ERP 帮助助手悬浮抽屉。设计语言对齐 Apple Human Interface Guidelines 的原则（Clarity / Deference / Depth）；保留 Element Plus，仅通过 `src/styles/tokens.css` 与 `src/styles/overrides.css` 覆盖 token 与组件皮肤，不改业务逻辑与 DOM 语义。全部业务页面已改用 token，不再保留页面级硬编码色值。
+当前 `frontend-admin` 使用 Vue 3 + Element Plus 实现 Demo 页面（登录、工作台、采购入库、整车库存、销售订单、订单详情、出纳复核、交车、售后工单/详情/配件库存、CRM、数据分析、HR、技术支持授权与平台运营端），并在租户后台顶栏提供“AI助手”按钮与右侧帮助助手抽屉。设计语言对齐 Apple Human Interface Guidelines 的原则（Clarity / Deference / Depth）；保留 Element Plus，仅通过 `src/styles/tokens.css` 与 `src/styles/overrides.css` 覆盖 token 与组件皮肤，不改业务逻辑与 DOM 语义。全部业务页面已改用 token，不再保留页面级硬编码色值。
 
 ### 设计 token（`frontend-admin/src/styles/tokens.css`）
 
@@ -27,15 +27,16 @@
 
 ### 页面覆盖（2026-12-19）
 
-- `AdminLayout.vue`：浅色半透明侧栏（blur + hairline）+ 透明背景菜单；顶部常驻“工作台”“审批中心”，其余入口按 7 个可折叠业务域（客户运营（CRM）、整车业务、售后与配件、财务管理、经营与分析、人力与绩效、系统管理）组织，0 个可见子项的空组自动隐藏；选中项主色浅填充 + 圆角；`.el-sub-menu__title` 与菜单项保持 hover、圆角、高度及 `:focus-visible` 焦点环；薄半透明顶栏；保留 `.brand-name` / `.brand-logo` / `.tenant` 与全部文案；挂载右下角 ERP 帮助助手悬浮入口与右侧抽屉（`HelpAssistantDrawer.vue`）。
+- `AdminLayout.vue`：浅色半透明侧栏（blur + hairline）+ 透明背景菜单；顶部常驻“工作台”“审批中心”，其余入口按 7 个可折叠业务域（客户运营（CRM）、整车业务、售后与配件、财务管理、经营与分析、人力与绩效、系统管理）组织，0 个可见子项的空组自动隐藏；选中项主色浅填充 + 圆角；`.el-sub-menu__title` 与菜单项保持 hover、圆角、高度及 `:focus-visible` 焦点环；薄半透明顶栏；保留 `.brand-name` / `.brand-logo` / `.tenant` 与全部文案；侧栏业务域分组默认全部展开，菜单超出视口高度时在侧栏内独立纵向滚动；顶栏右侧挂载“AI助手”按钮（图标 + 文字）与右侧抽屉（`HelpAssistantDrawer.vue`）、明暗切换按钮与账号下拉菜单（修改密码、已授权 Agent 应用、退出登录）；平台布局右上角为账号下拉（修改密码、退出登录）。
 - `LoginView.vue`：浅色页面底 + 轻光晕背景；白卡 18px 圆角、浮层阴影；标题 28px/600、正文 15px。
 - `DashboardView.vue`：标题 28px/600；4 张指标卡 34px/600 等宽数字；流程卡与最近订单表共享全局样式。
+- 单据列表页统一采用 `.document-page` 自适应高度布局（页面占满可视区域、筛选栏固定、表格区域 `flex:1` 内部滚动、分页栏固定在底部）；表格底部左侧显示「共 ? 条」计数（点击查询总数），右侧为上一页 / 第 X 页 / 下一页 / 每页条数 / 跳页分页器；表格使用 `show-summary` 合计行，第一列显示「合计」，仅汇总当前页配置的金额列与数量列。
 - `WorkOrderDetailView.vue`：高密度业务页，卡片、描述表、按钮栈、应收面板统一外观。
 - 其余业务页（车辆、采购、销售列表/详情、交车、出纳、售后工单列表/详情、配件库存/调拨/盘点/采购、应付/发票、CRM 线索/关怀/预约/ROI、审批中心与平台运营页）已全部改用 token；`rg` 检查业务视图、布局与组件中无硬编码色值。
 
 ### 列表页布局规范（ADR-013，2026-12-25）
 
-- 统一首屏结构：**标题与右上角主操作按钮（新建）→ 通用查询栏（`DocumentFilterBar.vue`）→ 汇总条（`DocumentSummaryBar.vue`，后端返回 `summary` 时展示）→ 数据表格 → 分页器（`DocumentPagination.vue`）**。
+- 统一首屏结构：**标题与右上角主操作按钮（新建）→ 通用查询栏（`DocumentFilterBar.vue`）→ 数据表格（`show-summary` 合计行，仅当前页）→ 底部计数（`DocumentCountHint.vue`，「共 ? 条」点击查总数）与分页器（`DocumentPager.vue`）**；表格上方不再展示单数/金额汇总条；列表页使用 `.document-page` 自适应高度布局，筛选区固定、表格区域内部滚动、分页栏固定在底部。
 - 新建/编辑等大表单不再堆在列表正上方，统一收进右上角「新建」按钮触发的 `el-drawer` 或 `el-dialog`，首屏优先展示查询列表。
 - 查询栏包含关键词、状态、单据专属维度、时间维度与日期范围（快捷预设：今日 / 近 7 天 / 本月 / 上月）、查询、重置与导出 CSV；筛选条件、页码与每页条数同步到路由 URL Query，刷新或从详情页返回时自动恢复。
 - 列表页金额与数量按人民币元与等宽数字展示；导出入口沿用同一查询栏，超限（默认单次 10,000 条）、空结果与无权限提示由服务端返回并在界面上以可读弹窗/提示呈现，前端不做数据范围或脱敏决策。
@@ -43,7 +44,7 @@
 ### 暗色模式（2026-12-19）
 
 - 通过 `document.documentElement.dataset.theme = 'light' | 'dark'` 切换；用户选择持久化到 `localStorage['ld-erp-theme']`，首次访问默认 Light。
-- 登录页、平台登录页、租户布局与平台布局页头均提供切换按钮；切换后保留当前租户主题色并重新生成明暗两套 Element Plus 变量。
+- 登录页、平台登录页、租户布局与平台布局页头均提供切换按钮（`Sunny` / `Moon` 图标 + “浅色” / “暗色”文字）；切换后保留当前租户主题色并重新生成明暗两套 Element Plus 变量。
 - 暗色使用 `color-scheme: dark`，页面、卡片、侧栏、顶栏、输入框、下拉弹层、表格、标签、提示框与按钮文字均使用主题 token；平台端无租户主题时使用默认深色主色变量。
 
 ### 响应式断点（2026-12-19）

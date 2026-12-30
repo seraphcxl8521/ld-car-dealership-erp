@@ -44,6 +44,12 @@ public class PlatformController {
         return ApiResponse.ok(authService.me());
     }
 
+    @PostMapping("/auth/change-password")
+    public ApiResponse<Void> changePassword(@RequestBody PlatformAuthService.ChangePasswordRequest request) {
+        authService.changePassword(request);
+        return ApiResponse.ok(null);
+    }
+
     @GetMapping("/tenants")
     public ApiResponse<List<PlatformTenantService.TenantRow>> tenants() {
         return ApiResponse.ok(tenantService.list());

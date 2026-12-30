@@ -2,9 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRoute } from 'vue-router'
+import { ArrowDown, ChatDotRound, Connection, Lock, SwitchButton } from '@element-plus/icons-vue'
 import { useSessionStore } from '../stores/session'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import HelpAssistantDrawer from '../components/HelpAssistantDrawer.vue'
+import ChangePasswordModal from '../components/ChangePasswordModal.vue'
 import { allowedOperatingTabs } from '../utils/access'
 import {
   buildMenuConfig,
@@ -41,6 +43,8 @@ const activeMenuPath = computed(() => resolveActiveMenuPath(
   analyticsMenuPath.value,
 ))
 
+const assistantOpen = ref(false)
+const passwordModalOpen = ref(false)
 const compactMenu = ref(false)
 let compactMenuQuery: MediaQueryList | null = null
 const syncCompactMenu = () => {
@@ -55,6 +59,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   compactMenuQuery?.removeEventListener?.('change', syncCompactMenu)
 })
+
+const defaultOpeneds = computed(() =>
+  compactMenu.value ? [] : menuConfig.value.groups.map((group) => group.index),
+)
 
 let lastStoreId = session.user?.storeId ?? ''
 watch(
@@ -77,6 +85,20 @@ async function logout() {
   await session.signOut()
   router.push('/login')
 }
+
+async function handleAccountMenu(command: string | number | object) {
+  if (command === 'change-password') {
+    passwordModalOpen.value = true
+    return
+  }
+  if (command === 'agent-grants') {
+    void router.push('/settings/agent-grants')
+    return
+  }
+  if (command === 'logout') {
+    await logout()
+  }
+}
 </script>
 
 <template>
@@ -92,7 +114,9 @@ async function logout() {
         <span class="brand-name">{{ session.user?.tenantName || 'LD Car Dealer' }}</span>
       </div>
       <el-menu
+        :key="`${compactMenu ? 'horizontal' : 'vertical'}:${defaultOpeneds.join(',')}`"
         :default-active="activeMenuPath"
+        :default-openeds="defaultOpeneds"
         :mode="compactMenu ? 'horizontal' : 'vertical'"
         :ellipsis="false"
         class="sidebar-menu"
@@ -142,30 +166,74 @@ async function logout() {
           <span class="tenant">{{ session.user?.tenantName || `租户 ${session.user?.tenantId}` }}</span>
         </div>
         <div class="header-actions">
+          <el-button text class="assistant-entry" @click="assistantOpen = true">
+            <span class="assistant-entry-content">
+              <el-icon><ChatDotRound /></el-icon>
+              <span>AI助手</span>
+            </span>
+          </el-button>
           <ThemeToggle />
-          <el-button link @click="logout">退出</el-button>
+          <el-dropdown placement="bottom-end" @command="handleAccountMenu">
+            <el-button text class="account-btn">
+              <span class="account-btn-content">
+                <span class="account-name">{{ session.user?.userName || '当前账号' }}</span>
+                <el-icon><ArrowDown /></el-icon>
+              </span>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="change-password">
+                  <el-icon><Lock /></el-icon>
+                  <span>修改密码</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="agent-grants">
+                  <el-icon><Connection /></el-icon>
+                  <span>已授权 Agent 应用</span>
+                </el-dropdown-item>
+                <el-dropdown-item divided command="logout">
+                  <el-icon><SwitchButton /></el-icon>
+                  <span>退出登录</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </el-header>
       <el-main>
         <router-view />
       </el-main>
     </el-container>
-    <HelpAssistantDrawer />
+    <HelpAssistantDrawer v-model:open="assistantOpen" />
+    <ChangePasswordModal v-model:open="passwordModalOpen" channel="tenant" />
   </el-container>
 </template>
 
 <style scoped>
 .layout {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   background: var(--color-bg-page);
 }
+.layout > .el-container {
+  min-height: 0;
+  overflow: hidden;
+}
+.layout :deep(.el-main) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 .aside {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--color-bg-sidebar);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-right: 1px solid var(--color-separator);
 }
 .brand {
+  flex-shrink: 0;
   color: var(--color-text-primary);
   font-weight: var(--font-weight-semibold);
   font-size: var(--font-size-md);
@@ -187,6 +255,11 @@ async function logout() {
   white-space: nowrap;
 }
 .aside :deep(.el-menu) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-separator-strong) transparent;
   border-right: none;
   padding: 0 8px;
   background: transparent;
@@ -279,14 +352,44 @@ async function logout() {
   gap: 8px;
   flex-shrink: 0;
 }
+.assistant-entry {
+  color: var(--color-text-primary);
+}
+.assistant-entry-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.account-btn {
+  color: var(--color-text-primary);
+}
+.account-btn-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.account-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 @media (max-width: 1024px) {
   .layout {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
     flex-direction: column;
+  }
+  .layout > .el-container {
+    overflow: visible;
   }
   .aside {
     width: 100% !important;
     min-width: 0;
+    display: block;
+    overflow: visible;
     border-right: none;
     border-bottom: 1px solid var(--color-separator);
   }
@@ -296,8 +399,10 @@ async function logout() {
   .aside :deep(.el-menu) {
     display: flex;
     align-items: center;
+    flex: none;
     height: auto;
     overflow-x: auto;
+    overflow-y: hidden;
     padding: 4px 8px 8px;
     border-bottom: none;
     scrollbar-width: thin;
