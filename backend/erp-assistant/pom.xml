@@ -34,5 +34,9 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.cxl.ai</groupId>
+            <artifactId>ai-runtime-satoken</artifactId>
+        </dependency>
     </dependencies>
 </project>
