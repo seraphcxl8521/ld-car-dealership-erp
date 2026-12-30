@@ -2,27 +2,29 @@ spring:
   config:
     activate:
       on-profile: demo
-  autoconfigure:
-    exclude:
-      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
-      - org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfiguration
-      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
   datasource:
-    url: jdbc:h2:file:./data/demo;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
-    username: sa
-    password: ""
-    driver-class-name: org.h2.Driver
+    url: jdbc:mysql://${DEMO_DB_HOST:127.0.0.1}:${DEMO_DB_PORT:3306}/${DEMO_DB_NAME:erp_demo}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+    username: ${DEMO_DB_USERNAME:root}
+    password: ${DEMO_DB_PASSWORD:erp_demo_root_password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${DEMO_REDIS_HOST:127.0.0.1}
+      port: ${DEMO_REDIS_PORT:6379}
+      password: ${DEMO_REDIS_PASSWORD:}
+      database: 0
   flyway:
     locations: classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql,classpath:db/migration/demo
 
 erp:
-  redis:
-    enabled: false
   # Non-production demo defaults only; never reuse these values in production.
-  jwt:
-    secret: demo-only-non-production-jwt-secret-2026-not-for-prod
   crypto:
     master-key: ZGVtby1vbmx5LW5vbi1wcm9kdWN0aW9uLTI1NmInt
+
+cxl:
+  ai:
+    oauth:
+      jwt-secret: ${ERP_AGENT_OAUTH_JWT_SECRET:demo-only-non-production-jwt-secret-2026-not-for-prod}
 
 demo:
   lock-minutes: 2

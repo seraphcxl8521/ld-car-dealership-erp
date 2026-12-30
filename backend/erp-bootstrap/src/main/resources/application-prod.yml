@@ -18,12 +18,8 @@ spring:
     locations: classpath:db/init/common,classpath:db/migration/common,classpath:db/migration/mysql
 
 erp:
-  redis:
-    enabled: true
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
-  jwt:
-    secret: ${APP_JWT_SECRET}
   crypto:
     master-key: ${APP_CRYPTO_MASTER_KEY}
 
@@ -66,7 +62,7 @@ cxl:
       allowed-scopes:
         - erp:l1:read
       required-scope: erp:l1:read
-      jwt-secret: ${erp.jwt.secret}
+      jwt-secret: ${ERP_AGENT_OAUTH_JWT_SECRET:${APP_JWT_SECRET}}
       admin-authority: GROUP_ADMIN
 
 springdoc:
