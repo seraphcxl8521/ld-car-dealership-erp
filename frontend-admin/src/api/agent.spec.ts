@@ -6,13 +6,24 @@ import {
   revokeAgentGrant,
   submitAuthorizeDecision,
 } from './agent'
+import { useSessionStore } from '../stores/session'
+
+const fetchMock = vi.hoisted(() => {
+  const mock = vi.fn()
+  vi.stubGlobal('fetch', mock)
+  return mock
+})
 
 describe('agent oauth api', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ code: 0, message: 'OK', data: [] }), { status: 200 })),
+    localStorage.clear()
+    const session = useSessionStore()
+    session.token = 'tkn'
+    session.user = { storeId: 1102 } as never
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(async () =>
+      new Response(JSON.stringify({ code: 0, message: 'OK', data: [] }), { status: 200 }),
     )
   })
 
@@ -23,13 +34,17 @@ describe('agent oauth api', () => {
       scope: 'erp:l1:read',
       state: 'xyz',
     })
-    const [url] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
+    const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
     const parsed = new URL(String(url), 'http://localhost')
     expect(parsed.pathname).toBe('/api/agent/oauth/consent-context')
     expect(parsed.searchParams.get('clientId')).toBe('client-1')
     expect(parsed.searchParams.get('redirectUri')).toBe('http://127.0.0.1:9000/callback')
     expect(parsed.searchParams.get('scope')).toBe('erp:l1:read')
     expect(parsed.searchParams.get('state')).toBe('xyz')
+    const headers = init?.headers as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer tkn')
+    expect(headers['X-Store-Id']).toBe('1102')
+    expect(headers['X-Tenant-Id']).toBeUndefined()
   })
 
   it('posts authorize decision without the api prefix', async () => {

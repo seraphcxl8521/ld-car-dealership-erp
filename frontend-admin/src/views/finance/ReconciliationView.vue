@@ -2,7 +2,6 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
-import { useSessionStore } from '../../stores/session'
 import type { ReconciliationBatch, ReconciliationDiff } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
 import DocumentCountHint from '../../components/DocumentCountHint.vue'
@@ -27,7 +26,6 @@ const loading = ref(false)
 const exporting = ref(false)
 const exportingBatches = ref(false)
 const creating = ref(false)
-const session = useSessionStore()
 const tableRef = ref<{ clearSort: () => void } | null>(null)
 const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaults: { billDate: '', month: '' },
@@ -160,32 +158,13 @@ async function resolveDiff(diff: ReconciliationDiff, action: string) {
   }
 }
 
-function downloadBlob(content: BlobPart, filename: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.click()
-  URL.revokeObjectURL(url)
-}
-
 async function exportVouchers() {
   exporting.value = true
   try {
-    const response = await fetch(
+    await downloadCsv(
       `/api/finance/exports/vouchers?period=${encodeURIComponent(form.exportPeriod)}&template=${encodeURIComponent(form.template)}`,
-      {
-        headers: {
-          Authorization: `Bearer ${session.token}`,
-          'X-Store-Id': String(session.user?.storeId ?? '1101'),
-        },
-      },
+      `vouchers-${form.exportPeriod}-${form.template}.csv`,
     )
-    if (!response.ok) {
-      throw new Error(`导出失败（HTTP ${response.status}）`)
-    }
-    const text = await response.text()
-    downloadBlob(text, `vouchers-${form.exportPeriod}-${form.template}.csv`)
     ElMessage.success('凭证底稿已导出并写入敏感读审计')
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '凭证导出失败')
