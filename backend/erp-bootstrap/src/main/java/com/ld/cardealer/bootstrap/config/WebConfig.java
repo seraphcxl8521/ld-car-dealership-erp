@@ -35,7 +35,7 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns("/api/**");
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/api/**", "/oauth/authorize/decision")
-                .excludePathPatterns("/api/auth/login", "/api/auth/refresh", "/api/platform/auth/login",
+                .excludePathPatterns("/api/auth/login", "/api/platform/auth/login",
                         "/.well-known/oauth-protected-resource",
                         "/.well-known/oauth-authorization-server",
                         "/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/revoke",
