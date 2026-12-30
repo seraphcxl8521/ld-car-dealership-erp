@@ -77,15 +77,15 @@
 
 | 编号 | 波次 | 智能体 | 难度分 | 工作树 / 分支 | 派发时间 | 状态 | 最近巡检时间与摘要 | 已完成工作（熔断交接用） |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `T01` | W1 | `pi` | 2 | `feat/issue50-T01` | 21:08 | Done（已提交待合并） | 21:10 复核 diff 与验收 grep 通过，提交 `4db9438` | Maven 版本管理/模块 POM/MCP 直接声明清理/H2 与 Surefire 分组 |
-| `T02` | W1 | `pi` | 2 | `feat/issue50-T02` | 21:08 | Done（已提交待合并） | 21:11 复核 97 表与表注册，修正顶部注释，提交 `c321674` | V1 删除旧会话表、新增 `shedlock`、表分类与租户白名单 |
-| `T03` | W1 | `pi` | 2 | `feat/issue50-T03` | 21:08 | Done（已提交待合并） | 21:12 复核 compose config 与 make -n 通过，提交 `778d50d` | docker-compose.demo.yml、Makefile 分层、Node 静态 Schema 生成器、.env.example |
-| `T04` | W1 | `claude` | 3 | `feat/issue50-T04` | 21:08 | Running | - | - |
-| `T05` | W2 | `claude` | 3 | `feat/issue50-T05` | 待派发 | Pending | - | - |
-| `T06` | W2 | `pi` | 2 | `feat/issue50-T06` | 待派发 | Pending | - | - |
-| `T07` | W2 | `pi` | 2 | `feat/issue50-T07` | 待派发 | Pending | - | - |
-| `T10` | W2 | `pi` | 2 | `feat/issue50-T10` | 待派发 | Pending | - | - |
-| `T12` | W2 | `pi` | 2 | `feat/issue50-T12` | 待派发 | Pending | - | - |
+| `T01` | W1 | `pi` | 2 | `feat/issue50-T01` | 21:08 | Done（已合并） | 21:10 复核 diff 与验收 grep 通过，提交 `4db9438`；21:16 合并 | Maven 版本管理/模块 POM/MCP 直接声明清理/H2 与 Surefire 分组 |
+| `T02` | W1 | `pi` | 2 | `feat/issue50-T02` | 21:08 | Done（已合并） | 21:11 复核 97 表与表注册，修正顶部注释，提交 `c321674`；21:16 合并 | V1 删除旧会话表、新增 `shedlock`、表分类与租户白名单 |
+| `T03` | W1 | `pi` | 2 | `feat/issue50-T03` | 21:08 | Done（已合并） | 21:12 复核 compose config 与 make -n 通过，提交 `778d50d`；21:16 合并 | docker-compose.demo.yml、Makefile 分层、Node 静态 Schema 生成器、.env.example |
+| `T04` | W1 | `claude` | 3 | `feat/issue50-T04` | 21:08 | Done（已合并） | 21:15 复核 typecheck 通过与导出约定，提交 `ab4899c`；21:16 合并 | axios 双实例、Refresh 移除、getTenantAuthHeaders |
+| `T05` | W2 | `claude` | 3 | `feat/issue50-T05` | 21:18 | Done（待合并） | 21:20 复核 Redisson 锁/限流/状态存储 diff，提交 `c39b653` | RLock、RScript 限流、RAtomicLong/RBucket、删除 3 个 InMemory* 与 JWT 黑名单接口 |
+| `T06` | W2 | `pi` | 2 | `feat/issue50-T06` | 21:18 | Done（待合并） | 21:19 复核 diff 与验收 grep 通过，提交 `c26c6ed` | Redisson 缓存、deleteByPattern、删除 InMemoryAnalyticsCacheStore |
+| `T07` | W2 | `pi` | 2 | `feat/issue50-T07` | 21:18 | Done（待合并） | 21:22 复核 ErpStpKit/SaToken 配置/yml 切换，提交 `7e80bf5` | 双 StpLogic、StpInterface、application*.yml 去 H2/Redis 排除与密钥兼容 |
+| `T10` | W2 | `pi` | 2 | `feat/issue50-T10` | 21:18 | Done（待合并） | 21:19 复核 5 处 @SchedulerLock 与配置，提交 `34330d5` | ShedLock JDBC 配置 + 5 个定时任务加锁 |
+| `T12` | W2 | `pi` | 2 | `feat/issue50-T12` | 21:18 | Done（待合并） | 21:22 复核 typecheck/test/build 全绿并清理 fetchWithAuth 死代码，提交 `edff977` | 裸 fetch 收口、助手 getHeaders 桥接、基础单测 |
 | `T08` | W3 | `claude` | 3 | `feat/issue50-T08` | 待派发 | Pending | - | - |
 | `T09` | W3 | `claude` | 3 | `feat/issue50-T09` | 待派发 | Pending | - | - |
 | `T11` | W3 | `pi` | 2 | `feat/issue50-T11` | 待派发 | Pending | - | - |
