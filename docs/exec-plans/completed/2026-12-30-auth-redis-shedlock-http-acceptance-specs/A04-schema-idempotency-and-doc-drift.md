@@ -4,7 +4,7 @@
 - 波次 / 通道：Wave 1（并行）
 - 预估时长：4 分钟
 - 难度分：1
-- 委派智能体：`codex`
+- 委派智能体：`devin`
 - 工作树 / 分支：主工作树（`seraphcxl8521/auth-redis-scheduler-http`）
 - 前置依赖：无
 - 环境红线：严禁修改源码或文档文件，若运行脚本产生 diff 须记录后保持工作区干净；不碰 Docker/DB/Redis。

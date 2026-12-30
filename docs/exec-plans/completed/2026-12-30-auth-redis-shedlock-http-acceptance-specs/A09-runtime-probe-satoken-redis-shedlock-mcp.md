@@ -4,7 +4,7 @@
 - 波次 / 通道：Wave 2 / 通道 B（串行第 1 组，与通道 A 并行）
 - 预估时长：6 分钟
 - 难度分：3
-- 委派智能体：`codex`
+- 委派智能体：`devin`
 - 工作树 / 分支：主工作树（`seraphcxl8521/auth-redis-scheduler-http`）
 - 前置依赖：Wave 1 完成 + **主任务已启动并确认 Demo 后端 `:8080`（`erp_demo` + Redis DB 0）健康**
 - 环境红线：

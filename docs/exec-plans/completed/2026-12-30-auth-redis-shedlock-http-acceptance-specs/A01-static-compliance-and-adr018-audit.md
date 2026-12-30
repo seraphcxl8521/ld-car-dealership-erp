@@ -4,7 +4,7 @@
 - 波次 / 通道：Wave 1（并行）
 - 预估时长：5 分钟
 - 难度分：2
-- 委派智能体：`codex`
+- 委派智能体：`devin`
 - 工作树 / 分支：主工作树（`/Volumes/Data_Mac/Workspace/orca/workspaces/ld-car-dealership-erp/auth-redis-scheduler-http`，`seraphcxl8521/auth-redis-scheduler-http`）
 - 前置依赖：无
 - 环境红线：纯只读审计，严禁修改仓库代码、严禁操作 Docker/DB/Redis 或任何运行中服务进程。
