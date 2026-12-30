@@ -2,7 +2,8 @@
 
 - 状态：Accepted
 - 决策日期：2026-12-27
-- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-001 模块化单体与多租户](001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库核心模型](003-core-database-model.md)、[ADR-006 双 ECS 容器化生产拓扑](006-ecs-oss-docker-production-topology.md)、[ADR-010 持久层与 SQL 边界](010-persistence-and-sql-boundaries.md)、[ADR-011 ERP 帮助助手与构建期帮助知识包](011-ai-help-assistant-and-knowledge-bundle.md)、[ADR-014 单槽 Docker 发布](014-single-slot-release-within-30s.md)、[ADR-015 外部 Agent 调用网关与 OAuth 2.1](015-agent-mcp-gateway-and-oauth.md)、[SECURITY.md](../SECURITY.md)
+- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-001 模块化单体与多租户](001-modular-monolith-and-multi-tenancy.md)、[ADR-003 数据库核心模型](003-core-database-model.md)、[ADR-006 双 ECS 容器化生产拓扑](006-ecs-oss-docker-production-topology.md)、[ADR-010 持久层与 SQL 边界](010-persistence-and-sql-boundaries.md)、[ADR-011 ERP 帮助助手与构建期帮助知识包](011-ai-help-assistant-and-knowledge-bundle.md)、[ADR-014 单槽 Docker 发布](014-single-slot-release-within-30s.md)、[ADR-015 外部 Agent 调用网关与 OAuth 2.1](015-agent-mcp-gateway-and-oauth.md)、[ADR-018](018-auth-redis-shedlock-http-and-mysql-test-standardization.md)、[SECURITY.md](../SECURITY.md)
+- 演进说明（2026-12-30，ADR-018）：本文保留 ADR-016 定稿时的历史记录；文中“数据库 98 张表”与 `V1__init_schema.sql` 不变的描述已由 [ADR-018](018-auth-redis-shedlock-http-and-mysql-test-standardization.md) 演进为 Docker MySQL 8.0（`erp_demo`）+ Redis 7（DB 0）与 97 张表（96 张业务表 + 第三方框架表 `shedlock`），16 个后端模块不变。
 
 ---
 
@@ -120,7 +121,7 @@ flowchart TD
 ## 5. 影响与验证方式
 
 - **对现有架构的影响**：
-  - 后端 16 个模块与数据库 98 张表均不新增、不删除；`V1__init_schema.sql` 不变，`docs/generated/db-schema.md` 无需变更；
+  - 后端 16 个模块与数据库表均不新增、不删除（ADR-016 定稿时为 98 张业务表；已由 ADR-018 演进为 Docker MySQL 8.0 / 97 表：96 张业务表 + 第三方框架表 `shedlock`）；`V1__init_schema.sql` 与 `docs/generated/db-schema.md` 的变更仅来自 ADR-018 的会话表移除与 `shedlock` 新增；
   - `erp-assistant`、`erp-agent` 变为 `cxl-ai-copilot-kit` 薄适配层；`erp-infra` 保持零依赖；
   - `frontend-admin` 改为引用 `@cxl-ai/ai-assistant-core` / `@cxl-ai/ai-assistant-vue` 本地包，3 个 OAuth 内部接口 DTO 对齐 `resourceScopes`；
   - `deploy/docker/backend.Dockerfile` 与 `scripts/release-local.sh` 增加 BuildKit `cxl_kit` 上下文，Docker 构建需能访问基础库源码目录（可用 `CXL_AI_COPILOT_KIT_DIR` 覆盖默认相对路径）。

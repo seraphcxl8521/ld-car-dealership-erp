@@ -14,7 +14,7 @@
 2. **Redis 访问方式分散且存在风险实现**：全仓 4 处依赖 `StringRedisTemplate` 与手写 Lua 脚本，其中 `RedisAnalyticsCacheStore.evictTenant()` 使用了阻塞的 `redisTemplate.keys("ana:" + tenantId + ":*")`；且为了迎合 H2 演示/测试环境，长期维护着 `erp.redis.enabled=false` 的整套 `InMemory*` 降级代码，导致生产与测试路径漂移。
 3. **定时任务缺少分布式防重执行锁**：本仓 5 个 `@Scheduled` 任务（`OutboxDispatcher`、`VehicleLockScheduler`、`CrmCareTaskScheduler`、`AnalyticsSummaryService`、`HrSyncService`）仅依赖单机内存状态或行级抢占，多实例部署或发布切换窗口缺乏统一的分布式任务锁。
 4. **前端 HTTP 仍基于手写 `fetch` 包装且存在 4 处零散裸 `fetch`**：[client.ts](../../frontend-admin/src/api/client.ts)、[platformClient.ts](../../frontend-admin/src/api/platformClient.ts) 维护手工刷新队列，业务视图与登出路径散落 4 处直接 `fetch` 调用。
-5. **MCP SDK 依赖声明冗余与 H2 测试失真**：[erp-agent/pom.xml](../../backend/erp-agent/pom.xml) 已接入 `cxl-ai-copilot-kit` 的 `agent-mcp-spring-boot-starter` 且源码已零直接 import `io.modelcontextprotocol.*`，但 `backend/pom.xml` 与 `erp-agent/pom.xml` 仍残留旧的直接依赖声明；同时 35 个 `@SpringBootTest` 集成测试、`demo-up`、Playwright E2E 与 `SchemaDocGenerator` 均运行在 H2 模拟模式，无法真实回归 MySQL 8.0 + Redis 7（Sa-Token / Redisson / ShedLock）行为。
+5. **MCP SDK 依赖声明冗余与 H2 测试失真**：[erp-agent/pom.xml](../../backend/erp-agent/pom.xml) 已接入 `cxl-ai-copilot-kit` 的 `agent-mcp-spring-boot-starter` 且源码已零直接 import `io.modelcontextprotocol.*`，但 `backend/pom.xml` 与 `erp-agent/pom.xml` 仍残留旧的直接依赖声明；同时 34 个 `@SpringBootTest` 集成测试、`demo-up`、Playwright E2E 与 `SchemaDocGenerator` 均运行在 H2 模拟模式，无法真实回归 MySQL 8.0 + Redis 7（Sa-Token / Redisson / ShedLock）行为。
 
 ---
 
@@ -93,7 +93,7 @@
    - 移除 `com.h2database:h2` 依赖，移除 `erp.redis.enabled=false` 对应的生产态 `InMemoryDistributedLock`、`InMemoryRateLimiter`、`InMemorySecurityStateStore`、`InMemoryAnalyticsCacheStore` 降级分支，消除生产与测试两套实现漂移（仅纯单元测试按需使用内存替身，如 `SaTokenDaoDefaultImpl` + `SaTokenContextForThreadLocal`）。
 2. **轻量 Docker 基础设施与库/Redis 隔离**：
    - 新增轻量 `docker-compose.demo.yml`（仅 `mysql:8.0` + `redis:7-alpine`），供本地开发、演示与集成测试秒启。
-   - **演示与测试物理隔离**：`make demo-up` / `make verify-e2e` 使用 `erp_demo` 库 + Redis DB `0`；`make verify-integration` 使用独立 `erp_test` 库 + Redis DB `1`，跑前自动重建干净 `erp_test` 库并清空 Redis DB `1`，确保 35 个 `@Tag("integration")` 的 `@SpringBootTest` 跑在真实 MySQL 8.0 + Redis 7 上且无限次幂等重跑。
+   - **演示与测试物理隔离**：`make demo-up` / `make verify-e2e` 使用 `erp_demo` 库 + Redis DB `0`；`make verify-integration` 使用独立 `erp_test` 库 + Redis DB `1`，跑前自动重建干净 `erp_test` 库并清空 Redis DB `1`，确保 34 个 `@Tag("integration")` 的 `@SpringBootTest` 跑在真实 MySQL 8.0 + Redis 7 上且无限次幂等重跑。
 3. **测试分层与 Schema 文档生成**：
    - `make verify-backend`（`mvn test`，默认 `excludedGroups=integration`）：仅跑纯单测与架构/SQL 静态门禁，免 DB/Redis 秒级完成；
    - `make verify-integration`：连接本地 Docker MySQL 8.0 + Redis 7 运行全部 `@Tag("integration")` 集成测试；`SchemaInitIntegrationTest` 适配 MySQL 8.0 `information_schema`；
