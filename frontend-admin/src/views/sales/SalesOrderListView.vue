@@ -5,13 +5,14 @@ import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { CrmLeadView, Customer, IamUser, PageResult, SalesOrder, VehicleUnit } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 type ActiveTab = 'orders' | 'deliveries'
 
@@ -44,11 +45,11 @@ const session = useSessionStore()
 const activeTab = ref<ActiveTab>(route.query.tab === 'deliveries' ? 'deliveries' : 'orders')
 
 const orders = ref<SalesOrder[]>([])
-const orderTotal = ref(0)
-const orderSummary = ref<Record<string, unknown> | null>(null)
+const orderCount = ref<number | null>(null)
+const orderCountLoading = ref(false)
 const deliveries = ref<DeliveryRecord[]>([])
-const deliveryTotal = ref(0)
-const deliverySummary = ref<Record<string, unknown> | null>(null)
+const deliveryCount = ref<number | null>(null)
+const deliveryCountLoading = ref(false)
 
 const customers = ref<Customer[]>([])
 const vehicles = ref<VehicleUnit[]>([])
@@ -71,6 +72,12 @@ const deliveryQuery = useDocumentQuery({
 })
 const orderFilter = orderQuery.query
 const deliveryFilter = deliveryQuery.query
+const orderHasNext = computed(() => orders.value.length >= orderFilter.size)
+const deliveryHasNext = computed(() => deliveries.value.length >= deliveryFilter.size)
+const orderSummaryMethod = createSummaryMethod({
+  moneyProps: ['vehicleSalePriceCents', 'paidAmountCents'],
+})
+const deliverySummaryMethod = createSummaryMethod({})
 
 const form = reactive({
   customerId: '6001',
@@ -110,30 +117,6 @@ const paymentMethodOptions = [
   { label: '全款', value: 'FULL' },
   { label: '按揭', value: 'FINANCE' },
 ]
-
-const orderSummaryItems = computed<DocumentSummaryItem[]>(() => {
-  if (!orderSummary.value) return []
-  return [
-    { label: '单数', value: orderSummary.value.totalCount as number | string | undefined },
-    {
-      label: '成交总额',
-      value: orderSummary.value.totalAmountCents as string | undefined,
-      isMoney: true,
-    },
-    {
-      label: '已收总额',
-      value: orderSummary.value.paidAmountCents as string | undefined,
-      isMoney: true,
-    },
-  ]
-})
-
-const deliverySummaryItems = computed<DocumentSummaryItem[]>(() => {
-  if (!deliverySummary.value) return []
-  return [
-    { label: '单数', value: deliverySummary.value.totalCount as number | string | undefined },
-  ]
-})
 
 const snapshots: Partial<Record<ActiveTab, Record<string, unknown>>> = {}
 
@@ -177,15 +160,27 @@ async function loadOrders() {
       `/api/sales-orders${queryString ? `?${queryString}` : ''}`,
     )
     orders.value = result.items
-    orderTotal.value = result.total
-    orderSummary.value = result.summary ?? null
   } catch (error) {
     orders.value = []
-    orderTotal.value = 0
-    orderSummary.value = null
     ElMessage.error(error instanceof Error ? error.message : '加载销售订单失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function loadOrderCount() {
+  if (orderCountLoading.value) return
+  orderCountLoading.value = true
+  try {
+    const queryString = orderQuery.buildCountParams().toString()
+    const result = await api<PageResult<SalesOrder>>(
+      `/api/sales-orders${queryString ? `?${queryString}` : ''}`,
+    )
+    orderCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    orderCountLoading.value = false
   }
 }
 
@@ -197,15 +192,27 @@ async function loadDeliveries() {
       `/api/sales-orders/delivery-records${queryString ? `?${queryString}` : ''}`,
     )
     deliveries.value = result.items
-    deliveryTotal.value = result.total
-    deliverySummary.value = result.summary ?? null
   } catch (error) {
     deliveries.value = []
-    deliveryTotal.value = 0
-    deliverySummary.value = null
     ElMessage.error(error instanceof Error ? error.message : '加载交车记录失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function loadDeliveryCount() {
+  if (deliveryCountLoading.value) return
+  deliveryCountLoading.value = true
+  try {
+    const queryString = deliveryQuery.buildCountParams().toString()
+    const result = await api<PageResult<DeliveryRecord>>(
+      `/api/sales-orders/delivery-records${queryString ? `?${queryString}` : ''}`,
+    )
+    deliveryCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    deliveryCountLoading.value = false
   }
 }
 
@@ -239,11 +246,13 @@ async function loadActive() {
 }
 
 async function handleOrderSearch() {
+  orderCount.value = null
   await orderQuery.search()
   await loadOrders()
 }
 
 async function handleOrderReset() {
+  orderCount.value = null
   await orderQuery.reset()
   await nextTick()
   orderTableRef.value?.clearSort()
@@ -256,11 +265,13 @@ async function handleOrderSortChange({ prop, order }: TableSortChange) {
 }
 
 async function handleDeliverySearch() {
+  deliveryCount.value = null
   await deliveryQuery.search()
   await loadDeliveries()
 }
 
 async function handleDeliveryReset() {
+  deliveryCount.value = null
   await deliveryQuery.reset()
   await nextTick()
   deliveryTableRef.value?.clearSort()
@@ -348,7 +359,7 @@ watch(
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>销售订单</h2>
@@ -368,7 +379,7 @@ watch(
       <el-tab-pane label="交车记录" name="deliveries" />
     </el-tabs>
 
-    <el-card v-if="activeTab === 'orders'">
+    <el-card v-if="activeTab === 'orders'" class="table-card">
       <DocumentFilterBar
         v-model:keyword="orderFilter.keyword"
         v-model:status="orderFilter.status"
@@ -432,13 +443,14 @@ watch(
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <DocumentSummaryBar :items="orderSummaryItems" />
       <el-table
         ref="orderTableRef"
         v-loading="loading"
         :data="orders"
         size="small"
         empty-text="暂无销售订单"
+        show-summary
+        :summary-method="orderSummaryMethod"
         :default-sort="sortDefault(orderFilter.sortField, orderFilter.sortOrder)"
         @sort-change="handleOrderSortChange"
       >
@@ -462,15 +474,19 @@ watch(
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="orderFilter.page"
-        v-model:size="orderFilter.size"
-        :total="orderTotal"
-        @change="loadOrders"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="orderCount" :loading="orderCountLoading" @request="loadOrderCount" />
+        <DocumentPager
+          v-model:page="orderFilter.page"
+          v-model:size="orderFilter.size"
+          :has-next="orderHasNext"
+          :loading="loading"
+          @change="loadOrders"
+        />
+      </div>
     </el-card>
 
-    <el-card v-else>
+    <el-card v-else class="table-card">
       <DocumentFilterBar
         v-model:keyword="deliveryFilter.keyword"
         v-model:time-field="deliveryFilter.timeField"
@@ -494,13 +510,14 @@ watch(
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <DocumentSummaryBar :items="deliverySummaryItems" />
       <el-table
         ref="deliveryTableRef"
         v-loading="loading"
         :data="deliveries"
         size="small"
         empty-text="暂无交车记录"
+        show-summary
+        :summary-method="deliverySummaryMethod"
         :default-sort="sortDefault(deliveryFilter.sortField, deliveryFilter.sortOrder)"
         @sort-change="handleDeliverySortChange"
       >
@@ -521,12 +538,16 @@ watch(
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="deliveryFilter.page"
-        v-model:size="deliveryFilter.size"
-        :total="deliveryTotal"
-        @change="loadDeliveries"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="deliveryCount" :loading="deliveryCountLoading" @request="loadDeliveryCount" />
+        <DocumentPager
+          v-model:page="deliveryFilter.page"
+          v-model:size="deliveryFilter.size"
+          :has-next="deliveryHasNext"
+          :loading="loading"
+          @change="loadDeliveries"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="createVisible" title="新建现车订单" size="520px">

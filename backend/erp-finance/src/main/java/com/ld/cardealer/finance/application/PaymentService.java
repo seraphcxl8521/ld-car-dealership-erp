@@ -59,20 +59,33 @@ public class PaymentService {
 
     public record PaymentOrderQuery(String status, String payChannel, String keyword,
                                     String timeField, String startDate, String endDate,
-                                    String sortField, String sortOrder) {
+                                    String sortField, String sortOrder, Boolean withTotal) {
         public PaymentOrderQuery(String status, String payChannel, String keyword,
                                  String timeField, String startDate, String endDate) {
-            this(status, payChannel, keyword, timeField, startDate, endDate, null, null);
+            this(status, payChannel, keyword, timeField, startDate, endDate, null, null, null);
+        }
+
+        public PaymentOrderQuery(String status, String payChannel, String keyword,
+                                 String timeField, String startDate, String endDate,
+                                 String sortField, String sortOrder) {
+            this(status, payChannel, keyword, timeField, startDate, endDate, sortField, sortOrder, null);
         }
     }
 
     public record PaymentTxnQuery(String direction, String payChannel, String accountingPeriod,
                                   String keyword, String timeField, String startDate, String endDate,
-                                  String sortField, String sortOrder) {
+                                  String sortField, String sortOrder, Boolean withTotal) {
         public PaymentTxnQuery(String direction, String payChannel, String accountingPeriod,
                                String keyword, String timeField, String startDate, String endDate) {
             this(direction, payChannel, accountingPeriod, keyword, timeField, startDate, endDate,
-                    null, null);
+                    null, null, null);
+        }
+
+        public PaymentTxnQuery(String direction, String payChannel, String accountingPeriod,
+                               String keyword, String timeField, String startDate, String endDate,
+                               String sortField, String sortOrder) {
+            this(direction, payChannel, accountingPeriod, keyword, timeField, startDate, endDate,
+                    sortField, sortOrder, null);
         }
     }
 
@@ -154,16 +167,17 @@ public class PaymentService {
     public PageResult<PaymentOrder> pagePaymentOrders(PageRequest pageRequest, PaymentOrderQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current);
-        long total = countPaymentOrders(current, filter);
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? countPaymentOrders(current, filter) : 0L;
         List<PaymentOrder> items = List.of();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             QueryWrapper<PaymentOrder> query = paymentOrderQuery(current, filter);
             FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
                     PAYMENT_ORDER_SORT_COLUMNS, "created_at", false, "id", false);
             items = paymentOrderMapper.selectList(query
                     .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
         }
-        Map<String, Object> summary = paymentOrderSummary(current, filter, total);
+        Map<String, Object> summary = paymentOrderSummary(current, filter, withTotal ? total : null);
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
     }
 
@@ -207,16 +221,17 @@ public class PaymentService {
     public PageResult<PaymentTxn> pagePaymentTxns(PageRequest pageRequest, PaymentTxnQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
         requireFinanceRole(current);
-        long total = countPaymentTxns(current, filter);
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? countPaymentTxns(current, filter) : 0L;
         List<PaymentTxn> items = List.of();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             QueryWrapper<PaymentTxn> query = paymentTxnQuery(current, filter);
             FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
                     PAYMENT_TXN_SORT_COLUMNS, "occurred_at", false, "id", false);
             items = paymentTxnMapper.selectList(query
                     .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
         }
-        Map<String, Object> summary = paymentTxnSummary(current, filter, total);
+        Map<String, Object> summary = paymentTxnSummary(current, filter, withTotal ? total : null);
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
     }
 
@@ -264,7 +279,7 @@ public class PaymentService {
     }
 
     private Map<String, Object> paymentOrderSummary(TenantContext.CurrentUser current,
-                                                    PaymentOrderQuery filter, long total) {
+                                                    PaymentOrderQuery filter, Long total) {
         QueryWrapper<PaymentOrder> query = paymentOrderBaseQuery(current, filter)
                 .select("COALESCE(SUM(amount_cents), 0) AS total_amount_cents");
         List<Map<String, Object>> rows = paymentOrderMapper.selectMaps(query);
@@ -312,7 +327,7 @@ public class PaymentService {
     }
 
     private Map<String, Object> paymentTxnSummary(TenantContext.CurrentUser current,
-                                                  PaymentTxnQuery filter, long total) {
+                                                  PaymentTxnQuery filter, Long total) {
         QueryWrapper<PaymentTxn> query = paymentTxnBaseQuery(current, filter)
                 .select("COALESCE(SUM(CASE WHEN direction = 'IN' THEN amount_cents ELSE 0 END), 0) AS total_in_cents",
                         "COALESCE(SUM(CASE WHEN direction = 'OUT' THEN amount_cents ELSE 0 END), 0) AS total_out_cents");

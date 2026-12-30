@@ -4,11 +4,12 @@ import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { AftTransferOrder } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -19,8 +20,8 @@ interface PageResult<T> {
 }
 
 const transfers = ref<AftTransferOrder[]>([])
-const total = ref(0)
-const summary = ref<Record<string, unknown> | null>(null)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const creating = ref(false)
@@ -32,6 +33,8 @@ const queryState = useDocumentQuery({
   defaults: { direction: '' },
 })
 const filter = queryState.query
+const hasNext = computed(() => transfers.value.length >= filter.size)
+const summaryMethod = createSummaryMethod({ moneyProps: ['total_cost_cents'] })
 
 const statusOptions = [
   { label: '草稿', value: 'DRAFT' },
@@ -52,14 +55,6 @@ const timeFields = [
   { label: '收货时间', value: 'receivedAt' },
 ]
 
-const summaryItems = computed<DocumentSummaryItem[]>(() => {
-  if (!summary.value) return []
-  return [
-    { label: '单数', value: summary.value.totalCount as number | string | undefined },
-    { label: '调拨成本', value: summary.value.totalCostCents as string | undefined, isMoney: true },
-  ]
-})
-
 const form = reactive({
   fromStoreId: '1102',
   fromWarehouseId: '5502',
@@ -77,24 +72,38 @@ async function load() {
       `/api/aftersales/transfers?${params.toString()}`,
     )
     transfers.value = page.items
-    total.value = page.total
-    summary.value = page.summary ?? null
   } catch (error) {
     transfers.value = []
-    total.value = 0
-    summary.value = null
     ElMessage.error(error instanceof Error ? error.message : '加载调拨单失败')
   } finally {
     loading.value = false
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const params = queryState.buildCountParams()
+    const result = await api<PageResult<AftTransferOrder>>(
+      `/api/aftersales/transfers?${params.toString()}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function search() {
+  count.value = null
   await queryState.search()
   await load()
 }
 
 async function reset() {
+  count.value = null
   await queryState.reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -155,7 +164,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>配件调拨</h2>
@@ -167,7 +176,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-card>
+    <el-card class="table-card">
       <DocumentFilterBar
         v-model:keyword="filter.keyword"
         v-model:status="filter.status"
@@ -196,14 +205,14 @@ onMounted(load)
         </template>
       </DocumentFilterBar>
 
-      <DocumentSummaryBar :items="summaryItems" />
-
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="transfers"
         size="small"
         empty-text="暂无调拨单"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(filter.sortField, filter.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -225,12 +234,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="filter.page"
-        v-model:size="filter.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="filter.page"
+          v-model:size="filter.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="createVisible" title="发起调拨" size="520px">

@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import { useSessionStore } from '../../stores/session'
 import type { ReconciliationBatch, ReconciliationDiff } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -19,16 +21,21 @@ interface PageResult<T> {
 }
 
 const batches = ref<ReconciliationBatch[]>([])
-const total = ref(0)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const exportingBatches = ref(false)
 const creating = ref(false)
 const session = useSessionStore()
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaults: { billDate: '', month: '' },
   defaultTimeField: 'billDate',
+})
+const hasNext = computed(() => batches.value.length >= query.size)
+const summaryMethod = createSummaryMethod({
+  countProps: ['batch.localCount', 'batch.channelCount', 'batch.diffCount'],
 })
 const statusOptions = [
   { label: '对账一致', value: 'MATCHED' },
@@ -55,7 +62,6 @@ async function load() {
       `/api/finance/reconciliation-batches?${buildQueryParams().toString()}`,
     )
     batches.value = data.items
-    total.value = Number(data.total)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载对账批次失败')
   } finally {
@@ -63,12 +69,29 @@ async function load() {
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const result = await api<PageResult<ReconciliationBatch>>(
+      `/api/finance/reconciliation-batches?${buildCountParams().toString()}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -175,7 +198,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>日终对账与凭证导出</h2>
@@ -234,7 +257,7 @@ onMounted(load)
       </el-form>
     </el-card>
 
-    <el-card class="section">
+    <el-card class="section table-card">
       <template #header>对账批次与差异</template>
       <DocumentFilterBar
         v-model:keyword="query.keyword"
@@ -274,6 +297,8 @@ onMounted(load)
         :data="batches"
         size="small"
         empty-text="暂无对账批次"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -328,12 +353,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
   </div>
 </template>

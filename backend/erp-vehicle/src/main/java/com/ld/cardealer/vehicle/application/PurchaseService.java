@@ -119,12 +119,15 @@ public class PurchaseService {
         DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
         String sortField = DocumentSort.field(sort);
         boolean sortAsc = DocumentSort.asc(sort);
-        long total = Objects.requireNonNullElse(documentQueryMapper.countPurchases(
-                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
-                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
-                window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
-                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L);
+        boolean withTotal = request.withTotal() == null || request.withTotal();
+        long total = withTotal
+                ? Objects.requireNonNullElse(documentQueryMapper.countPurchases(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                        window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L)
+                : 0L;
         List<PurchaseOrder> items = documentQueryMapper.listPurchases(
                 current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -133,7 +136,7 @@ public class PurchaseService {
                 window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt"),
                 request.page().size(), request.page().offset(), sortField, sortAsc);
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("totalCount", total);
+        summary.put("totalCount", withTotal ? total : null);
         if (current.canViewVehicleCost()) {
             Long amount = documentQueryMapper.sumPurchaseAmount(
                     current.tenantId(), current.currentStoreId(), statuses, likeKeyword,

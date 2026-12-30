@@ -303,10 +303,13 @@ public class AftersalesService {
                 RECEPTION_SORT_FIELDS);
         String sortField = DocumentSort.field(sort);
         boolean sortAsc = DocumentSort.asc(sort);
-        long total = Objects.requireNonNullElse(documentQueryMapper.countReceptions(
-                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
-                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                window.dateTimeStart("arrivedAt"), window.dateTimeEnd("arrivedAt")), 0L);
+        boolean withTotal = request.withTotal() == null || request.withTotal();
+        long total = withTotal
+                ? Objects.requireNonNullElse(documentQueryMapper.countReceptions(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("arrivedAt"), window.dateTimeEnd("arrivedAt")), 0L)
+                : 0L;
         List<AftReception> items = documentQueryMapper.listReceptions(
                 current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -555,13 +558,16 @@ public class AftersalesService {
                 WORK_ORDER_SORT_FIELDS);
         String sortField = DocumentSort.field(sort);
         boolean sortAsc = DocumentSort.asc(sort);
-        long total = Objects.requireNonNullElse(documentQueryMapper.countWorkOrders(
-                current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId, orderType,
-                likeKeyword, customerIds.isEmpty() ? null : customerIds,
-                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                window.dateTimeStart("settledAt"), window.dateTimeEnd("settledAt"),
-                window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
-                window.dateTimeStart("promisedFinishAt"), window.dateTimeEnd("promisedFinishAt")), 0L);
+        boolean withTotal = request.withTotal() == null || request.withTotal();
+        long total = withTotal
+                ? Objects.requireNonNullElse(documentQueryMapper.countWorkOrders(
+                        current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId, orderType,
+                        likeKeyword, customerIds.isEmpty() ? null : customerIds,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("settledAt"), window.dateTimeEnd("settledAt"),
+                        window.dateTimeStart("closedAt"), window.dateTimeEnd("closedAt"),
+                        window.dateTimeStart("promisedFinishAt"), window.dateTimeEnd("promisedFinishAt")), 0L)
+                : 0L;
         List<AftWorkOrder> items = documentQueryMapper.listWorkOrders(
                 current.tenantId(), current.currentStoreId(), statuses, serviceAdvisorId, orderType,
                 likeKeyword, customerIds.isEmpty() ? null : customerIds,
@@ -573,6 +579,7 @@ public class AftersalesService {
         enrichWorkOrderCustomers(items);
         Map<String, Object> summary = workOrderSummary(current, total, statuses, serviceAdvisorId,
                 orderType, likeKeyword, customerIds, window);
+        summary.put("totalCount", withTotal ? total : null);
         return PageResult.of(items, total, request.page().page(), request.page().size(), summary);
     }
 

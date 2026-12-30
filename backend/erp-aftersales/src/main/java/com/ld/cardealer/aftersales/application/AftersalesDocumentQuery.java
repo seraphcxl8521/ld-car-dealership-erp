@@ -15,16 +15,24 @@ public record AftersalesDocumentQuery(
         String startDate,
         String endDate,
         String sortField,
-        String sortOrder
+        String sortOrder,
+        Boolean withTotal
 ) {
     public static AftersalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
                                              String timeField, String startDate, String endDate) {
-        return of(page, size, status, keyword, timeField, startDate, endDate, null, null);
+        return of(page, size, status, keyword, timeField, startDate, endDate, null, null, null);
     }
 
     public static AftersalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
                                              String timeField, String startDate, String endDate,
                                              String sortField, String sortOrder) {
+        return of(page, size, status, keyword, timeField, startDate, endDate,
+                sortField, sortOrder, null);
+    }
+
+    public static AftersalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
+                                             String timeField, String startDate, String endDate,
+                                             String sortField, String sortOrder, Boolean withTotal) {
         return new AftersalesDocumentQuery(
                 PageRequest.of(page, size),
                 status,
@@ -33,7 +41,8 @@ public record AftersalesDocumentQuery(
                 startDate,
                 endDate,
                 normalize(sortField),
-                normalize(sortOrder));
+                normalize(sortOrder),
+                withTotal);
     }
 
     public boolean hasKeyword() {

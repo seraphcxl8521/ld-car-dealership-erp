@@ -4,10 +4,12 @@ import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { ApprovalInstance } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -20,7 +22,8 @@ const session = useSessionStore()
 const isGroupAdmin = computed(() => (session.user?.roles ?? []).includes('GROUP_ADMIN'))
 const tab = ref<'todo' | 'mine'>('todo')
 const items = ref<ApprovalInstance[]>([])
-const total = ref(0)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const acting = ref<string | null>(null)
@@ -29,10 +32,12 @@ const detailVisible = ref(false)
 const rules = ref<Array<Record<string, unknown>>>([])
 const rulesVisible = ref(false)
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaults: { bizType: '' },
   defaultTimeField: 'createdAt',
 })
+const hasNext = computed(() => items.value.length >= query.size)
+const summaryMethod = createSummaryMethod({})
 const statusOptions = [
   { label: '待审批', value: 'PENDING' },
   { label: '已通过', value: 'APPROVED' },
@@ -52,22 +57,38 @@ async function load() {
       `/api/approvals/${tab.value}?${params}`,
     )
     items.value = data.items
-    total.value = data.total
   } catch (error) {
     items.value = []
-    total.value = 0
     ElMessage.error(error instanceof Error ? error.message : '加载审批列表失败')
   } finally {
     loading.value = false
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const params = buildCountParams().toString()
+    const result = await api<PageResult<ApprovalInstance>>(
+      `/api/approvals/${tab.value}?${params}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -82,6 +103,7 @@ async function handleSortChange({ prop, order }: TableSortChange) {
 async function switchTab(next: string | number) {
   tab.value = next === 'mine' ? 'mine' : 'todo'
   query.page = 1
+  count.value = null
   await load()
 }
 
@@ -133,7 +155,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>审批中心</h2>
@@ -145,12 +167,12 @@ onMounted(load)
       </div>
     </div>
 
-    <el-tabs :model-value="tab" @tab-change="switchTab">
+    <el-tabs :model-value="tab" class="doc-tabs" @tab-change="switchTab">
       <el-tab-pane label="我的待办" name="todo" />
       <el-tab-pane label="我发起的" name="mine" />
     </el-tabs>
 
-    <el-card>
+    <el-card class="table-card">
       <DocumentFilterBar
         v-model:keyword="query.keyword"
         v-model:status="query.status"
@@ -177,6 +199,8 @@ onMounted(load)
         :data="items"
         size="small"
         empty-text="暂无审批"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -225,12 +249,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
 
     <el-dialog v-model="detailVisible" title="审批详情" width="680px">

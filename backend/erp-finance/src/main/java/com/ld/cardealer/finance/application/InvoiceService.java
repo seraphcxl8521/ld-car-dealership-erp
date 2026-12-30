@@ -45,11 +45,18 @@ public class InvoiceService {
 
     public record InvoiceQuery(String direction, String bizType, String status, String accountingPeriod,
                                String keyword, String timeField, String startDate, String endDate,
-                               String sortField, String sortOrder) {
+                               String sortField, String sortOrder, Boolean withTotal) {
         public InvoiceQuery(String direction, String bizType, String status, String accountingPeriod,
                             String keyword, String timeField, String startDate, String endDate) {
             this(direction, bizType, status, accountingPeriod, keyword, timeField, startDate, endDate,
-                    null, null);
+                    null, null, null);
+        }
+
+        public InvoiceQuery(String direction, String bizType, String status, String accountingPeriod,
+                            String keyword, String timeField, String startDate, String endDate,
+                            String sortField, String sortOrder) {
+            this(direction, bizType, status, accountingPeriod, keyword, timeField, startDate, endDate,
+                    sortField, sortOrder, null);
         }
     }
 
@@ -104,9 +111,10 @@ public class InvoiceService {
 
     public PageResult<Map<String, Object>> page(PageRequest pageRequest, InvoiceQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        long total = count(current, filter);
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? count(current, filter) : 0L;
         List<Map<String, Object>> items = new ArrayList<>();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             QueryWrapper<InvoiceRecord> query = filterQuery(current, filter);
             FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
                     SORT_COLUMNS, "created_at", false, "id", false);
@@ -116,7 +124,7 @@ public class InvoiceService {
                 items.add(toRow(record));
             }
         }
-        Map<String, Object> summary = summary(current, filter, total);
+        Map<String, Object> summary = summary(current, filter, withTotal ? total : null);
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
     }
 
@@ -173,7 +181,7 @@ public class InvoiceService {
     }
 
     private Map<String, Object> summary(TenantContext.CurrentUser current, InvoiceQuery filter,
-                                        long total) {
+                                        Long total) {
         QueryWrapper<InvoiceRecord> query = baseQuery(current, filter)
                 .select("COALESCE(SUM(amount_cents + tax_cents), 0) AS total_amount_cents",
                         "COALESCE(SUM(tax_cents), 0) AS total_tax_cents");

@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { PaymentOrder } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -59,10 +60,10 @@ const rejecting = ref<string | null>(null)
 const queueFilter = reactive({ timeField: 'createdAt', dateRange: [] as string[] })
 
 const receivables = ref<ReceivableRow[]>([])
-const receivableTotal = ref(0)
+const receivableCount = ref<number | null>(null)
+const receivableCountLoading = ref(false)
 const receivableLoading = ref(false)
 const receivableExporting = ref(false)
-const receivableSummary = ref<Record<string, string | number | null | undefined>>({})
 const arTableRef = ref<{ clearSort: () => void } | null>(null)
 const payTableRef = ref<{ clearSort: () => void } | null>(null)
 const txnTableRef = ref<{ clearSort: () => void } | null>(null)
@@ -71,11 +72,14 @@ const {
   search: arSearch,
   reset: arReset,
   buildQueryParams: arParams,
+  buildCountParams: arCountParams,
   setSort: arSetSort,
 } = useDocumentQuery({
   defaults: { bizType: '', overdueOnly: false },
   defaultTimeField: 'createdAt',
 })
+const arHasNext = computed(() => receivables.value.length >= arQuery.size)
+const arSummaryMethod = createSummaryMethod({ moneyProps: ['receivableCents', 'receivedCents'] })
 const arStatusOptions = [
   { label: '未收', value: 'UNPAID' },
   { label: '部分收款', value: 'PARTIAL_PAID' },
@@ -96,20 +100,23 @@ const arTimeFieldOptions = [
 ]
 
 const payments = ref<PaymentOrder[]>([])
-const paymentTotal = ref(0)
+const paymentCount = ref<number | null>(null)
+const paymentCountLoading = ref(false)
 const paymentLoading = ref(false)
 const paymentExporting = ref(false)
-const paymentSummary = ref<Record<string, string | number | null | undefined>>({})
 const {
   query: payQuery,
   search: paySearch,
   reset: payReset,
   buildQueryParams: payParams,
+  buildCountParams: payCountParams,
   setSort: paySetSort,
 } = useDocumentQuery({
   defaults: { payChannel: '' },
   defaultTimeField: 'createdAt',
 })
+const payHasNext = computed(() => payments.value.length >= payQuery.size)
+const paySummaryMethod = createSummaryMethod({ moneyProps: ['amountCents'] })
 const payStatusOptions = [
   { label: '初始化', value: 'INIT' },
   { label: '支付中', value: 'PAYING' },
@@ -133,20 +140,24 @@ const payTimeFieldOptions = [
 ]
 
 const txns = ref<PaymentTxnRow[]>([])
-const txnTotal = ref(0)
+const txnCount = ref<number | null>(null)
+const txnCountLoading = ref(false)
 const txnLoading = ref(false)
 const txnExporting = ref(false)
-const txnSummary = ref<Record<string, string | number | null | undefined>>({})
 const {
   query: txnQuery,
   search: txnSearch,
   reset: txnReset,
   buildQueryParams: txnParams,
+  buildCountParams: txnCountParams,
   setSort: txnSetSort,
 } = useDocumentQuery({
   defaults: { direction: '', payChannel: '', accountingPeriod: '' },
   defaultTimeField: 'occurredAt',
 })
+const txnHasNext = computed(() => txns.value.length >= txnQuery.size)
+const txnSummaryMethod = createSummaryMethod({ moneyProps: ['amountCents'] })
+const queueSummaryMethod = createSummaryMethod({ moneyProps: ['amountCents'] })
 const txnDirectionOptions = [
   { label: '收款', value: 'IN' },
   { label: '付款/退款', value: 'OUT' },
@@ -215,8 +226,6 @@ async function loadReceivables() {
       `/api/finance/receivables?${arParams().toString()}`,
     )
     receivables.value = data.items
-    receivableTotal.value = Number(data.total)
-    receivableSummary.value = data.summary ?? {}
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载应收单失败')
   } finally {
@@ -224,12 +233,29 @@ async function loadReceivables() {
   }
 }
 
+async function loadReceivableCount() {
+  if (receivableCountLoading.value) return
+  receivableCountLoading.value = true
+  try {
+    const result = await api<PageResult<ReceivableRow>>(
+      `/api/finance/receivables?${arCountParams().toString()}`,
+    )
+    receivableCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    receivableCountLoading.value = false
+  }
+}
+
 async function handleArSearch() {
+  receivableCount.value = null
   await arSearch()
   await loadReceivables()
 }
 
 async function handleArReset() {
+  receivableCount.value = null
   await arReset()
   await nextTick()
   arTableRef.value?.clearSort()
@@ -263,8 +289,6 @@ async function loadPayments() {
       `/api/finance/payment-orders?${payParams().toString()}`,
     )
     payments.value = data.items
-    paymentTotal.value = Number(data.total)
-    paymentSummary.value = data.summary ?? {}
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载支付单失败')
   } finally {
@@ -272,12 +296,29 @@ async function loadPayments() {
   }
 }
 
+async function loadPaymentCount() {
+  if (paymentCountLoading.value) return
+  paymentCountLoading.value = true
+  try {
+    const result = await api<PageResult<PaymentOrder>>(
+      `/api/finance/payment-orders?${payCountParams().toString()}`,
+    )
+    paymentCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    paymentCountLoading.value = false
+  }
+}
+
 async function handlePaySearch() {
+  paymentCount.value = null
   await paySearch()
   await loadPayments()
 }
 
 async function handlePayReset() {
+  paymentCount.value = null
   await payReset()
   await nextTick()
   payTableRef.value?.clearSort()
@@ -311,8 +352,6 @@ async function loadTxns() {
       `/api/finance/payment-txns?${txnParams().toString()}`,
     )
     txns.value = data.items
-    txnTotal.value = Number(data.total)
-    txnSummary.value = data.summary ?? {}
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载资金流水失败')
   } finally {
@@ -320,12 +359,29 @@ async function loadTxns() {
   }
 }
 
+async function loadTxnCount() {
+  if (txnCountLoading.value) return
+  txnCountLoading.value = true
+  try {
+    const result = await api<PageResult<PaymentTxnRow>>(
+      `/api/finance/payment-txns?${txnCountParams().toString()}`,
+    )
+    txnCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    txnCountLoading.value = false
+  }
+}
+
 async function handleTxnSearch() {
+  txnCount.value = null
   await txnSearch()
   await loadTxns()
 }
 
 async function handleTxnReset() {
+  txnCount.value = null
   await txnReset()
   await nextTick()
   txnTableRef.value?.clearSort()
@@ -356,39 +412,13 @@ function receivableOutstanding(row: ReceivableRow) {
   return Number(row.receivableCents) - Number(row.receivedCents)
 }
 
-function arSummaryItems() {
-  const s = receivableSummary.value
-  return [
-    { label: '当前筛选', value: s.totalCount ?? 0 },
-    { label: '应收总额', value: s.totalReceivableCents, isMoney: true },
-    { label: '已收总额', value: s.totalReceivedCents, isMoney: true },
-    { label: '未收总额', value: s.totalOutstandingCents, isMoney: true },
-  ]
-}
-
-function paySummaryItems() {
-  const s = paymentSummary.value
-  return [
-    { label: '当前筛选', value: s.totalCount ?? 0 },
-    { label: '支付总额', value: s.totalAmountCents, isMoney: true },
-  ]
-}
-
-function txnSummaryItems() {
-  const s = txnSummary.value
-  return [
-    { label: '流水笔数', value: s.totalCount ?? 0 },
-    { label: '实收合计', value: s.totalInCents, isMoney: true },
-    { label: '实付合计', value: s.totalOutCents, isMoney: true },
-  ]
-}
-
 async function handleTabChange(name: string | number) {
   if (name === 'queue') {
     await loadQueue()
     return
   }
   if (name === 'receivables') {
+    receivableCount.value = null
     await arReset()
     await nextTick()
     arTableRef.value?.clearSort()
@@ -396,12 +426,14 @@ async function handleTabChange(name: string | number) {
     return
   }
   if (name === 'payments') {
+    paymentCount.value = null
     await payReset()
     await nextTick()
     payTableRef.value?.clearSort()
     await loadPayments()
     return
   }
+  txnCount.value = null
   await txnReset()
   await nextTick()
   txnTableRef.value?.clearSort()
@@ -414,7 +446,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>收款与资金</h2>
@@ -424,6 +456,7 @@ onMounted(() => {
 
     <el-tabs v-model="activeTab" @tab-change="handleTabChange">
       <el-tab-pane label="出纳待复核" name="queue">
+        <el-card class="table-card">
         <div class="tab-toolbar">
           <el-select v-model="queueFilter.timeField" style="width: 140px" @change="loadQueue">
             <el-option label="创建时间" value="createdAt" />
@@ -447,6 +480,8 @@ onMounted(() => {
           :data="queue"
           size="small"
           empty-text="当前没有待复核收款单"
+          show-summary
+          :summary-method="queueSummaryMethod"
         >
           <el-table-column prop="payOrderNo" label="收款单号" min-width="200" sortable />
           <el-table-column prop="bizId" label="订单 ID" min-width="170" sortable />
@@ -480,9 +515,11 @@ onMounted(() => {
             </template>
           </el-table-column>
         </el-table>
+        </el-card>
       </el-tab-pane>
 
       <el-tab-pane label="应收单台账" name="receivables">
+        <el-card class="table-card">
         <DocumentFilterBar
           v-model:keyword="arQuery.keyword"
           v-model:status="arQuery.status"
@@ -513,13 +550,14 @@ onMounted(() => {
             </el-form-item>
           </template>
         </DocumentFilterBar>
-        <DocumentSummaryBar :items="arSummaryItems()" />
         <el-table
           ref="arTableRef"
           v-loading="receivableLoading"
           :data="receivables"
           size="small"
           empty-text="暂无应收单"
+          show-summary
+          :summary-method="arSummaryMethod"
           :default-sort="sortDefault(arQuery.sortField, arQuery.sortOrder)"
           @sort-change="handleArSortChange"
         >
@@ -542,15 +580,21 @@ onMounted(() => {
           </el-table-column>
           <el-table-column prop="dueDate" label="到期日" width="120" sortable="custom" />
         </el-table>
-        <DocumentPagination
-          v-model:page="arQuery.page"
-          v-model:size="arQuery.size"
-          :total="receivableTotal"
-          @change="loadReceivables"
-        />
+        <div class="table-footer">
+          <DocumentCountHint :count="receivableCount" :loading="receivableCountLoading" @request="loadReceivableCount" />
+          <DocumentPager
+            v-model:page="arQuery.page"
+            v-model:size="arQuery.size"
+            :has-next="arHasNext"
+            :loading="receivableLoading"
+            @change="loadReceivables"
+          />
+        </div>
+        </el-card>
       </el-tab-pane>
 
       <el-tab-pane label="支付单台账" name="payments">
+        <el-card class="table-card">
         <DocumentFilterBar
           v-model:keyword="payQuery.keyword"
           v-model:status="payQuery.status"
@@ -578,13 +622,14 @@ onMounted(() => {
             </el-form-item>
           </template>
         </DocumentFilterBar>
-        <DocumentSummaryBar :items="paySummaryItems()" />
         <el-table
           ref="payTableRef"
           v-loading="paymentLoading"
           :data="payments"
           size="small"
           empty-text="暂无支付单"
+          show-summary
+          :summary-method="paySummaryMethod"
           :default-sort="sortDefault(payQuery.sortField, payQuery.sortOrder)"
           @sort-change="handlePaySortChange"
         >
@@ -601,15 +646,21 @@ onMounted(() => {
           <el-table-column prop="voucherNote" label="回单说明" min-width="180" sortable="custom" />
           <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
         </el-table>
-        <DocumentPagination
-          v-model:page="payQuery.page"
-          v-model:size="payQuery.size"
-          :total="paymentTotal"
-          @change="loadPayments"
-        />
+        <div class="table-footer">
+          <DocumentCountHint :count="paymentCount" :loading="paymentCountLoading" @request="loadPaymentCount" />
+          <DocumentPager
+            v-model:page="payQuery.page"
+            v-model:size="payQuery.size"
+            :has-next="payHasNext"
+            :loading="paymentLoading"
+            @change="loadPayments"
+          />
+        </div>
+        </el-card>
       </el-tab-pane>
 
       <el-tab-pane label="实收实付流水" name="txns">
+        <el-card class="table-card">
         <DocumentFilterBar
           v-model:keyword="txnQuery.keyword"
           v-model:time-field="txnQuery.timeField"
@@ -653,13 +704,14 @@ onMounted(() => {
             </el-form-item>
           </template>
         </DocumentFilterBar>
-        <DocumentSummaryBar :items="txnSummaryItems()" />
         <el-table
           ref="txnTableRef"
           v-loading="txnLoading"
           :data="txns"
           size="small"
           empty-text="暂无资金流水"
+          show-summary
+          :summary-method="txnSummaryMethod"
           :default-sort="sortDefault(txnQuery.sortField, txnQuery.sortOrder)"
           @sort-change="handleTxnSortChange"
         >
@@ -673,12 +725,17 @@ onMounted(() => {
           <el-table-column prop="payOrderId" label="支付单 ID" min-width="170" sortable="custom" />
           <el-table-column prop="occurredAt" label="发生时间" min-width="170" sortable="custom" />
         </el-table>
-        <DocumentPagination
-          v-model:page="txnQuery.page"
-          v-model:size="txnQuery.size"
-          :total="txnTotal"
-          @change="loadTxns"
-        />
+        <div class="table-footer">
+          <DocumentCountHint :count="txnCount" :loading="txnCountLoading" @request="loadTxnCount" />
+          <DocumentPager
+            v-model:page="txnQuery.page"
+            v-model:size="txnQuery.size"
+            :has-next="txnHasNext"
+            :loading="txnLoading"
+            @change="loadTxns"
+          />
+        </div>
+        </el-card>
       </el-tab-pane>
     </el-tabs>
   </div>

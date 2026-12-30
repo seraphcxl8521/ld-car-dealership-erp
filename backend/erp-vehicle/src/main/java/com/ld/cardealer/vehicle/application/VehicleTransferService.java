@@ -114,11 +114,14 @@ public class VehicleTransferService {
         DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
         String sortField = DocumentSort.field(sort);
         boolean sortAsc = DocumentSort.asc(sort);
-        long total = Objects.requireNonNullElse(documentQueryMapper.countTransfers(
-                current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
-                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
-                window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt")), 0L);
+        boolean withTotal = request.withTotal() == null || request.withTotal();
+        long total = withTotal
+                ? Objects.requireNonNullElse(documentQueryMapper.countTransfers(
+                        current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("shippedAt"), window.dateTimeEnd("shippedAt"),
+                        window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt")), 0L)
+                : 0L;
         List<TransferOrder> items = documentQueryMapper.listTransfers(
                 current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
@@ -126,7 +129,7 @@ public class VehicleTransferService {
                 window.dateTimeStart("receivedAt"), window.dateTimeEnd("receivedAt"),
                 request.page().size(), request.page().offset(), sortField, sortAsc);
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("totalCount", total);
+        summary.put("totalCount", withTotal ? total : null);
         if (current.canViewVehicleCost()) {
             Long cost = documentQueryMapper.sumTransferCost(
                     current.tenantId(), current.currentStoreId(), statuses, direction, likeKeyword,

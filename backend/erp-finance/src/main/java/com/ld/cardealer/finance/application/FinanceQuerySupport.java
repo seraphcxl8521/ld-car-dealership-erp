@@ -109,7 +109,7 @@ public final class FinanceQuerySupport {
         }
     }
 
-    public static Map<String, Object> summary(long totalCount, Object... keyValues) {
+    public static Map<String, Object> summary(Long totalCount, Object... keyValues) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("totalCount", totalCount);
         for (int i = 0; i + 1 < keyValues.length; i += 2) {

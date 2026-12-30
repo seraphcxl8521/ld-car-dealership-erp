@@ -47,10 +47,17 @@ public class PayableService {
 
     public record PayableQuery(String status, Long supplierId, Boolean overdueOnly, String keyword,
                                String timeField, String startDate, String endDate,
-                               String sortField, String sortOrder) {
+                               String sortField, String sortOrder, Boolean withTotal) {
         public PayableQuery(String status, Long supplierId, Boolean overdueOnly, String keyword,
                             String timeField, String startDate, String endDate) {
-            this(status, supplierId, overdueOnly, keyword, timeField, startDate, endDate, null, null);
+            this(status, supplierId, overdueOnly, keyword, timeField, startDate, endDate, null, null, null);
+        }
+
+        public PayableQuery(String status, Long supplierId, Boolean overdueOnly, String keyword,
+                            String timeField, String startDate, String endDate,
+                            String sortField, String sortOrder) {
+            this(status, supplierId, overdueOnly, keyword, timeField, startDate, endDate,
+                    sortField, sortOrder, null);
         }
     }
 
@@ -100,9 +107,10 @@ public class PayableService {
 
     public PageResult<Map<String, Object>> page(PageRequest pageRequest, PayableQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        long total = count(current, filter);
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? count(current, filter) : 0L;
         List<Map<String, Object>> items = List.of();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             QueryWrapper<Payable> query = filterQuery(current, filter);
             FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
                     SORT_COLUMNS, "created_at", false, "id", false);
@@ -110,7 +118,7 @@ public class PayableService {
                     .last("LIMIT " + pageRequest.size() + " OFFSET " + pageRequest.offset()));
             items = enrich(current.tenantId(), payables);
         }
-        Map<String, Object> summary = summary(current, filter, total);
+        Map<String, Object> summary = summary(current, filter, withTotal ? total : null);
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size(), summary);
     }
 
@@ -179,7 +187,7 @@ public class PayableService {
     }
 
     private Map<String, Object> summary(TenantContext.CurrentUser current, PayableQuery filter,
-                                        long total) {
+                                        Long total) {
         QueryWrapper<Payable> query = baseQuery(current, filter)
                 .select("COALESCE(SUM(adjusted_amount_cents), 0) AS total_payable_cents",
                         "COALESCE(SUM(paid_amount_cents), 0) AS total_paid_cents",

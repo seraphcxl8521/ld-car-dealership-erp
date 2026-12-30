@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -38,8 +39,8 @@ interface Payable {
 }
 
 const payables = ref<Payable[]>([])
-const total = ref(0)
-const summary = ref<Record<string, string | number | null | undefined>>({})
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const selected = ref<Payable | null>(null)
@@ -47,9 +48,13 @@ const detailVisible = ref(false)
 const payVisible = ref(false)
 const form = reactive({ amountCents: 1, voucherNote: '', voucherFileId: '' })
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaults: { supplierId: '', overdueOnly: false },
   defaultTimeField: 'createdAt',
+})
+const hasNext = computed(() => payables.value.length >= query.size)
+const summaryMethod = createSummaryMethod({
+  moneyProps: ['adjusted_amount_cents', 'paid_amount_cents'],
 })
 const statusOptions = [
   { label: '未付', value: 'UNPAID' },
@@ -70,8 +75,6 @@ async function load() {
       `/api/finance/payables?${buildQueryParams().toString()}`,
     )
     payables.value = data.items
-    total.value = Number(data.total)
-    summary.value = data.summary ?? {}
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载应付失败')
   } finally {
@@ -79,12 +82,29 @@ async function load() {
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const result = await api<PageResult<Payable>>(
+      `/api/finance/payables?${buildCountParams().toString()}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -109,16 +129,6 @@ async function exportCsv() {
   } finally {
     exporting.value = false
   }
-}
-
-function summaryItems() {
-  const s = summary.value
-  return [
-    { label: '当前筛选', value: s.totalCount ?? 0 },
-    { label: '应付总额', value: s.totalPayableCents, isMoney: true },
-    { label: '已付总额', value: s.totalPaidCents, isMoney: true },
-    { label: '未付总额', value: s.totalOutstandingCents, isMoney: true },
-  ]
 }
 
 async function openDetail(row: Payable) {
@@ -165,7 +175,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>应付管理</h2>
@@ -176,7 +186,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-card>
+    <el-card class="table-card">
       <template #header>应付单列表</template>
       <DocumentFilterBar
         v-model:keyword="query.keyword"
@@ -206,13 +216,14 @@ onMounted(load)
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <DocumentSummaryBar :items="summaryItems()" />
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="payables"
         size="small"
         empty-text="暂无应付单"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -246,12 +257,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
 
     <el-dialog v-model="detailVisible" title="应付详情" width="680px">

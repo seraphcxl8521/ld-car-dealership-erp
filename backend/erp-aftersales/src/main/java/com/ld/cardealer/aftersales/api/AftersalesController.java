@@ -75,9 +75,11 @@ public class AftersalesController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(aftersalesService.listReceptions(AftersalesDocumentQuery.of(
-                page, size, status, keyword, timeField, startDate, endDate, sortField, sortOrder)));
+                page, size, status, keyword, timeField, startDate, endDate,
+                sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/receptions/export")
@@ -111,9 +113,11 @@ public class AftersalesController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(aftersalesService.listWorkOrders(AftersalesDocumentQuery.of(
-                page, size, status, keyword, timeField, startDate, endDate, sortField, sortOrder),
+                page, size, status, keyword, timeField, startDate, endDate,
+                sortField, sortOrder, withTotal),
                 serviceAdvisorId, orderType));
     }
 
@@ -288,9 +292,11 @@ public class AftersalesController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(transferService.list(AftersalesDocumentQuery.of(
-                page, size, status, keyword, timeField, startDate, endDate, sortField, sortOrder), direction));
+                page, size, status, keyword, timeField, startDate, endDate,
+                sortField, sortOrder, withTotal), direction));
     }
 
     @GetMapping("/transfers/export")
@@ -354,9 +360,11 @@ public class AftersalesController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(stocktakeService.list(AftersalesDocumentQuery.of(
-                page, size, status, keyword, timeField, startDate, endDate, sortField, sortOrder)));
+                page, size, status, keyword, timeField, startDate, endDate,
+                sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/stocktakes/export")
@@ -432,9 +440,11 @@ public class AftersalesController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(purchaseService.list(AftersalesDocumentQuery.of(
-                page, size, status, keyword, timeField, startDate, endDate, sortField, sortOrder), supplierId));
+                page, size, status, keyword, timeField, startDate, endDate,
+                sortField, sortOrder, withTotal), supplierId));
     }
 
     @GetMapping("/purchase-orders/export")

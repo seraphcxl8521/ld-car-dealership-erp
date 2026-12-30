@@ -423,6 +423,42 @@ class DocumentTimeQueryIntegrationTest {
         }
     }
 
+    @Test
+    void listSkipsCountWhenWithTotalFalseAndReturnsTotalWhenTrue() throws Exception {
+        String sales = login(1001, "sales-a1");
+        long idA = 990000203L;
+        long idB = 990000204L;
+        try {
+            insertSalesOrder(idA, "SO-TOTAL-A-" + idA, LocalDateTime.of(2026, 12, 26, 10, 0));
+            insertSalesOrder(idB, "SO-TOTAL-B-" + idB, LocalDateTime.of(2026, 12, 26, 11, 0));
+
+            JsonNode withoutTotal = body(get("/api/sales-orders")
+                    .header("Authorization", "Bearer " + sales)
+                    .param("keyword", "SO-TOTAL-")
+                    .param("withTotal", "false"));
+            assertThat(withoutTotal.get("items")).hasSize(2);
+            assertThat(withoutTotal.get("total").asLong()).isZero();
+            JsonNode summaryWithoutTotal = withoutTotal.get("summary");
+            if (summaryWithoutTotal != null && summaryWithoutTotal.has("totalCount")) {
+                assertThat(summaryWithoutTotal.get("totalCount").isNull()).isTrue();
+            }
+
+            JsonNode withTotal = body(get("/api/sales-orders")
+                    .header("Authorization", "Bearer " + sales)
+                    .param("keyword", "SO-TOTAL-")
+                    .param("withTotal", "true"));
+            assertThat(withTotal.get("total").asLong()).isEqualTo(2L);
+            assertThat(withTotal.get("summary").get("totalCount").asLong()).isEqualTo(2L);
+
+            JsonNode defaultTotal = body(get("/api/sales-orders")
+                    .header("Authorization", "Bearer " + sales)
+                    .param("keyword", "SO-TOTAL-"));
+            assertThat(defaultTotal.get("total").asLong()).isEqualTo(2L);
+        } finally {
+            jdbcTemplate.update("DELETE FROM sal_order WHERE id IN (?, ?)", idA, idB);
+        }
+    }
+
     private void insertSalesOrder(long id, String orderNo, LocalDateTime createdAt) {
         Timestamp ts = Timestamp.valueOf(createdAt);
         jdbcTemplate.update("""

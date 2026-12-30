@@ -83,11 +83,14 @@ public class VehicleStocktakeService {
         DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
         String sortField = DocumentSort.field(sort);
         boolean sortAsc = DocumentSort.asc(sort);
-        long total = Objects.requireNonNullElse(documentQueryMapper.countStocktakes(
-                current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
-                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
-                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L);
+        boolean withTotal = request.withTotal() == null || request.withTotal();
+        long total = withTotal
+                ? Objects.requireNonNullElse(documentQueryMapper.countStocktakes(
+                        current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateStart("stocktakeDate"), window.dateEnd("stocktakeDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L)
+                : 0L;
         List<StocktakeOrder> items = documentQueryMapper.listStocktakes(
                 current.tenantId(), current.currentStoreId(), statuses, likeKeyword,
                 window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),

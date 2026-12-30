@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { CrmAppointment } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -18,16 +20,19 @@ interface PageResult<T> {
 
 const router = useRouter()
 const appointments = ref<CrmAppointment[]>([])
-const total = ref(0)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const rescheduleVisible = ref(false)
 const active = ref<CrmAppointment | null>(null)
 const rescheduleForm = reactive({ appointedAt: '' })
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaultTimeField: 'appointedAt',
 })
+const hasNext = computed(() => appointments.value.length >= query.size)
+const summaryMethod = createSummaryMethod({})
 const statusOptions = [
   { label: '已确认', value: 'CONFIRMED' },
   { label: '已到店', value: 'ARRIVED' },
@@ -47,7 +52,6 @@ async function load() {
       `/api/crm/appointments${queryString ? `?${queryString}` : ''}`,
     )
     appointments.value = data.items
-    total.value = data.total
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载预约失败')
   } finally {
@@ -55,12 +59,30 @@ async function load() {
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const queryString = buildCountParams().toString()
+    const result = await api<PageResult<CrmAppointment>>(
+      `/api/crm/appointments${queryString ? `?${queryString}` : ''}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -126,7 +148,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>CRM 预约</h2>
@@ -135,7 +157,7 @@ onMounted(load)
       <el-button :loading="loading" @click="load">刷新</el-button>
     </div>
 
-    <el-card>
+    <el-card class="table-card">
       <template #header>
         <div class="card-head">
           <span>预约列表</span>
@@ -161,6 +183,8 @@ onMounted(load)
         :data="appointments"
         size="small"
         empty-text="暂无预约"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -191,12 +215,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
 
     <el-dialog v-model="rescheduleVisible" title="预约改约" width="420">

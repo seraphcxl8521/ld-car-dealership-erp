@@ -71,13 +71,13 @@
 
 ### 3.3 前端通用查询栏与列表页布局规范
 
-1. **抽离通用组件 `DocumentFilterBar.vue` 与 `DocumentPagination.vue`**：
+1. **抽离通用组件 `DocumentFilterBar.vue` 与 `DocumentPager.vue`（原 `DocumentPagination.vue`，2026-12-30 改为上一页/第 X 页/下一页 + 每页条数/跳页，并新增 `DocumentCountHint.vue` 与 `createSummaryMethod` 合计行）**：
    - **筛选区**：关键词输入框（支持回车触发查询）+ 状态下拉 + 单据专属维度下拉 + 时间维度选择（`timeField`）+ 日期范围选择器（内置快捷预设：**今日 / 近 7 天 / 本月 / 上月**）+ 「查询」「重置」「导出 CSV」按钮。
    - **URL Query 双向同步**：筛选条件、当前页码与每页条数同步到路由 `query`，保证刷新页面或从详情页返回列表时筛选状态自动恢复。
-   - **轻量汇总条**：当后端返回 `summary` 时，在表格正上方展示单行汇总条（如「当前筛选共 128 单 · 合同总额 ¥2,450,000.00 · 已收 ¥1,980,000.00」）。
+   - **汇总展示（2026-12-30 调整）**：表格上方不再展示单数/金额汇总条（`DocumentSummaryBar.vue` 已移除）；改为表格 `show-summary` + `createSummaryMethod` 当前页合计行（第一列「合计」，仅汇总配置的金额列与数量列）与底部 `DocumentCountHint.vue`「共 ? 条」（点击复用列表接口传 `withTotal=true` 查询总数）。后端 `summary` 字段保留。
 2. **首屏聚焦查询列表（新建表单收进抽屉/弹窗）**：
    - 将当前直接堆在列表正上方的“新建单据大表单”（如 `SalesOrderListView`、`WorkOrderListView`、`PurchaseInboundView`、`VehicleTransfersView`、`PurchaseOrdersView`、`TransfersView`、`StocktakesView`）统一重构为右上角「新建」按钮触发的 `el-drawer` 或 `el-dialog`。
-   - 列表页首屏保持「标题与主操作按钮 → 通用查询栏 → 汇总条（如有）→ 数据表格 → 分页器」的统一结构。
+   - 列表页首屏保持「标题与主操作按钮 → 通用查询栏 → 数据表格（含当前页合计行）→ 底部计数与分页器」的统一结构。
 
 ### 3.4 全单据受控 CSV 导出规范（上限可配置，默认 10,000 条）
 
@@ -103,7 +103,7 @@
 
 ## 4. 分业务域单据查询条件与导出矩阵
 
-| 业务域 | 单据 | 标准过滤条件（均含 `page`/`size` + ADR-012 时间筛选） | 轻量汇总条（`summary`） | CSV 导出（主单据一行） |
+| 业务域 | 单据 | 标准过滤条件（均含 `page`/`size` + ADR-012 时间筛选） | 后端 `summary` 字段（前端不展示汇总条，改为表格合计行 + 底部计数） | CSV 导出（主单据一行） |
 | --- | --- | --- | --- | --- |
 | **整车** | `veh_purchase_order` | `status`、`keyword`（采购单号/供应商） | 单数 + 采购总额（无底价权限隐藏） | 支持（底价列按权限裁剪） |
 | | `veh_transfer_order` | `status`、`direction`（调出/调入）、`keyword`（调拨单号/VIN） | 单数 + 调拨总成本（按权限） | 支持 |
@@ -148,7 +148,7 @@
 1. **阶段 1：查询与导出基础设施（P0）**
    - `erp-common` 新增 `PageResult<T>`、`PageRequest` 校验、`CsvExportWriter`（BOM + RFC-4180 + 公式注入防护）与统一流式导出辅助方法；`erp-infra` / `erp-bootstrap` 增加 `erp.export.max-rows`（默认 `10000`）与 `erp.export.batch-size`（默认 `1000`）配置属性绑定。
    - `erp-infra` 增加导出频次限流配置与统一 `EXPORT` 强审计封装。
-   - `frontend-admin` 新增通用 `DocumentFilterBar.vue`（含快捷日期、重置、URL Query 同步、导出按钮）、`DocumentSummaryBar.vue` 与 `DocumentPagination.vue`。
+   - `frontend-admin` 新增通用 `DocumentFilterBar.vue`（含快捷日期、重置、URL Query 同步、导出按钮）、`DocumentPager.vue`、`DocumentCountHint.vue` 与 `utils/tableSummary.ts`（2026-12-30 更新；表格上方汇总条已移除）。
 2. **阶段 2：补齐缺失台账 + 全单据服务端分页与过滤（P1）**
    - 补齐应收单台账、资金流水台账、交车记录台账、整车盘点列表、接车环检 Tab。
    - 逐模块将列表接口升级为 `PageResult<T>` 并补齐第 4 节全部过滤条件与金额 `summary`。

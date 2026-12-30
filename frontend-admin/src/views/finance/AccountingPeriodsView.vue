@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { AccountingPeriod } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -16,15 +18,18 @@ interface PageResult<T> {
 }
 
 const periods = ref<AccountingPeriod[]>([])
-const total = ref(0)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const acting = ref<string | null>(null)
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaults: { periodMonth: '' },
   defaultTimeField: 'createdAt',
 })
+const hasNext = computed(() => periods.value.length >= query.size)
+const summaryMethod = createSummaryMethod({})
 const statusOptions = [
   { label: '开放', value: 'OPEN' },
   { label: '已关账', value: 'CLOSED' },
@@ -42,7 +47,6 @@ async function load() {
       `/api/finance/accounting-periods?${buildQueryParams().toString()}`,
     )
     periods.value = data.items
-    total.value = Number(data.total)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载账期失败')
   } finally {
@@ -50,12 +54,29 @@ async function load() {
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const result = await api<PageResult<AccountingPeriod>>(
+      `/api/finance/accounting-periods?${buildCountParams().toString()}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -117,7 +138,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>会计账期管理</h2>
@@ -128,7 +149,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-card>
+    <el-card class="table-card">
       <template #header>账期列表</template>
       <DocumentFilterBar
         v-model:keyword="query.keyword"
@@ -161,6 +182,8 @@ onMounted(load)
         :data="periods"
         size="small"
         empty-text="暂无账期"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -194,12 +217,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
   </div>
 </template>

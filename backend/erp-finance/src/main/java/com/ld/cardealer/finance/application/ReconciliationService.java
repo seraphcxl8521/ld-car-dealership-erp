@@ -63,10 +63,16 @@ public class ReconciliationService {
 
     public record ReconciliationQuery(String status, LocalDate billDate, String month,
                                       String timeField, String startDate, String endDate,
-                                      String sortField, String sortOrder) {
+                                      String sortField, String sortOrder, Boolean withTotal) {
         public ReconciliationQuery(String status, LocalDate billDate, String month,
                                    String timeField, String startDate, String endDate) {
-            this(status, billDate, month, timeField, startDate, endDate, null, null);
+            this(status, billDate, month, timeField, startDate, endDate, null, null, null);
+        }
+
+        public ReconciliationQuery(String status, LocalDate billDate, String month,
+                                   String timeField, String startDate, String endDate,
+                                   String sortField, String sortOrder) {
+            this(status, billDate, month, timeField, startDate, endDate, sortField, sortOrder, null);
         }
     }
 
@@ -110,9 +116,10 @@ public class ReconciliationService {
 
     public PageResult<BatchView> page(PageRequest pageRequest, ReconciliationQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        long total = count(current, filter);
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? count(current, filter) : 0L;
         List<BatchView> items = new ArrayList<>();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             QueryWrapper<ReconciliationBatch> query = filterQuery(current, filter);
             FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
                     SORT_COLUMNS, "bill_date", false, "id", false);

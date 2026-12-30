@@ -82,10 +82,11 @@ public class PaymentController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(paymentService.pagePaymentOrders(PageRequest.of(page, size),
                 new PaymentService.PaymentOrderQuery(status, payChannel, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/payment-orders/export")
@@ -114,10 +115,11 @@ public class PaymentController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(paymentService.pagePaymentTxns(PageRequest.of(page, size),
                 new PaymentService.PaymentTxnQuery(direction, payChannel, accountingPeriod,
-                        keyword, timeField, startDate, endDate, sortField, sortOrder)));
+                        keyword, timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/payment-txns/export")
@@ -170,10 +172,11 @@ public class PaymentController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(accountingPeriodService.pagePeriods(PageRequest.of(page, size),
                 new AccountingPeriodService.PeriodQuery(status, periodMonth, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/accounting-periods/export")
@@ -217,10 +220,11 @@ public class PaymentController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(payableService.page(PageRequest.of(page, size),
                 new PayableService.PayableQuery(status, supplierId, overdueOnly, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/payables/export")
@@ -250,10 +254,11 @@ public class PaymentController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(receivableFacade.page(PageRequest.of(page, size),
                 new ReceivableFacade.ReceivableQuery(status, bizType, overdueOnly, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/receivables/export")
@@ -295,10 +300,11 @@ public class PaymentController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(invoiceService.page(PageRequest.of(page, size),
                 new InvoiceService.InvoiceQuery(direction, bizType, status, accountingPeriod,
-                        keyword, timeField, startDate, endDate, sortField, sortOrder)));
+                        keyword, timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/invoices/export")
@@ -375,10 +381,11 @@ public class PaymentController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(refundService.page(PageRequest.of(page, size),
                 new RefundService.RefundQuery(status, bizType, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/refunds/export")
@@ -425,10 +432,11 @@ public class PaymentController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(reconciliationService.page(PageRequest.of(page, size),
                 new ReconciliationService.ReconciliationQuery(status, parseBillDate(billDate), month,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/reconciliation-batches/export")

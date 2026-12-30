@@ -91,11 +91,18 @@ public class CrmAcquisitionService {
 
     public record LeadQuery(String status, Long ownerUserId, Long channelId, Long campaignId,
                             String keyword, String timeField, String startDate, String endDate,
-                            String sortField, String sortOrder) {
+                            String sortField, String sortOrder, Boolean withTotal) {
         public LeadQuery(String status, Long ownerUserId, Long channelId, Long campaignId,
                          String keyword, String timeField, String startDate, String endDate) {
             this(status, ownerUserId, channelId, campaignId, keyword, timeField, startDate, endDate,
-                    null, null);
+                    null, null, null);
+        }
+
+        public LeadQuery(String status, Long ownerUserId, Long channelId, Long campaignId,
+                         String keyword, String timeField, String startDate, String endDate,
+                         String sortField, String sortOrder) {
+            this(status, ownerUserId, channelId, campaignId, keyword, timeField, startDate, endDate,
+                    sortField, sortOrder, null);
         }
     }
 
@@ -365,9 +372,10 @@ public class CrmAcquisitionService {
 
     public PageResult<LeadView> listLeads(PageRequest pageRequest, LeadQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        long total = leadCount(current, filter);
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? leadCount(current, filter) : 0L;
         List<LeadView> items = new ArrayList<>();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             List<CrmLead> leads = leadPage(current, filter, pageRequest.size(), pageRequest.offset());
             for (CrmLead lead : leads) {
                 items.add(new LeadView(lead, PiiMasking.maskMobile(lead.getMobile()),

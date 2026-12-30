@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -40,8 +41,8 @@ interface Invoice {
 }
 
 const invoices = ref<Invoice[]>([])
-const total = ref(0)
-const summary = ref<Record<string, string | number | null | undefined>>({})
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const issueVisible = ref(false)
@@ -63,10 +64,12 @@ const inputForm = reactive({
 })
 const reason = ref('')
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaults: { direction: 'OUTPUT', bizType: '', accountingPeriod: '' },
   defaultTimeField: 'issuedAt',
 })
+const hasNext = computed(() => invoices.value.length >= query.size)
+const summaryMethod = createSummaryMethod({ moneyProps: ['amount_cents', 'tax_cents'] })
 const directionOptions = [
   { label: '销项发票', value: 'OUTPUT' },
   { label: '进项发票', value: 'INPUT' },
@@ -95,8 +98,6 @@ async function load() {
       `/api/finance/invoices?${buildQueryParams().toString()}`,
     )
     invoices.value = data.items
-    total.value = Number(data.total)
-    summary.value = data.summary ?? {}
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载发票失败')
   } finally {
@@ -104,12 +105,29 @@ async function load() {
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const result = await api<PageResult<Invoice>>(
+      `/api/finance/invoices?${buildCountParams().toString()}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -134,15 +152,6 @@ async function exportCsv() {
   } finally {
     exporting.value = false
   }
-}
-
-function summaryItems() {
-  const s = summary.value
-  return [
-    { label: '发票张数', value: s.totalCount ?? 0 },
-    { label: '含税总额', value: s.totalAmountCents, isMoney: true },
-    { label: '税额', value: s.totalTaxCents, isMoney: true },
-  ]
 }
 
 async function issue() {
@@ -223,7 +232,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>发票管理</h2>
@@ -238,7 +247,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-card>
+    <el-card class="table-card">
       <template #header>发票列表</template>
       <DocumentFilterBar
         v-model:keyword="query.keyword"
@@ -285,13 +294,14 @@ onMounted(load)
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <DocumentSummaryBar :items="summaryItems()" />
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="invoices"
         size="small"
         empty-text="暂无发票"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -328,12 +338,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
 
     <el-dialog v-model="issueVisible" title="开具销项发票" width="480px">

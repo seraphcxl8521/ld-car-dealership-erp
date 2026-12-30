@@ -41,9 +41,11 @@ public class VehicleTransferController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(transferService.list(VehicleDocumentQuery.of(
-                page, size, status, keyword, direction, timeField, startDate, endDate, sortField, sortOrder)));
+                page, size, status, keyword, direction, timeField, startDate, endDate,
+                sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/transfers/export")
@@ -102,9 +104,11 @@ public class VehicleTransferController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(stocktakeService.list(VehicleDocumentQuery.of(
-                page, size, status, keyword, null, timeField, startDate, endDate, sortField, sortOrder)));
+                page, size, status, keyword, null, timeField, startDate, endDate,
+                sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/stocktakes/export")
