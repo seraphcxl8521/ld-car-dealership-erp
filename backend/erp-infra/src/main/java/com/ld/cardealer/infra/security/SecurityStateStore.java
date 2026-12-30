@@ -4,10 +4,6 @@ import java.time.Duration;
 
 public interface SecurityStateStore {
 
-    void blacklistToken(String jti, Duration ttl);
-
-    boolean isTokenBlacklisted(String jti);
-
     long incrementLoginFailure(String tenantId, String username, Duration ttl);
 
     long loginFailureCount(String tenantId, String username);

@@ -1,57 +1,43 @@
 package com.ld.cardealer.infra.security;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Component
-@ConditionalOnProperty(name = "erp.redis.enabled", havingValue = "true")
 public class RedisDistributedLock implements DistributedLock {
 
-    private static final DefaultRedisScript<Long> ACQUIRE_SCRIPT = new DefaultRedisScript<>("""
-            if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2]) then
-                return 1
-            end
-            return 0
-            """, Long.class);
+    private final RedissonClient redissonClient;
 
-    private static final DefaultRedisScript<Long> RELEASE_SCRIPT = new DefaultRedisScript<>("""
-            if redis.call('GET', KEYS[1]) == ARGV[1] then
-                return redis.call('DEL', KEYS[1])
-            end
-            return 0
-            """, Long.class);
-
-    private final StringRedisTemplate redisTemplate;
-
-    public RedisDistributedLock(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
+    public RedisDistributedLock(RedissonClient redissonClient) {
+        this.redissonClient = redissonClient;
     }
 
     @Override
     public LockHandle tryAcquire(String key, Duration ttl) {
         String lockKey = "erp:lock:" + key;
-        String token = UUID.randomUUID().toString();
-        Long acquired = redisTemplate.execute(ACQUIRE_SCRIPT, List.of(lockKey), token,
-                String.valueOf(Math.max(1, ttl.toMillis())));
-        if (acquired == null || acquired != 1L) {
+        RLock lock = redissonClient.getLock(lockKey);
+        try {
+            if (!lock.tryLock(0, Math.max(1, ttl.toMillis()), TimeUnit.MILLISECONDS)) {
+                return null;
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
             return null;
         }
-        return new Handle(lockKey, token);
+        return new Handle(lockKey, lock);
     }
 
     private final class Handle implements LockHandle {
         private final String lockKey;
-        private final String token;
+        private final RLock lock;
 
-        private Handle(String lockKey, String token) {
+        private Handle(String lockKey, RLock lock) {
             this.lockKey = lockKey;
-            this.token = token;
+            this.lock = lock;
         }
 
         @Override
@@ -61,7 +47,9 @@ public class RedisDistributedLock implements DistributedLock {
 
         @Override
         public void close() {
-            redisTemplate.execute(RELEASE_SCRIPT, List.of(lockKey), token);
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
         }
     }
 }
