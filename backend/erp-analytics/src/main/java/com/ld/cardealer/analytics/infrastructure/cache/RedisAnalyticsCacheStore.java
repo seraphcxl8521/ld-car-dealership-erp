@@ -1,38 +1,33 @@
 package com.ld.cardealer.analytics.infrastructure.cache;
 
 import com.ld.cardealer.analytics.cache.AnalyticsCacheStore;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.util.Set;
 
 @Component
-@ConditionalOnProperty(name = "erp.redis.enabled", havingValue = "true")
 public class RedisAnalyticsCacheStore implements AnalyticsCacheStore {
 
-    private final StringRedisTemplate redisTemplate;
+    private final RedissonClient redissonClient;
 
-    public RedisAnalyticsCacheStore(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
+    public RedisAnalyticsCacheStore(RedissonClient redissonClient) {
+        this.redissonClient = redissonClient;
     }
 
     @Override
     public String get(String key) {
-        return redisTemplate.opsForValue().get(key);
+        return redissonClient.<String>getBucket(key, StringCodec.INSTANCE).get();
     }
 
     @Override
     public void put(String key, String value, Duration ttl) {
-        redisTemplate.opsForValue().set(key, value, ttl);
+        redissonClient.<String>getBucket(key, StringCodec.INSTANCE).set(value, ttl);
     }
 
     @Override
     public void evictTenant(long tenantId) {
-        Set<String> keys = redisTemplate.keys("ana:" + tenantId + ":*");
-        if (keys != null && !keys.isEmpty()) {
-            redisTemplate.delete(keys);
-        }
+        redissonClient.getKeys().deleteByPattern("ana:" + tenantId + ":*");
     }
 }
