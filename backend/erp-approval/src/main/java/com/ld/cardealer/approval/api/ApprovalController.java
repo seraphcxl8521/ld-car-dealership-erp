@@ -36,10 +36,11 @@ public class ApprovalController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(approvalFacade.todo(PageRequest.of(page, size),
                 new ApprovalFacade.ApprovalQuery("todo", bizType, status, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/mine")
@@ -53,10 +54,11 @@ public class ApprovalController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(approvalFacade.mine(PageRequest.of(page, size),
                 new ApprovalFacade.ApprovalQuery("mine", bizType, status, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/export")

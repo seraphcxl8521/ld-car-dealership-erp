@@ -149,13 +149,16 @@ public class AftersalesPurchaseService {
         DocumentSort.Spec sort = DocumentSort.resolve(request.sortField(), request.sortOrder(), SORT_FIELDS);
         String sortField = DocumentSort.field(sort);
         boolean sortAsc = DocumentSort.asc(sort);
-        long total = Objects.requireNonNullElse(documentQueryMapper.countPurchaseOrders(
-                current.tenantId(), current.currentStoreId(), statuses, supplierId, likeKeyword,
-                supplierIds.isEmpty() ? null : supplierIds,
-                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
-                window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
-                window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L);
+        boolean withTotal = request.withTotal() == null || request.withTotal();
+        long total = withTotal
+                ? Objects.requireNonNullElse(documentQueryMapper.countPurchaseOrders(
+                        current.tenantId(), current.currentStoreId(), statuses, supplierId, likeKeyword,
+                        supplierIds.isEmpty() ? null : supplierIds,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("approvedAt"), window.dateTimeEnd("approvedAt"),
+                        window.dateStart("expectedArrivalDate"), window.dateEnd("expectedArrivalDate"),
+                        window.dateTimeStart("completedAt"), window.dateTimeEnd("completedAt")), 0L)
+                : 0L;
         List<Map<String, Object>> rows = documentQueryMapper.listPurchaseOrders(
                 current.tenantId(), current.currentStoreId(), statuses, supplierId, likeKeyword,
                 supplierIds.isEmpty() ? null : supplierIds,
@@ -167,6 +170,7 @@ public class AftersalesPurchaseService {
         enrichSupplierNames(current.tenantId(), rows);
         Map<String, Object> summary = purchaseSummary(current, total, statuses, supplierId,
                 likeKeyword, supplierIds, window);
+        summary.put("totalCount", withTotal ? total : null);
         return PageResult.of(rows, total, request.page().page(), request.page().size(), summary);
     }
 

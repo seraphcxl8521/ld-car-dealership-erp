@@ -3,9 +3,11 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PlanItem {
   id?: string | number
@@ -104,16 +106,19 @@ const canScore = computed(() =>
 
 const plans = ref<PlanView[]>([])
 const reviews = ref<ReviewView[]>([])
-const total = ref(0)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const selectedReview = ref<ReviewView | null>(null)
 const loading = ref(false)
 const exporting = ref(false)
 const activeTab = ref('reviews')
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaults: { periodKey: '', employeeId: '' },
   defaultTimeField: 'createdAt',
 })
+const hasNext = computed(() => reviews.value.length >= query.size)
+const summaryMethod = createSummaryMethod({})
 
 const planDialog = ref(false)
 const planForm = reactive({
@@ -167,7 +172,6 @@ async function load() {
     ])
     plans.value = planList
     reviews.value = reviewPage.items
-    total.value = reviewPage.total
     if (selectedReview.value) {
       const refreshed = reviews.value.find((item) => String(item.review.id) === String(selectedReview.value?.review.id))
       selectedReview.value = refreshed ?? null
@@ -179,12 +183,28 @@ async function load() {
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const params = buildCountParams().toString()
+    const result = await api<PageResult<ReviewView>>(`/api/hr/performance/reviews?${params}`)
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -413,7 +433,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>绩效考核管理</h2>
@@ -428,7 +448,7 @@ onMounted(load)
 
     <el-tabs v-model="activeTab">
       <el-tab-pane label="考核单与定档" name="reviews">
-        <el-card>
+        <el-card class="table-card">
           <template #header>
             <div class="card-head">
               <span>绩效考核单</span>
@@ -463,6 +483,8 @@ onMounted(load)
             :data="reviews"
             size="small"
             empty-text="暂无考核单"
+            show-summary
+            :summary-method="summaryMethod"
             :default-sort="sortDefault(query.sortField, query.sortOrder)"
             @row-click="selectReview"
             @sort-change="handleSortChange"
@@ -536,12 +558,16 @@ onMounted(load)
               </template>
             </el-table-column>
           </el-table>
-          <DocumentPagination
-            v-model:page="query.page"
-            v-model:size="query.size"
-            :total="total"
-            @change="load"
-          />
+          <div class="table-footer">
+            <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+            <DocumentPager
+              v-model:page="query.page"
+              v-model:size="query.size"
+              :has-next="hasNext"
+              :loading="loading"
+              @change="load"
+            />
+          </div>
         </el-card>
 
         <el-card v-if="selectedReview" class="section">
@@ -593,7 +619,7 @@ onMounted(load)
       </el-tab-pane>
 
       <el-tab-pane label="考核方案" name="plans">
-        <el-card>
+        <el-card class="table-card">
           <el-table v-loading="loading" :data="plans" size="small" empty-text="暂无考核方案">
             <el-table-column prop="plan.planCode" label="方案编码" min-width="150" sortable />
             <el-table-column prop="plan.planName" label="方案名称" min-width="180" sortable />

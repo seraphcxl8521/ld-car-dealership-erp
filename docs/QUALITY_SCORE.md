@@ -1,7 +1,7 @@
 # Quality Score
 
 > 职责：给出可核查的质量基线、验证证据和已知缺口，不用主观打分掩盖未验证状态。
-> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；首次发布前已将全部历史增量压平为单一 `V1` 基线，共 98 张业务表按业务域分节（含 5 张 `ana_*`、10 张 `hr_*`、2 张 `ai_*` 与 2 张 `agt_oauth_*`）、0 物理外键、0 `AUTO_INCREMENT`、中文表/列注释完整，全库 98 张业务表均统一具备非空 `created_at` 与 `updated_at`（DB 默认值 + `ON UPDATE CURRENT_TIMESTAMP(3)` + ErpMetaObjectHandler 双兜底）及可空预留扩展列 `extra_json`；2026-12-25 ADR-012 已将全库 `DATETIME(3)` 统一迁移（当前基线实测 303 个 `DATETIME(3)` 列、0 个 `TIMESTAMP` 类型列）并锁定 `Asia/Shanghai`、补齐五大业务域单据里程碑字段与统一列表时间查询；ADR-013 已落地统一 `PageResult<T>` 分页查询、`DocumentFilterBar` / `DocumentSummaryBar` / `DocumentPagination` 通用前端底座与受控流式 CSV 导出（默认上限 10,000 条、PII 脱敏、成本裁剪、公式注入转义、`sys_audit_log` 与运行日志双留痕、30 次/小时与 100 次/天限流）；Phase 3B-1 已新增第 13 个后端模块 `erp-analytics` 与 PC 看板；Phase 3B-2 已扩展至 5 张 `ana_*` 表并补齐售后维保/配件 FIFO 分析、CRM 获客/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析及 5 Tab PC 看板；`erp-hr` 人力组织、钉钉/企微考勤同步、考勤人工修正防覆盖与月度锁定、混合绩效考核与 `HR_PERFORMANCE` 定档审批已落地（10 张 `hr_*` 表、14 个后端模块）；2026-12-24 新增第 15 个后端模块 `erp-assistant`（L0 帮助助手、构建期 `KnowledgeBundle`、OpenAI 兼容 SSE 与离线降级）及 2 张 `ai_assistant_*` 表，2026-12-25 升级为单文件 gzip 知识包与按权限裁剪的可点击页面链接，并将侧栏重构为 2 个顶层入口 + 7 个业务域分组；2026-12-22 已通过 `erp.cors.allowed-origins` 将 CORS 配置化并锁定生产时区；2026-12-26 ADR-014 单槽发布在 192.168.0.200 实测切换窗口 9.20–9.24 秒（目标 30 秒内）；2026-12-27 第 16 个后端模块 `erp-agent`（外部 Agent L1 MCP + OAuth 2.1 / PKCE、受控 DCR 含按 IP 限流、门店子集委托、8 个 L1 只读工具、PII 强制脱敏、独立限流与全量 `AGENT` 审计）已落地并通过全量独立集成验收，全库新增 2 张 `agt_oauth_*` 表至 98 张、`docs/help/` 增至 16 篇手册；完整 MySQL 8 / Redis 7 真实环境 E2E、外部 LLM 在线链路和部分异常场景仍待补（更新日期：2026-12-27）。
+> 当前状态：Demo 垂直切片已实现；H2 回归与 MySQL 8 空库初始化已有实测证据，交车/账期/毛利/品牌授权/数据权限/Agent 审计字段已落地；首次发布前已将全部历史增量压平为单一 `V1` 基线，共 98 张业务表按业务域分节（含 5 张 `ana_*`、10 张 `hr_*`、2 张 `ai_*` 与 2 张 `agt_oauth_*`）、0 物理外键、0 `AUTO_INCREMENT`、中文表/列注释完整，全库 98 张业务表均统一具备非空 `created_at` 与 `updated_at`（DB 默认值 + `ON UPDATE CURRENT_TIMESTAMP(3)` + ErpMetaObjectHandler 双兜底）及可空预留扩展列 `extra_json`；2026-12-25 ADR-012 已将全库 `DATETIME(3)` 统一迁移（当前基线实测 303 个 `DATETIME(3)` 列、0 个 `TIMESTAMP` 类型列）并锁定 `Asia/Shanghai`、补齐五大业务域单据里程碑字段与统一列表时间查询；ADR-013 已落地统一 `PageResult<T>` 分页查询、`DocumentFilterBar` / `DocumentPager` / `DocumentCountHint` 通用前端底座（表格上方汇总条已移除）（列表默认 `withTotal=false` 跳过 count，点击「共 ? 条」时查总数；表格 `show-summary` + `createSummaryMethod` 当前页合计行；`.document-page` 自适应高度布局）与受控流式 CSV 导出（默认上限 10,000 条、PII 脱敏、成本裁剪、公式注入转义、`sys_audit_log` 与运行日志双留痕、30 次/小时与 100 次/天限流）；Phase 3B-1 已新增第 13 个后端模块 `erp-analytics` 与 PC 看板；Phase 3B-2 已扩展至 5 张 `ana_*` 表并补齐售后维保/配件 FIFO 分析、CRM 获客/带毛利 ROI/关怀履约/跨店与沉默车籍留存分析及 5 Tab PC 看板；`erp-hr` 人力组织、钉钉/企微考勤同步、考勤人工修正防覆盖与月度锁定、混合绩效考核与 `HR_PERFORMANCE` 定档审批已落地（10 张 `hr_*` 表、14 个后端模块）；2026-12-24 新增第 15 个后端模块 `erp-assistant`（L0 帮助助手、构建期 `KnowledgeBundle`、OpenAI 兼容 SSE 与离线降级）及 2 张 `ai_assistant_*` 表，2026-12-25 升级为单文件 gzip 知识包与按权限裁剪的可点击页面链接，并将侧栏重构为 2 个顶层入口 + 7 个业务域分组；2026-12-22 已通过 `erp.cors.allowed-origins` 将 CORS 配置化并锁定生产时区；2026-12-26 ADR-014 单槽发布在 192.168.0.200 实测切换窗口 9.20–9.24 秒（目标 30 秒内）；2026-12-27 第 16 个后端模块 `erp-agent`（外部 Agent L1 MCP + OAuth 2.1 / PKCE、受控 DCR 含按 IP 限流、门店子集委托、8 个 L1 只读工具、PII 强制脱敏、独立限流与全量 `AGENT` 审计）已落地并通过全量独立集成验收，全库新增 2 张 `agt_oauth_*` 表至 98 张、`docs/help/` 增至 16 篇手册；完整 MySQL 8 / Redis 7 真实环境 E2E、外部 LLM 在线链路和部分异常场景仍待补（更新日期：2026-12-27）。
 
 ## 当前基线
 
@@ -17,6 +17,49 @@
 | 文档完整性 | Baseline | README、Demo 手册、架构与数据库文档已建立；本次更新 AGENTS.md、README.md、README-DEMO.md、docs/mcp-integration-guide.md（MCP 应用接入教程）、docs/RELIABILITY.md、ADR-003 与 core-beliefs（迁移基线分界原则：首次生产发布前可压平回单一 `V1`，发布后严禁修改既有 `V1` 及任何已发布迁移） |
 
 ## 验证记录
+
+```text
+Date: 2026-12-30
+Environment: local dev (frontend-admin + backend erp-bootstrap H2 demo)
+Checks:
+- 右上角账号下拉参考 ld-distro-dms：租户端提供修改密码、已授权 Agent 应用（/settings/agent-grants，原侧栏顶部入口已移除）、退出登录；平台端提供修改密码、退出登录；新增 ChangePasswordModal
+- 后端新增 POST /api/auth/change-password 与 POST /api/platform/auth/change-password（校验原密码、新密码 8~64 位含字母数字且不得与原密码相同；改密后递增 token_version/撤销租户会话、过期平台会话并写入审计）
+- frontend-admin: npm run typecheck passed; npm test 13 files / 58 tests passed; npm run build passed
+- backend: mvn -pl erp-bootstrap -am -Dtest=PasswordChangeIntegrationTest,PlatformIntegrationTest,Phase1BSecurityInfraIntegrationTest,DocumentTimeQueryIntegrationTest test passed（27 tests, 0 failures）
+Result: passed
+```
+
+```text
+Date: 2026-12-30
+Environment: local dev (frontend-admin)
+Checks:
+- 修复仅用于切换 Tab 的 el-tabs（tab-pane 为空、内容在 tabs 外部）占满剩余高度导致列表掉到底部的问题：SalesOrderListView / VehicleTransfersView / WorkOrderListView / ApprovalCenterView 使用 doc-tabs，全局 .document-page .el-tabs.doc-tabs { flex: none } 并隐藏空 content；HrPerformanceView 考核方案卡片补 table-card 填满高度
+- 移除表格上方单数/金额汇总条：删除 DocumentSummaryBar.vue，清理 10 个页面的 summary 状态与 summaryItems；保留表格底部合计行与「共 ? 条」计数
+- npm run typecheck passed; npm test 13 files / 58 tests passed; npm run build passed
+Result: passed
+```
+
+```text
+Date: 2026-12-30
+Environment: local dev (frontend-admin + backend erp-bootstrap H2 demo)
+Checks:
+- 列表统一改造：.document-page 自适应高度；DocumentPager + DocumentCountHint（withTotal=false 默认，点击 ? 传 withTotal=true 查总数）；show-summary + createSummaryMethod 当前页合计行；后端 24 个单据列表接口支持 withTotal（false 跳过 count，total=0、summary.totalCount=null）
+- frontend-admin: npm run typecheck passed; npm test 13 files / 58 tests passed; npm run build passed
+- backend: mvn -pl erp-bootstrap -am -Dtest=DocumentTimeQueryIntegrationTest,... test passed（含 withTotal=false 跳过 count / withTotal=true 返回 total / 缺省返回 total 用例）
+Result: passed
+```
+
+```text
+Date: 2026-12-30
+Environment: local dev (frontend-admin)
+Checks:
+- ThemeToggle 参考 ld-distro-dms 改为 Sunny/Moon 图标 + “浅色/暗色”文字
+- AdminLayout 顶栏新增“AI助手”按钮（ChatDotRound 图标 + 文字）；HelpAssistantDrawer 改为 v-model:open 控制，移除右下角悬浮 FAB，抽屉头部新增关闭按钮
+- AdminLayout 侧栏业务域分组通过 default-openeds 默认全部展开；布局固定 100vh，侧栏菜单区域独立纵向滚动（主内容区独立滚动）
+- 新增依赖 @element-plus/icons-vue ^2.3.2
+- npm run typecheck 通过；npm test 12 files / 55 tests 通过
+Result: passed
+```
 
 ```text
 Date: 2026-12-30

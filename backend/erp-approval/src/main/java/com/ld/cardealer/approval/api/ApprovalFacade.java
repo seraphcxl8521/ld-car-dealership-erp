@@ -72,10 +72,16 @@ public class ApprovalFacade {
 
     public record ApprovalQuery(String scope, String bizType, String status, String keyword,
                                 String timeField, String startDate, String endDate,
-                                String sortField, String sortOrder) {
+                                String sortField, String sortOrder, Boolean withTotal) {
         public ApprovalQuery(String scope, String bizType, String status, String keyword,
                              String timeField, String startDate, String endDate) {
-            this(scope, bizType, status, keyword, timeField, startDate, endDate, null, null);
+            this(scope, bizType, status, keyword, timeField, startDate, endDate, null, null, null);
+        }
+
+        public ApprovalQuery(String scope, String bizType, String status, String keyword,
+                             String timeField, String startDate, String endDate,
+                             String sortField, String sortOrder) {
+            this(scope, bizType, status, keyword, timeField, startDate, endDate, sortField, sortOrder, null);
         }
     }
 
@@ -423,11 +429,14 @@ public class ApprovalFacade {
         DocumentSort.Spec sort = DocumentSort.resolve(query.sortField(), query.sortOrder(), SORT_FIELDS);
         String sortField = DocumentSort.field(sort);
         boolean sortAsc = DocumentSort.asc(sort);
-        long total = nvl(instanceMapper.countTodo(current.tenantId(), current.userId(), roleScopes,
-                filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
-                filter.startInclusive(), filter.endInclusive()));
+        boolean withTotal = query.withTotal() == null || query.withTotal();
+        long total = withTotal
+                ? nvl(instanceMapper.countTodo(current.tenantId(), current.userId(), roleScopes,
+                        filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
+                        filter.startInclusive(), filter.endInclusive()))
+                : 0L;
         List<ApprovalInstanceView> views = new ArrayList<>();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             List<Map<String, Object>> rows = instanceMapper.pageTodo(current.tenantId(), current.userId(), roleScopes,
                     filter.bizType(), filter.keywordPattern(), filter.timeColumn(),
                     filter.startInclusive(), filter.endInclusive(),
@@ -446,11 +455,14 @@ public class ApprovalFacade {
         DocumentSort.Spec sort = DocumentSort.resolve(query.sortField(), query.sortOrder(), SORT_FIELDS);
         String sortField = DocumentSort.field(sort);
         boolean sortAsc = DocumentSort.asc(sort);
-        long total = nvl(instanceMapper.countMine(current.tenantId(), current.userId(),
-                filter.bizType(), filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
-                filter.startInclusive(), filter.endInclusive()));
+        boolean withTotal = query.withTotal() == null || query.withTotal();
+        long total = withTotal
+                ? nvl(instanceMapper.countMine(current.tenantId(), current.userId(),
+                        filter.bizType(), filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
+                        filter.startInclusive(), filter.endInclusive()))
+                : 0L;
         List<ApprovalInstanceView> views = new ArrayList<>();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             List<Map<String, Object>> rows = instanceMapper.pageMine(current.tenantId(), current.userId(),
                     filter.bizType(), filter.statuses(), filter.keywordPattern(), filter.timeColumn(),
                     filter.startInclusive(), filter.endInclusive(),

@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { RefundOrder } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -19,16 +20,18 @@ interface PageResult<T> {
 }
 
 const refunds = ref<RefundOrder[]>([])
-const total = ref(0)
-const summary = ref<Record<string, string | number | null | undefined>>({})
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const acting = ref<string | null>(null)
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaults: { bizType: '' },
   defaultTimeField: 'createdAt',
 })
+const hasNext = computed(() => refunds.value.length >= query.size)
+const summaryMethod = createSummaryMethod({ moneyProps: ['refundCents', 'penaltyCents'] })
 const statusOptions = [
   { label: '待审批', value: 'PENDING_APPROVAL' },
   { label: '已通过', value: 'APPROVED' },
@@ -53,8 +56,6 @@ async function load() {
       `/api/finance/refunds?${buildQueryParams().toString()}`,
     )
     refunds.value = data.items
-    total.value = Number(data.total)
-    summary.value = data.summary ?? {}
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载退款单失败')
   } finally {
@@ -62,12 +63,29 @@ async function load() {
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const result = await api<PageResult<RefundOrder>>(
+      `/api/finance/refunds?${buildCountParams().toString()}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -92,15 +110,6 @@ async function exportCsv() {
   } finally {
     exporting.value = false
   }
-}
-
-function summaryItems() {
-  const s = summary.value
-  return [
-    { label: '当前筛选', value: s.totalCount ?? 0 },
-    { label: '退款总额', value: s.totalRefundCents, isMoney: true },
-    { label: '违约金总额', value: s.totalPenaltyCents, isMoney: true },
-  ]
 }
 
 async function disburse(row: RefundOrder) {
@@ -140,7 +149,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>退款单复核与放款</h2>
@@ -151,7 +160,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-card>
+    <el-card class="table-card">
       <template #header>退款单列表</template>
       <DocumentFilterBar
         v-model:keyword="query.keyword"
@@ -180,13 +189,14 @@ onMounted(load)
           </el-form-item>
         </template>
       </DocumentFilterBar>
-      <DocumentSummaryBar :items="summaryItems()" />
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="refunds"
         size="small"
         empty-text="暂无退款单"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -235,12 +245,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
   </div>
 </template>

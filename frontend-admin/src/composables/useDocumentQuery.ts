@@ -47,6 +47,8 @@ export type DocumentQueryState<C extends Record<string, DocumentQueryScalar>> = 
 export interface BuildQueryParamsOptions {
   /** 是否包含 page/size；导出接口传 false */
   includePaging?: boolean
+  /** 列表默认不查总数；点击总数占位符时传 true */
+  withTotal?: boolean
 }
 
 function readString(value: unknown): string {
@@ -161,11 +163,15 @@ export function useDocumentQuery<
     return next
   }
 
-  function buildQueryParams({ includePaging = true }: BuildQueryParamsOptions = {}): URLSearchParams {
+  function buildQueryParams({
+    includePaging = true,
+    withTotal = false,
+  }: BuildQueryParamsOptions = {}): URLSearchParams {
     const params = new URLSearchParams()
     if (includePaging) {
       params.set('page', String(query.page))
       params.set('size', String(query.size))
+      params.set('withTotal', withTotal ? 'true' : 'false')
     }
     const keyword = query.keyword.trim()
     if (keyword) params.set('keyword', keyword)
@@ -245,5 +251,12 @@ export function useDocumentQuery<
     await syncUrl()
   }
 
-  return { query, search, reset, buildQueryParams, syncUrl, setSort }
+  function buildCountParams(): URLSearchParams {
+    const params = buildQueryParams({ withTotal: true })
+    params.set('page', '1')
+    params.set('size', '1')
+    return params
+  }
+
+  return { query, search, reset, buildQueryParams, buildCountParams, syncUrl, setSort }
 }

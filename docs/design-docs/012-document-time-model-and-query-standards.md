@@ -90,6 +90,12 @@
    - 导出接口同样支持 `sortField` / `sortOrder`，与列表排序保持一致。
    - 跨模块关联字段（客户姓名/手机号、供应商名称、采购单号、员工姓名等经 Facade/端口 enrich 的字段）**不支持排序**，表头不显示排序箭头，以遵守 ADR-010 的模块边界与 TD-003 只减不增约束。
    - 前端 `useDocumentQuery` 统一管理 `sortField` / `sortOrder` 状态、URL 同步与 `setSort`；列表页本模块数据列（「操作」列除外）使用 `sortable="custom"` + `@sort-change`，重置时调用 `clearSort()` 清除表头箭头。
+4. **单据列表分页、计数与合计行契约（2026-12-30 补充）**：
+   - 所有单据分页列表 API 统一支持可选查询参数 `withTotal`：缺省或 `true` 时执行 count 并返回 `total` 与 `summary.totalCount`；`false` 时跳过 count，返回 `total=0`、`summary.totalCount=null`，当前页数据照常返回。
+   - 前端 `useDocumentQuery.buildQueryParams()` 在分页请求中默认传 `withTotal=false`；`buildCountParams()` 传 `withTotal=true&page=1&size=1`，仅在用户点击底部「共 ? 条」占位符时复用列表接口查询总数。
+   - 分页控件统一为 `DocumentPager`（上一页、第 X 页、下一页、每页条数、跳页），`DocumentCountHint` 显示「共 ? 条」或已查询总数；下一页可用性由当前页返回条数是否达到每页条数判断（`items.length >= size`），不依赖 `total`。
+   - 列表页表格统一加 `show-summary` 与 `createSummaryMethod`（`utils/tableSummary.ts`）：第一列显示「合计」，仅对配置的金额列（分）与数量列求和，仅汇总当前页，支持嵌套列 `prop`。
+   - 列表页统一使用 `.document-page` 自适应高度布局：页面占满视口，筛选栏固定，表格区域 `flex:1` 内部滚动，分页栏固定在底部；筛选条件变化（查询/重置/切换 Tab）时清空已查询总数，重新显示「?」。
 
 ---
 

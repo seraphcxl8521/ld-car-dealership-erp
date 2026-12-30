@@ -1,7 +1,7 @@
 # Frontend
 
 > 职责：记录前端技术选型、目录边界、实现约定和验证方式。
-> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17，最近更新：2026-12-26）；`frontend-admin` Demo 已包含租户端与平台运营端页面、明暗主题与响应式断点、ADR-012/013 单据查询底座（统一查询栏、汇总条、分页器与受控 CSV 导出）与 ERP 帮助助手抽屉（SSE 流式、站内跳转与点踩反馈）；`frontend-mobile` 为暂缓/规划中（当前仅保留边界说明，未启动移动端开发）。
+> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17，最近更新：2026-12-26）；`frontend-admin` Demo 已包含租户端与平台运营端页面、明暗主题与响应式断点、ADR-012/013 单据查询底座（统一查询栏、分页器、当前页合计行与受控 CSV 导出）与 ERP 帮助助手抽屉（SSE 流式、站内跳转与点踩反馈）；`frontend-mobile` 为暂缓/规划中（当前仅保留边界说明，未启动移动端开发）。
 
 ## 技术栈与终端划分
 
@@ -23,7 +23,7 @@
 ```text
 frontend-admin/src/
 ├── api/            # 按后端模块对齐的 REST API 客户端与请求封装（含统一拦截器与 downloadCsv 受控导出下载）
-├── components/     # 跨业务通用组件（DocumentFilterBar、DocumentPagination、DocumentSummaryBar、HelpAssistantDrawer、MoneyInput、MoneyText、StatusTag、ThemeToggle、AnalyticsChart）
+├── components/     # 跨业务通用组件（DocumentFilterBar、DocumentPager、DocumentCountHint、HelpAssistantDrawer、MoneyInput、MoneyText、StatusTag、ThemeToggle、AnalyticsChart）
 ├── composables/    # 单据查询状态与 URL Query 同步（useDocumentQuery.ts）
 ├── directives/     # 通用指令（focusableScroll.ts，横向滚动区域键盘聚焦）
 ├── stores/         # Pinia 状态（会话、当前租户/门店上下文、权限菜单、平台会话）
@@ -45,15 +45,17 @@ frontend-admin/src/
   - Token 刷新通过 Refresh Token 队列机制处理，避免并发请求重复触发刷新或误踢下线。
 - **权限边界**：前端基于后端下发的权限码控制路由和按钮显隐；这仅用于界面展示，最终权限与数据范围拦截一律在服务端执行，见 [SECURITY.md](SECURITY.md)。
 - **租户品牌与主题**：`SessionUser` 携带 `tenantName`、`tenantLogoUrl`、`tenantThemeColor`；`stores/session.ts` 在 `loadMe` / `switchStore` 后调用 `utils/theme.ts` 应用主题与标题，`logout` 时清理。`AdminLayout.vue` 的侧栏品牌区显示 logo 与集团名称，页头显示集团名称。
+- **账号菜单与修改密码**：`AdminLayout.vue` 顶栏右侧账号下拉菜单展示当前用户名，提供「修改密码」「已授权 Agent 应用」（跳转 `/settings/agent-grants`，原侧栏顶部入口已移入此菜单）与「退出登录」；`PlatformLayout.vue` 平台账号下拉提供「修改密码」与「退出登录」；`components/ChangePasswordModal.vue` 对接 `POST /api/auth/change-password`（租户）与 `POST /api/platform/auth/change-password`（平台），新密码要求 8~64 位且同时包含字母和数字，改密成功后撤销该账号全部会话并跳回对应登录页。
 - **租户侧栏导航**：菜单结构与角色过滤集中在 `utils/menu.ts`（`buildMenuConfig` / `visibleMenu` / `resolveActiveMenuPath`）；顶部常驻“工作台”“审批中心”，其余入口按 7 个可折叠业务域分组：客户运营（CRM）、整车业务、售后与配件、财务管理、经营与分析、人力与绩效、系统管理。当前角色下没有可见子项的业务域自动隐藏，详情页与经营分析 `tab` 查询参数映射回对应菜单高亮。
 - **主题色对比度保护**：`utils/theme.ts` 的 `ensureAccessibleOnWhite` / `ensureAccessibleOnDark` 会计算 WCAG 对比度，浅色不足 4.5:1 时向黑色混合调深，暗色不足时向白色混合提亮后再生成 Element Plus 衍生变量；默认浅色 `#0071e3`、默认暗色 `#0a84ff`。
 - **明暗主题**：`initThemeMode()` 在 `main.ts` 启动时读取 `localStorage['ld-erp-theme']` 并设置 `data-theme`；`ThemeToggle.vue` 调用 `toggleThemeMode()` 切换并持久化，切换时重新应用当前租户主题色。`overrides.css` 提供无租户主题时的明暗默认主色衍生变量。
+- **侧栏菜单**：桌面端业务域分组通过 `default-openeds` 默认全部展开；布局固定视口高度，侧栏菜单区域（`el-menu`）独立纵向滚动，主内容区（`el-main`）独立滚动，品牌区固定不滚动。
 - **响应式**：`AdminLayout.vue` 使用 `window.matchMedia('(max-width: 1024px)')` 监听断点，`<= 1024px` 时 `el-menu` 切换为 `horizontal` 模式并禁用省略号、保持横向滚动，业务域子菜单以主题化弹层展开；主内容单列；`720px` 以下表单项占满行、描述表支持横向滚动、指标卡 2 列；移动端页面级无横向溢出。
 - **平台运营端**：独立路由前缀 `/platform/*` 与 `PlatformLayout.vue`（侧栏：租户管理、套餐管理、技术支持授权），独立会话 `stores/platformSession.ts`（`platform-token`）与 `api/platformClient.ts`；页面含平台登录、租户列表/开通、租户详情、套餐、平台授权列表与“只读进入”；租户端 `/support-grants` 由 `GROUP_ADMIN` 管理本租户授权与 `IMPERSONATED` 审计。租户 ID 在前端按字符串传递（19 位雪花 ID 不可经 JS Number）。
-- **ERP 帮助助手（租户端）**：`components/HelpAssistantDrawer.vue` 挂载在 `AdminLayout.vue` 右下角，点击悬浮按钮打开右侧抽屉；`api/assistant.ts` 封装 `/api/assistant/*` 的 SSE 流式问答、会话列表/新建/删除与反馈提交；仅展示当前用户有权限打开的站内路由卡片，支持离线检索提示与“重试 AI 回答”。平台运营端与移动端不挂载该抽屉。
+- **ERP 帮助助手（租户端）**：`components/HelpAssistantDrawer.vue` 由 `AdminLayout.vue` 顶栏“AI助手”按钮（`ChatDotRound` 图标 + 文字）控制打开右侧抽屉，抽屉头部提供新建/历史/关闭操作；`api/assistant.ts` 封装 `/api/assistant/*` 的 SSE 流式问答、会话列表/新建/删除与反馈提交；仅展示当前用户有权限打开的站内路由卡片，支持离线检索提示与“重试 AI 回答”。平台运营端与移动端不挂载该抽屉。
 - **表单与并发提交**：单据创建、锁车、领料、退款、审批按钮必须带防重提交（loading 禁用 + 幂等请求键），金额字段使用精确字符串/分位格式化展示，严禁前端浮点数直接累加做最终结算依据。
 - **金额输入与存储**：所有金额输入框统一使用 `components/MoneyInput.vue`，界面按“元”显示并允许最多两位小数；组件的 `modelValue`、`min`、`max`、`step` 均以“分”为单位传入，内部通过 `utils/money.ts` 的 `yuanToCents` / `centsToYuanInput` 在元与整数分之间换算；接口与数据库仍只传递和保存整数分，禁止把元值直接提交给后端。
-- **单据查询与受控导出（ADR-012 / ADR-013）**：`composables/useDocumentQuery.ts` 统一管理 `page`/`size`/`keyword`/`status`/`timeField`/`startDate`/`endDate` 与业务自定义筛选，并与路由 URL Query 双向同步（`DOCUMENT_PAGE_SIZES = [10, 20, 50, 100]`）；`components/DocumentFilterBar.vue` 提供关键词、状态、时间维度、日期范围（今日 / 近 7 天 / 本月 / 上月快捷预设）、查询、重置与导出按钮；`components/DocumentSummaryBar.vue` 展示分页响应中的单数与金额汇总；`components/DocumentPagination.vue` 提供服务端分页。当前 18 个列表视图接入上述查询底座，新建单据表单统一收进右上角 `el-drawer`/`el-dialog`，首屏聚焦查询列表。
+- **单据查询与受控导出（ADR-012 / ADR-013）**：`composables/useDocumentQuery.ts` 统一管理 `page`/`size`/`keyword`/`status`/`timeField`/`startDate`/`endDate` 与业务自定义筛选，并与路由 URL Query 双向同步（`DOCUMENT_PAGE_SIZES = [10, 20, 50, 100]`）；`components/DocumentFilterBar.vue` 提供关键词、状态、时间维度、日期范围（今日 / 昨日 / 近 7 天 / 近 30 天 / 本月 / 上月快捷预设）、查询、重置与导出按钮；表格上方不展示单数/金额汇总条；`components/DocumentPager.vue` 提供服务端分页（上一页 / 第 X 页 / 下一页 / 每页条数 / 跳页），`components/DocumentCountHint.vue` 显示「共 ? 条」并在点击后复用列表接口传 `withTotal=true` 查询总数；列表请求默认传 `withTotal=false` 跳过 count，下一页可用性按当前页条数是否达到每页条数判断；表格统一使用 `show-summary` + `utils/tableSummary.ts` 的 `createSummaryMethod` 汇总当前页金额列与数量列（第一列显示「合计」）；列表页统一使用 `.document-page` 自适应高度布局（页面占满视口、筛选栏固定、表格内部滚动、分页固定在底部）。当前 18 个列表视图接入上述查询底座，新建单据表单统一收进右上角 `el-drawer`/`el-dialog`，首屏聚焦查询列表。
 - **受控 CSV 导出**：`api/client.ts` 的 `downloadCsv` 携带认证头请求 `/export` 接口，按 `Content-Disposition` 解析文件名并触发浏览器下载；空结果、超过单次导出上限（默认 10,000 条）等业务错误由前端解析为可读提示，不在前端做数据裁剪或权限判断。
 
 ## OSS 直传与移动端专项约定

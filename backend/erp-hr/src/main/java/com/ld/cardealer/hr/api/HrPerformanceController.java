@@ -74,10 +74,11 @@ public class HrPerformanceController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(performanceService.listReviews(PageRequest.of(page, size),
                 new HrPerformanceService.ReviewQuery(periodKey, employeeId, status, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/reviews/export")

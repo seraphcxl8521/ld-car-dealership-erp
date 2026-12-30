@@ -89,10 +89,11 @@ public class CrmController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(acquisitionService.listLeads(PageRequest.of(page, size),
                 new CrmAcquisitionService.LeadQuery(status, ownerUserId, channelId, campaignId,
-                        keyword, timeField, startDate, endDate, sortField, sortOrder)));
+                        keyword, timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/leads/export")
@@ -207,10 +208,11 @@ public class CrmController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(careService.listTasks(PageRequest.of(page, size),
                 new CrmCareService.TaskQuery(status, storeId, assigneeUserId, keyword,
-                        timeField, startDate, endDate, sortField, sortOrder)));
+                        timeField, startDate, endDate, sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/care-tasks/export")
@@ -270,10 +272,11 @@ public class CrmController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortField,
-            @RequestParam(required = false) String sortOrder) {
+            @RequestParam(required = false) String sortOrder,
+            @RequestParam(required = false) Boolean withTotal) {
         return ApiResponse.ok(careService.listAppointments(PageRequest.of(page, size),
                 new CrmCareService.AppointmentQuery(status, keyword, timeField, startDate, endDate,
-                        sortField, sortOrder)));
+                        sortField, sortOrder, withTotal)));
     }
 
     @GetMapping("/appointments/export")

@@ -42,10 +42,16 @@ public class AccountingPeriodService implements PeriodPolicy {
 
     public record PeriodQuery(String status, String periodMonth, String keyword,
                               String timeField, String startDate, String endDate,
-                              String sortField, String sortOrder) {
+                              String sortField, String sortOrder, Boolean withTotal) {
         public PeriodQuery(String status, String periodMonth, String keyword,
                            String timeField, String startDate, String endDate) {
-            this(status, periodMonth, keyword, timeField, startDate, endDate, null, null);
+            this(status, periodMonth, keyword, timeField, startDate, endDate, null, null, null);
+        }
+
+        public PeriodQuery(String status, String periodMonth, String keyword,
+                           String timeField, String startDate, String endDate,
+                           String sortField, String sortOrder) {
+            this(status, periodMonth, keyword, timeField, startDate, endDate, sortField, sortOrder, null);
         }
     }
 
@@ -137,9 +143,10 @@ public class AccountingPeriodService implements PeriodPolicy {
 
     public PageResult<AccountingPeriod> pagePeriods(PageRequest pageRequest, PeriodQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        long total = countPeriods(current, filter);
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? countPeriods(current, filter) : 0L;
         List<AccountingPeriod> items = List.of();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             QueryWrapper<AccountingPeriod> query = filterQuery(current, filter);
             FinanceQuerySupport.applySort(query, filter.sortField(), filter.sortOrder(),
                     SORT_COLUMNS, "period_month", false, "store_id", true);

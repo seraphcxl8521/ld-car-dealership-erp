@@ -17,6 +17,9 @@ importers:
       '@cxl-ai/ai-assistant-vue':
         specifier: file:../../cxl-ai-copilot-kit/packages/ai-assistant-vue
         version: file:../../cxl-ai-copilot-kit/packages/ai-assistant-vue(vue@3.5.47(typescript@5.9.3))
+      '@element-plus/icons-vue':
+        specifier: ^2.3.2
+        version: 2.3.2(vue@3.5.47(typescript@5.9.3))
       echarts:
         specifier: ^6.1.0
         version: 6.1.0

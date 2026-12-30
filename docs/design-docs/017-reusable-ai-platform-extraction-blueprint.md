@@ -10,7 +10,7 @@
 
 `ld-car-dealership-erp` 在生产实践与验收中已经沉淀了两套轻运维、高安全、零重型 AI 框架的完整能力：
 
-1. **应用内帮助助手（`erp-assistant` + `scripts/build-knowledge-bundle.mjs` + `HelpAssistantDrawer.vue`）**：构建期确定性知识包、零向量库内存 BM25、纯 JDK `HttpClient` OpenAI 兼容流式客户端、无 Key/故障自动离线降级、按角色权限裁剪并自动锚点化站内链接、POST SSE 悬浮抽屉。
+1. **应用内帮助助手（`erp-assistant` + `scripts/build-knowledge-bundle.mjs` + `HelpAssistantDrawer.vue`）**：构建期确定性知识包、零向量库内存 BM25、纯 JDK `HttpClient` OpenAI 兼容流式客户端、无 Key/故障自动离线降级、按角色权限裁剪并自动锚点化站内链接、POST SSE 右侧抽屉。
 2. **外部 Agent 调用网关（`erp-agent`）**：官方 MCP Java SDK Streamable HTTP `/mcp` 端点、OAuth 2.1 + PKCE + 受控 DCR、资源子集委托与单应用撤销、统一 `AgentTool` SPI、强制 PII 递归脱敏、分页上限守卫、独立限流与审计。
 
 这两套能力有大量与“4S 店车行 ERP”领域完全无关的通用工程底座，但在当前仓库中与 `TenantContext`、`storeId`、MyBatis-Plus、`erp-infra`、Vue/Element Plus 以及硬编码的业务文档清单紧密耦合，导致其他项目（含 Java、Node、Python 后端及 Vue、React、移动端前端）无法直接快速复用。

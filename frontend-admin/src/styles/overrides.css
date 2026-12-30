@@ -479,3 +479,90 @@ a:focus-visible {
     max-width: calc(100vw - 32px);
   }
 }
+
+/* 单据查询页：页面占满可视区域，筛选区固定，表格内部滚动，分页固定在底部 */
+.document-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.document-page > .page-head,
+.document-page .el-tabs__header {
+  flex-shrink: 0;
+}
+.document-page .table-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.document-page .table-card > .el-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.document-page .table-card .document-filter-bar,
+.document-page .table-card .document-summary-bar,
+.document-page .table-card .table-footer,
+.document-page .table-card .tab-toolbar {
+  flex-shrink: 0;
+}
+.document-page .table-card .el-table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.document-page .table-card .el-table__inner-wrapper {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.document-page .table-card .el-table__body-wrapper {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.document-page .table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+.document-page .el-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.document-page .el-tabs__content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.document-page .el-tab-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.document-page .el-tab-pane > .el-card:not(.table-card) {
+  flex-shrink: 0;
+}
+.document-page > .el-card:not(.table-card) {
+  flex-shrink: 0;
+}
+/* 仅用于切换 Tab 的头部 tabs（tab-pane 为空、内容在 tabs 外部）：不占用剩余高度 */
+.document-page .el-tabs.doc-tabs {
+  flex: none;
+}
+.document-page .el-tabs.doc-tabs .el-tabs__content {
+  display: none;
+}

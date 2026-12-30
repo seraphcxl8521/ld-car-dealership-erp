@@ -4,25 +4,28 @@ import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { PageResult, PurchaseOrder, VehicleSku, VehicleUnit } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 const vehicleSkus = ref<VehicleSku[]>([])
 const purchases = ref<PurchaseOrder[]>([])
-const total = ref(0)
-const summary = ref<Record<string, unknown> | null>(null)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const exporting = ref(false)
 const createVisible = ref(false)
 const tableRef = ref<{ clearSort: () => void } | null>(null)
-const { query, search, reset, buildQueryParams, setSort } = useDocumentQuery({
+const { query, search, reset, buildQueryParams, buildCountParams, setSort } = useDocumentQuery({
   defaultTimeField: 'createdAt',
 })
+const hasNext = computed(() => purchases.value.length >= query.size)
+const summaryMethod = createSummaryMethod({ moneyProps: ['totalAmountCents'] })
 const form = reactive({
   vin: '',
   vehicleSkuId: '4001',
@@ -43,18 +46,6 @@ const timeFieldOptions = [
   { label: '预计到车日', value: 'expectedArrivalDate' },
   { label: '完成时间', value: 'completedAt' },
 ]
-const summaryItems = computed<DocumentSummaryItem[]>(() => {
-  if (!summary.value) return []
-  return [
-    { label: '单数', value: summary.value.totalCount as number | string | undefined },
-    {
-      label: '采购总额',
-      value: summary.value.totalAmountCents as string | undefined,
-      isMoney: true,
-    },
-  ]
-})
-
 async function load() {
   loading.value = true
   try {
@@ -64,25 +55,37 @@ async function load() {
       api<VehicleSku[]>('/api/master/vehicle-skus'),
     ])
     purchases.value = page.items
-    total.value = page.total
-    summary.value = page.summary ?? null
     vehicleSkus.value = skuList
   } catch (error) {
     purchases.value = []
-    total.value = 0
-    summary.value = null
     ElMessage.error(error instanceof Error ? error.message : '加载采购单失败')
   } finally {
     loading.value = false
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const params = buildCountParams()
+    const result = await api<PageResult<PurchaseOrder>>(`/api/purchases?${params.toString()}`)
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -131,7 +134,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>采购入库</h2>
@@ -142,7 +145,7 @@ onMounted(load)
         <el-button type="primary" @click="createVisible = true">新建</el-button>
       </div>
     </div>
-    <el-card class="list-card">
+    <el-card class="list-card table-card">
       <template #header>
         <div class="card-head">
           <span>本店采购单</span>
@@ -162,13 +165,14 @@ onMounted(load)
         @reset="handleReset"
         @export="exportCsv"
       />
-      <DocumentSummaryBar :items="summaryItems" />
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="purchases"
         size="small"
         empty-text="暂无采购单"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -182,12 +186,16 @@ onMounted(load)
         </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" min-width="180" sortable="custom" />
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="createVisible" title="新建采购入库" size="480px">

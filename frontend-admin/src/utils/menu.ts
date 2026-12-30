@@ -33,7 +33,6 @@ export function buildMenuConfig(operatingTabs: OperatingTab[]): MenuConfig {
     top: [
       { path: '/dashboard', label: '工作台', roles: [] },
       { path: '/approvals', label: '审批中心', roles: [] },
-      { path: '/settings/agent-grants', label: '已授权 Agent 应用', roles: [] },
     ],
     groups: [
       {

@@ -12,8 +12,7 @@ describe('menu structure', () => {
   it('defines three top-level items and seven business-domain groups', () => {
     const config = buildMenuConfig(allowedOperatingTabs(['GROUP_ADMIN']))
 
-    expect(config.top.map((item) => item.label)).toEqual(['工作台', '审批中心', '已授权 Agent 应用'])
-    expect(config.top.find((item) => item.path === '/settings/agent-grants')?.roles).toEqual([])
+    expect(config.top.map((item) => item.label)).toEqual(['工作台', '审批中心'])
     expect(config.groups.map((group) => group.label)).toEqual([
       '客户运营（CRM）',
       '整车业务',
@@ -99,7 +98,7 @@ describe('role filtering', () => {
   it('shows all seven groups for GROUP_ADMIN', () => {
     const menu = resolveMenuForRoles(['GROUP_ADMIN'])
 
-    expect(menu.top.map((item) => item.label)).toEqual(['工作台', '审批中心', '已授权 Agent 应用'])
+    expect(menu.top.map((item) => item.label)).toEqual(['工作台', '审批中心'])
     expect(menu.groups).toHaveLength(7)
     expect(menu.groups.every((group) => group.items.length > 0)).toBe(true)
   })
@@ -152,12 +151,10 @@ describe('role filtering', () => {
       .toEqual(['经营分析'])
   })
 
-  it('keeps the personal Agent grants entry visible to every role', () => {
-    const leaf = buildMenuConfig([]).top.find((item) => item.label === '已授权 Agent 应用')
-    expect(leaf?.path).toBe('/settings/agent-grants')
-    expect(menuLeafVisible(leaf!, ['TECHNICIAN'])).toBe(true)
+  it('moves the personal Agent grants entry out of the sidebar menu into the account dropdown', () => {
+    expect(buildMenuConfig([]).top.find((item) => item.label === '已授权 Agent 应用')).toBeUndefined()
     expect(resolveMenuForRoles(['SALES_CONSULTANT']).top.map((item) => item.label))
-      .toContain('已授权 Agent 应用')
+      .not.toContain('已授权 Agent 应用')
   })
 
   it('hides empty groups when a role has no items in a domain', () => {

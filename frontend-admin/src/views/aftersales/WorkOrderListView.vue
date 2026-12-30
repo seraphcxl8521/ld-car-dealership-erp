@@ -5,11 +5,12 @@ import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { AftReception, AftWorkOrder, CrmAppointment, Customer, IamUser } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 type ActiveTab = 'work-orders' | 'receptions'
 
@@ -34,10 +35,11 @@ const creating = ref(false)
 const createVisible = ref(false)
 
 const workOrders = ref<AftWorkOrderRow[]>([])
-const workOrderTotal = ref(0)
-const workOrderSummary = ref<Record<string, unknown> | null>(null)
+const workOrderCount = ref<number | null>(null)
+const workOrderCountLoading = ref(false)
 const receptions = ref<AftReception[]>([])
-const receptionTotal = ref(0)
+const receptionCount = ref<number | null>(null)
+const receptionCountLoading = ref(false)
 
 const customers = ref<Customer[]>([])
 const appointments = ref<CrmAppointment[]>([])
@@ -55,6 +57,12 @@ const receptionQuery = useDocumentQuery({
 
 const workOrderFilter = workOrderQuery.query
 const receptionFilter = receptionQuery.query
+const workOrderHasNext = computed(() => workOrders.value.length >= workOrderFilter.size)
+const receptionHasNext = computed(() => receptions.value.length >= receptionFilter.size)
+const workOrderSummaryMethod = createSummaryMethod({
+  moneyProps: ['receivableTotalCents', 'paidTotalCents'],
+})
+const receptionSummaryMethod = createSummaryMethod({ countProps: ['mileageKm'] })
 const snapshots: Partial<Record<ActiveTab, Record<string, unknown>>> = {}
 
 function captureSnapshot(tab: ActiveTab): Record<string, unknown> {
@@ -124,16 +132,6 @@ const orderTypeOptions = [
   { label: '返修', value: 'REWORK' },
 ]
 
-const summaryItems = computed<DocumentSummaryItem[]>(() => {
-  const summary = workOrderSummary.value
-  if (!summary) return []
-  return [
-    { label: '单数', value: summary.totalCount as number | string | undefined },
-    { label: '应收总额', value: summary.receivableTotalCents as string | undefined, isMoney: true },
-    { label: '实收总额', value: summary.paidTotalCents as string | undefined, isMoney: true },
-  ]
-})
-
 const form = reactive({
   vin: '',
   plateNo: '',
@@ -160,15 +158,27 @@ async function loadWorkOrders() {
       `/api/aftersales/work-orders?${params.toString()}`,
     )
     workOrders.value = result.items
-    workOrderTotal.value = result.total
-    workOrderSummary.value = result.summary ?? null
   } catch (error) {
     workOrders.value = []
-    workOrderTotal.value = 0
-    workOrderSummary.value = null
     ElMessage.error(error instanceof Error ? error.message : '加载工单失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function loadWorkOrderCount() {
+  if (workOrderCountLoading.value) return
+  workOrderCountLoading.value = true
+  try {
+    const params = workOrderQuery.buildCountParams()
+    const result = await api<PageResult<AftWorkOrderRow>>(
+      `/api/aftersales/work-orders?${params.toString()}`,
+    )
+    workOrderCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    workOrderCountLoading.value = false
   }
 }
 
@@ -180,13 +190,27 @@ async function loadReceptions() {
       `/api/aftersales/receptions?${params.toString()}`,
     )
     receptions.value = result.items
-    receptionTotal.value = result.total
   } catch (error) {
     receptions.value = []
-    receptionTotal.value = 0
     ElMessage.error(error instanceof Error ? error.message : '加载接车环检单失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function loadReceptionCount() {
+  if (receptionCountLoading.value) return
+  receptionCountLoading.value = true
+  try {
+    const params = receptionQuery.buildCountParams()
+    const result = await api<PageResult<AftReception>>(
+      `/api/aftersales/receptions?${params.toString()}`,
+    )
+    receptionCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    receptionCountLoading.value = false
   }
 }
 
@@ -223,11 +247,13 @@ function syncAppointment(appointmentId: string) {
 }
 
 async function searchWorkOrders() {
+  workOrderCount.value = null
   await workOrderQuery.search()
   await loadWorkOrders()
 }
 
 async function resetWorkOrders() {
+  workOrderCount.value = null
   await workOrderQuery.reset()
   await nextTick()
   workOrderTableRef.value?.clearSort()
@@ -240,11 +266,13 @@ async function handleWorkOrderSortChange({ prop, order }: TableSortChange) {
 }
 
 async function searchReceptions() {
+  receptionCount.value = null
   await receptionQuery.search()
   await loadReceptions()
 }
 
 async function resetReceptions() {
+  receptionCount.value = null
   await receptionQuery.reset()
   await nextTick()
   receptionTableRef.value?.clearSort()
@@ -360,7 +388,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>售后工单</h2>
@@ -377,7 +405,7 @@ onMounted(async () => {
       <el-tab-pane label="接车环检单" name="receptions" />
     </el-tabs>
 
-    <el-card v-if="activeTab === 'work-orders'">
+    <el-card v-if="activeTab === 'work-orders'" class="table-card">
       <DocumentFilterBar
         v-model:keyword="workOrderFilter.keyword"
         v-model:status="workOrderFilter.status"
@@ -427,14 +455,14 @@ onMounted(async () => {
         </template>
       </DocumentFilterBar>
 
-      <DocumentSummaryBar :items="summaryItems" />
-
       <el-table
         ref="workOrderTableRef"
         v-loading="loading"
         :data="workOrders"
         size="small"
         empty-text="暂无售后工单"
+        show-summary
+        :summary-method="workOrderSummaryMethod"
         :default-sort="sortDefault(workOrderFilter.sortField, workOrderFilter.sortOrder)"
         @sort-change="handleWorkOrderSortChange"
       >
@@ -461,15 +489,19 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="workOrderFilter.page"
-        v-model:size="workOrderFilter.size"
-        :total="workOrderTotal"
-        @change="loadWorkOrders"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="workOrderCount" :loading="workOrderCountLoading" @request="loadWorkOrderCount" />
+        <DocumentPager
+          v-model:page="workOrderFilter.page"
+          v-model:size="workOrderFilter.size"
+          :has-next="workOrderHasNext"
+          :loading="loading"
+          @change="loadWorkOrders"
+        />
+      </div>
     </el-card>
 
-    <el-card v-else>
+    <el-card v-else class="table-card">
       <DocumentFilterBar
         v-model:keyword="receptionFilter.keyword"
         v-model:status="receptionFilter.status"
@@ -491,6 +523,8 @@ onMounted(async () => {
         :data="receptions"
         size="small"
         empty-text="暂无接车环检单"
+        show-summary
+        :summary-method="receptionSummaryMethod"
         :default-sort="sortDefault(receptionFilter.sortField, receptionFilter.sortOrder)"
         @sort-change="handleReceptionSortChange"
       >
@@ -505,12 +539,16 @@ onMounted(async () => {
         <el-table-column prop="arrivedAt" label="到店时间" min-width="170" sortable="custom" />
         <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
       </el-table>
-      <DocumentPagination
-        v-model:page="receptionFilter.page"
-        v-model:size="receptionFilter.size"
-        :total="receptionTotal"
-        @change="loadReceptions"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="receptionCount" :loading="receptionCountLoading" @request="loadReceptionCount" />
+        <DocumentPager
+          v-model:page="receptionFilter.page"
+          v-model:size="receptionFilter.size"
+          :has-next="receptionHasNext"
+          :loading="loading"
+          @change="loadReceptions"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="createVisible" title="新建接车 / 开单" size="560px">

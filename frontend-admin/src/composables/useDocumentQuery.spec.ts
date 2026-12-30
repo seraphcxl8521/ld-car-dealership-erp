@@ -143,4 +143,20 @@ describe('useDocumentQuery', () => {
     expect(state.query.sortField).toBe('')
     expect(state.query.sortOrder).toBe('')
   })
+
+  it('defaults withTotal to false and builds count params with withTotal=true', async () => {
+    const { state } = await setup('/list?page=2&size=20')
+    const listParams = state.buildQueryParams()
+    expect(listParams.get('withTotal')).toBe('false')
+    expect(listParams.get('page')).toBe('2')
+    expect(listParams.get('size')).toBe('20')
+
+    const countParams = state.buildCountParams()
+    expect(countParams.get('withTotal')).toBe('true')
+    expect(countParams.get('page')).toBe('1')
+    expect(countParams.get('size')).toBe('1')
+
+    const exportParams = state.buildQueryParams({ includePaging: false })
+    expect(exportParams.get('withTotal')).toBeNull()
+  })
 })

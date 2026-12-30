@@ -48,6 +48,12 @@ public class AuthController {
         return ApiResponse.ok(null);
     }
 
+    @PostMapping("/change-password")
+    public ApiResponse<Void> changePassword(@RequestBody AuthService.ChangePasswordRequest request) {
+        authService.changePassword(TenantContext.require(), request);
+        return ApiResponse.ok(null);
+    }
+
     @GetMapping("/me")
     public ApiResponse<AuthService.SessionUser> me() {
         return ApiResponse.ok(authService.sessionUser(TenantContext.require()));

@@ -126,7 +126,7 @@ flowchart TD
 - **对现有架构的影响**：
   - `backend/pom.xml` 新增第 15 个模块 `erp-assistant`，`erp-bootstrap` 引入依赖；不修改既有业务模块代码与依赖关系。
   - 新增 2 张 `ai_*` 表（待上线前并入单一 `V1` 基线或按发布阶段走增量迁移），同步登记 `DataTableRegistry` 并重生成 `docs/generated/db-schema.md`。
-  - `frontend-admin` 新增租户后台右下角悬浮抽屉组件与 SSE 客户端，不影响 `/platform/*` 平台运营端与 `frontend-mobile`。
+  - `frontend-admin` 新增租户后台顶栏“AI助手”按钮与右侧抽屉组件、SSE 客户端，不影响 `/platform/*` 平台运营端与 `frontend-mobile`。
   - `deploy/docker/backend.Dockerfile` 与 `Makefile` 新增知识包构建步骤。
 - **验证方式**：
   - **架构守卫测试**：`ModuleBoundaryArchitectureTest` 验证 `erp-assistant` 仅依赖 `erp-common` / `erp-infra`，且无任何业务模块依赖 `erp-assistant`；`DataTableRegistry` 启动校验通过。

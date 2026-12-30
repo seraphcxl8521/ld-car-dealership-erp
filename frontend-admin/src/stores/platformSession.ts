@@ -30,6 +30,13 @@ export const usePlatformSessionStore = defineStore('platformSession', {
     async loadMe() {
       this.user = await platformApi<PlatformUser>('/api/platform/auth/me')
     },
+    async changePassword(params: { oldPassword: string; newPassword: string }) {
+      await platformApi('/api/platform/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      })
+      this.logout()
+    },
     logout() {
       this.token = ''
       this.user = null

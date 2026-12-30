@@ -334,14 +334,17 @@ public class SalesOrderService {
         boolean sortAsc = DocumentSort.asc(sort);
         List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
         Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
-        long total = Objects.requireNonNullElse(documentQueryMapper.countOrders(
-                current.tenantId(), current.currentStoreId(), statuses,
-                request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
-                effectiveCustomerIds,
-                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
-                window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
-                window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
-                window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate")), 0L);
+        boolean withTotal = request.withTotal() == null || request.withTotal();
+        long total = withTotal
+                ? Objects.requireNonNullElse(documentQueryMapper.countOrders(
+                        current.tenantId(), current.currentStoreId(), statuses,
+                        request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
+                        effectiveCustomerIds,
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt"),
+                        window.dateTimeStart("signedAt"), window.dateTimeEnd("signedAt"),
+                        window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                        window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate")), 0L)
+                : 0L;
         List<SalesOrder> items = documentQueryMapper.listOrders(
                 current.tenantId(), current.currentStoreId(), statuses,
                 request.salesConsultantId(), orderMode, paymentMethod, likeKeyword,
@@ -360,7 +363,7 @@ public class SalesOrderService {
                 window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
                 window.dateStart("expectedDeliveryDate"), window.dateEnd("expectedDeliveryDate"));
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("totalCount", total);
+        summary.put("totalCount", withTotal ? total : null);
         summary.put("totalAmountCents", String.valueOf(toLong(amounts, "total_amount_cents")));
         summary.put("paidAmountCents", String.valueOf(toLong(amounts, "paid_amount_cents")));
         return PageResult.of(items, total, request.page().page(), request.page().size(), summary);
@@ -453,11 +456,14 @@ public class SalesOrderService {
         boolean sortAsc = DocumentSort.asc(sort);
         List<Long> customerIds = matchingCustomerIds(current.tenantId(), request.keyword());
         Collection<Long> effectiveCustomerIds = customerIds.isEmpty() ? null : customerIds;
-        long total = Objects.requireNonNullElse(documentQueryMapper.countDeliveries(
-                current.tenantId(), current.currentStoreId(), request.accountingPeriod(),
-                likeKeyword, effectiveCustomerIds,
-                window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
-                window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt")), 0L);
+        boolean withTotal = request.withTotal() == null || request.withTotal();
+        long total = withTotal
+                ? Objects.requireNonNullElse(documentQueryMapper.countDeliveries(
+                        current.tenantId(), current.currentStoreId(), request.accountingPeriod(),
+                        likeKeyword, effectiveCustomerIds,
+                        window.dateTimeStart("deliveredAt"), window.dateTimeEnd("deliveredAt"),
+                        window.dateTimeStart("createdAt"), window.dateTimeEnd("createdAt")), 0L)
+                : 0L;
         List<Map<String, Object>> rows = documentQueryMapper.listDeliveries(
                 current.tenantId(), current.currentStoreId(), request.accountingPeriod(),
                 likeKeyword, effectiveCustomerIds,
@@ -477,7 +483,7 @@ public class SalesOrderService {
             items.add(item);
         }
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("totalCount", total);
+        summary.put("totalCount", withTotal ? total : null);
         return PageResult.of(items, total, request.page().page(), request.page().size(), summary);
     }
 

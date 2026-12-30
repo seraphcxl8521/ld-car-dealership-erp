@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { CrmCampaign, CrmChannel, CrmLeadView } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -18,7 +20,8 @@ interface PageResult<T> {
 
 const router = useRouter()
 const leads = ref<CrmLeadView[]>([])
-const total = ref(0)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const channels = ref<CrmChannel[]>([])
 const campaigns = ref<CrmCampaign[]>([])
 const loading = ref(false)
@@ -31,11 +34,14 @@ const {
   search,
   reset,
   buildQueryParams,
+  buildCountParams,
   setSort,
 } = useDocumentQuery({
   defaults: { channelId: '', campaignId: '', ownerUserId: '' },
   defaultTimeField: 'createdAt',
 })
+const hasNext = computed(() => leads.value.length >= query.size)
+const summaryMethod = createSummaryMethod({})
 const statusOptions = [
   { label: '新建', value: 'NEW' },
   { label: '跟进中', value: 'FOLLOWING' },
@@ -73,7 +79,6 @@ async function load() {
       api<CrmCampaign[]>('/api/crm/campaigns'),
     ])
     leads.value = data.items
-    total.value = data.total
     channels.value = channelList
     campaigns.value = campaignList
     if (!form.channelId && channels.value.length) {
@@ -86,12 +91,28 @@ async function load() {
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const queryString = buildCountParams().toString()
+    const result = await api<PageResult<CrmLeadView>>(`/api/crm/leads?${queryString}`)
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function handleSearch() {
+  count.value = null
   await search()
   await load()
 }
 
 async function handleReset() {
+  count.value = null
   await reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -239,7 +260,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>CRM 线索</h2>
@@ -251,7 +272,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-card>
+    <el-card class="table-card">
       <template #header>
         <div class="card-head">
           <span>线索列表</span>
@@ -293,6 +314,8 @@ onMounted(load)
         :data="leads"
         size="small"
         empty-text="暂无线索"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(query.sortField, query.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -316,12 +339,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="query.page"
-        v-model:size="query.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="query.page"
+          v-model:size="query.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="createVisible" :size="480" title="新建线索">

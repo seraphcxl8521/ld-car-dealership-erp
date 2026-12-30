@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { AftStocktakeOrder } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 interface PageResult<T> {
   items: T[]
@@ -18,7 +20,8 @@ interface PageResult<T> {
 }
 
 const stocktakes = ref<AftStocktakeOrder[]>([])
-const total = ref(0)
+const count = ref<number | null>(null)
+const countLoading = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
 const creating = ref(false)
@@ -33,6 +36,8 @@ const queryState = useDocumentQuery({
   defaultTimeField: 'createdAt',
 })
 const filter = queryState.query
+const hasNext = computed(() => stocktakes.value.length >= filter.size)
+const summaryMethod = createSummaryMethod({ moneyProps: ['total_diff_cost_cents'] })
 
 const statusOptions = [
   { label: '盘点中', value: 'IN_PROGRESS' },
@@ -55,22 +60,38 @@ async function load() {
       `/api/aftersales/stocktakes?${params.toString()}`,
     )
     stocktakes.value = page.items
-    total.value = page.total
   } catch (error) {
     stocktakes.value = []
-    total.value = 0
     ElMessage.error(error instanceof Error ? error.message : '加载盘点单失败')
   } finally {
     loading.value = false
   }
 }
 
+async function loadCount() {
+  if (countLoading.value) return
+  countLoading.value = true
+  try {
+    const params = queryState.buildCountParams()
+    const result = await api<PageResult<AftStocktakeOrder>>(
+      `/api/aftersales/stocktakes?${params.toString()}`,
+    )
+    count.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    countLoading.value = false
+  }
+}
+
 async function search() {
+  count.value = null
   await queryState.search()
   await load()
 }
 
 async function reset() {
+  count.value = null
   await queryState.reset()
   await nextTick()
   tableRef.value?.clearSort()
@@ -159,7 +180,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>配件盘点</h2>
@@ -171,7 +192,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-card>
+    <el-card class="table-card">
       <DocumentFilterBar
         v-model:keyword="filter.keyword"
         v-model:status="filter.status"
@@ -193,6 +214,8 @@ onMounted(load)
         :data="stocktakes"
         size="small"
         empty-text="暂无盘点单"
+        show-summary
+        :summary-method="summaryMethod"
         :default-sort="sortDefault(filter.sortField, filter.sortOrder)"
         @sort-change="handleSortChange"
       >
@@ -213,12 +236,16 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="filter.page"
-        v-model:size="filter.size"
-        :total="total"
-        @change="load"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="count" :loading="countLoading" @request="loadCount" />
+        <DocumentPager
+          v-model:page="filter.page"
+          v-model:size="filter.size"
+          :has-next="hasNext"
+          :loading="loading"
+          @change="load"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="createVisible" title="创建盘点单" size="480px">

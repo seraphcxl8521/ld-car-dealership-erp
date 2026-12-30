@@ -193,7 +193,7 @@
 | 日终对账与退款 | `/finance/reconciliation`、`/finance/refunds` | `cashier-a1`、`gfinance-a` | 生成对账批次、差异核销、凭证底稿导出、退款复核放款 |
 | 审批规则查看 | `/approvals` → “审批规则” | `admin-a` | 查看 `SPECIAL_DELIVERY`、`PERIOD_REOPEN`、`PART_PURCHASE` 等规则步骤 |
 | 按揭尾款特批 | 销售订单 → 付款方式选“按揭” | `sales-a1`、`admin-a`、`gm-a1`、`gfinance-a` | 生成首付 + 贷款尾款两条应收；尾款挂账需 `FINANCE_BALANCE` 特批 |
-| ERP 帮助助手 | 租户后台右下角“ERP 帮助助手” | `sales-a1` / `sa-a1` | 提问交车条件、跨店调拨、财务反关账等，展示 L0 帮助问答、权限裁剪与站内跳转 |
+| ERP 帮助助手 | 租户后台顶栏“AI助手”按钮 | `sales-a1` / `sa-a1` | 提问交车条件、跨店调拨、财务反关账等，展示 L0 帮助问答、权限裁剪与站内跳转 |
 | 移动端边界 | `frontend-mobile/README.md` | - | 说明移动端页面尚未实现 |
 
 ## 9. 现场排练清单

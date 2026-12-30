@@ -61,6 +61,13 @@ export const useSessionStore = defineStore('session', {
       localStorage.setItem('demo-token', token)
       localStorage.setItem('demo-refresh-token', refreshToken)
     },
+    async changePassword(params: { oldPassword: string; newPassword: string }) {
+      await api('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      })
+      this.logout()
+    },
     async switchStore(storeId: string) {
       this.user = await api<SessionUser>(`/api/auth/store?storeId=${storeId}`, {
         method: 'PUT',

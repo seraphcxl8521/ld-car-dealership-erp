@@ -82,10 +82,17 @@ public class HrPerformanceService {
 
     public record ReviewQuery(String periodKey, Long employeeId, String status, String keyword,
                               String timeField, String startDate, String endDate,
-                              String sortField, String sortOrder) {
+                              String sortField, String sortOrder, Boolean withTotal) {
         public ReviewQuery(String periodKey, Long employeeId, String status, String keyword,
                            String timeField, String startDate, String endDate) {
-            this(periodKey, employeeId, status, keyword, timeField, startDate, endDate, null, null);
+            this(periodKey, employeeId, status, keyword, timeField, startDate, endDate, null, null, null);
+        }
+
+        public ReviewQuery(String periodKey, Long employeeId, String status, String keyword,
+                           String timeField, String startDate, String endDate,
+                           String sortField, String sortOrder) {
+            this(periodKey, employeeId, status, keyword, timeField, startDate, endDate,
+                    sortField, sortOrder, null);
         }
     }
 
@@ -315,13 +322,17 @@ public class HrPerformanceService {
         TenantContext.CurrentUser current = TenantContext.require();
         DocumentTimeQuery.Resolved resolved = DocumentTimeQuery.resolve(
                 filter.timeField(), filter.startDate(), filter.endDate(), TIME_FIELDS);
-        LambdaQueryWrapper<HrPerfReview> countQuery = reviewQuery(current, filter, resolved);
-        if (countQuery == null) {
-            return PageResult.of(List.of(), 0L, pageRequest.page(), pageRequest.size());
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = 0L;
+        if (withTotal) {
+            LambdaQueryWrapper<HrPerfReview> countQuery = reviewQuery(current, filter, resolved);
+            if (countQuery == null) {
+                return PageResult.of(List.of(), 0L, pageRequest.page(), pageRequest.size());
+            }
+            total = nvl(reviewMapper.selectCount(countQuery));
         }
-        long total = nvl(reviewMapper.selectCount(countQuery));
         List<ReviewView> views = new ArrayList<>();
-        if (total > 0 && pageRequest.offset() < total) {
+        if (!withTotal || (total > 0 && pageRequest.offset() < total)) {
             LambdaQueryWrapper<HrPerfReview> pageQuery = reviewQuery(current, filter, resolved);
             if (pageQuery != null) {
                 applyReviewSort(pageQuery, filter);

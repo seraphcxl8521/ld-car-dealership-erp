@@ -95,19 +95,32 @@ public class CrmCareService {
 
     public record TaskQuery(String status, Long storeId, Long assigneeUserId, String keyword,
                             String timeField, String startDate, String endDate,
-                            String sortField, String sortOrder) {
+                            String sortField, String sortOrder, Boolean withTotal) {
         public TaskQuery(String status, Long storeId, Long assigneeUserId, String keyword,
                          String timeField, String startDate, String endDate) {
-            this(status, storeId, assigneeUserId, keyword, timeField, startDate, endDate, null, null);
+            this(status, storeId, assigneeUserId, keyword, timeField, startDate, endDate, null, null, null);
+        }
+
+        public TaskQuery(String status, Long storeId, Long assigneeUserId, String keyword,
+                         String timeField, String startDate, String endDate,
+                         String sortField, String sortOrder) {
+            this(status, storeId, assigneeUserId, keyword, timeField, startDate, endDate,
+                    sortField, sortOrder, null);
         }
     }
 
     public record AppointmentQuery(String status, String keyword,
                                    String timeField, String startDate, String endDate,
-                                   String sortField, String sortOrder) {
+                                   String sortField, String sortOrder, Boolean withTotal) {
         public AppointmentQuery(String status, String keyword,
                                 String timeField, String startDate, String endDate) {
-            this(status, keyword, timeField, startDate, endDate, null, null);
+            this(status, keyword, timeField, startDate, endDate, null, null, null);
+        }
+
+        public AppointmentQuery(String status, String keyword,
+                                String timeField, String startDate, String endDate,
+                                String sortField, String sortOrder) {
+            this(status, keyword, timeField, startDate, endDate, sortField, sortOrder, null);
         }
     }
 
@@ -312,8 +325,9 @@ public class CrmCareService {
 
     public PageResult<CrmCareTask> listTasks(PageRequest pageRequest, TaskQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        long total = taskCount(current, filter);
-        List<CrmCareTask> items = total > 0 && pageRequest.offset() < total
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? taskCount(current, filter) : 0L;
+        List<CrmCareTask> items = !withTotal || (total > 0 && pageRequest.offset() < total)
                 ? taskPage(current, filter, pageRequest.size(), pageRequest.offset())
                 : List.of();
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size());
@@ -791,8 +805,9 @@ public class CrmCareService {
     public PageResult<CrmServiceAppointment> listAppointments(PageRequest pageRequest,
                                                              AppointmentQuery filter) {
         TenantContext.CurrentUser current = TenantContext.require();
-        long total = appointmentCount(current, filter);
-        List<CrmServiceAppointment> items = total > 0 && pageRequest.offset() < total
+        boolean withTotal = filter.withTotal() == null || filter.withTotal();
+        long total = withTotal ? appointmentCount(current, filter) : 0L;
+        List<CrmServiceAppointment> items = !withTotal || (total > 0 && pageRequest.offset() < total)
                 ? appointmentPage(current, filter, pageRequest.size(), pageRequest.offset())
                 : List.of();
         return PageResult.of(items, total, pageRequest.page(), pageRequest.size());

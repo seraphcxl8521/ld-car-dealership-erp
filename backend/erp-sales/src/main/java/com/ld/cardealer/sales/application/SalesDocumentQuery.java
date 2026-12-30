@@ -19,7 +19,8 @@ public record SalesDocumentQuery(
         String startDate,
         String endDate,
         String sortField,
-        String sortOrder
+        String sortOrder,
+        Boolean withTotal
 ) {
 
     public static SalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
@@ -27,7 +28,7 @@ public record SalesDocumentQuery(
                                         String paymentMethod, String timeField,
                                         String startDate, String endDate) {
         return of(page, size, status, keyword, salesConsultantId, orderMode, paymentMethod,
-                timeField, startDate, endDate, null, null);
+                timeField, startDate, endDate, null, null, null);
     }
 
     public static SalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
@@ -35,6 +36,15 @@ public record SalesDocumentQuery(
                                         String paymentMethod, String timeField,
                                         String startDate, String endDate,
                                         String sortField, String sortOrder) {
+        return of(page, size, status, keyword, salesConsultantId, orderMode, paymentMethod,
+                timeField, startDate, endDate, sortField, sortOrder, null);
+    }
+
+    public static SalesDocumentQuery of(Integer page, Integer size, String status, String keyword,
+                                        Long salesConsultantId, String orderMode,
+                                        String paymentMethod, String timeField,
+                                        String startDate, String endDate,
+                                        String sortField, String sortOrder, Boolean withTotal) {
         return new SalesDocumentQuery(
                 PageRequest.of(page, size),
                 status,
@@ -47,20 +57,30 @@ public record SalesDocumentQuery(
                 startDate,
                 endDate,
                 normalize(sortField),
-                normalize(sortOrder));
+                normalize(sortOrder),
+                withTotal);
     }
 
     public static SalesDocumentQuery forDelivery(Integer page, Integer size, String keyword,
                                                  String accountingPeriod, String timeField,
                                                  String startDate, String endDate) {
         return forDelivery(page, size, keyword, accountingPeriod, timeField, startDate, endDate,
-                null, null);
+                null, null, null);
     }
 
     public static SalesDocumentQuery forDelivery(Integer page, Integer size, String keyword,
                                                  String accountingPeriod, String timeField,
                                                  String startDate, String endDate,
                                                  String sortField, String sortOrder) {
+        return forDelivery(page, size, keyword, accountingPeriod, timeField, startDate, endDate,
+                sortField, sortOrder, null);
+    }
+
+    public static SalesDocumentQuery forDelivery(Integer page, Integer size, String keyword,
+                                                 String accountingPeriod, String timeField,
+                                                 String startDate, String endDate,
+                                                 String sortField, String sortOrder,
+                                                 Boolean withTotal) {
         return new SalesDocumentQuery(
                 PageRequest.of(page, size),
                 null,
@@ -73,7 +93,8 @@ public record SalesDocumentQuery(
                 startDate,
                 endDate,
                 normalize(sortField),
-                normalize(sortOrder));
+                normalize(sortOrder),
+                withTotal);
     }
 
     public String likeKeyword() {

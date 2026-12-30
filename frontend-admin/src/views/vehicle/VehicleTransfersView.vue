@@ -5,11 +5,12 @@ import { ElMessage } from 'element-plus'
 import { api, downloadCsv } from '../../api/client'
 import type { PageResult, VehicleTransferOrder, VehicleUnit } from '../../api/types'
 import DocumentFilterBar from '../../components/DocumentFilterBar.vue'
-import DocumentPagination from '../../components/DocumentPagination.vue'
-import DocumentSummaryBar, { type DocumentSummaryItem } from '../../components/DocumentSummaryBar.vue'
+import DocumentCountHint from '../../components/DocumentCountHint.vue'
+import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
+import { createSummaryMethod } from '../../utils/tableSummary'
 
 type ActiveTab = 'transfers' | 'stocktakes'
 
@@ -33,10 +34,11 @@ const router = useRouter()
 const activeTab = ref<ActiveTab>(route.query.tab === 'stocktakes' ? 'stocktakes' : 'transfers')
 
 const transfers = ref<VehicleTransferOrder[]>([])
-const transferTotal = ref(0)
-const transferSummary = ref<Record<string, unknown> | null>(null)
+const transferCount = ref<number | null>(null)
+const transferCountLoading = ref(false)
 const stocktakes = ref<VehicleStocktakeOrder[]>([])
-const stocktakeTotal = ref(0)
+const stocktakeCount = ref<number | null>(null)
+const stocktakeCountLoading = ref(false)
 const vehicles = ref<VehicleUnit[]>([])
 const loading = ref(false)
 const exporting = ref(false)
@@ -58,6 +60,12 @@ const stocktakeQuery = useDocumentQuery({
 })
 const transferFilter = transferQuery.query
 const stocktakeFilter = stocktakeQuery.query
+const transferHasNext = computed(() => transfers.value.length >= transferFilter.size)
+const stocktakeHasNext = computed(() => stocktakes.value.length >= stocktakeFilter.size)
+const transferSummaryMethod = createSummaryMethod({ moneyProps: ['totalCostCents'] })
+const stocktakeSummaryMethod = createSummaryMethod({
+  countProps: ['bookCount', 'countedCount', 'gainCount', 'lossCount'],
+})
 
 const form = reactive({ toStoreId: '1102', vehicleId: '' })
 
@@ -84,18 +92,6 @@ const stocktakeTimeFields = [
   { label: '盘点基准日', value: 'stocktakeDate' },
   { label: '完成时间', value: 'completedAt' },
 ]
-
-const transferSummaryItems = computed<DocumentSummaryItem[]>(() => {
-  if (!transferSummary.value) return []
-  return [
-    { label: '单数', value: transferSummary.value.totalCount as number | string | undefined },
-    {
-      label: '调拨总成本',
-      value: transferSummary.value.totalCostCents as string | undefined,
-      isMoney: true,
-    },
-  ]
-})
 
 const snapshots: Partial<Record<ActiveTab, Record<string, unknown>>> = {}
 
@@ -135,15 +131,27 @@ async function loadTransfers() {
       `/api/vehicle-operations/transfers${queryString ? `?${queryString}` : ''}`,
     )
     transfers.value = result.items
-    transferTotal.value = result.total
-    transferSummary.value = result.summary ?? null
   } catch (error) {
     transfers.value = []
-    transferTotal.value = 0
-    transferSummary.value = null
     ElMessage.error(error instanceof Error ? error.message : '加载整车调拨数据失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function loadTransferCount() {
+  if (transferCountLoading.value) return
+  transferCountLoading.value = true
+  try {
+    const queryString = transferQuery.buildCountParams().toString()
+    const result = await api<PageResult<VehicleTransferOrder>>(
+      `/api/vehicle-operations/transfers${queryString ? `?${queryString}` : ''}`,
+    )
+    transferCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    transferCountLoading.value = false
   }
 }
 
@@ -155,13 +163,27 @@ async function loadStocktakes() {
       `/api/vehicle-operations/stocktakes${queryString ? `?${queryString}` : ''}`,
     )
     stocktakes.value = result.items
-    stocktakeTotal.value = result.total
   } catch (error) {
     stocktakes.value = []
-    stocktakeTotal.value = 0
     ElMessage.error(error instanceof Error ? error.message : '加载整车盲盘数据失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function loadStocktakeCount() {
+  if (stocktakeCountLoading.value) return
+  stocktakeCountLoading.value = true
+  try {
+    const queryString = stocktakeQuery.buildCountParams().toString()
+    const result = await api<PageResult<VehicleStocktakeOrder>>(
+      `/api/vehicle-operations/stocktakes${queryString ? `?${queryString}` : ''}`,
+    )
+    stocktakeCount.value = Number(result.total)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '查询总条数失败')
+  } finally {
+    stocktakeCountLoading.value = false
   }
 }
 
@@ -186,11 +208,13 @@ async function loadActive() {
 }
 
 async function handleTransferSearch() {
+  transferCount.value = null
   await transferQuery.search()
   await loadTransfers()
 }
 
 async function handleTransferReset() {
+  transferCount.value = null
   await transferQuery.reset()
   await nextTick()
   transferTableRef.value?.clearSort()
@@ -203,11 +227,13 @@ async function handleTransferSortChange({ prop, order }: TableSortChange) {
 }
 
 async function handleStocktakeSearch() {
+  stocktakeCount.value = null
   await stocktakeQuery.search()
   await loadStocktakes()
 }
 
 async function handleStocktakeReset() {
+  stocktakeCount.value = null
   await stocktakeQuery.reset()
   await nextTick()
   stocktakeTableRef.value?.clearSort()
@@ -367,7 +393,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div>
+  <div class="document-page">
     <div class="page-head">
       <div>
         <h2>整车跨店调拨</h2>
@@ -386,7 +412,7 @@ onMounted(async () => {
     </el-tabs>
 
     <template v-if="activeTab === 'transfers'">
-      <el-card>
+      <el-card class="table-card">
         <DocumentFilterBar
           v-model:keyword="transferFilter.keyword"
           v-model:status="transferFilter.status"
@@ -415,13 +441,14 @@ onMounted(async () => {
             </el-form-item>
           </template>
         </DocumentFilterBar>
-        <DocumentSummaryBar :items="transferSummaryItems" />
         <el-table
           ref="transferTableRef"
           v-loading="loading"
           :data="transfers"
           size="small"
           empty-text="暂无整车调拨单"
+          show-summary
+          :summary-method="transferSummaryMethod"
           :default-sort="sortDefault(transferFilter.sortField, transferFilter.sortOrder)"
           @sort-change="handleTransferSortChange"
         >
@@ -457,12 +484,16 @@ onMounted(async () => {
             </template>
           </el-table-column>
         </el-table>
-        <DocumentPagination
-          v-model:page="transferFilter.page"
-          v-model:size="transferFilter.size"
-          :total="transferTotal"
-          @change="loadTransfers"
-        />
+        <div class="table-footer">
+          <DocumentCountHint :count="transferCount" :loading="transferCountLoading" @request="loadTransferCount" />
+          <DocumentPager
+            v-model:page="transferFilter.page"
+            v-model:size="transferFilter.size"
+            :has-next="transferHasNext"
+            :loading="loading"
+            @change="loadTransfers"
+          />
+        </div>
       </el-card>
 
       <el-card class="section">
@@ -499,7 +530,7 @@ onMounted(async () => {
       </el-card>
     </template>
 
-    <el-card v-else>
+    <el-card v-else class="table-card">
       <DocumentFilterBar
         v-model:keyword="stocktakeFilter.keyword"
         v-model:status="stocktakeFilter.status"
@@ -520,6 +551,8 @@ onMounted(async () => {
         :data="stocktakes"
         size="small"
         empty-text="暂无盘点单"
+        show-summary
+        :summary-method="stocktakeSummaryMethod"
         :default-sort="sortDefault(stocktakeFilter.sortField, stocktakeFilter.sortOrder)"
         @sort-change="handleStocktakeSortChange"
       >
@@ -544,12 +577,16 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
-      <DocumentPagination
-        v-model:page="stocktakeFilter.page"
-        v-model:size="stocktakeFilter.size"
-        :total="stocktakeTotal"
-        @change="loadStocktakes"
-      />
+      <div class="table-footer">
+        <DocumentCountHint :count="stocktakeCount" :loading="stocktakeCountLoading" @request="loadStocktakeCount" />
+        <DocumentPager
+          v-model:page="stocktakeFilter.page"
+          v-model:size="stocktakeFilter.size"
+          :has-next="stocktakeHasNext"
+          :loading="loading"
+          @change="loadStocktakes"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="createVisible" title="新建整车调拨单" size="480px">

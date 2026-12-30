@@ -1,15 +1,29 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ArrowDown, Lock, SwitchButton } from '@element-plus/icons-vue'
 import { usePlatformSessionStore } from '../stores/platformSession'
 import ThemeToggle from '../components/ThemeToggle.vue'
+import ChangePasswordModal from '../components/ChangePasswordModal.vue'
 
 const session = usePlatformSessionStore()
 const router = useRouter()
 const route = useRoute()
+const passwordModalOpen = ref(false)
 
 function logout() {
   session.logout()
   router.push('/platform/login')
+}
+
+function handleAccountMenu(command: string | number | object) {
+  if (command === 'change-password') {
+    passwordModalOpen.value = true
+    return
+  }
+  if (command === 'logout') {
+    logout()
+  }
 }
 </script>
 
@@ -40,13 +54,35 @@ function logout() {
         </div>
         <div class="header-actions">
           <ThemeToggle />
-          <el-button link @click="logout">退出</el-button>
+          <el-dropdown placement="bottom-end" @command="handleAccountMenu">
+            <el-button text class="account-btn">
+              <span class="account-btn-content">
+                <span class="account-name">
+                  {{ session.user?.realName || session.user?.username || '当前账号' }}
+                </span>
+                <el-icon><ArrowDown /></el-icon>
+              </span>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="change-password">
+                  <el-icon><Lock /></el-icon>
+                  <span>修改密码</span>
+                </el-dropdown-item>
+                <el-dropdown-item divided command="logout">
+                  <el-icon><SwitchButton /></el-icon>
+                  <span>退出登录</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </el-header>
       <el-main>
         <router-view />
       </el-main>
     </el-container>
+    <ChangePasswordModal v-model:open="passwordModalOpen" channel="platform" />
   </el-container>
 </template>
 
@@ -126,6 +162,20 @@ function logout() {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+.account-btn {
+  color: var(--color-text-primary);
+}
+.account-btn-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.account-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 1024px) {
