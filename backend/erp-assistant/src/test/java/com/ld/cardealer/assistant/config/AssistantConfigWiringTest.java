@@ -27,6 +27,7 @@ import com.ld.cardealer.assistant.store.ErpAssistantMessageStore;
 import com.ld.cardealer.assistant.store.ErpAssistantSessionStore;
 import com.ld.cardealer.infra.port.ActiveTenantQuery;
 import org.junit.jupiter.api.Test;
+import org.redisson.api.RedissonClient;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -48,7 +49,7 @@ class AssistantConfigWiringTest {
 
     @Test
     void hostAdaptersOverrideKitDefaultsAndKeepAssistantController() {
-        runner.run(context -> {
+        runner.withBean(RedissonClient.class, () -> mock(RedissonClient.class)).run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context.getBean(AssistantSessionStore.class)).isInstanceOf(ErpAssistantSessionStore.class);
             assertThat(context.getBean(AssistantMessageStore.class)).isInstanceOf(ErpAssistantMessageStore.class);
@@ -63,6 +64,14 @@ class AssistantConfigWiringTest {
             assertThat(context.getBean(AssistantController.class)).isNotNull();
             assertThat(context.getBean(AiAssistantProperties.class).getBasePath()).isEqualTo("/api/assistant");
             assertThat(context.getBean(AiAssistantProperties.class).getAssistantTools()).isEmpty();
+        });
+    }
+
+    @Test
+    void failsFastWhenRedissonClientIsMissing() {
+        runner.run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(IllegalStateException.class);
         });
     }
 }

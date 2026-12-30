@@ -48,7 +48,11 @@ public class AssistantConfig {
     @Bean
     @ConditionalOnMissingBean
     public AiRateLimiter aiRateLimiter(ObjectProvider<RedissonClient> redissonClientProvider) {
-        return new ErpAiRateLimiter(redissonClientProvider.getIfAvailable());
+        RedissonClient redissonClient = redissonClientProvider.getIfAvailable();
+        if (redissonClient == null) {
+            throw new IllegalStateException("RedissonClient is required for AI assistant rate limiting");
+        }
+        return new ErpAiRateLimiter(redissonClient);
     }
 
     @Bean

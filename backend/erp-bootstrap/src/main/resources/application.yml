@@ -60,6 +60,7 @@ cxl:
       path: /mcp
       server-name: ld-car-dealership-erp
       server-version: 1.0.0
+      resource-metadata-url: ${cxl.ai.oauth.issuer}/.well-known/oauth-protected-resource
       rate-limit:
         per-minute: ${ERP_AGENT_RATE_LIMIT_PER_MINUTE:30}
         per-day: ${ERP_AGENT_RATE_LIMIT_PER_DAY:1000}

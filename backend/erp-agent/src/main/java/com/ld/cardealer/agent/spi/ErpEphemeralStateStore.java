@@ -1,17 +1,17 @@
 package com.ld.cardealer.agent.spi;
 
 import com.cxl.ai.copilot.core.security.EphemeralStateStore;
-import com.cxl.ai.copilot.core.security.InMemoryEphemeralStateStore;
 import com.cxl.ai.copilot.satoken.RedissonEphemeralStateStore;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
- * 基于 kit Redisson 的短态存储；未装配 RedissonClient（纯单测）时回退进程内实现。
+ * 基于 kit Redisson 的短态存储；未装配 RedissonClient 时启动即失败，不回退进程内实现。
  */
 @Component
 public class ErpEphemeralStateStore implements EphemeralStateStore {
@@ -21,10 +21,18 @@ public class ErpEphemeralStateStore implements EphemeralStateStore {
     private final EphemeralStateStore delegate;
 
     public ErpEphemeralStateStore(ObjectProvider<RedissonClient> redissonClientProvider) {
-        RedissonClient redissonClient = redissonClientProvider.getIfAvailable();
-        this.delegate = redissonClient == null
-                ? new InMemoryEphemeralStateStore()
-                : new RedissonEphemeralStateStore(redissonClient, KEY_PREFIX);
+        this(toDelegate(redissonClientProvider.getIfAvailable()));
+    }
+
+    ErpEphemeralStateStore(EphemeralStateStore delegate) {
+        this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    private static EphemeralStateStore toDelegate(RedissonClient redissonClient) {
+        if (redissonClient == null) {
+            throw new IllegalStateException("RedissonClient is required for ErpEphemeralStateStore");
+        }
+        return new RedissonEphemeralStateStore(redissonClient, KEY_PREFIX);
     }
 
     @Override
