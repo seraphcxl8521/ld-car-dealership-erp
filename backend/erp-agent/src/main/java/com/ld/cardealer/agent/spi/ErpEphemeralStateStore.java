@@ -4,6 +4,7 @@ import com.cxl.ai.copilot.core.security.EphemeralStateStore;
 import com.cxl.ai.copilot.satoken.RedissonEphemeralStateStore;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -20,6 +21,7 @@ public class ErpEphemeralStateStore implements EphemeralStateStore {
 
     private final EphemeralStateStore delegate;
 
+    @Autowired
     public ErpEphemeralStateStore(ObjectProvider<RedissonClient> redissonClientProvider) {
         this(toDelegate(redissonClientProvider.getIfAvailable()));
     }
