@@ -1,7 +1,6 @@
 package com.ld.cardealer.assistant.spi;
 
 import com.cxl.ai.copilot.core.security.AiRateLimiter;
-import com.ld.cardealer.infra.security.InMemoryRateLimiter;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -9,8 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ErpAiRateLimiterTest {
 
     @Test
-    void bridgesErpSlidingWindowLimiter() {
-        ErpAiRateLimiter limiter = new ErpAiRateLimiter(new InMemoryRateLimiter());
+    void fallsBackToInMemoryWithoutRedissonClient() {
+        ErpAiRateLimiter limiter = new ErpAiRateLimiter(null);
 
         AiRateLimiter.Decision first = limiter.tryAcquire("assistant:1001:3002:minute", 1, 60);
         AiRateLimiter.Decision second = limiter.tryAcquire("assistant:1001:3002:minute", 1, 60);

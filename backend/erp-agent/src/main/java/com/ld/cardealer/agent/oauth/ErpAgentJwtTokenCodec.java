@@ -9,7 +9,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.infra.port.HrIamLookup;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
@@ -39,23 +38,14 @@ public class ErpAgentJwtTokenCodec extends AgentJwtTokenCodec {
 
     @Autowired
     public ErpAgentJwtTokenCodec(AgentOAuthProperties properties,
-                                 HrIamLookup hrIamLookup,
-                                 @Value("${erp.jwt.secret:}") String erpJwtSecret) {
-        this(resolveSecret(properties, erpJwtSecret), hrIamLookup);
+                                 HrIamLookup hrIamLookup) {
+        this(properties == null ? null : properties.getJwtSecret(), hrIamLookup);
     }
 
     private ErpAgentJwtTokenCodec(String effectiveSecret, HrIamLookup hrIamLookup) {
         super(effectiveSecret);
         this.secretBytes = effectiveSecret.getBytes(StandardCharsets.UTF_8);
         this.hrIamLookup = hrIamLookup;
-    }
-
-    private static String resolveSecret(AgentOAuthProperties properties, String erpJwtSecret) {
-        String configured = properties == null ? null : properties.getJwtSecret();
-        if (configured != null && !configured.isBlank()) {
-            return configured;
-        }
-        return erpJwtSecret;
     }
 
     @Override

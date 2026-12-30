@@ -1,24 +1,27 @@
 package com.ld.cardealer.assistant.spi;
 
 import com.cxl.ai.copilot.core.security.AiRateLimiter;
-import com.ld.cardealer.infra.security.RateLimiter;
+import com.cxl.ai.copilot.core.security.InMemoryRateLimiter;
+import com.cxl.ai.copilot.satoken.RedissonRateLimiter;
+import org.redisson.api.RedissonClient;
 
 /**
- * 将 kit {@link AiRateLimiter} 桥接到 ERP 既有的 Redis / 内存双模式滑动窗口限流器。
+ * 基于 kit Redisson 滑动窗口的限流器；未装配 RedissonClient（纯单测）时回退进程内实现。
  */
 public class ErpAiRateLimiter implements AiRateLimiter {
 
-    private final RateLimiter delegate;
+    private static final String KEY_PREFIX = "erp:ai:rate:";
 
-    public ErpAiRateLimiter(RateLimiter delegate) {
-        this.delegate = delegate;
+    private final AiRateLimiter delegate;
+
+    public ErpAiRateLimiter(RedissonClient redissonClient) {
+        this.delegate = redissonClient == null
+                ? new InMemoryRateLimiter()
+                : new RedissonRateLimiter(redissonClient, KEY_PREFIX);
     }
 
     @Override
     public Decision tryAcquire(String key, int limit, int windowSeconds) {
-        RateLimiter.Decision decision = delegate.tryAcquire(key, limit, windowSeconds);
-        return decision.allowed()
-                ? Decision.allow(decision.remaining())
-                : Decision.deny(decision.retryAfterSeconds());
+        return delegate.tryAcquire(key, limit, windowSeconds);
     }
 }

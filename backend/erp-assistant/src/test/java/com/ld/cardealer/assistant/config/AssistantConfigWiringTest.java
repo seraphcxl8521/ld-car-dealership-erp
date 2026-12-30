@@ -26,8 +26,6 @@ import com.ld.cardealer.assistant.spi.ErpPrincipalResolver;
 import com.ld.cardealer.assistant.store.ErpAssistantMessageStore;
 import com.ld.cardealer.assistant.store.ErpAssistantSessionStore;
 import com.ld.cardealer.infra.port.ActiveTenantQuery;
-import com.ld.cardealer.infra.security.InMemoryRateLimiter;
-import com.ld.cardealer.infra.security.RateLimiter;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
@@ -43,7 +41,6 @@ class AssistantConfigWiringTest {
             .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, AiAssistantAutoConfiguration.class))
             .withUserConfiguration(AssistantConfig.class)
             .withBean(ObjectMapper.class, ObjectMapper::new)
-            .withBean(RateLimiter.class, InMemoryRateLimiter::new)
             .withBean(AssistantSessionMapper.class, () -> mock(AssistantSessionMapper.class))
             .withBean(AssistantMessageMapper.class, () -> mock(AssistantMessageMapper.class))
             .withBean(ActiveTenantQuery.class, () -> mock(ActiveTenantQuery.class))
