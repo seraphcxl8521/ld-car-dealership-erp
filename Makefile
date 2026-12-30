@@ -12,8 +12,15 @@ ACR_NAMESPACE ?=
 LOG_DIR := $(ROOT)/.run
 BACKEND_LOG := $(LOG_DIR)/backend.log
 FRONTEND_LOG := $(LOG_DIR)/frontend.log
+DEMO_COMPOSE_FILE := docker-compose.demo.yml
+DEMO_MYSQL_PORT ?= 3306
+DEMO_REDIS_PORT ?= 6379
+DEMO_MYSQL_ROOT_PASSWORD ?= erp_demo_root_password
+DEMO_REDIS_PASSWORD ?=
+TEST_CLASS ?=
+export DEMO_MYSQL_PORT DEMO_REDIS_PORT DEMO_MYSQL_ROOT_PASSWORD DEMO_REDIS_PASSWORD
 
-.PHONY: check-env check-cxl-kit demo-up demo-down demo-reset demo-status demo-verify verify verify-backend verify-frontend verify-e2e \
+.PHONY: check-env check-cxl-kit demo-up demo-down demo-reset demo-infra-reset demo-status demo-verify verify verify-backend verify-integration verify-frontend verify-e2e \
 	local-up local-down docker-build docker-push generate-db-init generate-db-schema build-knowledge
 
 check-env:
@@ -23,8 +30,11 @@ check-env:
 	@test -f frontend-admin/package.json || (echo "Missing frontend-admin/package.json" && exit 1)
 
 demo-up: check-env build-knowledge
-	@mkdir -p "$(LOG_DIR)" backend/data
+	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to start MySQL/Redis" && exit 1)
+	@mkdir -p "$(LOG_DIR)"
 	@$(PNPM) --dir frontend-admin install --silent
+	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) up -d --wait
+	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "CREATE DATABASE IF NOT EXISTS erp_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
 	@if curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1; then \
 		echo "Backend already running on 8080"; \
 	else \
@@ -64,9 +74,15 @@ demo-down:
 	@pkill -f 'vite.*frontend-admin' 2>/dev/null || true
 	@echo "Demo processes stopped."
 
+demo-infra-reset:
+	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to reset erp_demo/Redis" && exit 1)
+	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) up -d --wait
+	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS erp_demo; CREATE DATABASE erp_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
+	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T redis sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" -n 0 FLUSHDB; else redis-cli -n 0 FLUSHDB; fi'
+
 demo-reset: demo-down
-	@rm -f backend/erp-bootstrap/data/demo.mv.db backend/erp-bootstrap/data/demo.trace.db backend/data/demo.mv.db backend/data/demo.trace.db
-	@echo "H2 database files removed. Run make demo-up to reseed."
+	@$(MAKE) --no-print-directory demo-infra-reset
+	@echo "erp_demo database reset and Redis DB 0 cleared. Run make demo-up to reseed."
 
 demo-status:
 	@curl -fsS http://localhost:8080/actuator/health || echo "backend down"
@@ -76,16 +92,27 @@ demo-status:
 verify-backend: check-env build-knowledge
 	cd backend && JAVA_HOME="$(JAVA_HOME)" $(MVN) -q test
 
+verify-integration: check-env build-knowledge
+	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to run MySQL/Redis integration tests" && exit 1)
+	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) up -d --wait
+	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS erp_test; CREATE DATABASE erp_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
+	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T redis sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" -n 1 FLUSHDB; else redis-cli -n 1 FLUSHDB; fi'
+	@set -euo pipefail; \
+		cd backend; \
+		test_args=(); \
+		if [ -n "$(TEST_CLASS)" ]; then test_args+=("-Dtest=$(TEST_CLASS)" "-Dsurefire.failIfNoSpecifiedTests=false"); fi; \
+		JAVA_HOME="$(JAVA_HOME)" $(MVN) -q -pl erp-bootstrap -am test -Dgroups=integration -Derp.test.excludedGroups=none "$${test_args[@]}"
+
 verify-frontend: check-env
 	cd frontend-admin && $(PNPM) run typecheck && $(PNPM) run build
 
 verify-e2e: check-env
-	@rm -f backend/erp-bootstrap/data/demo.mv.db backend/erp-bootstrap/data/demo.trace.db backend/data/demo.mv.db backend/data/demo.trace.db
+	@$(MAKE) --no-print-directory demo-infra-reset
 	cd e2e && $(PNPM) install --silent && $(PNPM) exec playwright test
 
 demo-verify: check-env
-	@$(MAKE) demo-down
-	@rm -f backend/erp-bootstrap/data/demo.mv.db backend/erp-bootstrap/data/demo.trace.db backend/data/demo.mv.db backend/data/demo.trace.db
+	@$(MAKE) --no-print-directory demo-down
+	@$(MAKE) --no-print-directory demo-infra-reset
 	cd e2e && $(PNPM) install --silent && $(PNPM) exec playwright test --config=playwright-demo.config.ts
 
 verify: build-knowledge verify-backend verify-frontend
@@ -94,8 +121,8 @@ verify: build-knowledge verify-backend verify-frontend
 generate-db-init:
 	bash scripts/generate-db-init.sh
 
-generate-db-schema: check-env
-	bash scripts/generate-db-schema.sh
+generate-db-schema:
+	node scripts/generate-db-schema.mjs
 
 build-knowledge:
 	node scripts/build-knowledge-bundle.mjs

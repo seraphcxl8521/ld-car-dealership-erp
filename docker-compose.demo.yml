@@ -1,0 +1,66 @@
+# Lightweight local infrastructure for demo (erp_demo / Redis DB 0) and integration tests (erp_test / Redis DB 1).
+# Local-only defaults; never reuse these values in production.
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: ld-car-dealer-erp-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DEMO_MYSQL_ROOT_PASSWORD:-erp_demo_root_password}"
+      MYSQL_DATABASE: "${DEMO_MYSQL_DATABASE:-erp_demo}"
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${DEMO_MYSQL_PORT:-3306}:3306"
+    volumes:
+      - erp_demo_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    container_name: ld-car-dealer-erp-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: "${DEMO_REDIS_PASSWORD:-}"
+      TZ: Asia/Shanghai
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+        else
+          exec redis-server --appendonly yes
+        fi
+    ports:
+      - "127.0.0.1:${DEMO_REDIS_PORT:-6379}:6379"
+    volumes:
+      - erp_demo_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  erp_demo_mysql_data:
+  erp_demo_redis_data:
