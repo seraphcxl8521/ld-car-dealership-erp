@@ -18,6 +18,7 @@ import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.port.ActiveTenantQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -269,6 +270,7 @@ public class HrSyncService {
     }
 
     @Scheduled(cron = "${erp.hr.auto-sync-cron:0 0 2 * * *}", zone = "Asia/Shanghai")
+    @SchedulerLock(name = "erp:hr:attendance-sync", lockAtMostFor = "PT15M", lockAtLeastFor = "PT10S")
     public void scheduledAttendanceSync() {
         if (!autoSyncEnabled) {
             return;

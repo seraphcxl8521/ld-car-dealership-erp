@@ -8,6 +8,7 @@ import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.vehicle.infrastructure.VehicleMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +34,7 @@ public class VehicleLockScheduler {
     }
 
     @Scheduled(fixedDelayString = "${demo.lock-scan-delay-ms:60000}")
+    @SchedulerLock(name = "erp:vehicle:lock-scan", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     public void releaseExpiredLocks() {
         TenantContext.CurrentUser previous = TenantContext.peek();
         try {

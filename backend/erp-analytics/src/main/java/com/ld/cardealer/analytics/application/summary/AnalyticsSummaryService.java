@@ -11,6 +11,7 @@ import com.ld.cardealer.infra.tenant.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +49,7 @@ public class AnalyticsSummaryService {
     }
 
     @Scheduled(cron = "${erp.analytics.daily-cron:0 30 1 * * *}", zone = "Asia/Shanghai")
+    @SchedulerLock(name = "erp:analytics:daily-refresh", lockAtMostFor = "PT30M", lockAtLeastFor = "PT10S")
     public void scheduledDailyRefresh() {
         if (isDisabledInTest()) {
             return;

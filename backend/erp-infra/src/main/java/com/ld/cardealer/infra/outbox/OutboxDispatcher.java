@@ -5,6 +5,7 @@ import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -37,6 +38,7 @@ public class OutboxDispatcher {
     }
 
     @Scheduled(fixedDelayString = "${demo.outbox.scan-delay-ms:1000}")
+    @SchedulerLock(name = "erp:outbox:dispatch", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     public void poll() {
         if (!autoDispatch) {
             return;
