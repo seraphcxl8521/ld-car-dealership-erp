@@ -144,11 +144,13 @@ class ProductionConfigTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> loadYaml(String resource) {
-        try (InputStream stream = getClass().getResourceAsStream(resource)) {
-            assertThat(stream).as("resource %s", resource).isNotNull();
+        String name = resource.startsWith("/") ? resource.substring(1) : resource;
+        Path file = Path.of("src/main/resources").resolve(name).toAbsolutePath().normalize();
+        assertThat(file).as("resource %s", resource).isRegularFile();
+        try (InputStream stream = Files.newInputStream(file)) {
             return new Yaml().load(stream);
         } catch (Exception ex) {
-            throw new IllegalStateException("Failed to read " + resource, ex);
+            throw new IllegalStateException("Failed to read " + file, ex);
         }
     }
 }

@@ -28,7 +28,7 @@ public class RedisRateLimiter implements RateLimiter {
             local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
             local retry = window
             if oldest[2] then
-                retry = math.max(1, now - tonumber(oldest[2]) + window)
+                retry = math.max(1, tonumber(oldest[2]) + window - now)
             end
             return {0, 0, retry}
             """;

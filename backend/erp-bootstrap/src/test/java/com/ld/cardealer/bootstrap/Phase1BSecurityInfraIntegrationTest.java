@@ -345,9 +345,23 @@ class Phase1BSecurityInfraIntegrationTest {
         String sales = login(1001, "sales-a1");
         String mobile = "1391111" + String.format("%04d", System.nanoTime() % 10000);
         String lockKey = "lock:pii:mobile:1001:" + piiCryptoService.hmacHash(mobile);
-        DistributedLock.LockHandle held = distributedLock.tryAcquire(lockKey, Duration.ofSeconds(10));
-        assertThat(held).isNotNull();
+        CountDownLatch acquired = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService holderPool = Executors.newSingleThreadExecutor();
+        Future<?> holder = holderPool.submit(() -> {
+            DistributedLock.LockHandle held = distributedLock.tryAcquire(lockKey, Duration.ofSeconds(10));
+            assertThat(held).isNotNull();
+            try {
+                acquired.countDown();
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } finally {
+                held.close();
+            }
+        });
         try {
+            assertThat(acquired.await(5, TimeUnit.SECONDS)).isTrue();
             mockMvc.perform(post("/api/crm/leads")
                             .header("Authorization", "Bearer " + gmStore2)
                             .header("X-Store-Id", "1102")
@@ -357,7 +371,9 @@ class Phase1BSecurityInfraIntegrationTest {
                                     """.formatted(mobile)))
                     .andExpect(status().isConflict());
         } finally {
-            held.close();
+            release.countDown();
+            holder.get(5, TimeUnit.SECONDS);
+            holderPool.shutdownNow();
         }
         JsonNode created = body(post("/api/crm/leads")
                 .header("Authorization", "Bearer " + sales)

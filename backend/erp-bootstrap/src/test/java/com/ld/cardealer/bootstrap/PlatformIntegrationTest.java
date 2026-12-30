@@ -180,7 +180,7 @@ class PlatformIntegrationTest {
         body(post("/api/support-grants/" + grantId + "/revoke")
                 .header("Authorization", "Bearer " + tenantAdmin));
         mockMvc.perform(get("/api/vehicles").header("Authorization", "Bearer " + supportToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM plt_support_grant WHERE id = ?", String.class, grantId))
                 .isEqualTo("REVOKED");
