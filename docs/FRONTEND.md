@@ -1,7 +1,7 @@
 # Frontend
 
 > 职责：记录前端技术选型、目录边界、实现约定和验证方式。
-> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17，最近更新：2026-12-26）；`frontend-admin` Demo 已包含租户端与平台运营端页面、明暗主题与响应式断点、ADR-012/013 单据查询底座（统一查询栏、分页器、当前页合计行与受控 CSV 导出）与 ERP 帮助助手抽屉（SSE 流式、站内跳转与点踩反馈）；`frontend-mobile` 为暂缓/规划中（当前仅保留边界说明，未启动移动端开发）。
+> 当前状态：技术栈与工程边界已定稿（基线日期：2026-12-17，最近更新：2026-12-30）；`frontend-admin` Demo 已包含租户端与平台运营端页面、明暗主题与响应式断点、ADR-012/013 单据查询底座（统一查询栏、分页器、当前页合计行与受控 CSV 导出）、ERP 帮助助手抽屉（SSE 流式、站内跳转与点踩反馈），以及 ADR-018 落地的 `axios` 双实例 HTTP 层（SSE 保留原生 `fetch`）；`frontend-mobile` 为暂缓/规划中（当前仅保留边界说明，未启动移动端开发）。
 
 ## 技术栈与终端划分
 
@@ -9,13 +9,13 @@
 
 | 工程目录 | 目标终端与用户 | 技术栈 |
 | --- | --- | --- |
-| `frontend-admin/` | PC Web（租户 ERP 后台 + 轻量 SaaS 平台运营端） | Vue 3 + TypeScript + Vite + Pinia + Vue Router + Element Plus |
+| `frontend-admin/` | PC Web（租户 ERP 后台 + 轻量 SaaS 平台运营端） | Vue 3 + TypeScript + Vite + Pinia + Vue Router + Element Plus + axios |
 | `frontend-mobile/` | 移动端 H5 / 小程序（库管扫码、售后接车环检拍照、销售移动跟进）；暂缓/规划中，当前仅保留边界说明，未启动开发 | Vue 3 + TypeScript + Vite + Pinia + Vant（H5）或 uni-app（同时覆盖 H5 与微信小程序，初始化脚手架时二选一并锁定） |
 
 - **包管理器与锁文件**：推荐 `pnpm`（锁定 `pnpm-lock.yaml`），Node.js 使用 LTS 版本（20+）。
 - **构建与类型检查命令（当前 Demo）**：`pnpm run typecheck`、`pnpm test`、`pnpm run build`、`pnpm dev`；E2E 使用 `e2e/` 下的 `pnpm exec playwright test`。
 - **Phase 2 新增页面（2026-12-19）**：`/vehicle/transfers`、`/finance/periods`、`/finance/refunds`、`/finance/reconciliation`、`/iam/users`、`/master/catalog`、`/master/customers`，均由 `AdminLayout.vue` 按角色控制菜单可见性，样式只使用 `tokens.css` 变量。
-- **前端单元测试（2026-12-26 更新）**：`frontend-admin` 已配置 `vitest`（`vite.config.ts` 的 `test.environment = 'jsdom'`），`pnpm test` 运行 `src/**/*.spec.ts`；当前 10 个测试文件 / 44 个用例，覆盖侧栏菜单结构、角色过滤与空组隐藏、主题工具、权限与 CRM 辅助函数、金额换算、API 客户端与受控 CSV 下载（`api/client.download.spec.ts`）、单据查询组合式函数（`composables/useDocumentQuery.spec.ts`）、帮助助手内容与 SSE 客户端。
+- **前端单元测试（2026-12-30 更新）**：`frontend-admin` 已配置 `vitest`（`vite.config.ts` 的 `test.environment = 'jsdom'`），`pnpm test` 运行 `src/**/*.spec.ts`；2026-12-30 实测 13 个测试文件 / 57 个用例通过，覆盖侧栏菜单结构、角色过滤与空组隐藏、主题工具、权限与 CRM 辅助函数、金额换算、axios API 客户端与受控 CSV 下载（`api/client.spec.ts` / `api/client.download.spec.ts`）、单据查询组合式函数（`composables/useDocumentQuery.spec.ts`）、帮助助手内容与 SSE 客户端。
 - **样式入口与设计 token**：`src/main.ts` 按 `element-plus/dist/index.css` → `src/styles/tokens.css` → `src/styles/overrides.css` 顺序引入；组件样式只通过全局覆盖与 scoped 样式使用 token，禁止新增硬编码色值；业务视图、布局与组件中已无硬编码色值。
 
 ## 目录与模块边界
@@ -41,8 +41,9 @@ frontend-admin/src/
 
 - **多端认证与租户/门店上下文**：
   - 支持账号密码登录及**企业微信 / 钉钉扫码登录**（移动端支持免登/授权跳转）。
-  - 请求头统一携带 `Authorization: Bearer <access_token>` 与当前操作门店上下文（如 `X-Store-Id`，后端必须校验该用户是否拥有该门店权限）。
-  - Token 刷新通过 Refresh Token 队列机制处理，避免并发请求重复触发刷新或误踢下线。
+  - 请求头统一携带 `Authorization: Bearer <token>` 与当前操作门店上下文（如 `X-Store-Id`，后端必须校验该用户是否拥有该门店权限）；前端严禁透传 `X-Tenant-Id`。
+  - 会话由后端 Sa-Token 有状态 Token + Redis 滑动续期管理（ADR-018）：登录调用 `POST /api/auth/login` 获取 `token` 与 `expiresInSeconds`，不再维护 Refresh Token、401 自动刷新队列或 `POST /api/auth/refresh`；登出调用 `POST /api/auth/logout` 由服务端撤销会话。
+  - **HTTP 封装边界（ADR-018）**：`api/http.ts` 建立 `tenantHttp` 与 `platformHttp` 双 `AxiosInstance`（`validateStatus: () => true`，响应层解包 `ApiEnvelope` 并抛 `ApiError`）；请求拦截器自动注入 `Authorization` 与 `X-Store-Id` 并移除 `X-Tenant-Id`；401 清除当前通道会话、防抖提示并跳转对应登录页。`api/client.ts` / `api/platformClient.ts` 保留 `api<T>` / `platformApi<T>` 签名，`downloadCsv` 基于 axios `responseType: 'blob'` 实现。`api/assistant.ts` / `api/agent.ts` 通过 `getHeaders: getTenantAuthHeaders` 桥接 `@cxl-ai/ai-assistant-core`，助手 SSE 流式响应与 Agent OAuth 客户端继续使用原生 `fetch`（`ReadableStream`），不经过 axios。
 - **权限边界**：前端基于后端下发的权限码控制路由和按钮显隐；这仅用于界面展示，最终权限与数据范围拦截一律在服务端执行，见 [SECURITY.md](SECURITY.md)。
 - **租户品牌与主题**：`SessionUser` 携带 `tenantName`、`tenantLogoUrl`、`tenantThemeColor`；`stores/session.ts` 在 `loadMe` / `switchStore` 后调用 `utils/theme.ts` 应用主题与标题，`logout` 时清理。`AdminLayout.vue` 的侧栏品牌区显示 logo 与集团名称，页头显示集团名称。
 - **账号菜单与修改密码**：`AdminLayout.vue` 顶栏右侧账号下拉菜单展示当前用户名，提供「修改密码」「已授权 Agent 应用」（跳转 `/settings/agent-grants`，原侧栏顶部入口已移入此菜单）与「退出登录」；`PlatformLayout.vue` 平台账号下拉提供「修改密码」与「退出登录」；`components/ChangePasswordModal.vue` 对接 `POST /api/auth/change-password`（租户）与 `POST /api/platform/auth/change-password`（平台），新密码要求 8~64 位且同时包含字母和数字，改密成功后撤销该账号全部会话并跳回对应登录页。
@@ -56,7 +57,7 @@ frontend-admin/src/
 - **表单与并发提交**：单据创建、锁车、领料、退款、审批按钮必须带防重提交（loading 禁用 + 幂等请求键），金额字段使用精确字符串/分位格式化展示，严禁前端浮点数直接累加做最终结算依据。
 - **金额输入与存储**：所有金额输入框统一使用 `components/MoneyInput.vue`，界面按“元”显示并允许最多两位小数；组件的 `modelValue`、`min`、`max`、`step` 均以“分”为单位传入，内部通过 `utils/money.ts` 的 `yuanToCents` / `centsToYuanInput` 在元与整数分之间换算；接口与数据库仍只传递和保存整数分，禁止把元值直接提交给后端。
 - **单据查询与受控导出（ADR-012 / ADR-013）**：`composables/useDocumentQuery.ts` 统一管理 `page`/`size`/`keyword`/`status`/`timeField`/`startDate`/`endDate` 与业务自定义筛选，并与路由 URL Query 双向同步（`DOCUMENT_PAGE_SIZES = [10, 20, 50, 100]`）；`components/DocumentFilterBar.vue` 提供关键词、状态、时间维度、日期范围（今日 / 昨日 / 近 7 天 / 近 30 天 / 本月 / 上月快捷预设）、查询、重置与导出按钮；表格上方不展示单数/金额汇总条；`components/DocumentPager.vue` 提供服务端分页（上一页 / 第 X 页 / 下一页 / 每页条数 / 跳页），`components/DocumentCountHint.vue` 显示「共 ? 条」并在点击后复用列表接口传 `withTotal=true` 查询总数；列表请求默认传 `withTotal=false` 跳过 count，下一页可用性按当前页条数是否达到每页条数判断；表格统一使用 `show-summary` + `utils/tableSummary.ts` 的 `createSummaryMethod` 汇总当前页金额列与数量列（第一列显示「合计」）；列表页统一使用 `.document-page` 自适应高度布局（页面占满视口、筛选栏固定、表格内部滚动、分页固定在底部）。当前 18 个列表视图接入上述查询底座，新建单据表单统一收进右上角 `el-drawer`/`el-dialog`，首屏聚焦查询列表。
-- **受控 CSV 导出**：`api/client.ts` 的 `downloadCsv` 携带认证头请求 `/export` 接口，按 `Content-Disposition` 解析文件名并触发浏览器下载；空结果、超过单次导出上限（默认 10,000 条）等业务错误由前端解析为可读提示，不在前端做数据裁剪或权限判断。
+- **受控 CSV 导出**：`api/http.ts` 的 `downloadCsv`（经 `api/client.ts` 导出）通过 `tenantHttp` 携带认证头请求 `/export` 接口，按 `Content-Disposition` 解析文件名并触发浏览器下载；空结果、超过单次导出上限（默认 10,000 条）等业务错误由前端解析为可读提示，不在前端做数据裁剪或权限判断。
 
 ## OSS 直传与移动端专项约定
 
