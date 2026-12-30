@@ -91,7 +91,7 @@
 | `T11` | W3 | `pi` | 2 | `feat/issue50-T11` | 21:24 | Done（已合并） | 21:27 复核 diff 与 test-compile，提交 `b53b0a0` | kit Redisson 限流/短态存储、JWT codec 密钥收口、模块测试适配 |
 | `T13` | W3 | `claude` | 3 | `feat/issue50-T13` | 21:24 | Done（已合并） | 21:38 复核守卫/配置/Schema 测试改动，提交 `561149b` | 4 条防回退守卫、ProductionConfigTest 适配、MySQL 8 Schema 门禁、删除 SchemaDocGenerator |
 | `T14` | W3 | `pi` | 2 | `feat/issue50-T14` | 21:24 | Done（已合并） | 21:29 复核测试配置与 33 个集成测试打标，提交 `0604d08` | 测试切 MySQL erp_test+Redis DB1、@Tag(\"integration\")、旧 JWT/InMemory 引用清理 |
-| `T15` | W4 | `antigravity` | 4 | 主工作树 | 21:39 | Done（已提交） | 21:47 复核报告与 surefire 报告：8 个核心集成类 49/49 通过；verify-backend/verify-frontend 通过；提交 `@T15` | RedissonConfig 空密码归一化、限流 Lua 公式修复、配置/锁/代登测试适配 |
+| `T15` | W4 | `antigravity` | 4 | 主工作树 | 21:39 | Done（已提交） | 21:47 复核报告与 surefire 报告：8 个核心集成类 49/49 通过；verify-backend/verify-frontend 通过；提交 `4bcb6df` | RedissonConfig 空密码归一化、限流 Lua 公式修复、配置/锁/代登测试适配 |
 | `T16` | W5 | `pi` | 2 | 主工作树 | 待派发 | Pending | - | - |
 
 ## 验证（基础范围）
