@@ -77,10 +77,10 @@
 
 | 编号 | 波次 | 智能体 | 难度分 | 工作树 / 分支 | 派发时间 | 状态 | 最近巡检时间与摘要 | 已完成工作（熔断交接用） |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `T01` | W1 | `pi` | 2 | `feat/issue50-T01` | 待派发 | Pending | - | - |
-| `T02` | W1 | `pi` | 2 | `feat/issue50-T02` | 待派发 | Pending | - | - |
-| `T03` | W1 | `pi` | 2 | `feat/issue50-T03` | 待派发 | Pending | - | - |
-| `T04` | W1 | `claude` | 3 | `feat/issue50-T04` | 待派发 | Pending | - | - |
+| `T01` | W1 | `pi` | 2 | `feat/issue50-T01` | 21:08 | Done（已提交待合并） | 21:10 复核 diff 与验收 grep 通过，提交 `4db9438` | Maven 版本管理/模块 POM/MCP 直接声明清理/H2 与 Surefire 分组 |
+| `T02` | W1 | `pi` | 2 | `feat/issue50-T02` | 21:08 | Done（已提交待合并） | 21:11 复核 97 表与表注册，修正顶部注释，提交 `c321674` | V1 删除旧会话表、新增 `shedlock`、表分类与租户白名单 |
+| `T03` | W1 | `pi` | 2 | `feat/issue50-T03` | 21:08 | Done（已提交待合并） | 21:12 复核 compose config 与 make -n 通过，提交 `778d50d` | docker-compose.demo.yml、Makefile 分层、Node 静态 Schema 生成器、.env.example |
+| `T04` | W1 | `claude` | 3 | `feat/issue50-T04` | 21:08 | Running | - | - |
 | `T05` | W2 | `claude` | 3 | `feat/issue50-T05` | 待派发 | Pending | - | - |
 | `T06` | W2 | `pi` | 2 | `feat/issue50-T06` | 待派发 | Pending | - | - |
 | `T07` | W2 | `pi` | 2 | `feat/issue50-T07` | 待派发 | Pending | - | - |
