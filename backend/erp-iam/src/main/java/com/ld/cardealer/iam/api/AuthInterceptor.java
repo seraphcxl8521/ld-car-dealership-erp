@@ -9,7 +9,6 @@ import com.ld.cardealer.infra.audit.AuditService;
 import com.ld.cardealer.infra.platform.PlatformContext;
 import com.ld.cardealer.infra.platform.PlatformSessionResolver;
 import com.ld.cardealer.infra.platform.SupportSessionResolver;
-import com.ld.cardealer.infra.security.JwtTokenProvider;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,17 +28,15 @@ public class AuthInterceptor implements HandlerInterceptor {
     private final SupportSessionResolver supportSessionResolver;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
-    private final JwtTokenProvider jwtTokenProvider;
 
     public AuthInterceptor(AuthService authService, PlatformSessionResolver platformSessionResolver,
                            SupportSessionResolver supportSessionResolver, AuditService auditService,
-                           ObjectMapper objectMapper, JwtTokenProvider jwtTokenProvider) {
+                           ObjectMapper objectMapper) {
         this.authService = authService;
         this.platformSessionResolver = platformSessionResolver;
         this.supportSessionResolver = supportSessionResolver;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
-        this.jwtTokenProvider = jwtTokenProvider;
     }
 
     @Override
@@ -193,8 +190,7 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private Long extractTenantId(String token) {
         try {
-            JwtTokenProvider.Claims claims = jwtTokenProvider.parseAndVerify(token);
-            return claims == null ? null : claims.tenantId();
+            return authService.extractTenantIdFromToken(token);
         } catch (RuntimeException ignored) {
             return null;
         }
