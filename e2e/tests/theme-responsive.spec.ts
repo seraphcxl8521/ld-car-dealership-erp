@@ -60,7 +60,7 @@ test('mobile layout has no page-level horizontal overflow in dark mode', async (
     ['/vehicles', '整车库存'],
     ['/purchases', '采购入库'],
     ['/sales-orders', '销售订单'],
-    ['/finance/cashier', '出纳复核'],
+    ['/finance/cashier', '收款与资金'],
     ['/aftersales/work-orders', '售后工单'],
     ['/aftersales/parts', '配件库存'],
     ['/support-grants', '技术支持授权'],
