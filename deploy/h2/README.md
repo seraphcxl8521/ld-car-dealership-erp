@@ -1,4 +1,8 @@
-# H2 demo database
+# H2 demo database（已废弃）
+
+> **已废弃**：ADR-018（2026-12-30）已全面移除 H2 依赖与本地 H2 文件库，本文件仅作历史记录保留。本地 Demo 请改用仓库根目录的 `docker-compose.demo.yml`（Docker MySQL 8.0 `erp_demo` + Redis 7 DB 0）与 `make demo-up`。
+
+以下为历史说明，不再适用：
 
 默认数据库文件按启动工作目录位于 `data/demo.mv.db`（`make demo-up` 从 `backend/erp-bootstrap` 启动时为 `backend/erp-bootstrap/data/demo.mv.db`），由 Spring Boot 通过 Flyway 执行单一 `db/init/demo/V1__demo_init.sql` 初始化。
 

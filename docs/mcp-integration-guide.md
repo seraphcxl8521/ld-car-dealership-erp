@@ -31,7 +31,7 @@ MCP 入口地址必须对应实际部署的入口，且 OAuth issuer（`ERP_AGEN
 
 注意：
 
-- `make demo-up` 启动的是 H2 Demo（后端 8080、前端 5173）；`deploy/local/docker-compose.yml` 启动的是 Docker 仿真（Web 入口默认 `http://localhost:8080`，后端容器映射 18080）。两者入口地址不同，客户端配置和 `ERP_AGENT_OAUTH_ISSUER` 必须按实际入口填写。
+- `make demo-up` 启动的是本机 Demo（Docker MySQL 8.0 `erp_demo` + Redis 7 DB 0，后端 8080、前端 5173）；`deploy/local/docker-compose.yml` 启动的是 Docker 仿真（Web 入口默认 `http://localhost:8080`，后端容器映射 18080）。两者入口地址不同，客户端配置和 `ERP_AGENT_OAUTH_ISSUER` 必须按实际入口填写。
 - 生产环境必须通过 Nginx 暴露 `/mcp` 与 OAuth 端点；`/mcp` 需关闭代理缓冲并放宽超时（`proxy_buffering off`、`proxy_cache off`、`proxy_read_timeout 300s`），否则 Streamable HTTP / SSE 长连接会被缓冲或截断。Nginx 片段见 `deploy/docker/nginx/default.conf.template` 与 `deploy/prod/ecs-app/nginx/erp-https.conf.template`。
 
 ### 2.2 环境变量
@@ -395,7 +395,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/oauth/revoke" \
 | --- | --- | --- |
 | 访问 `/mcp` 返回 401 `Missing bearer token` | 未带 Bearer 或客户端没有走 OAuth | 先按 `WWW-Authenticate` 的 `resource_metadata` 拉取发现文档，再走 OAuth 2.1 |
 | 发现文档里的 issuer 不是当前域名 | `ERP_AGENT_OAUTH_ISSUER` 配错或未注入容器 | 改成实际访问的 scheme+host+port，重启后端；不要混用 `http://localhost:8080` 与 `http://8.130.148.16:10010` |
-| 授权确认页 404 或“无法完成授权” | H2 Demo 前后端分端口；或回调地址不在白名单 | 使用同源 Nginx/Docker 入口；DCR 回调用 `http://127.0.0.1:<port>/callback` 或白名单 HTTPS 域名 |
+| 授权确认页 404 或“无法完成授权” | 本机 Demo 前后端分端口；或回调地址不在白名单 | 使用同源 Nginx/Docker 入口；DCR 回调用 `http://127.0.0.1:<port>/callback` 或白名单 HTTPS 域名 |
 | `POST /oauth/register` 返回 400 `invalid_redirect_uri` | 回调域名不是 localhost/127.0.0.1 且不在 `ERP_AGENT_ALLOWED_REDIRECT_HOSTS` | 改用本地回调或把域名加入白名单 |
 | 授权码/刷新令牌返回 400 `invalid_grant` | 授权码过期（60s）或已使用；refresh 已轮换或授权已撤销 | 重新走授权流程；刷新只使用最新 refresh token |
 | 调用工具返回 `isError=true`，文本含 `Store is outside the authorized Agent store subset` | `storeId` 不在授权页勾选的门店子集 | 重新授权并勾选该门店，或不传 `storeId` 使用授权范围 |
@@ -410,7 +410,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/oauth/revoke" \
 - 2026-12-27 已在 `http://8.130.148.16:1080` 真实公网入口验证：发现文档、`/oauth/consent` 200、未授权 `/mcp` 401、DCR 201、`admin-a` PKCE 授权换取 token、`initialize`、`tools/list`（8 个工具）、8 个工具成功调用、门店越权拒绝、`size=200` 拒绝、`sales-a1` 与 `gfinance-a` 底价裁剪差异、手机号硬脱敏、跨租户 VIN 拒绝、Refresh 单次轮换、撤销后 401、每分钟 30 次限流 429 与 `AGENT` 审计查询。详见 [docs/QUALITY_SCORE.md](QUALITY_SCORE.md)。
 - 2026-12-29 公网入口已迁移至 `http://8.130.148.16:10010`，已验证首页、`/login`、`/oauth/consent` 返回 200，OAuth discovery 的 resource/issuer 指向 10010，Demo `sales-a1` 登录与帮助助手在线模式正常，`GET /mcp` 返回预期 405；完整 MCP 工具调用流程尚未在新端口重跑，沿用 2026-12-27 的 1080 端口验证记录。
 - 尚未在真实 Claude Desktop / Cursor / Dify 中逐客户端验证；当前验证基于 HTTP 协议级客户端与自动化脚本。
-- `make demo-up`（H2 5173/8080 分端口）只适合后端协议调试；要完整走浏览器授权确认页，请使用同源 Nginx/Docker 部署（例如 `deploy/local` 或 200 服务器）。
+- `make demo-up`（5173/8080 分端口）只适合后端协议调试；要完整走浏览器授权确认页，请使用同源 Nginx/Docker 部署（例如 `deploy/local` 或 200 服务器）。
 - 当前没有客户端管理 UI/API；关闭 DCR 时需要通过运维预置 `agt_oauth_client` 记录。
 - 未开放 L2/L3/L4 写操作、自由 SQL、明文 PII、平台运营端；后续若开放会先更新产品规格与安全基线。
 

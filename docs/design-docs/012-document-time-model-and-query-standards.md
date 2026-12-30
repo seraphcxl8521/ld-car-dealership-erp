@@ -2,8 +2,9 @@
 
 - 状态：Accepted（阶段 1 + 阶段 2 + 阶段 3 已落地，含 V1 基线 DDL、后端状态流转、统一列表时间查询与前端筛选）
 - 决策日期：2026-12-25
-- 最近更新：2026-12-25
-- 关联文档：[ADR-003](003-core-database-model.md)、[core-beliefs.md](core-beliefs.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[GLOSSARY.md](../../GLOSSARY.md)、[ADR-008](008-data-analytics-and-read-model.md)
+- 最近更新：2026-12-30
+- 关联文档：[ADR-003](003-core-database-model.md)、[core-beliefs.md](core-beliefs.md)、[ARCHITECTURE.md](../../ARCHITECTURE.md)、[GLOSSARY.md](../../GLOSSARY.md)、[ADR-008](008-data-analytics-and-read-model.md)、[ADR-018](018-auth-redis-shedlock-http-and-mysql-test-standardization.md)
+- 演进说明（2026-12-30，ADR-018）：本文保留 ADR-012 定稿时的历史背景；文中 H2 Demo 模式与 96 张表计数已由 [ADR-018](018-auth-redis-shedlock-http-and-mysql-test-standardization.md) 演进为 Docker MySQL 8.0（`erp_demo`）+ Redis 7（DB 0）与 97 张表（96 张业务表 + 第三方框架表 `shedlock`）。
 
 ---
 
@@ -14,7 +15,7 @@
 1. **数据库时间类型存在文档与实现冲突，且 `TIMESTAMP` 存在生产隐患**：
    - [ADR-003](003-core-database-model.md) 第 1.2 节规定“时间统一使用 `DATETIME(3)`”，但同文档第 1.3 节和当前 `V1__init_schema.sql` 中全库 245 个时间列均写成了无毫秒精度的 `TIMESTAMP`（`DATETIME` 为 0 个）。
    - MySQL `TIMESTAMP` 上限为 `2038-01-19 03:14:07` UTC（距今仅 11 年），租户服务到期、车辆延保/按揭合同、长期历史归档存在明确的 2038 溢出风险。
-   - 后端统一使用无时区的 `LocalDateTime`，`JacksonConfig` 序列化格式为 `yyyy-MM-dd HH:mm:ss`，`application.yml` 未显式锁定应用/Jackson 时区；而 MySQL `TIMESTAMP` 依赖会话 `time_zone` 自动转换，H2 Demo 模式又不复现该行为，极易在生产或报表导出时产生 8 小时静默偏移。
+   - 后端统一使用无时区的 `LocalDateTime`，`JacksonConfig` 序列化格式为 `yyyy-MM-dd HH:mm:ss`，`application.yml` 未显式锁定应用/Jackson 时区；而 MySQL `TIMESTAMP` 依赖会话 `time_zone` 自动转换，H2 Demo 模式又不复现该行为（历史背景：ADR-018 已移除 H2），极易在生产或报表导出时产生 8 小时静默偏移。
    - 无毫秒精度导致同秒内多条流水与配件 FIFO 批次（`aft_part_stock_batch.received_at`）无法仅凭时间稳定排序。
 2. **业务单据时间字段缺失且跨模块不对称**：
    - 生命周期最长的 `sal_order`（新车销售订单）仅有 `created_at`、`updated_at`、`delivered_at`，缺失签约、定金、结清、放车审批、约定交车日、取消等全部关键节点。
@@ -227,7 +228,7 @@
 ## 7. 验证方式（已执行）
 
 - `SchemaInitIntegrationTest`：验证全库 96 张表 0 个 `TIMESTAMP` 列、全表 `created_at`/`updated_at` 均为 `DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`、中文表/列注释齐全。
-- MySQL 8.0（Docker）与 H2 Demo 双环境验证：写入 `2045-01-01 00:00:00.123`（超过 2038 年）不报错，且读写毫秒与时区完全一致、无 8 小时偏移。
+- MySQL 8.0（Docker）与 H2 Demo 双环境验证（历史记录：ADR-018 已移除 H2，当前在真实 Docker MySQL 8.0 `erp_test` 上验证）：写入 `2045-01-01 00:00:00.123`（超过 2038 年）不报错，且读写毫秒与时区完全一致、无 8 小时偏移。
 - 业务单据状态流转单测：验证各关键状态变更自动回填对应里程碑时间且不可被前端请求体恶意覆盖。
 - 分页查询边界测试：验证 `endDate = 2026-12-25` 能命中 `2026-12-25 23:59:59.999` 且不命中 `2026-12-26 00:00:00.000`。
 

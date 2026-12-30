@@ -18,6 +18,7 @@
 - Maven 3.10.3
 - Node.js 24.16.0
 - pnpm 11.22.0
+- Docker（本地 Demo 通过 `docker-compose.demo.yml` 启动 MySQL 8.0 与 Redis 7）
 
 首次使用：
 
@@ -56,7 +57,7 @@ make demo-up
 
 ```bash
 make demo-down
-make demo-reset   # 删除 H2 demo 文件，下次启动重新初始化
+make demo-reset   # 重置 erp_demo 数据库与 Redis DB 0，下次启动重新初始化
 ```
 
 帮助助手在线模型为部署级可选配置（OpenAI 兼容 `/v1/chat/completions`），不配置时走离线检索：
@@ -81,7 +82,7 @@ db/init/demo/V1__demo_init.sql      # 公共 schema + demo seed，一次 Flyway 
 db/init/common/V1__init_schema.sql  # 生产 schema-only 基线
 ```
 
-`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，全部历史增量（原 `V2`~`V20`：售后、租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与统一审计时间戳、Phase 3B 数据分析、ERP 帮助助手、外部 Agent 网关）已压平并入单一 `V1` 基线，当前共 98 张业务表；`V1__init_schema.sql` 为按业务域分节的干净 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`（0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 98 张表均含 `created_at`/`updated_at` 与 `extra_json`），`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`：
+`V1__demo_init.sql` 由 `db/init/common/V1__init_schema.sql` 与 `db/seed/demo/demo_seed.sql` 生成。项目尚未上线，全部历史增量（原 `V2`~`V20`：售后、租户品牌、平台运营、审批引擎、配件采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与统一审计时间戳、Phase 3B 数据分析、ERP 帮助助手、外部 Agent 网关）已压平并入单一 `V1` 基线，当前共 97 张表（96 张业务表 + 第三方框架表 `shedlock`）；`V1__init_schema.sql` 为按业务域分节的干净 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`（0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，96 张业务表均含 `created_at`/`updated_at` 与 `extra_json`，`shedlock` 在 Schema 门禁中显式豁免），`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`：
 
 ```bash
 make generate-db-init
@@ -92,7 +93,7 @@ make generate-db-schema   # 更新 docs/generated/db-schema.md
 
 租户品牌：`plt_tenant` 含 `logo_url`、`theme_color`，两个 demo 租户已配置各自的集团标志与主题色（1001 华东汽车集团 蓝色 `#1f6feb`，1002 北方汽车集团 青绿 `#0f766e`）；登录后侧栏、页头、`document.title` 与 Element Plus 主色按当前租户生效。
 
-平台运营：`plt_tenant` 含联系人/套餐/配额/到期字段，并预置 `plt_tenant_plan`、`plt_platform_user`、`plt_platform_session`、`plt_support_grant`、`plt_support_session`、`plt_audit_log`；demo 种子预置 3 个套餐与平台账号 `platform-admin`（统一 demo 密码）。平台入口 `/platform/login`。
+平台运营：`plt_tenant` 含联系人/套餐/配额/到期字段，并预置 `plt_tenant_plan`、`plt_platform_user`、`plt_support_grant`、`plt_support_session`、`plt_audit_log`；平台登录态使用 Sa-Token `StpLogic("platform")` + Redis（原 `plt_platform_session` 已按 ADR-018 移除）；demo 种子预置 3 个套餐与平台账号 `platform-admin`（统一 demo 密码）。平台入口 `/platform/login`。
 
 CRM 用户运营：`crm_channel`、`crm_campaign`、`crm_lead`、`crm_lead_follow_up`、`crm_care_rule`、`crm_care_task`、`crm_touch_log`、`crm_service_appointment`、`crm_processed_event` 与 `sys_outbox_event` 已并入 `V1`，demo 种子预置渠道、活动、线索、5 类关怀规则、任务与预约。演示账号新增 `salesmgr-a1`（`SALES_MANAGER`，门店 1101），`sa-a1` 复用为服务顾问。
 
@@ -117,7 +118,7 @@ make demo-verify
 - 交车合同、PDI、应收与合格证守卫（含特批路径）
 - 帮助助手抽屉：离线问答、权限感知站内跳转与反馈
 
-`make demo-verify` 重置 H2 后串行执行 5 个演示故事（核心成交、风控与例外、售后与配件 FIFO、CRM 获客与留存、经营与财务分析），并把截图与中文离线 HTML 演示页写入 `e2e/demo-screenshots/<story>/`：
+`make demo-verify` 重置 `erp_demo` 数据库与 Redis DB 0 后串行执行 5 个演示故事（核心成交、风控与例外、售后与配件 FIFO、CRM 获客与留存、经营与财务分析），并把截图与中文离线 HTML 演示页写入 `e2e/demo-screenshots/<story>/`：
 
 - `core/index.html`：故事 1 核心成交链路
 - `risk/index.html`：故事 2 风控与例外
@@ -142,7 +143,7 @@ docs/                既有产品、架构和流程图文档
 
 ## 已知边界
 
-- H2 用于本地 demo（MySQL 兼容模式）；压平后的 98 表单一 `V1` 尚未重跑 MySQL 8 空库迁移验证（早先 MySQL 8.0.46 验证记录见 `docs/QUALITY_SCORE.md`）。
+- 本地 Demo 使用 Docker MySQL 8.0（`erp_demo`）+ Redis 7（DB 0），集成测试使用独立 `erp_test` + Redis DB 1（ADR-018）；全库 97 张表（96 张业务表 + 第三方框架表 `shedlock`）单一 `V1` 基线已由真实 Docker MySQL 8.0 集成测试校验，记录见 `docs/QUALITY_SCORE.md`。
 - 帮助助手在线回答依赖部署级 OpenAI 兼容 API 配置，未配置或外部模型故障时自动降级为离线知识检索。
 - MCP 网关当前按 L1 只读开放；真实 Claude Desktop / Cursor 等第三方客户端尚未逐客户端验证，已完成公网 HTTP 协议级与自动化脚本验证，记录见 `docs/QUALITY_SCORE.md` 与 [MCP 应用接入教程](docs/mcp-integration-guide.md)。
 - 未接真实电子签章、支付、OCR、企微/钉钉、OSS。
