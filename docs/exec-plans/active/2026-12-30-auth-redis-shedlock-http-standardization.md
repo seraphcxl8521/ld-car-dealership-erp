@@ -86,12 +86,12 @@
 | `T07` | W2 | `pi` | 2 | `feat/issue50-T07` | 21:18 | Done（已合并） | 21:22 复核 ErpStpKit/SaToken 配置/yml 切换，提交 `7e80bf5` | 双 StpLogic、StpInterface、application*.yml 去 H2/Redis 排除与密钥兼容 |
 | `T10` | W2 | `pi` | 2 | `feat/issue50-T10` | 21:18 | Done（已合并） | 21:19 复核 5 处 @SchedulerLock 与配置，提交 `34330d5` | ShedLock JDBC 配置 + 5 个定时任务加锁 |
 | `T12` | W2 | `pi` | 2 | `feat/issue50-T12` | 21:18 | Done（已合并） | 21:22 复核 typecheck/test/build 全绿并清理 fetchWithAuth 死代码，提交 `edff977` | 裸 fetch 收口、助手 getHeaders 桥接、基础单测 |
-| `T08` | W3 | `claude` | 3 | `feat/issue50-T08` | 21:24 | Done（待合并） | 21:29 复核 AuthService/AuthController diff，提交 `553e533` | 租户 Sa-Token 登录/鉴权/登出/改密/踢下线，移除 Refresh、JwtTokenProvider、IamSessionMapper |
-| `T09` | W3 | `claude` | 3 | `feat/issue50-T09` | 21:24 | Done（待合并） | 21:27 复核 diff 与三条验收 grep，提交 `13398e3` | 平台 PLATFORM 登录/解析/踢下线、AuthInterceptor 去 JwtTokenProvider、WebConfig 去 refresh |
-| `T11` | W3 | `pi` | 2 | `feat/issue50-T11` | 21:24 | Done（待合并） | 21:27 复核 diff 与 test-compile，提交 `b53b0a0` | kit Redisson 限流/短态存储、JWT codec 密钥收口、模块测试适配 |
-| `T13` | W3 | `claude` | 3 | `feat/issue50-T13` | 21:24 | Done（待合并） | 21:38 复核守卫/配置/Schema 测试改动，提交 `561149b` | 4 条防回退守卫、ProductionConfigTest 适配、MySQL 8 Schema 门禁、删除 SchemaDocGenerator |
-| `T14` | W3 | `pi` | 2 | `feat/issue50-T14` | 21:24 | Done（待合并） | 21:29 复核测试配置与 33 个集成测试打标，提交 `0604d08` | 测试切 MySQL erp_test+Redis DB1、@Tag(\"integration\")、旧 JWT/InMemory 引用清理 |
-| `T15` | W4 | `antigravity` | 4 | 主工作树 | 待派发 | Pending | - | - |
+| `T08` | W3 | `claude` | 3 | `feat/issue50-T08` | 21:24 | Done（已合并） | 21:29 复核 AuthService/AuthController diff，提交 `553e533` | 租户 Sa-Token 登录/鉴权/登出/改密/踢下线，移除 Refresh、JwtTokenProvider、IamSessionMapper |
+| `T09` | W3 | `claude` | 3 | `feat/issue50-T09` | 21:24 | Done（已合并） | 21:27 复核 diff 与三条验收 grep，提交 `13398e3` | 平台 PLATFORM 登录/解析/踢下线、AuthInterceptor 去 JwtTokenProvider、WebConfig 去 refresh |
+| `T11` | W3 | `pi` | 2 | `feat/issue50-T11` | 21:24 | Done（已合并） | 21:27 复核 diff 与 test-compile，提交 `b53b0a0` | kit Redisson 限流/短态存储、JWT codec 密钥收口、模块测试适配 |
+| `T13` | W3 | `claude` | 3 | `feat/issue50-T13` | 21:24 | Done（已合并） | 21:38 复核守卫/配置/Schema 测试改动，提交 `561149b` | 4 条防回退守卫、ProductionConfigTest 适配、MySQL 8 Schema 门禁、删除 SchemaDocGenerator |
+| `T14` | W3 | `pi` | 2 | `feat/issue50-T14` | 21:24 | Done（已合并） | 21:29 复核测试配置与 33 个集成测试打标，提交 `0604d08` | 测试切 MySQL erp_test+Redis DB1、@Tag(\"integration\")、旧 JWT/InMemory 引用清理 |
+| `T15` | W4 | `antigravity` | 4 | 主工作树 | 21:39 | Running | - | - |
 | `T16` | W5 | `pi` | 2 | 主工作树 | 待派发 | Pending | - | - |
 
 ## 验证（基础范围）
