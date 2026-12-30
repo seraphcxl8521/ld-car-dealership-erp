@@ -1,13 +1,13 @@
 # Issue #50 实现计划：鉴权、Redis、定时任务、前端 HTTP、MCP 依赖与去 H2 测试底座标准化
 
-- 状态：Active（待启动执行）
+- 状态：Completed（2026-12-30）
 - 负责人：主任务协调器
 - 开始日期：2026-12-30
 - 关联 Issue：[Issue #50](https://github.com/seraphcxl8521/ld-car-dealership-erp/issues/50)
 - 关联设计：[ADR-018](../../design-docs/018-auth-redis-shedlock-http-and-mysql-test-standardization.md)、[ADR-015](../../design-docs/015-agent-mcp-gateway-and-oauth.md)、[ADR-016](../../design-docs/016-cxl-ai-copilot-kit-integration.md)、[SECURITY.md](../../SECURITY.md)、[FRONTEND.md](../../FRONTEND.md)
 - 主工作树：`/Volumes/Data_Mac/Workspace/orca/workspaces/ld-car-dealership-erp/auth-redis-scheduler-http`
 - 主分支：`seraphcxl8521/auth-redis-scheduler-http`（基线提交 `98d42f5`）
-- 子任务 Spec 目录：`docs/exec-plans/active/2026-12-30-auth-redis-shedlock-http-specs/`
+- 子任务 Spec 目录：`docs/exec-plans/completed/2026-12-30-auth-redis-shedlock-http-specs/`
 
 ## 目标
 
@@ -92,7 +92,7 @@
 | `T13` | W3 | `claude` | 3 | `feat/issue50-T13` | 21:24 | Done（已合并） | 21:38 复核守卫/配置/Schema 测试改动，提交 `561149b` | 4 条防回退守卫、ProductionConfigTest 适配、MySQL 8 Schema 门禁、删除 SchemaDocGenerator |
 | `T14` | W3 | `pi` | 2 | `feat/issue50-T14` | 21:24 | Done（已合并） | 21:29 复核测试配置与 33 个集成测试打标，提交 `0604d08` | 测试切 MySQL erp_test+Redis DB1、@Tag(\"integration\")、旧 JWT/InMemory 引用清理 |
 | `T15` | W4 | `antigravity` | 4 | 主工作树 | 21:39 | Done（已提交） | 21:47 复核报告与 surefire 报告：8 个核心集成类 49/49 通过；verify-backend/verify-frontend 通过；提交 `4bcb6df` | RedissonConfig 空密码归一化、限流 Lua 公式修复、配置/锁/代登测试适配 |
-| `T16` | W5 | `pi` | 2 | 主工作树 | 待派发 | Pending | - | - |
+| `T16` | W5 | `pi` | 2 | 主工作树 | 21:48 | Done（已提交） | 21:54 复核 db-schema 连续生成一致与文档同步，提交 `2627a29` | E2E 配置切 demo-infra-reset、重生成 Schema 文档、同步 6 份权威文档 |
 
 ## 验证（基础范围）
 
@@ -109,7 +109,19 @@
 
 ## 结果（完成时填写）
 
-- 实际结果：待启动执行
-- 验证证据：待执行
-- 与计划的偏差：待执行
-- 遗留技术债：待执行
+- 实际结果：T01~T16 全部完成并按 Wave 1~5 合并入 `seraphcxl8521/auth-redis-scheduler-http`（主实现与文档提交至 `2627a29`）。Sa-Token + Redis 双 `StpLogic` 鉴权、Redisson 单连接池、ShedLock JDBC 覆盖 5 个定时任务、前端 axios 双实例、MCP SDK 传递管理、去 H2 真实 MySQL/Redis 分层测试全部落地；全库 97 表（96 张业务表 + 第三方框架表 `shedlock`）。
+- 验证证据：
+  - `node scripts/generate-db-schema.mjs`（等价 `make generate-db-schema`）：连续执行两次 `docs/generated/db-schema.md` SHA-256 均为 `ddb96507b7d3610635ec710606275eb2c27582c9b70b939cc53f7d5a70c3d517`，输出 `Generated docs/generated/db-schema.md with 97 tables (sha256=9fb69c24b1d71b3ecd73200ee7b96d276111aa2d94e3d916dfe3a7fc2305c65f)`；`rg` 确认无 `sys_user_session` / `plt_platform_session` 且含 `shedlock`。
+  - `JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-backend`（T15 实测）：退出码 0，知识包构建 + 全部非 integration 单测与架构/SQL/POM/H2/MCP/RedisTemplate 静态门禁通过。
+  - `JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-integration TEST_CLASS='SchemaInitIntegrationTest,Phase1BSecurityInfraIntegrationTest,PasswordChangeIntegrationTest,PlatformIntegrationTest,OutboxIntegrationTest,AgentOAuthIntegrationTest,AgentMcpGatewayIntegrationTest,AssistantIntegrationTest'`（T15 实测）：退出码 0，真实 Docker MySQL 8.0（`erp_test`）+ Redis 7（DB 1）上 8 个核心集成测试类 49/49 通过（surefire 报告逐类复核：7/9/2/5/2/7/6/11）。
+  - `JAVA_HOME=/opt/homebrew/opt/openjdk@21 make verify-frontend`（T15 实测）：退出码 0（`vue-tsc --noEmit` + `vite build`）；`pnpm test`（T12/T16 实测）：13 个测试文件 / 57 个用例通过。
+  - Wave 3 合并后 `cd backend && mvn -q test-compile`：退出码 0。
+- 与计划的偏差：
+  - T01 `pi` worker 正常结束回合但未发送 `worker_done`，协调器复核 diff 与验收后结单并提交。
+  - T05 删除 `SecurityStateStore` JWT 黑名单接口后，Wave 2 合并态到 Wave 3 合流前存在预期中的跨分支编译窗口（由 T08/T09/T15 收敛）；T15 修复 5 处联调问题：Redisson 空密码归一化、限流 Lua 重试公式、`ProductionConfigTest` 资源读取、分布式锁并发用例、撤销代登 401 断言。
+  - T13 将 `erp-bootstrap` 加入 JDBC 白名单，以覆盖 T10 在组合根使用 `JdbcTemplate` 装配 ShedLock Provider。
+  - T15 仅跑基础核心集成测试组，T16 复用该证据，未在本轮实际执行 Playwright E2E 回归。
+- 遗留技术债：
+  - `README.md`、`README-DEMO.md`、`docs/demo-playbook.md`、`docs/demo-operation-manual.md` 仍保留 H2 / 98 表旧描述（不在 T16 独占文件清单内），需后续同步为 Docker MySQL/Redis 与 97 表。
+  - 其余历史业务集成测试全量、`make verify-e2e` / `make demo-verify` Playwright 实际回归未运行，建议在 CI 或本地补跑。
+  - 本地 Docker 容器 `ld-car-dealer-erp-mysql` / `ld-car-dealer-erp-redis` 在 T15 后保持运行。
