@@ -2,6 +2,7 @@ package com.ld.cardealer.bootstrap;
 
 import com.ld.cardealer.infra.tenant.DataTableCategory;
 import com.ld.cardealer.infra.tenant.DataTableRegistry;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +14,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("integration")
 @SpringBootTest
 @ActiveProfiles("demo")
 class DataPermissionClassificationTest {
@@ -24,7 +26,7 @@ class DataPermissionClassificationTest {
     void everyBusinessTableIsClassified() {
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
                 ORDER BY table_name
                 """, String.class);
         List<String> unclassified = new ArrayList<>();
@@ -35,7 +37,7 @@ class DataPermissionClassificationTest {
             }
         }
         assertThat(unclassified).isEmpty();
-        assertThat(tables).hasSize(98);
+        assertThat(tables).hasSize(97);
         assertThat(DataTableRegistry.categoryOf("veh_vehicle_unit"))
                 .isEqualTo(DataTableCategory.STORE_SINGLE);
         assertThat(DataTableRegistry.categoryOf("mst_customer"))

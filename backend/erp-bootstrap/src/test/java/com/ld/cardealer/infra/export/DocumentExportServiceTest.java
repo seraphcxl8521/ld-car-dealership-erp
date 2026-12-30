@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditRequestContext;
 import com.ld.cardealer.infra.audit.AuditService;
-import com.ld.cardealer.infra.security.InMemoryRateLimiter;
+import com.ld.cardealer.infra.security.RateLimiter;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,10 +17,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,13 +35,13 @@ class DocumentExportServiceTest {
             Clock.fixed(Instant.parse("2026-12-25T04:05:06Z"), ZoneId.of("Asia/Shanghai"));
 
     private RecordingAuditService auditService;
-    private InMemoryRateLimiter rateLimiter;
+    private RateLimiter rateLimiter;
     private TenantContext.CurrentUser currentUser;
 
     @BeforeEach
     void setUp() {
         auditService = new RecordingAuditService();
-        rateLimiter = new InMemoryRateLimiter();
+        rateLimiter = new TestRateLimiter();
         currentUser = new TenantContext.CurrentUser(
                 1001L, 3002L, "sales-a1", 1101L, List.of("SALES_CONSULTANT"));
         TenantContext.set(currentUser);
@@ -279,6 +282,29 @@ class DocumentExportServiceTest {
         properties.setHourlyLimit(hourlyLimit);
         properties.setDailyLimit(dailyLimit);
         return properties;
+    }
+
+    private static class TestRateLimiter implements RateLimiter {
+
+        private final Map<String, Deque<Long>> windows = new ConcurrentHashMap<>();
+
+        @Override
+        public Decision tryAcquire(String key, int limit, long windowSeconds) {
+            long now = System.currentTimeMillis();
+            long windowMillis = Math.max(1, windowSeconds) * 1000L;
+            Deque<Long> timestamps = windows.computeIfAbsent(key, ignored -> new ArrayDeque<>());
+            synchronized (timestamps) {
+                while (!timestamps.isEmpty() && timestamps.peekFirst() <= now - windowMillis) {
+                    timestamps.pollFirst();
+                }
+                if (timestamps.size() < limit) {
+                    timestamps.addLast(now);
+                    return Decision.allow(limit - timestamps.size());
+                }
+                long retryAfterMillis = Math.max(1, timestamps.peekFirst() + windowMillis - now);
+                return Decision.reject((retryAfterMillis + 999) / 1000);
+            }
+        }
     }
 
     private record AuditEntry(String category, String action, String targetType, String summary,
