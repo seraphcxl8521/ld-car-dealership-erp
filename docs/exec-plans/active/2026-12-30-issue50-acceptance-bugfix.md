@@ -60,12 +60,12 @@
 
 | 编号 | 波次 | 智能体 | 难度分 | 工作树 / 分支 | 派发时间 | 状态 | 最近巡检时间与摘要 | 已完成工作（熔断交接用） |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `F01` | W1 | `claude` | 3 | `feat/issue50-F01` | 待派发 | Pending | - | - |
-| `F02` | W1 | `pi` | 2 | `feat/issue50-F02` | 待派发 | Pending | - | - |
-| `F03` | W1 | `claude` | 3 | `feat/issue50-F03` | 待派发 | Pending | - | - |
-| `F04` | W1 | `claude` | 3 | `feat/issue50-F04` | 待派发 | Pending | - | - |
-| `F05` | W1 | `pi` | 2 | `feat/issue50-F05` | 待派发 | Pending | - | - |
-| `F06` | W1 | `pi` | 1 | `feat/issue50-F06` | 待派发 | Pending | - | - |
+| `F01` | W1 | `devin` | 3 | `feat/issue50-F01` | 2026-12-30 22:53 | Done（`ctx_6ac551d70de8`，待合并） | 2026-12-30 22:56 worker_done：修复 `PayableMapper` 两处 UPDATE 求值，新增 50% 付款回归用例 | `PayableMapper.java`、`PayableAndInvoiceRegistrationIntegrationTest.java` |
+| `F02` | W1 | `devin` | 2 | `feat/issue50-F02` | 2026-12-30 22:53 | Done（`ctx_ee8de60535fd`，待合并） | 2026-12-30 22:59 worker_done：`AnalyticsSummaryService` 改用 `supportDateTime`，新增 4 个单测，`mvn -q -pl erp-analytics test` 通过 | `AnalyticsSummaryService.java`、`AnalyticsSummaryServiceTest.java`、`erp-analytics/pom.xml` |
+| `F03` | W1 | `devin` | 3 | `feat/issue50-F03` | 2026-12-30 22:53 | Done（`ctx_1c3abaa45118`，待合并） | 2026-12-30 23:05 worker_done：补齐 MCP 绝对 `resource-metadata-url`、AI `RedissonClient` fail-fast、父 POM Surefire 统一配置；`mvn -q test` 通过且 `new InMemory` 主代码扫描为空 | `application.yml`、`AgentOAuthIntegrationTest.java`、`ErpAiRateLimiter.java`、`AssistantConfig.java`、`ErpEphemeralStateStore.java`、`backend/pom.xml`、`erp-bootstrap/pom.xml` 及对应单测 |
+| `F04` | W1 | `devin` | 3 | `feat/issue50-F04` | 2026-12-30 22:53 | Done（`ctx_8df25a59f80a`，待合并） | 2026-12-30 23:01 worker_done：删除 `demo-refresh-token` 残留，修复 4 个 E2E spec 抽屉/文案/401 断言；frontend 57 tests + typecheck 通过 | `http.ts`、`main-flow/platform-flow/assistant/theme-responsive.spec.ts` |
+| `F05` | W1 | `devin` | 2 | `feat/issue50-F05` | 2026-12-30 22:53 | Done（`ctx_29638e2cad8d`，待合并） | 2026-12-30 23:00 worker_done：售后/CRM E2E 改为抽屉化定位与渠道占位符断言，tsc 校验通过 | `aftersales-flow.spec.ts`、`crm-flow.spec.ts` |
+| `F06` | W1 | `devin` | 1 | `feat/issue50-F06` | 2026-12-30 22:56 | Done（`ctx_d1dc3cafca0a`，待合并） | 2026-12-30 23:02 worker_done：同步 15 个遗留文档/报告文件口径与 ADR-018 计数 35→34；rg 校验剩余命中均为历史/废弃说明 | `README.md`、`README-DEMO.md`、`docs/*` 等 15 个文件 |
 | `F07` | W2 | `claude` | 3 | 主工作树 | 待派发 | Pending | - | - |
 
 ## 验证（基础范围）
