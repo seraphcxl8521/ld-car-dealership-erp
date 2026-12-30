@@ -3,6 +3,7 @@ package com.ld.cardealer.crm.application;
 import com.ld.cardealer.infra.port.ActiveTenantQuery;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +25,7 @@ public class CrmCareTaskScheduler {
     }
 
     @Scheduled(cron = "${demo.crm.care-scan-cron:0 0 6 * * *}")
+    @SchedulerLock(name = "erp:crm:care-scan", lockAtMostFor = "PT15M", lockAtLeastFor = "PT10S")
     public void dailyScan() {
         if (!autoScan) {
             return;
