@@ -57,7 +57,9 @@ describe('assistant client integration', () => {
     const parsed = new URL(String(url), 'http://localhost')
     expect(parsed.pathname).toBe('/api/assistant/suggestions')
     expect(parsed.searchParams.get('currentPath')).toBe('/master/customers')
-    expect((init.headers as Headers).get('Authorization')).toBe('Bearer tkn')
-    expect((init.headers as Headers).get('X-Store-Id')).toBe('1102')
+    const headers = init?.headers as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer tkn')
+    expect(headers['X-Store-Id']).toBe('1102')
+    expect(headers['X-Tenant-Id']).toBeUndefined()
   })
 })

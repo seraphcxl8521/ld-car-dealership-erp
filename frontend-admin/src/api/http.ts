@@ -2,7 +2,6 @@ import axios, {
   type AxiosInstance,
   type AxiosRequestConfig,
   type AxiosResponse,
-  type InternalAxiosRequestConfig,
 } from 'axios'
 import { ElMessage } from 'element-plus'
 import { useSessionStore } from '../stores/session'
@@ -32,10 +31,6 @@ const LOGIN_PATH: Record<AuthChannel, string> = {
 }
 
 const MESSAGE_DEBOUNCE_MS = 1500
-
-interface TransportConfig extends InternalAxiosRequestConfig {
-  rawResponse?: boolean
-}
 
 function readStorage(key: string): string {
   try {
@@ -156,14 +151,7 @@ function createClient(channel: AuthChannel): AxiosInstance {
 
   client.interceptors.response.use(
     (response) => {
-      const config = response.config as TransportConfig
       if (response.config.responseType === 'blob') {
-        return response
-      }
-      if (config.rawResponse) {
-        if (response.status === 401) {
-          handleAuthFailure(channel, response.status, '')
-        }
         return response
       }
       const body = response.data as ApiEnvelope<unknown> | undefined
@@ -212,13 +200,6 @@ export function toAxiosConfig(path: string, options: RequestInit = {}): AxiosReq
     data: options.body,
     headers: headersToRecord(options.headers),
   }
-}
-
-/** Raw tenant request used only by the temporary fetchWithAuth compatibility shim. */
-export async function rawTenantRequest(config: AxiosRequestConfig): Promise<AxiosResponse<string>> {
-  const rawConfig = { ...config, rawResponse: true, responseType: 'text' as const } as AxiosRequestConfig
-  ;(rawConfig as TransportConfig).rawResponse = true
-  return tenantHttp.request<string, AxiosResponse<string>>(rawConfig)
 }
 
 function getHeader(response: AxiosResponse, name: string): string | undefined {

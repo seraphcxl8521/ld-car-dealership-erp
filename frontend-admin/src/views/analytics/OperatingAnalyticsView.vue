@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { EChartsOption } from 'echarts'
-import { api } from '../../api/client'
+import { api, downloadCsv } from '../../api/client'
 import AnalyticsChart from '../../components/AnalyticsChart.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import { useSessionStore } from '../../stores/session'
@@ -519,27 +519,14 @@ async function exportCsv() {
         : activeTab.value === 'crm'
           ? 'CRM_LEADS'
           : 'DELIVERY_ORDERS'
-    const response = await fetch(`/api/analytics/export?${queryString({
-      report,
-      drillType,
-      timeCaliber: filter.timeCaliber,
-    })}`, {
-      headers: {
-        Authorization: `Bearer ${session.token}`,
-        'X-Store-Id': String(session.user?.storeId ?? '1101'),
-      },
-    })
-    if (!response.ok) {
-      throw new Error(`导出失败（HTTP ${response.status}）`)
-    }
-    const text = await response.text()
-    const blob = new Blob([text], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `${report.toLowerCase()}-analytics-${filter.period}.csv`
-    anchor.click()
-    URL.revokeObjectURL(url)
+    await downloadCsv(
+      `/api/analytics/export?${queryString({
+        report,
+        drillType,
+        timeCaliber: filter.timeCaliber,
+      })}`,
+      `${report.toLowerCase()}-analytics-${filter.period}.csv`,
+    )
     ElMessage.success('经营分析 CSV 已导出并写入敏感读审计')
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '导出失败')
