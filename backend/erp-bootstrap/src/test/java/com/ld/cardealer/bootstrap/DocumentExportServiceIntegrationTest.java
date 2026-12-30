@@ -9,6 +9,7 @@ import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.infra.web.GlobalExceptionHandler;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@Tag("integration")
 @SpringBootTest
 @ActiveProfiles("demo")
 class DocumentExportServiceIntegrationTest {

@@ -317,13 +317,13 @@
     // Col 1
     {
       id: "plt_onboard", lane: "platform", col: 1, step: "01", tag: "租户初始化",
-      title: "开通车行租户 & 初始化 9 角色", sub: "配置套餐配额，创建初始 GROUP_ADMIN",
-      summary: "SaaS 平台运营开通新集团租户，自动初始化 9 套内置角色模板（集团管理/财务/大区/店长/展厅/销售/SA/库管/门店财务）。",
+      title: "开通车行租户 & 初始化 11 角色", sub: "配置套餐配额，创建初始 GROUP_ADMIN",
+      summary: "SaaS 平台运营开通新集团租户，自动初始化 11 套内置角色模板（集团管理员/集团财务主管/大区品牌经理/门店总经理/展厅经理/销售顾问/服务顾问/整车配件库管/门店财务出纳/集团人事主管/门店人事专员）。",
       rules: [
         "系统禁止停用或移除租户内最后一个有效 GROUP_ADMIN，防自锁。",
         "无公开自注册，员工仅通过企微/钉钉或管理员开通。"
       ],
-      states: ["租户就绪 · 9 角色模板初始化"],
+      states: ["租户就绪 · 11 角色模板初始化"],
       tech: ["erp-platform", "sys_role"]
     },
     {
@@ -350,7 +350,7 @@
     {
       id: "sys_sync_kick", lane: "system", col: 1, step: "⚡", tag: "离职秒踢", type: "gate",
       title: "离职同步秒级踢下线熔断", sub: "RESIGNED + 递增 token_version + 清 Redis",
-      summary: "同步检测到员工离职或被禁用时，同事务置状态为 RESIGNED/DISABLED、递增 token_version 并清除 PC/移动端全部 Refresh Token，实现秒级强制下线。",
+      summary: "同步检测到员工离职或被禁用时，同事务置状态为 RESIGNED/DISABLED、递增 token_version 并调用 StpLogic.kickout 撤销 PC/移动端全部会话，实现秒级强制下线。",
       rules: [
         "PC 与移动端独立会话同时失效，下一次请求立即返回 401。",
         "全程写入 sys_audit_log。"

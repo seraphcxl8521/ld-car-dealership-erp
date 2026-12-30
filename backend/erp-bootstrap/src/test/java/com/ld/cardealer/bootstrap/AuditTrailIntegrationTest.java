@@ -3,6 +3,7 @@ package com.ld.cardealer.bootstrap;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.infra.tenant.TenantContext;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("demo")
@@ -46,7 +48,6 @@ class AuditTrailIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(loginPayload(1001, "admin-a", PASSWORD)));
         String token = login.get("token").asText();
-        String refreshToken = login.get("refreshToken").asText();
 
         Map<String, Object> loginAudit = jdbcTemplate.queryForMap("""
                 SELECT client_ip, trace_id, category, result FROM sys_audit_log
@@ -76,14 +77,6 @@ class AuditTrailIntegrationTest {
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_log
                 WHERE tenant_id = 1001 AND action = 'AUTH_LOGIN_FAILED' AND result = 'FAIL'
-                """, Integer.class)).isGreaterThanOrEqualTo(1);
-
-        rawBody(post("/api/auth/refresh")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))));
-        assertThat(jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM sys_audit_log
-                WHERE tenant_id = 1001 AND action = 'AUTH_REFRESH' AND result = 'SUCCESS'
                 """, Integer.class)).isGreaterThanOrEqualTo(1);
 
         rawBody(put("/api/auth/store")

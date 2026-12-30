@@ -27,7 +27,14 @@
 - `2026-12-20-demo-playbook.md`
 - `2026-12-20-phase-3b-data-analytics.md`
 - `2026-12-20-phase-3b2-aftersales-crm-analytics.md`
+- `2026-12-25-phase-4-hr-assistant-time-pagination-summary.md`
 - `2026-12-26-agent-mcp-l1-gateway.md`（外部 Agent 调用网关 `erp-agent` · L1 MCP + OAuth 2.1，已补齐结果、偏差与遗留项）
+- `2026-12-30-auth-redis-shedlock-http-standardization.md`（ADR-018 基础设施标准化，已补齐结果与验证证据）
+- `2026-12-30-auth-redis-shedlock-http-acceptance.md`（独立集成验收，结论打回修复）
+- `2026-12-30-issue50-acceptance-bugfix.md`（DEF-01~DEF-12 缺陷修复，已补齐结果与遗留项）
+- `2026-12-30-issue50-bugfix-acceptance.md`（缺陷修复独立集成验收 V01~V05，结论 Pass）
+
+各计划的子任务 Spec 目录保存在同名 `*-specs/` 子目录中（如 `2026-12-30-issue50-acceptance-bugfix-specs/`）。
 
 ## 命名与流转
 

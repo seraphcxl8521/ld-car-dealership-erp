@@ -2,6 +2,7 @@ package com.ld.cardealer.bootstrap;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("demo")
@@ -178,7 +180,7 @@ class PlatformIntegrationTest {
         body(post("/api/support-grants/" + grantId + "/revoke")
                 .header("Authorization", "Bearer " + tenantAdmin));
         mockMvc.perform(get("/api/vehicles").header("Authorization", "Bearer " + supportToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM plt_support_grant WHERE id = ?", String.class, grantId))
                 .isEqualTo("REVOKED");

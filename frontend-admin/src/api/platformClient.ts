@@ -1,26 +1,10 @@
-import { ApiError } from './client'
+import { platformHttp, toAxiosConfig } from './http'
+import type { ApiEnvelope } from './http'
 
-export interface PlatformEnvelope<T> {
-  code: number
-  message: string
-  data: T
-}
+export type PlatformEnvelope<T> = ApiEnvelope<T>
+
+export { platformHttp }
 
 export async function platformApi<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('platform-token') ?? ''
-  const headers = new Headers(options.headers)
-  headers.set('Content-Type', 'application/json')
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`)
-  }
-  const response = await fetch(path, { ...options, headers })
-  const body = (await response.json()) as PlatformEnvelope<T> | undefined
-  if (!response.ok || !body || body.code !== 0) {
-    throw new ApiError(
-      response.status,
-      body?.code ?? response.status,
-      body?.message ?? `HTTP ${response.status}`,
-    )
-  }
-  return body.data
+  return (await platformHttp.request(toAxiosConfig(path, options))) as unknown as T
 }

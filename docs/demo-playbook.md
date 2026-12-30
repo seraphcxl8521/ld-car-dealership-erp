@@ -1,6 +1,6 @@
 # Demo 演示流程
 
-> 适用版本：Demo 垂直切片（2026-12-24，15 个后端模块 / 96 张业务表）
+> 适用版本：Demo 垂直切片（2026-12-30，16 个后端模块 / 97 张表：96 张业务表 + 第三方框架表 `shedlock`）
 > 配套文档：[Demo 操作手册](demo-operation-manual.md)（启动、账号、逐步操作、状态速查与故障排查）
 
 本文件回答“给谁讲、讲什么、按什么顺序讲、每步看到什么”。具体点击路径与排障见操作手册；每个故事的实际运行截图与中文流程页见下方“HTML 演示页”。
@@ -8,7 +8,7 @@
 ## 1. 使用说明
 
 - 5 个故事可独立演示，也可按听众拼装。默认开场是 **故事 1 核心成交（约 7 分钟）**；管理层加 **故事 5 经营与财务分析（约 4 分钟）**；财务/风控加 **故事 2 风控与例外（约 8 分钟）**；售后/库管加 **故事 3 售后与配件 FIFO（约 4 分钟）**；市场/销售管理加 **故事 4 CRM 获客与留存（约 4 分钟）**。
-- `make demo-verify` 只在开始时重置一次 H2，5 个故事串行共用同一份数据，故事之间不会自动重置；故事 2 会消耗种子车 `VIN-BMW-325-002` 并把 A2 当前月账期关闭后反关账为 `REOPENED`，故事 3/4 会创建新工单/线索。现场每讲一个新故事前，建议先 `make demo-reset && make demo-up`。如果连续讲多个故事，后续故事的指标会包含前序故事新增的数据。
+- `make demo-verify` 只在开始时重置一次 `erp_demo` 数据库与 Redis DB 0，5 个故事串行共用同一份数据，故事之间不会自动重置；故事 2 会消耗种子车 `VIN-BMW-325-002` 并把 A2 当前月账期关闭后反关账为 `REOPENED`，故事 3/4 会创建新工单/线索。现场每讲一个新故事前，建议先 `make demo-reset && make demo-up`。如果连续讲多个故事，后续故事的指标会包含前序故事新增的数据。
 - 演示前请先看“现场排练清单”；每个故事对应一个离线 HTML 演示页，可直接打开给不在现场的人看。
 
 ### 故事总览
@@ -23,7 +23,7 @@
 
 ## 2. HTML 演示页
 
-`make demo-verify` 在重置后的 H2 数据上实际运行 5 个故事，生成以下离线单文件 HTML（中文界面、内嵌本次运行截图、无需联网或启动服务即可打开）：
+`make demo-verify` 在重置后的 `erp_demo` 演示数据（Docker MySQL 8.0 + Redis 7）上实际运行 5 个故事，生成以下离线单文件 HTML（中文界面、内嵌本次运行截图、无需联网或启动服务即可打开）：
 
 - 故事 1：[e2e/demo-screenshots/core/index.html](../e2e/demo-screenshots/core/index.html)
 - 故事 2：[e2e/demo-screenshots/risk/index.html](../e2e/demo-screenshots/risk/index.html)
@@ -186,7 +186,7 @@
 |---|---|---|---|
 | 平台开通租户 | `/platform/login` → `/platform/tenants` | `platform-admin` | 开通新租户并初始化首店、11 个内置角色与集团管理员 |
 | 套餐与配额 | `/platform/plans` | `platform-admin` | 新建/启停套餐，租户详情查看配额 |
-| 技术支持授权 | 租户 `/support-grants` → 平台 `/platform/support-grants` | `admin-a` + `platform-admin` | 租户签发 `READ_ONLY` 授权，平台只读进入，撤销后 403 |
+| 技术支持授权 | 租户 `/support-grants` → 平台 `/platform/support-grants` | `admin-a` + `platform-admin` | 租户签发 `READ_ONLY` 授权，平台只读进入，撤销后支持会话立即失效（401） |
 | 租户品牌对比 | 登录页切换租户 | `sales-a1` vs `sales-b1` | 集团名称、Logo、主色与标题随租户切换 |
 | 配件采购与应付 | `/aftersales/purchase-orders`、`/finance/payables` | `parts-a2`、`aftmgr-a2`、`gfinance-a` | 采购单审批、分批收货按数量分摊运费、生成应付与付款登记 |
 | 销项发票与反结算 | `/finance/invoices`、售后工单 | `gfinance-a`、`sa-a1`、`aftmgr-a1` | 开票后反结算被 409 卡控，红冲后审批通过，重开关联原票 |
@@ -214,7 +214,7 @@
 本次验证在 2026-12-21 完成，基于金额输入改为“元”的当次工作区改动（详见 [docs/QUALITY_SCORE.md](QUALITY_SCORE.md)）：
 
 - `make verify`：后端测试与前端 typecheck/build 通过。
-- `make demo-verify`：重置 H2 后串行执行 5 个故事，5 passed（约 1 分钟），生成 5 个 HTML 演示页与 57 张故事截图（另有 `apple-style/` 4 张、`tenant-compare/` 2 张历史验收图，共 63 张 PNG）。
+- `make demo-verify`：重置 `erp_demo` 数据库与 Redis DB 0 后串行执行 5 个故事，5 passed（约 1 分钟），生成 5 个 HTML 演示页与 57 张故事截图（另有 `apple-style/` 4 张、`tenant-compare/` 2 张历史验收图，共 63 张 PNG）。
 - `make verify-e2e`：22 条回归 E2E 通过（23.1s）。
 - 每个 HTML 演示页包含故事摘要、听众、时长、账号、步骤说明、话术提示、内嵌截图与图注，可离线打开。
 - 金额输入框统一显示“元”，采购价 `145000`、成交价 `160000`、A2 成交价 `340000` 均由前端换算为整数分提交，页面列表与下钻明细按人民币格式显示。

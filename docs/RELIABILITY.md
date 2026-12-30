@@ -1,13 +1,18 @@
 # Reliability
 
 > 职责：记录运行环境、部署拓扑、监控、备份恢复和故障处理方案。
-> 当前状态：本地 Docker 与阿里云双 ECS + OSS 全容器化生产拓扑已定稿（基线日期：2026-12-18，详见 [ADR-006](design-docs/006-ecs-oss-docker-production-topology.md)）；本机 H2 Demo 与 MySQL 8.0.46 空库初始化已验证，生产环境搭建、备份恢复与演练仍属后续工作。
+> 当前状态：本地 Docker 与阿里云双 ECS + OSS 全容器化生产拓扑已定稿（基线日期：2026-12-18，详见 [ADR-006](design-docs/006-ecs-oss-docker-production-topology.md)）；2026-12-30 按 [ADR-018](design-docs/018-auth-redis-shedlock-http-and-mysql-test-standardization.md) 新增轻量 `docker-compose.demo.yml`（MySQL 8.0 + Redis 7），演示与集成测试已切到真实 MySQL/Redis，5 个定时任务接入 ShedLock JDBC 分布式锁；生产环境搭建、备份恢复与演练仍属后续工作。
 
 ## 运行环境与部署拓扑
 
 ### 1. 本地 / 测试环境（Docker Compose）
 
-在 `deploy/` 下维护标准 `docker-compose.yml`，一键拉起完整依赖：
+本地开发、演示与集成测试使用仓库根目录的轻量 `docker-compose.demo.yml`（`mysql:8.0` + `redis:7-alpine`，仅监听 `127.0.0.1`）：
+
+- **库与 Redis 物理隔离**：演示与 Playwright E2E 使用 `erp_demo` + Redis DB 0；集成测试使用独立 `erp_test` + Redis DB 1。`make demo-infra-reset` 重建 `erp_demo` 并清空 Redis DB 0；`make verify-integration` 重建 `erp_test` 并清空 Redis DB 1；`e2e/playwright*.config.ts` 在启动后端前执行 `make demo-infra-reset` 拉起/确认容器健康并重置演示库。
+- **快速重置入口**：`make demo-up`、`make demo-reset`、`make demo-infra-reset`、`make verify-integration`、`make verify-e2e`；不再使用 H2 文件库或内存降级。
+
+生产与完整本地仿真在 `deploy/` 下维护标准 `docker-compose.yml`，一键拉起完整依赖：
 
 - `erp-backend`：Spring Boot 3.x（Java 21）模块化单体容器
 - `erp-nginx`：托管 Vue PC 后台与移动端 H5 静态资源，反向代理 `/api/**` 至后端
@@ -29,9 +34,15 @@
 
 ## 数据库迁移与 Schema 变更
 
-- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`），均为压平后的单一 `V1` 基线（98 张业务表，含 5 张 `ana_*` 轻汇总表、10 张 `hr_*` 人力表、2 张 `ai_*` 助手表与 2 张 `agt_oauth_*` 外部 Agent 表，0 `ALTER TABLE`）。**首次生产发布前可将迁移压平回单一 `V1`；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**——通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（按 `V{seq}__{desc}.sql` 命名，当前迁移目录仅保留 `.gitkeep`）。
+- 首次安装使用 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（demo/local-docker 使用由基线和 demo seed 生成的 `db/init/demo/V1__demo_init.sql`），均为压平后的单一 `V1` 基线（共 97 张表：96 张业务表 + 第三方框架表 `shedlock`；已删除 `sys_user_session` / `plt_platform_session`，业务表含 5 张 `ana_*` 轻汇总表、10 张 `hr_*` 人力表、2 张 `ai_*` 助手表与 2 张 `agt_oauth_*` 外部 Agent 表，0 `ALTER TABLE`；`shedlock` 在 Schema 门禁中豁免审计列/扩展列约束）。**首次生产发布前可将迁移压平回单一 `V1`；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**——通过 `db/migration/common/` 与 `db/migration/mysql/` 下的 **Flyway** 版本化 SQL 管理（按 `V{seq}__{desc}.sql` 命名，当前迁移目录仅保留 `.gitkeep`）。
 - 遵循向后兼容优先原则（先加列/加表，确认新版本稳定后再清理废弃结构），避免大表锁表导致 4S 店白天高峰期业务中断。
 - 每次迁移变更同步重新生成 [docs/generated/db-schema.md](generated/db-schema.md) 并在 CI 校验无漂移。
+
+## 定时任务与分布式锁（ADR-018）
+
+- **ShedLock JDBC**：引入 `shedlock-spring 6.11.0` + `shedlock-provider-jdbc-template 6.11.0`，`LockProvider` 使用 `JdbcTemplateLockProvider` + `usingDbTime()`（数据库权威时钟，抗 Redis 重启丢锁并消除节点时钟漂移）；默认 `lockAtMostFor=PT10M`，锁状态存于 `shedlock` 表。
+- **覆盖范围**：全部 5 个 `@Scheduled` 任务均加 `@SchedulerLock`——`AnalyticsSummaryService`（`erp:analytics:daily-refresh`，`PT30M`/`PT10S`）、`CrmCareTaskScheduler`（`erp:crm:care-scan`，`PT15M`/`PT10S`）、`VehicleLockScheduler`（`erp:vehicle:lock-scan`，`PT5M`/`PT5S`）、`HrSyncService`（`erp:hr:attendance-sync`，`PT15M`/`PT10S`）与 `OutboxDispatcher`（`erp:outbox:dispatch`，`PT2M`/`PT1S`）；`cxl-ai-copilot-kit` 的本地内存知识包热重载（30s）保持每实例独立执行，不加分布式锁。
+- **Redis 单连接池**：业务侧 `DistributedLock`（Redisson `RLock`，15s 短事务锁，冲突返回 409）与 `RateLimiter`（Redisson `RScript` 滑动窗口）与 Sa-Token、分析缓存共用 `redisson-spring-boot-starter` 管理的单一连接池；已移除 `erp.redis.enabled` 内存降级。
 
 ## 数据持久性与备份恢复目标（待演练验证）
 
@@ -40,7 +51,7 @@
   - 定时备份任务每日凌晨执行全量备份（XtraBackup 或 `mysqldump --single-transaction --source-data=2`）并经 OSS 内网 Endpoint 上传私有备份桶（保留 >= 30 天），同时**每 5–15 分钟增量同步 Binlog 至 OSS**，支持按时间点恢复（PITR）。
   - 容灾目标：**RPO <= 15 分钟，RTO <= 1–2 小时**（单机故障需新建节点并从 OSS 全量+Binlog 恢复；上线前必须完成至少一次恢复演练并记录到 [QUALITY_SCORE.md](QUALITY_SCORE.md)）。
 - **阿里云 OSS**：业务桶开启版本控制（针对合同与重要单据前缀）及防误删策略，临时未关联业务的孤儿上传文件通过生命周期规则定期清理；审计归档桶开启 **WORM 合规保留 5 年不可删改**。
-- **Docker Redis（`ECS-Data`）**：定位于可重建缓存、限流窗口与短时分布式锁，不作为唯一持久化真相源；挂载独立卷并设置合理 `maxmemory` 与淘汰策略（避免 OOM 驱逐分布式锁），重启后允许短时重新登录与缓存回源。
+- **Docker Redis（`ECS-Data`）**：承载 Sa-Token 登录会话、权限缓存、限流窗口、安全状态与短时分布式锁；挂载独立卷并设置合理 `maxmemory` 与淘汰策略（避免 OOM 驱逐会话与分布式锁），重启后允许用户重新登录与缓存回源；ShedLock 锁存于 MySQL `shedlock` 表，不受 Redis 重启影响。
 
 ## 可观测性
 

@@ -33,7 +33,8 @@ class ModuleBoundaryArchitectureTest {
     private static final Pattern SQL_UPDATE = Pattern.compile(
             "(?i)(^|[\"\\s])UPDATE\\s+(?!PDI\\b|VEHICLE\\b|CERTIFICATE\\b|THIS\\b|TENANT\\b|RULE\\b)[a-z][a-z0-9_]*\\s+SET\\b");
     private static final Pattern DOLLAR_PLACEHOLDER = Pattern.compile("\\$\\{[^}]+\\}");
-    private static final Set<String> JDBC_WHITELIST_MODULES = Set.of("erp-analytics", "erp-platform", "erp-infra");
+    // erp-bootstrap is the composition root (e.g. ShedLock JdbcTemplateLockProvider).
+    private static final Set<String> JDBC_WHITELIST_MODULES = Set.of("erp-analytics", "erp-platform", "erp-infra", "erp-bootstrap");
     private static final String JDBC_BASELINE_RESOURCE = "src/test/resources/persistence/jdbc-template-baseline.txt";
 
     private static final Map<String, String> MODULE_OWN_PREFIXES = Map.ofEntries(
@@ -58,7 +59,7 @@ class ModuleBoundaryArchitectureTest {
 
     private static final Set<String> PLATFORM_TABLES = Set.of(
             "plt_tenant", "plt_tenant_plan", "plt_support_grant", "plt_platform_user",
-            "plt_platform_session", "plt_support_session", "plt_audit_log"
+            "plt_support_session", "plt_audit_log", "shedlock"
     );
 
     private static final Set<String> LEGACY_CROSS_MODULE_READS = Set.of(
@@ -383,6 +384,78 @@ class ModuleBoundaryArchitectureTest {
                 .isEmpty();
     }
 
+    @Test
+    void backendSourcesNeverImportMcpSdkDirectlyOrDeclareItInPoms() throws IOException {
+        List<String> violations = new ArrayList<>();
+        Path backend = findRepoFile("backend");
+        Pattern importPattern = Pattern.compile("import\\s+(?:static\\s+)?io\\.modelcontextprotocol\\.");
+        for (Path source : javaFiles(backend)) {
+            if (importPattern.matcher(Files.readString(source)).find()) {
+                violations.add(repoRelative(source) + ":import io.modelcontextprotocol");
+            }
+        }
+        for (Path pom : configFiles(backend)) {
+            if ("pom.xml".equals(pom.getFileName().toString())
+                    && Files.readString(pom).contains("io.modelcontextprotocol.sdk")) {
+                violations.add(repoRelative(pom) + ":declares io.modelcontextprotocol.sdk");
+            }
+        }
+        assertThat(violations)
+                .as("MCP SDK must be managed transitively by agent-mcp-spring-boot-starter (ADR-018)")
+                .isEmpty();
+    }
+
+    @Test
+    void productionSourcesNeverUseRedisTemplate() throws IOException {
+        List<String> violations = new ArrayList<>();
+        for (Path source : javaFiles(findRepoFile("backend"))) {
+            String rel = repoRelative(source);
+            if (!rel.contains("/src/main/")) {
+                continue;
+            }
+            String code = Files.readString(source);
+            if (code.contains("StringRedisTemplate") || code.contains("RedisTemplate")) {
+                violations.add(rel);
+            }
+        }
+        assertThat(violations)
+                .as("Production code must use RedissonClient (ADR-018), not StringRedisTemplate/RedisTemplate")
+                .isEmpty();
+    }
+
+    @Test
+    void backendNeverReintroducesH2() throws IOException {
+        List<String> violations = new ArrayList<>();
+        Pattern h2Pattern = Pattern.compile("com\\.h2database|org\\.h2\\.Driver|jdbc:h2:");
+        for (Path file : configFiles(findRepoFile("backend"))) {
+            Matcher matcher = h2Pattern.matcher(Files.readString(file));
+            if (matcher.find()) {
+                violations.add(repoRelative(file) + ":" + matcher.group());
+            }
+        }
+        assertThat(violations)
+                .as("H2 must not be reintroduced into backend POMs or configs (ADR-018)")
+                .isEmpty();
+    }
+
+    @Test
+    void infraModuleKeepsZeroDependencyOnCxlAiKit() throws IOException {
+        List<String> violations = new ArrayList<>();
+        Path pom = findRepoFile("backend/erp-infra/pom.xml");
+        if (Files.readString(pom).contains("com.cxl.ai")) {
+            violations.add(repoRelative(pom));
+        }
+        Pattern importPattern = Pattern.compile("import\\s+(?:static\\s+)?com\\.cxl\\.ai\\.");
+        for (Path source : javaFiles(findRepoFile("backend/erp-infra/src/main/java"))) {
+            if (importPattern.matcher(Files.readString(source)).find()) {
+                violations.add(repoRelative(source));
+            }
+        }
+        assertThat(violations)
+                .as("erp-infra must keep zero dependency on cxl-ai-copilot-kit (ADR-016)")
+                .isEmpty();
+    }
+
     private List<String> tablesWrittenInSql(String sql) {
         if (sql == null) {
             return List.of();
@@ -446,7 +519,22 @@ class ModuleBoundaryArchitectureTest {
 
     private List<Path> javaFiles(Path root) throws IOException {
         try (Stream<Path> stream = Files.walk(root)) {
-            return stream.filter(path -> path.toString().endsWith(".java")).sorted().toList();
+            return stream.filter(path -> path.toString().endsWith(".java"))
+                    .filter(path -> !path.toString().contains("/target/"))
+                    .sorted().toList();
+        }
+    }
+
+    private List<Path> configFiles(Path root) throws IOException {
+        try (Stream<Path> stream = Files.walk(root)) {
+            return stream.filter(Files::isRegularFile)
+                    .filter(path -> !path.toString().contains("/target/"))
+                    .filter(path -> {
+                        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+                        return "pom.xml".equals(name) || name.endsWith(".yml") || name.endsWith(".yaml")
+                                || name.endsWith(".properties");
+                    })
+                    .sorted().toList();
         }
     }
 

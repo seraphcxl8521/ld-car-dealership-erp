@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-    Req(["API 请求\nAuthorization: Bearer JWT + X-Store-Id"]) --> L1["第1层 租户隔离\n从验签 Token 解析唯一 tenant_id\n严禁信任前端入参 tenant_id"]
+    Req(["API 请求\nAuthorization: Bearer 随机 Token + X-Store-Id"]) --> L1["第1层 租户隔离\n从服务端 Sa-Token 会话解析唯一 tenant_id\n严禁信任前端入参 tenant_id"]
     L1 --> L2["第2层 会话与离职熔断\n校验 Redis 会话态与 sys_user.token_version\n(企微/钉钉离职同步递增版本秒级踢下线)"]
     L2 --> L3["第3层 动态门店角色合并\n校验 X-Store-Id 归属与授权\n合并: 全集团角色 + 当前门店 scope_store_id 角色"]
     L3 --> L4["第4层 RBAC + 声明式 DataPermission\n校验接口权限码 + DataPermissionInterceptor\n注入 ALL_TENANT / REGION(tree_path) / STORE / SELF\n协作单据双店放行 + 明细父单据 EXISTS + 未分类 fail-closed\n数据权限只控可见，写动作由状态机 + 角色限定到具体一侧"]

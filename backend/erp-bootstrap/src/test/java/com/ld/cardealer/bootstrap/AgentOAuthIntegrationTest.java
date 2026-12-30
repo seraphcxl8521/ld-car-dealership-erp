@@ -6,6 +6,7 @@ import com.cxl.ai.copilot.oauth.security.AgentJwtTokenCodec;
 import com.ld.cardealer.bootstrap.config.SeedPasswords;
 import com.ld.cardealer.iam.application.AuthService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -33,6 +34,7 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,12 +42,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@Tag("integration")
+@SpringBootTest(properties = "cxl.ai.mcp.resource-metadata-url=${cxl.ai.oauth.issuer}/.well-known/oauth-protected-resource")
 @AutoConfigureMockMvc
 @ActiveProfiles("demo")
 class AgentOAuthIntegrationTest {
 
     private static final String SCOPE = "erp:l1:read";
+    private static final String ABSOLUTE_RESOURCE_METADATA_HEADER =
+            "^Bearer resource_metadata=\"https?://[^\"]+/\\.well-known/oauth-protected-resource\"$";
     private static final long TENANT_ID = 1001L;
     private static final long GM_USER_ID = 3005L;
 
@@ -315,7 +320,7 @@ class AgentOAuthIntegrationTest {
 
             mockMvc.perform(get("/api/agent/tools").header("Authorization", "Bearer " + tokensC1.accessToken()))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(header().string("WWW-Authenticate", containsString("resource_metadata=")))
+                    .andExpect(header().string("WWW-Authenticate", matchesPattern(ABSOLUTE_RESOURCE_METADATA_HEADER)))
                     .andExpect(jsonPath("$.error").value("invalid_token"));
             mockMvc.perform(get("/api/agent/tools").header("Authorization", "Bearer " + tokensC2.accessToken()))
                     .andExpect(status().isOk());
@@ -332,7 +337,7 @@ class AgentOAuthIntegrationTest {
 
             mockMvc.perform(get("/api/agent/tools").header("Authorization", "Bearer " + tokensC2.accessToken()))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(header().string("WWW-Authenticate", containsString("resource_metadata=")))
+                    .andExpect(header().string("WWW-Authenticate", matchesPattern(ABSOLUTE_RESOURCE_METADATA_HEADER)))
                     .andExpect(jsonPath("$.error").value("invalid_token"));
             mockMvc.perform(get("/api/agent/tools").header("Authorization", "Bearer " + tokensC1.accessToken()))
                     .andExpect(status().isUnauthorized());
@@ -351,10 +356,10 @@ class AgentOAuthIntegrationTest {
                                 {"jsonrpc":"2.0","id":1,"method":"ping"}
                                 """))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string("WWW-Authenticate", containsString("resource_metadata=")));
+                .andExpect(header().string("WWW-Authenticate", matchesPattern(ABSOLUTE_RESOURCE_METADATA_HEADER)));
         mockMvc.perform(get("/api/agent/tools"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string("WWW-Authenticate", containsString("resource_metadata=")));
+                .andExpect(header().string("WWW-Authenticate", matchesPattern(ABSOLUTE_RESOURCE_METADATA_HEADER)));
 
         String humanToken = login(TENANT_ID, "gm-a1");
         mockMvc.perform(post("/mcp")
@@ -365,7 +370,7 @@ class AgentOAuthIntegrationTest {
                                 {"jsonrpc":"2.0","id":1,"method":"ping"}
                                 """))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string("WWW-Authenticate", containsString("resource_metadata=")))
+                .andExpect(header().string("WWW-Authenticate", matchesPattern(ABSOLUTE_RESOURCE_METADATA_HEADER)))
                 .andExpect(jsonPath("$.error").value("invalid_token"));
 
         String redirectUri = "http://127.0.0.1:45683/callback";

@@ -2,6 +2,7 @@ package com.ld.cardealer.bootstrap;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -16,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("demo")
@@ -68,6 +70,30 @@ class PayableAndInvoiceRegistrationIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT paid_amount_cents FROM fin_payable WHERE id = ?", Long.class, payableId))
                 .isEqualTo(amount);
+    }
+
+    @Test
+    void halfPaymentKeepsPayablePartialPaid() throws Exception {
+        String partsA2 = login(1001, "parts-a2");
+        String manager = login(1001, "aftmgr-a2");
+        String cashier = login(1001, "gfinance-a");
+        long payableId = createPayable(partsA2, manager, 4301, 1, 0);
+        long amount = jdbcTemplate.queryForObject(
+                "SELECT adjusted_amount_cents FROM fin_payable WHERE id = ?", Long.class, payableId);
+        long half = amount / 2;
+
+        JsonNode partial = body(post("/api/finance/payables/" + payableId + "/payments")
+                .header("Authorization", "Bearer " + cashier)
+                .header("X-Store-Id", "1102")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amountCents\":%d,\"voucherNote\":\"half\"}".formatted(half)));
+        assertThat(partial.get("status").asText()).isEqualTo("PARTIAL_PAID");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT paid_amount_cents FROM fin_payable WHERE id = ?", Long.class, payableId))
+                .isEqualTo(half);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM fin_payable WHERE id = ? AND status = 'PARTIAL_PAID' AND paid_at IS NULL
+                """, Integer.class, payableId)).isEqualTo(1);
     }
 
     @Test

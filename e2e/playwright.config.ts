@@ -5,7 +5,7 @@ export default defineConfig({
   timeout: 60_000,
   webServer: [
     {
-      command: 'node scripts/build-knowledge-bundle.mjs && cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -DskipTests -pl erp-bootstrap -am package && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/opt/openjdk@21/bin/java -jar erp-bootstrap/target/erp-bootstrap-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo',
+      command: 'make --no-print-directory demo-infra-reset && node scripts/build-knowledge-bundle.mjs && cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/bin/mvn -q -DskipTests -pl erp-bootstrap -am package && JAVA_HOME=/opt/homebrew/opt/openjdk@21 /opt/homebrew/opt/openjdk@21/bin/java -jar erp-bootstrap/target/erp-bootstrap-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo',
       cwd: '..',
       url: 'http://127.0.0.1:8080/actuator/health',
       reuseExistingServer: false,

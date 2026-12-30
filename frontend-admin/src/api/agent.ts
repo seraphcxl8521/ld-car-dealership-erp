@@ -6,7 +6,7 @@ import {
   type ConsentContext,
   type ConsentContextQuery,
 } from '@cxl-ai/ai-assistant-core'
-import { fetchWithAuth } from './client'
+import { getTenantAuthHeaders } from './client'
 
 export type {
   AgentGrantView,
@@ -16,7 +16,7 @@ export type {
   ConsentContextQuery,
 }
 
-const client = createAgentOAuthClient({ baseUrl: '', fetchImpl: (input, init) => fetchWithAuth(String(input), init) })
+const client = createAgentOAuthClient({ baseUrl: '', getHeaders: getTenantAuthHeaders })
 
 export function fetchConsentContext(query: ConsentContextQuery): Promise<ConsentContext> {
   return client.fetchConsentContext(query)

@@ -11,6 +11,7 @@ import com.ld.cardealer.infra.tenant.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +49,7 @@ public class AnalyticsSummaryService {
     }
 
     @Scheduled(cron = "${erp.analytics.daily-cron:0 30 1 * * *}", zone = "Asia/Shanghai")
+    @SchedulerLock(name = "erp:analytics:daily-refresh", lockAtMostFor = "PT30M", lockAtLeastFor = "PT10S")
     public void scheduledDailyRefresh() {
         if (isDisabledInTest()) {
             return;
@@ -224,10 +226,10 @@ public class AnalyticsSummaryService {
             long purchasePrice = unit.get("purchase_price_cents") == null
                     ? 0L : ((Number) unit.get("purchase_price_cents")).longValue();
             row.put("stockPurchaseCostCents", toLong(row.get("stockPurchaseCostCents")) + purchasePrice);
-            Timestamp inbound = (Timestamp) unit.get("inbound_at");
+            LocalDateTime inbound = supportDateTime(unit.get("inbound_at"));
             long ageDays = inbound == null ? 0L
                     : Math.max(0L, java.time.temporal.ChronoUnit.DAYS.between(
-                            inbound.toLocalDateTime().toLocalDate(), snapshotDate));
+                            inbound.toLocalDate(), snapshotDate));
             if (ageDays <= 30) {
                 increment(row, "age030Count");
             } else if (ageDays <= 60) {
@@ -710,7 +712,7 @@ public class AnalyticsSummaryService {
         return ((Number) value).longValue();
     }
 
-    private LocalDateTime supportDateTime(Object value) {
+    static LocalDateTime supportDateTime(Object value) {
         if (value == null) {
             return null;
         }

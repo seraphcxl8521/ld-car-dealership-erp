@@ -10,7 +10,7 @@
 - `local/`：本机发版前 Docker 仿真编排（MySQL 8.0 + Redis 7 + MinIO + 使用通用镜像的 `erp-backend` / `erp-web`）。
 - `prod/ecs-app/`：阿里云应用节点 `ECS-App` 的编排、HTTPS Nginx 模板、健康巡检脚本与环境模板。
 - `prod/ecs-data/`：阿里云数据节点 `ECS-Data` 的 MySQL 8 / Redis 7 编排、`my.cnf`、备份/归档/告警脚本与环境模板。
-- `h2/`：保留的本机 H2 文件库说明，供无 Docker 的 `make demo-up` 使用。
+- `h2/`：已废弃的历史 H2 说明（ADR-018 已全面移除 H2，本地请改用 `docker-compose.demo.yml` 与 `make demo-up`）。
 
 ## 本地 Docker 仿真（deploy/local）
 
@@ -43,7 +43,7 @@ ERP 帮助助手默认按离线知识检索运行；如需在线 AI 回答，在
 
 ## 镜像构建与推送
 
-在仓库根目录执行（构建上下文为仓库根目录，`.dockerignore` 已排除 `node_modules`、`target`、`dist`、本机 H2 数据和 `.env*`）：
+在仓库根目录执行（构建上下文为仓库根目录，`.dockerignore` 已排除 `node_modules`、`target`、`dist`、本地数据目录与 `.env*`）：
 
 ```bash
 make docker-build                       # 默认 TAG=当前 git short sha，PLATFORM=linux/amd64
@@ -111,9 +111,9 @@ make docker-push TAG=abc1234            # 校验必填变量并禁止 TAG=latest
 - `audit-archive.sh [YYYY-MM]`：默认归档上个月，优先按 `sys_audit_log` 月度分区（`pYYYYMM`）导出；若分区尚未建立则回退按 `created_at` 区间导出。生成 `.tsv.gz` 与 `.sha256`，校验后上传到 `OSS_AUDIT_BUCKET`（需预先开启 5 年 WORM 合规保留）。脚本不自动删除或 DROP 分区，人工确认归档成功后再按流程清理。
 - `data-alert.sh`：巡检 `mysql`/`redis` 容器存活、MySQL ping 与连接数水位、Redis 存活与内存使用率、`/` 与 `/data` 磁盘水位（>80%）以及全量/binlog 备份新鲜度（状态文件 `last_full_success` / `last_binlog_success`），异常时合并推送企微/钉钉 Webhook。
 
-## 本机 H2 Demo（deploy/h2）
+## 本机 Demo（docker-compose.demo.yml；原 deploy/h2 已废弃）
 
-保留说明见 `deploy/h2/README.md`。`make demo-up` 使用 `demo` Profile 和 H2 文件库，不依赖 Docker；生产 Profile 只加载 `db/init/common`，不加载 `db/init/demo` 演示数据。
+ADR-018 已全面移除 H2。本地请使用仓库根目录的 `docker-compose.demo.yml`（MySQL 8.0 `erp_demo` + Redis 7 DB 0）与 `make demo-up`；`deploy/h2/README.md` 仅作历史记录保留。`make demo-up` 使用 `demo` Profile 连接 Docker MySQL 8.0（`erp_demo`）与 Redis 7（DB 0），生产 Profile 只加载 `db/init/common`，不加载 `db/init/demo` 演示数据。
 
 ## 单机 Docker 发布（192.168.0.200 / 兼容本机）
 

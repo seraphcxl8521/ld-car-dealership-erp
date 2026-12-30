@@ -27,7 +27,8 @@ import com.ld.cardealer.assistant.spi.ErpPrincipalResolver;
 import com.ld.cardealer.assistant.store.ErpAssistantMessageStore;
 import com.ld.cardealer.assistant.store.ErpAssistantSessionStore;
 import com.ld.cardealer.infra.port.ActiveTenantQuery;
-import com.ld.cardealer.infra.security.RateLimiter;
+import org.redisson.api.RedissonClient;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -46,8 +47,12 @@ public class AssistantConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public AiRateLimiter aiRateLimiter(RateLimiter rateLimiter) {
-        return new ErpAiRateLimiter(rateLimiter);
+    public AiRateLimiter aiRateLimiter(ObjectProvider<RedissonClient> redissonClientProvider) {
+        RedissonClient redissonClient = redissonClientProvider.getIfAvailable();
+        if (redissonClient == null) {
+            throw new IllegalStateException("RedissonClient is required for AI assistant rate limiting");
+        }
+        return new ErpAiRateLimiter(redissonClient);
     }
 
     @Bean

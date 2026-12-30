@@ -2,8 +2,9 @@
 
 - 状态：Accepted
 - 决策日期：2026-12-17
-- 最近更新：2026-12-25
-- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-001](001-modular-monolith-and-multi-tenancy.md)、[ADR-002](002-external-integrations-and-outbox.md)、[ADR-012](012-document-time-model-and-query-standards.md)、[SECURITY.md](../SECURITY.md)
+- 最近更新：2026-12-30
+- 关联文档：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[ADR-001](001-modular-monolith-and-multi-tenancy.md)、[ADR-002](002-external-integrations-and-outbox.md)、[ADR-012](012-document-time-model-and-query-standards.md)、[ADR-018](018-auth-redis-shedlock-http-and-mysql-test-standardization.md)、[SECURITY.md](../SECURITY.md)
+- 演进说明（2026-12-30，ADR-018）：本文保留 ADR-003 定稿时的历史设计记录；原 H2 MySQL 模式、`plt_platform_session` 与 98 张业务表已由 [ADR-018](018-auth-redis-shedlock-http-and-mysql-test-standardization.md) 演进为 Docker MySQL 8.0（`erp_demo`）+ Redis 7（DB 0）、97 张表（96 张业务表 + 第三方框架表 `shedlock`）与 Sa-Token 有状态随机 Token。当前事实以 ADR-018、ARCHITECTURE.md 与 `docs/generated/db-schema.md` 为准。
 - 与生成物的关系：本文是数据库领域模型设计权威文档；Flyway SQL 迁移脚本落地后，物理表结构快照以自动生成的 [db-schema.md](../generated/db-schema.md) 为准。
 
 ---
@@ -42,22 +43,22 @@
    - 门店独立核算表同时带 `store_id BIGINT UNSIGNED NOT NULL`。
    - **严禁定义数据库物理外键（`FOREIGN KEY`）**，引用完整性由应用层事务和唯一索引保障。
    - 字符集统一 `utf8mb4` / `utf8mb4_0900_ai_ci`，引擎统一 `InnoDB`。
-7. **中文表与字段注释**：所有 MySQL 8.0 / H2 MySQL 模式 DDL 必须为每张表提供中文表备注（`COMMENT='中文表备注'`），并为每个字段提供中文列注释（`COMMENT '中文字段说明'`）；设计文档中的字段说明须与 DDL COMMENT 一致。当前初始化基线已统一补齐表/列注释，后续迁移必须保持同一约束。H2 2.3.232 MySQL 模式已验证支持表级与列级中文 COMMENT，并可在 `INFORMATION_SCHEMA` 的 REMARKS 中读取。
+7. **中文表与字段注释**：所有 MySQL 8.0 / H2 MySQL 模式 DDL 必须为每张表提供中文表备注（`COMMENT='中文表备注'`），并为每个字段提供中文列注释（`COMMENT '中文字段说明'`）；设计文档中的字段说明须与 DDL COMMENT 一致。当前初始化基线已统一补齐表/列注释，后续迁移必须保持同一约束。H2 2.3.232 MySQL 模式已验证支持表级与列级中文 COMMENT，并可在 `INFORMATION_SCHEMA` 的 REMARKS 中读取。（历史说明：ADR-018 已全面移除 H2，当前仅面向 MySQL 8.0）
 
 ### 1.3 两类通用字段模板
 
-**统一审计时间戳硬约束（全库零例外）**：全库所有业务表（共 98 张，含主数据、单据、明细、关联表以及不可变流水/审计表）均必须同时具备非空 `created_at`（创建时间）与 `updated_at`（更新时间），当前 `V1__init_schema.sql` 已按 [ADR-012](012-document-time-model-and-query-standards.md) 统一为以下列定义：
+**统一审计时间戳硬约束（全库零例外）**：全库所有业务表（当前 96 张，ADR-018 后全库共 97 张含第三方框架表 `shedlock`；含主数据、单据、明细、关联表以及不可变流水/审计表）均必须同时具备非空 `created_at`（创建时间）与 `updated_at`（更新时间），当前 `V1__init_schema.sql` 已按 [ADR-012](012-document-time-model-and-query-standards.md) 统一为以下列定义：
 
 - `created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间'`
 - `updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间'`
 
-数据库层通过 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 保证直接 SQL 写入与更新时自动维护；应用层通过 MyBatis-Plus `ErpMetaObjectHandler`（`insertFill` 填充 `createdAt` 与 `updatedAt`，`updateFill` 刷新 `updatedAt`）配合实体 `@TableField(fill = FieldFill.INSERT)` / `@TableField(fill = FieldFill.INSERT_UPDATE)` 形成 ORM 兜底。不可变账本/流水/审计表在只追加、无更新时 `created_at` 与 `updated_at` 两值一致。该约束由 `SchemaInitIntegrationTest` 对全库 98 张业务表逐表门禁校验。
+数据库层通过 `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` 保证直接 SQL 写入与更新时自动维护；应用层通过 MyBatis-Plus `ErpMetaObjectHandler`（`insertFill` 填充 `createdAt` 与 `updatedAt`，`updateFill` 刷新 `updatedAt`）配合实体 `@TableField(fill = FieldFill.INSERT)` / `@TableField(fill = FieldFill.INSERT_UPDATE)` 形成 ORM 兜底。不可变账本/流水/审计表在只追加、无更新时 `created_at` 与 `updated_at` 两值一致。该约束由 `SchemaInitIntegrationTest` 对全库 96 张业务表逐表门禁校验（第三方框架表 `shedlock` 在 Schema 门禁中显式豁免）。
 
 **统一预留扩展字段硬约束（全库零例外）**：全库所有业务表（含平台表、主数据、单据、明细、关联表以及不可变流水/审计表）均必须包含可空 `extra_json`（预留扩展JSON），统一列定义如下：
 
 - `extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）'`
 
-该列当前仅作为数据库结构预留，**无实体、Mapper、API 或前端读写契约**；`NULL` 表示未使用，现有 `feature_flags_json`、`payload_json`、`spec_json` 等专用 JSON 列继续按原用途使用，不合并、不替换。未来启用前须先明确业务语义、校验、权限与审计；不可变账本/流水/审计表的 `extra_json` 同样不得通过 `UPDATE` 修改。该约束由 `SchemaInitIntegrationTest` 对全库业务表及新增迁移后的最终 schema 强制门禁校验；当前基线 98 张表均已包含该列，后续新建表必须遵守。
+该列当前仅作为数据库结构预留，**无实体、Mapper、API 或前端读写契约**；`NULL` 表示未使用，现有 `feature_flags_json`、`payload_json`、`spec_json` 等专用 JSON 列继续按原用途使用，不合并、不替换。未来启用前须先明确业务语义、校验、权限与审计；不可变账本/流水/审计表的 `extra_json` 同样不得通过 `UPDATE` 修改。该约束由 `SchemaInitIntegrationTest` 对全库业务表及新增迁移后的最终 schema 强制门禁校验；当前基线 96 张业务表均已包含该列（`shedlock` 框架表豁免），后续新建表必须遵守。
 
 - **A. 可变业务/档案表（支持逻辑删除 + 乐观锁）**：
   - `id BIGINT UNSIGNED PRIMARY KEY`（主键ID，Snowflake/TSID）
@@ -143,7 +144,7 @@ erDiagram
 | `plt_tenant`（租户主表） | 可变 | `tenant_code`(租户编码，全局唯一), `tenant_name`(租户名称/车行集团名称), `logo_url`(集团标志URL，站内路径或外链，可空), `theme_color`(集团主题主色，`#RRGGBB`，可空), `contact_name`(联系人姓名), `contact_mobile`(联系人手机号), `status`(租户状态：ACTIVE-正常/SUSPENDED-暂停/EXPIRED-到期), `plan_id`(套餐ID，逻辑关联 `plt_tenant_plan.id`), `max_stores`(允许开通门店数上限), `max_users`(允许开通用户数上限), `expired_at`(租户服务到期时间) | `UK(tenant_code, delete_token)` |
 | `plt_tenant_plan`（租户套餐表） | 可变 | `plan_code`(套餐编码), `plan_name`(套餐名称), `default_max_stores`(默认门店数上限), `default_max_users`(默认用户数上限), `feature_flags_json`(功能开关配置JSON), `status`(套餐状态：ACTIVE-启用/INACTIVE-停用) | `UK(plan_code, delete_token)` |
 | `plt_platform_user`（平台运营账号表） | 可变 | `username`(登录用户名), `password_hash`(密码哈希), `real_name`(真实姓名), `status`(账号状态：ACTIVE-正常/DISABLED-禁用), `created_at`(创建时间) | `UK(username)` |
-| `plt_platform_session`（平台登录会话表） | 可变 | `token`(会话令牌), `user_id`(平台用户ID), `expires_at`(过期时间), `created_at`(创建时间) | `PK(token)`<br/>`IDX(user_id)` |
+| `plt_platform_session`（平台登录会话表，已由 ADR-018 移除） | 可变 | `token`(会话令牌), `user_id`(平台用户ID), `expires_at`(过期时间), `created_at`(创建时间) | `PK(token)`<br/>`IDX(user_id)`；ADR-018 后平台登录态改用 Sa-Token `StpLogic("platform")` + Redis |
 | `plt_support_session`（平台支持会话表） | 可变 | `token`(临时支持令牌), `grant_id`(支持授权ID), `tenant_id`(目标租户ID), `platform_user_id`(平台运维用户ID), `expires_at`(过期时间), `created_at`(创建时间) | `PK(token)`<br/>`IDX(grant_id)` |
 | `plt_audit_log`（平台审计日志表） | 不可变 | `actor_user_id`(操作人ID), `target_tenant_id`(目标租户ID), `action`(动作), `detail`(详情), `created_at`(创建时间) | `IDX(target_tenant_id, created_at)` |
 | `plt_support_grant`（平台限时支持授权表） | 可变 | `target_tenant_id`(被授权排查的目标租户ID), `granted_by_user_id`(发起授权的租户管理员用户ID), `platform_user_id`(获授权的平台运维用户ID), `grant_scope`(授权范围：READ_ONLY-只读/LIMITED_WRITE-受限写入), `reason`(授权原因), `status`(授权状态：ACTIVE-生效/REVOKED-已撤销/EXPIRED-已过期), `expired_at`(授权到期时间), `revoked_at`(撤销时间) | `IDX(target_tenant_id, status, expired_at)` |
@@ -160,7 +161,7 @@ erDiagram
 | `sys_role`（角色表） | 可变 | `role_code`(角色编码), `role_name`(角色名称), `data_scope`(数据范围：ALL_TENANT-全集团/REGION-大区/STORE-门店/SELF-仅本人), `status`(状态：ACTIVE-启用/INACTIVE-停用), `is_system`(是否系统内置角色) | `UK(tenant_id, role_code, delete_token)` |
 | `sys_permission`（权限项表） | 平台/租户 | `perm_code`(权限编码，如 `sales:order:approve`), `perm_name`(权限名称), `perm_type`(权限类型：MENU-菜单/BUTTON-按钮/API-接口), `parent_id`(上级权限ID), `api_pattern`(匹配的接口路径模式), `sort_order`(展示排序号) | `UK(perm_code, delete_token)` |
 | `sys_role_permission`（角色权限关联表） | 可变 | `role_id`(角色ID), `permission_id`(权限项ID) | `UK(tenant_id, role_id, permission_id, delete_token)` |
-| `sys_user_session`（用户会话表） | 可变 | `token`(会话令牌), `user_id`(用户ID), `current_store_id`(当前门店ID), `expires_at`(过期时间), `created_at`(创建时间) | `PK(token)`<br/>`IDX(user_id)` |
+| `sys_user_session`（用户会话表，已由 ADR-018 移除） | 可变 | `token`(会话令牌), `user_id`(用户ID), `current_store_id`(当前门店ID), `expires_at`(过期时间), `created_at`(创建时间) | `PK(token)`<br/>`IDX(user_id)`；ADR-018 后租户登录态改用 Sa-Token `StpLogic("tenant")` + Redis |
 | `sys_user_role`（用户角色关联表） | 可变 | `user_id`(用户ID), `role_id`(角色ID), `scope_store_id`(可选，限定角色仅在某门店生效的门店ID) | `UK(tenant_id, user_id, role_id, scope_store_id, delete_token)` |
 | `sys_external_identity`（外部身份绑定表） | 可变 | `user_id`(系统用户ID), `provider`(外部身份提供方：WECOM-企业微信/DINGTALK-钉钉/WECHAT_MINI-微信小程序), `ext_corp_id`(外部企业/组织ID), `ext_user_id`(外部平台用户ID), `ext_union_id`(外部平台UnionID), `bound_at`(绑定时间) | `UK(tenant_id, provider, ext_corp_id, ext_user_id, delete_token)` |
 | `sys_org_sync_log`（组织同步日志表） | 不可变 | `provider`(外部身份提供方：WECOM/DINGTALK), `sync_type`(同步类型：FULL-全量/INCREMENTAL-增量), `status`(同步状态：RUNNING-进行中/SUCCESS-成功/FAILED-失败), `added_count`(新增组织或用户数), `updated_count`(更新组织或用户数), `disabled_count`(停用或离职数), `error_msg`(失败原因), `started_at`(同步开始时间), `finished_at`(同步完成时间) | `IDX(tenant_id, created_at)` |
@@ -461,21 +462,21 @@ erDiagram
 
 1. **Flyway 初始化基线与迁移基线分界原则**：
    - **首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成**。压平只允许发生在未发布阶段，且必须验证压平前后全库表/列/索引结构 100% 等价、demo 种子数据逐行一致。
-   - 当前尚无已部署的 MySQL 存量库，最终模型已压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（98 张业务表按业务域分节，一步到位 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`，0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，全库 98 张表均含 `created_at`/`updated_at`、可空 `extra_json` 及中文表/列注释）；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。
+   - 当前尚无已部署的 MySQL 存量库，最终模型已压平为单一初始化脚本：生产基线为 `backend/erp-bootstrap/src/main/resources/db/init/common/V1__init_schema.sql`（96 张业务表 + 第三方框架表 `shedlock`，共 97 张表按业务域分节，一步到位 `CREATE TABLE` + `CREATE [UNIQUE] INDEX`，0 条 `ALTER TABLE`、0 条物理外键、0 条 `AUTO_INCREMENT`，96 张业务表均含 `created_at`/`updated_at`、可空 `extra_json` 及中文表/列注释，`shedlock` 在 Schema 门禁中显式豁免）；demo/local-docker 使用由公共基线与 `db/seed/demo/demo_seed.sql` 生成的单文件 `db/init/demo/V1__demo_init.sql`（`make generate-db-init`），生产 Profile 不加载 demo 初始化。
    - 此前 V2~V20 的售后、租户品牌、平台运营、审批引擎、配件运营/采购/应付/发票、CRM、Phase 1B 安全基线、Phase 2 核心闭环与审计时间戳统一迁移已全部压平并入 `V1`，`db/migration/common/` 与 `db/migration/demo/` 当前仅保留 `.gitkeep`。首次生产发布后的结构变更从 `V2` 起放入 `db/migration/common/` 与 `db/migration/mysql/`，绝不再修改已发布的 `V1`。
 2. **ADR-007 决策落地（当前基线）**：不保留 V1→V2 升级链，直接固化 O-1 ~ O-6 的最终结构：
    - 目录与品牌：建立 `mst_brand` → `mst_vehicle_spu` → `mst_vehicle_sku` 与 `mst_part_spu` → `mst_part_sku` 单树，并保留 `sys_store_brand` 门店授权关系；旧 `mst_vehicle_model` / `model_id` 不再存在；
    - 电子合同：`ext_esign_contract` 取代设计中的 `sal_contract`，`signed_file_id` 逻辑引用 `mst_file_object.id`，不建物理外键；
    - 跨期字段与索引：`sal_delivery_record`、`fin_payment_txn`、`fin_refund_order`、`fin_invoice_record` 包含 `accounting_period`；`fin_vehicle_cost_item` 包含 `biz_occurred_at`、`accounting_period` 及账期查询索引；
-   - 中文注释：当前 98 张业务表及所有字段均带中文表备注与列注释，由自动化测试校验无缺失；
+   - 中文注释：当前 96 张业务表及所有字段均带中文表备注与列注释（第三方框架表 `shedlock` 亦带完整中文表/列注释），由自动化测试校验无缺失；
    - 分析轻汇总表：`ana_daily_sales_summary`、`ana_daily_inventory_snapshot`、`ana_monthly_finance_summary`、`ana_daily_aftersales_summary`（按门店/统计日/维修类型汇总进厂台次、净产值、工时/配件收入、FIFO 成本、直接毛利、返修、反结算与配件出库成本）与 `ana_daily_crm_funnel_summary`（按门店/统计日/二级渠道/活动汇总线索漏斗、投放花费、归因成交收入与交车快照毛利、关怀任务履约与预约到店）均为 `STORE_SINGLE`，仅 `erp-analytics` 读写；
-   - 历史兼容：当前无 MySQL 存量数据，已压平为单一 `V1` 基线，不提供任何历史版本升级链或数据回填；本地 H2 通过 `make demo-reset` 重新初始化。
+   - 历史兼容：当前无 MySQL 存量数据，已压平为单一 `V1` 基线，不提供任何历史版本升级链或数据回填；本地 Demo 通过 `make demo-reset` 重置 Docker MySQL `erp_demo` 与 Redis DB 0 后重新初始化（ADR-018 已移除 H2）。
 3. **生成物校验**：通过 `make generate-db-schema` 从 `db/init/common` 的实际初始化结果生成 [docs/generated/db-schema.md](../generated/db-schema.md)；同一基线已在 MySQL 8.0.46 空库执行并确认无漂移（见 [QUALITY_SCORE.md](../QUALITY_SCORE.md)）。
 4. **关键测试覆盖**：
    - 多租户隔离测试：租户 A 与租户 B 交叉查询、原生 SQL 扫描。
    - 逻辑删除唯一键测试：删除同 VIN / 同手机号记录后重新创建成功，再次删除仍不冲突。
    - 并发测试：同 VIN 并发锁车仅 1 次成功；多批次配件并发领料 FIFO 扣减精确无负库存；同支付单号并发 5 次回调仅入账 1 次。
-   - 目录与品牌测试：`spu_code` / `sku_code` 租户内唯一；有引用的 SKU/SPU 禁止改挂；门店未授权品牌在采购、销售、调拨调入、售后领料时被拦截；H2 与 MySQL 初始化后表级/列级中文 `COMMENT` 可从 `INFORMATION_SCHEMA` 读取。
+   - 目录与品牌测试：`spu_code` / `sku_code` 租户内唯一；有引用的 SKU/SPU 禁止改挂；门店未授权品牌在采购、销售、调拨调入、售后领料时被拦截；MySQL 8.0 初始化后表级/列级中文 `COMMENT` 可从 `INFORMATION_SCHEMA` 读取。
    - 数据权限测试：调拨单/集采采购单对协作双方门店可见，明细表通过父单据 `EXISTS` 继承可见性，第三家门店不可见；未分类表 fail-closed；写入按角色与状态机限定到具体一侧（调出/调入、采购发起方/目标门店）。
    - 交车守卫与特批测试：覆盖 VIN/PDI、合同及补充协议、全款/按揭资金条件、合格证状态四项守卫；验证 `SPECIAL_DELIVERY` 的 `FINANCE_BALANCE` / `CERT_DEFERRED` 双审批与合并审批实例；验证先交车后补证真实状态保留及 `REDEEMED → HANDED_OVER` 回填审计。
    - 账期与毛利测试：验证 `@PeriodGuard` 对缺失、`CLOSED`、策略缺失 fail-closed，当前自然月懒创建 `OPEN`，跨店多组账期任一不满足整笔回滚，`REOPENED` 按门店 + 账期授权并逐笔审计、调整后手动复关；验证跨期返利不追溯原销售月、交车账期快照与动态累计双口径及原订单收入不可直接修改。

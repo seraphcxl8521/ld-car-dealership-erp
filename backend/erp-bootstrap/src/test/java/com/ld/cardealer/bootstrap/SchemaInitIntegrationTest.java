@@ -4,12 +4,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.master.domain.Supplier;
 import com.ld.cardealer.master.infrastructure.SupplierMapper;
-import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.io.IOException;
@@ -21,13 +20,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("demo")
+@Tag("integration")
 class SchemaInitIntegrationTest {
+
+    private static final Pattern CREATE_DDL = Pattern.compile(
+            "(?is)CREATE\\s+(?:UNIQUE\\s+)?(?:TABLE|INDEX)\\b.*?;");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -44,12 +48,12 @@ class SchemaInitIntegrationTest {
 
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
                 ORDER BY table_name
                 """, String.class);
 
         assertThat(tables)
-                .hasSize(98)
+                .hasSize(97)
                 .contains("mst_brand", "mst_vehicle_spu", "mst_vehicle_sku",
                         "mst_part_spu", "mst_part_sku", "sys_store_brand",
                         "mst_supplier", "fin_payable", "aft_part_purchase_receipt",
@@ -64,7 +68,7 @@ class SchemaInitIntegrationTest {
                         "aft_part_transfer_order", "aft_part_transfer_order_item",
                         "aft_work_order_reversal",
                         "aft_part_stocktake_order", "aft_part_stocktake_item",
-                        "plt_tenant_plan", "plt_platform_user", "plt_platform_session",
+                        "plt_tenant_plan", "plt_platform_user", "shedlock",
                         "plt_support_grant", "plt_support_session", "plt_audit_log",
                         "sys_outbox_event", "crm_processed_event",
                         "crm_channel", "crm_campaign", "crm_lead", "crm_lead_follow_up",
@@ -76,50 +80,51 @@ class SchemaInitIntegrationTest {
                         "hr_attendance_daily", "hr_attendance_period_lock",
                         "hr_perf_plan", "hr_perf_plan_item", "hr_perf_review", "hr_perf_review_item")
                 .contains("agt_oauth_client", "agt_oauth_grant")
-                .doesNotContain("mst_vehicle_model");
+                .doesNotContain("mst_vehicle_model", "sys_user_session", "plt_platform_session");
 
-        List<Map<String, Object>> tableRemarks = jdbcTemplate.queryForList("""
-                SELECT table_name, remarks FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+        List<Map<String, Object>> tableComments = jdbcTemplate.queryForList("""
+                SELECT table_name, table_comment FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
                 """);
-        assertThat(tableRemarks).hasSize(98).allSatisfy(row ->
-                assertChineseRemark("table " + row.get("table_name"), (String) row.get("remarks")));
+        assertThat(tableComments).hasSize(97).allSatisfy(row ->
+                assertChineseRemark("table " + row.get("table_name"), (String) row.get("table_comment")));
 
         List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
-                SELECT table_name, column_name, remarks FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                SELECT table_name, column_name, column_comment FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
                 """);
         assertThat(columns).isNotEmpty().allSatisfy(row ->
                 assertChineseRemark("column " + row.get("table_name") + "." + row.get("column_name"),
-                        (String) row.get("remarks")));
+                        (String) row.get("column_comment")));
 
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.table_constraints
-                WHERE table_schema = 'public' AND constraint_type = 'FOREIGN KEY'
+                WHERE table_schema = DATABASE() AND constraint_type = 'FOREIGN KEY'
                 """, Integer.class)).isZero();
 
         List<Map<String, Object>> auditColumns = jdbcTemplate.queryForList("""
-                SELECT t.table_name, c.column_name, c.is_nullable, c.column_default, c.remarks
+                SELECT t.table_name, c.column_name, c.is_nullable, c.column_default, c.column_comment
                 FROM information_schema.tables t
                 JOIN information_schema.columns c
                   ON c.table_schema = t.table_schema AND c.table_name = t.table_name
-                WHERE t.table_schema = 'public'
+                WHERE t.table_schema = DATABASE()
                   AND t.table_name <> 'flyway_schema_history'
+                  AND t.table_name <> 'shedlock'
                   AND c.column_name IN ('created_at', 'updated_at')
                 """);
-        assertThat(auditColumns).hasSize(98 * 2).allSatisfy(row -> {
+        assertThat(auditColumns).hasSize(96 * 2).allSatisfy(row -> {
             assertThat(row.get("is_nullable")).as("NOT NULL for %s.%s",
                     row.get("table_name"), row.get("column_name")).isEqualTo("NO");
             assertThat(row.get("column_default")).as("CURRENT_TIMESTAMP default for %s.%s",
                     row.get("table_name"), row.get("column_name")).isNotNull();
             assertChineseRemark("column " + row.get("table_name") + "." + row.get("column_name"),
-                    (String) row.get("remarks"));
+                    (String) row.get("column_comment"));
         });
 
         List<Map<String, Object>> auditConsistency = jdbcTemplate.queryForList("""
                 SELECT table_name,
-                       SUM(CASE WHEN column_name = 'created_at' THEN 1 ELSE 0 END) AS created_count,
-                       SUM(CASE WHEN column_name = 'updated_at' THEN 1 ELSE 0 END) AS updated_count,
+                       COUNT(CASE WHEN column_name = 'created_at' THEN 1 END) AS created_count,
+                       COUNT(CASE WHEN column_name = 'updated_at' THEN 1 END) AS updated_count,
                        MAX(CASE WHEN column_name = 'created_at' THEN column_default END) AS created_default,
                        MAX(CASE WHEN column_name = 'updated_at' THEN column_default END) AS updated_default,
                        MAX(CASE WHEN column_name = 'created_at' THEN data_type END) AS created_type,
@@ -127,13 +132,14 @@ class SchemaInitIntegrationTest {
                        MAX(CASE WHEN column_name = 'created_at' THEN datetime_precision END) AS created_precision,
                        MAX(CASE WHEN column_name = 'updated_at' THEN datetime_precision END) AS updated_precision
                 FROM information_schema.columns
-                WHERE table_schema = 'public'
+                WHERE table_schema = DATABASE()
                   AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND column_name IN ('created_at', 'updated_at')
                 GROUP BY table_name
                 ORDER BY table_name
                 """);
-        assertThat(auditConsistency).hasSize(98).allSatisfy(row -> {
+        assertThat(auditConsistency).hasSize(96).allSatisfy(row -> {
             assertThat(row.get("created_count")).as("created_at on %s", row.get("table_name")).isEqualTo(1L);
             assertThat(row.get("updated_count")).as("updated_at on %s", row.get("table_name")).isEqualTo(1L);
             assertThat(String.valueOf(row.get("created_default")))
@@ -142,41 +148,44 @@ class SchemaInitIntegrationTest {
             assertThat(String.valueOf(row.get("updated_default")))
                     .as("updated_at default on %s", row.get("table_name"))
                     .containsIgnoringCase("CURRENT_TIMESTAMP(3)");
-            assertThat(row.get("created_type")).isEqualTo("timestamp");
-            assertThat(row.get("updated_type")).isEqualTo("timestamp");
+            assertThat(row.get("created_type")).isEqualTo("datetime");
+            assertThat(row.get("updated_type")).isEqualTo("datetime");
             assertThat(((Number) row.get("created_precision")).intValue()).isEqualTo(3);
             assertThat(((Number) row.get("updated_precision")).intValue()).isEqualTo(3);
         });
 
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND column_name IN ('created_at', 'updated_at')
-                  AND (data_type <> 'timestamp' OR datetime_precision <> 3)
+                  AND (data_type <> 'datetime' OR datetime_precision <> 3)
                 """, Integer.class)).isZero();
 
         assertThat(jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND column_name IN ('created_at', 'updated_at')
                   AND (is_nullable <> 'NO' OR column_default IS NULL)
                 """)).isEmpty();
 
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND column_name = 'updated_at'
-                  AND column_on_update LIKE 'CURRENT_TIMESTAMP%'
-        """, Integer.class)).isEqualTo(98);
+                  AND extra LIKE '%on update CURRENT_TIMESTAMP%'
+        """, Integer.class)).isEqualTo(96);
 
         List<Map<String, Object>> extraColumns = jdbcTemplate.queryForList("""
-                SELECT table_name, column_name, data_type, is_nullable, column_default, remarks
+                SELECT table_name, column_name, data_type, is_nullable, column_default, column_comment
                 FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
                   AND column_name = 'extra_json'
                 ORDER BY table_name
                 """);
-        assertThat(extraColumns).hasSize(98).allSatisfy(row -> {
+        assertThat(extraColumns).hasSize(96).allSatisfy(row -> {
             assertThat(row.get("data_type")).as("JSON type for %s.extra_json", row.get("table_name"))
                     .isEqualTo("json");
             assertThat(row.get("is_nullable")).as("nullable for %s.extra_json", row.get("table_name"))
@@ -184,18 +193,19 @@ class SchemaInitIntegrationTest {
             assertThat(row.get("column_default")).as("no default for %s.extra_json", row.get("table_name"))
                     .isNull();
             assertChineseRemark("column " + row.get("table_name") + ".extra_json",
-                    (String) row.get("remarks"));
-            assertThat(String.valueOf(row.get("remarks")))
+                    (String) row.get("column_comment"));
+            assertThat(String.valueOf(row.get("column_comment")))
                     .as("reserved extension comment for %s.extra_json", row.get("table_name"))
                     .contains("预留扩展JSON")
                     .contains("NULL表示未使用");
         });
         assertThat(jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND table_name NOT IN (
                     SELECT table_name FROM information_schema.columns
-                    WHERE table_schema = 'public' AND column_name = 'extra_json'
+                    WHERE table_schema = DATABASE() AND column_name = 'extra_json'
                   )
                 ORDER BY table_name
                 """, String.class)).isEmpty();
@@ -239,159 +249,156 @@ class SchemaInitIntegrationTest {
                 "SELECT brand_name FROM mst_brand WHERE tenant_id = 1001 ORDER BY sort_order", String.class))
                 .containsExactly("领克", "极氪", "吉利", "宝马", "奔驰");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sal_order' AND column_name IN ('order_mode','payment_method','finance_approval_file_id')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='sal_order' AND column_name IN ('order_mode','payment_method','finance_approval_file_id')",
                 Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_audit_log' AND column_name IN ('actor_type','delegated_by_user_id')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='sys_audit_log' AND column_name IN ('actor_type','delegated_by_user_id')",
                 Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer_vehicle' AND column_name IN ('last_service_store_id','last_service_at','last_service_mileage_km')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='mst_customer_vehicle' AND column_name IN ('last_service_store_id','last_service_at','last_service_mileage_km')",
                 Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer' AND column_name IN ('customer_type','birthday','source_store_id','first_channel_id','first_campaign_id','referrer_customer_id','do_not_disturb')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='mst_customer' AND column_name IN ('customer_type','birthday','source_store_id','first_channel_id','first_campaign_id','referrer_customer_id','do_not_disturb')",
                 Integer.class)).isEqualTo(7);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer_vehicle' AND column_name IN ('insurance_expire_at','first_reg_date','avg_daily_km')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='mst_customer_vehicle' AND column_name IN ('insurance_expire_at','first_reg_date','avg_daily_km')",
                 Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sal_order' AND column_name IN ('lead_id','source_channel_id','source_campaign_id','referrer_customer_id')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='sal_order' AND column_name IN ('lead_id','source_channel_id','source_campaign_id','referrer_customer_id')",
                 Integer.class)).isEqualTo(4);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='sal_order'
+                WHERE table_schema = DATABASE() AND table_name='sal_order'
                   AND column_name IN ('signed_at','deposit_paid_at','full_paid_at',
                                       'delivery_approved_at','expected_delivery_date','cancelled_at')
                 """, Integer.class)).isEqualTo(6);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='veh_purchase_order'
+                WHERE table_schema = DATABASE() AND table_name='veh_purchase_order'
                   AND column_name IN ('approved_at','expected_arrival_date','completed_at','cancelled_at')
                 """, Integer.class)).isEqualTo(4);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='veh_transfer_order'
+                WHERE table_schema = DATABASE() AND table_name='veh_transfer_order'
                   AND column_name IN ('approved_at','cancelled_at')
                 """, Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='veh_stocktake_order'
+                WHERE table_schema = DATABASE() AND table_name='veh_stocktake_order'
                   AND column_name IN ('stocktake_date','cancelled_at')
                 """, Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='ext_esign_contract'
+                WHERE table_schema = DATABASE() AND table_name='ext_esign_contract'
                   AND column_name IN ('sent_at','expires_at','voided_at')
                 """, Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='aft_reception'
+                WHERE table_schema = DATABASE() AND table_name='aft_reception'
                   AND column_name IN ('arrived_at','converted_at','cancelled_at')
                   AND is_nullable = CASE WHEN column_name = 'arrived_at' THEN 'NO' ELSE 'YES' END
                 """, Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='aft_work_order'
+                WHERE table_schema = DATABASE() AND table_name='aft_work_order'
                   AND column_name IN ('dispatched_at','repair_started_at','promised_finish_at','cancelled_at')
                 """, Integer.class)).isEqualTo(4);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='aft_work_order_reversal'
+                WHERE table_schema = DATABASE() AND table_name='aft_work_order_reversal'
                   AND column_name IN ('approved_at','cancelled_at')
                 """, Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='aft_part_purchase_order'
+                WHERE table_schema = DATABASE() AND table_name='aft_part_purchase_order'
                   AND column_name IN ('approved_at','expected_arrival_date','completed_at','cancelled_at')
                 """, Integer.class)).isEqualTo(4);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='aft_part_purchase_return'
+                WHERE table_schema = DATABASE() AND table_name='aft_part_purchase_return'
                   AND column_name = 'returned_at' AND is_nullable = 'NO'
                 """, Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='aft_part_transfer_order'
+                WHERE table_schema = DATABASE() AND table_name='aft_part_transfer_order'
                   AND column_name IN ('approved_at','shipped_at','received_at','cancelled_at')
                 """, Integer.class)).isEqualTo(4);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='aft_part_stocktake_order'
+                WHERE table_schema = DATABASE() AND table_name='aft_part_stocktake_order'
                   AND column_name IN ('stocktake_date','completed_at','approved_at','cancelled_at')
                 """, Integer.class)).isEqualTo(4);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='aft_part_stocktake_order'
+                WHERE table_schema = DATABASE() AND table_name='aft_part_stocktake_order'
                   AND column_name = 'finished_at'
                 """, Integer.class)).isZero();
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='fin_receivable'
+                WHERE table_schema = DATABASE() AND table_name='fin_receivable'
                   AND column_name IN ('due_date','paid_at','closed_at')
                 """, Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='fin_payable'
+                WHERE table_schema = DATABASE() AND table_name='fin_payable'
                   AND column_name IN ('due_date','paid_at','closed_at')
                 """, Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='fin_payment_order'
+                WHERE table_schema = DATABASE() AND table_name='fin_payment_order'
                   AND column_name IN ('paid_at','expires_at')
                 """, Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='fin_refund_order'
+                WHERE table_schema = DATABASE() AND table_name='fin_refund_order'
                   AND column_name = 'approved_at'
                 """, Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='fin_invoice_record'
+                WHERE table_schema = DATABASE() AND table_name='fin_invoice_record'
                   AND column_name IN ('voided_at','red_dashed_at')
                 """, Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='fin_accounting_period'
+                WHERE table_schema = DATABASE() AND table_name='fin_accounting_period'
                   AND column_name = 'reopened_at'
                 """, Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='fin_reconciliation_batch'
+                WHERE table_schema = DATABASE() AND table_name='fin_reconciliation_batch'
                   AND column_name = 'resolved_at'
                 """, Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='crm_lead'
+                WHERE table_schema = DATABASE() AND table_name='crm_lead'
                   AND column_name IN ('first_followed_at','last_followed_at','converted_at','lost_at')
                 """, Integer.class)).isEqualTo(4);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='crm_service_appointment'
+                WHERE table_schema = DATABASE() AND table_name='crm_service_appointment'
                   AND column_name IN ('appointed_at','arrived_at','cancelled_at')
                 """, Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='crm_service_appointment'
+                WHERE table_schema = DATABASE() AND table_name='crm_service_appointment'
                   AND column_name = 'appt_time'
                 """, Integer.class)).isZero();
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='crm_care_task'
+                WHERE table_schema = DATABASE() AND table_name='crm_care_task'
                   AND column_name = 'closed_at'
                 """, Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_outbox_event' AND column_name IN ('event_type','biz_key','payload_json','status','retry_count','max_retries','next_retry_at','last_error')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='sys_outbox_event' AND column_name IN ('event_type','biz_key','payload_json','status','retry_count','max_retries','next_retry_at','last_error')",
                 Integer.class)).isEqualTo(8);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='plt_tenant' AND column_name IN ('logo_url','theme_color')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='plt_tenant' AND column_name IN ('logo_url','theme_color')",
                 Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_user' AND column_name = 'token_version'",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='sys_user' AND column_name = 'token_version'",
                 Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sys_user_session' AND column_name IN ('jti','refresh_jti','refresh_token_hash','refresh_expires_at','revoked_at','last_used_at')",
-                Integer.class)).isEqualTo(6);
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mst_customer' AND column_name IN ('mobile_hash','id_card_hash')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='mst_customer' AND column_name IN ('mobile_hash','id_card_hash')",
                 Integer.class)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT token_version FROM sys_user WHERE id = 3001", Integer.class)).isEqualTo(1);
@@ -404,17 +411,17 @@ class SchemaInitIntegrationTest {
                 .containsEntry("logo_url", "/tenant-logos/tenant-b.svg")
                 .containsEntry("theme_color", "#0f766e");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='plt_tenant' AND column_name IN ('contact_name','contact_mobile','plan_id','max_stores','max_users','expired_at','updated_at')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='plt_tenant' AND column_name IN ('contact_name','contact_mobile','plan_id','max_stores','max_users','expired_at','updated_at')",
                 Integer.class)).isEqualTo(7);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='apr_instance' AND column_name IN ('updated_at','cancel_reason','cancelled_by')",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='apr_instance' AND column_name IN ('updated_at','cancel_reason','cancelled_by')",
                 Integer.class)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='apr_task' AND column_name = 'updated_at'",
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='apr_task' AND column_name = 'updated_at'",
                 Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema='public'
+                WHERE table_schema = DATABASE()
                   AND table_name IN ('aft_part_purchase_order_item','aft_part_stocktake_item',
                                      'crm_processed_event','fin_payment_txn','sal_delivery_record',
                                      'sal_order_item','sys_permission','sys_user_role',
@@ -435,41 +442,30 @@ class SchemaInitIntegrationTest {
     }
 
     @Test
-    void commonAndDemoBaselinesShareTheSameSchema() {
-        String commonUrl = "jdbc:h2:mem:common_" + UUID.randomUUID().toString().replace("-", "")
-                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-        String demoUrl = "jdbc:h2:mem:demo_" + UUID.randomUUID().toString().replace("-", "")
-                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+    void commonAndDemoBaselinesShareTheSameSchema() throws IOException {
+        String commonSchema = resource("db/init/common/V1__init_schema.sql");
+        String demoInit = resource("db/init/demo/V1__demo_init.sql");
 
-        List<String> commonSchema = schemaSnapshot(commonUrl,
-                "classpath:db/init/common", "classpath:db/migration/common");
-        List<String> demoSchema = schemaSnapshot(demoUrl,
-                "classpath:db/init/demo", "classpath:db/migration/common", "classpath:db/migration/demo");
-
-        assertThat(demoSchema).isEqualTo(commonSchema);
-        assertThat(new JdbcTemplate(new DriverManagerDataSource(commonUrl, "sa", ""))
-                .queryForList("SELECT script FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
-                        String.class))
-                .containsExactly("V1__init_schema.sql");
-        assertThat(new JdbcTemplate(new DriverManagerDataSource(commonUrl, "sa", ""))
-                .queryForObject("SELECT COUNT(*) FROM plt_tenant", Integer.class)).isZero();
-        assertThat(new JdbcTemplate(new DriverManagerDataSource(demoUrl, "sa", ""))
-                .queryForObject("SELECT COUNT(*) FROM plt_tenant", Integer.class)).isEqualTo(2);
+        assertThat(ddlStatements(demoInit)).isEqualTo(ddlStatements(commonSchema));
+        assertThat(commonSchema.toUpperCase(Locale.ROOT)).doesNotContain("INSERT INTO");
+        assertThat(demoInit).contains("INSERT INTO plt_tenant");
+        assertThat(demoInit).contains("INSERT INTO agt_oauth_client");
     }
 
     @Test
     void auditTimestampColumnsAreCompleteAndNotNullAcrossAllBusinessTables() {
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
                 ORDER BY table_name
                 """, String.class);
-        assertThat(tables).hasSize(98);
+        assertThat(tables).hasSize(97).contains("shedlock");
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT table_name, column_name, is_nullable, column_default, remarks
+                SELECT table_name, column_name, is_nullable, column_default, column_comment
                 FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND column_name IN ('created_at', 'updated_at')
                 """);
         List<String> seen = new ArrayList<>();
@@ -479,15 +475,18 @@ class SchemaInitIntegrationTest {
             seen.add(table + "." + column);
             assertThat(row.get("is_nullable"))
                     .as("NOT NULL for %s.%s", table, column).isEqualTo("NO");
-            assertChineseRemark("column " + table + "." + column, (String) row.get("remarks"));
+            assertChineseRemark("column " + table + "." + column, (String) row.get("column_comment"));
             assertThat(String.valueOf(row.get("column_default")))
                     .as("CURRENT_TIMESTAMP default for %s.%s", table, column)
                     .containsIgnoringCase("CURRENT_TIMESTAMP");
-            assertThat(String.valueOf(row.get("remarks")))
+            assertThat(String.valueOf(row.get("column_comment")))
                     .as("Chinese comment for %s.%s", table, column)
                     .contains(column.equals("created_at") ? "创建时间" : "更新时间");
         }
         for (String table : tables) {
+            if ("shedlock".equals(table)) {
+                continue;
+            }
             assertThat(seen).as("created_at/updated_at on %s", table)
                     .contains(table + ".created_at", table + ".updated_at");
         }
@@ -509,9 +508,9 @@ class SchemaInitIntegrationTest {
                     "SELECT created_at, updated_at FROM mst_supplier WHERE id = ?", supplier.getId());
             assertThat(inserted.get("created_at")).isNotNull();
             assertThat(inserted.get("updated_at")).isNotNull();
-            Timestamp createdAt = (Timestamp) inserted.get("created_at");
-            Timestamp updatedAt = (Timestamp) inserted.get("updated_at");
-            assertThat(updatedAt.after(createdAt) || updatedAt.equals(createdAt)).isTrue();
+            LocalDateTime createdAt = localDateTime(inserted.get("created_at"));
+            LocalDateTime updatedAt = localDateTime(inserted.get("updated_at"));
+            assertThat(updatedAt.isBefore(createdAt)).isFalse();
 
             Thread.sleep(20);
             TenantContext.set(new TenantContext.CurrentUser(1001L, 3001L, "admin-a", 1101L,
@@ -529,11 +528,11 @@ class SchemaInitIntegrationTest {
                         """, "数据库兜底更新后的供应商名称", draftId);
                 Map<String, Object> dbUpdated = jdbcTemplate.queryForMap(
                         "SELECT created_at, updated_at FROM mst_supplier WHERE id = ?", draftId);
-                assertThat(((Timestamp) dbUpdated.get("created_at")).toLocalDateTime()).isEqualTo(seedTime);
-                Timestamp dbUpdatedAt = (Timestamp) dbUpdated.get("updated_at");
-                assertThat(dbUpdatedAt.after((Timestamp) dbUpdated.get("created_at"))
-                        || dbUpdatedAt.equals(dbUpdated.get("created_at"))).isTrue();
-                assertThat(dbUpdatedAt.after(Timestamp.valueOf(seedTime))).isTrue();
+                LocalDateTime dbCreatedAt = localDateTime(dbUpdated.get("created_at"));
+                LocalDateTime dbUpdatedAt = localDateTime(dbUpdated.get("updated_at"));
+                assertThat(dbCreatedAt).isEqualTo(seedTime);
+                assertThat(dbUpdatedAt.isBefore(dbCreatedAt)).isFalse();
+                assertThat(dbUpdatedAt).isAfter(seedTime);
 
                 Supplier loaded = supplierMapper.selectOne(new LambdaQueryWrapper<Supplier>()
                         .eq(Supplier::getId, supplier.getId()));
@@ -560,19 +559,22 @@ class SchemaInitIntegrationTest {
     void datetime3ColumnsKeepMillisecondsAndDatesBeyond2038() {
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND column_name LIKE '%\\_at'
-                  AND data_type <> 'timestamp' AND column_name <> 'insurance_expire_at'
+                  AND data_type <> 'datetime' AND column_name <> 'insurance_expire_at'
                 """, Integer.class)).isZero();
         assertThat(jdbcTemplate.queryForList("""
                 SELECT table_name, column_name, datetime_precision FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND column_name LIKE '%\\_at' AND column_name <> 'insurance_expire_at'
                   AND datetime_precision <> 3
                 """)).isEmpty();
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
                   AND column_name LIKE '%\\_date'
                   AND data_type <> 'date'
                 """, Integer.class)).isZero();
@@ -591,11 +593,11 @@ class SchemaInitIntegrationTest {
                     SELECT approved_at, created_at, updated_at
                     FROM veh_purchase_order WHERE id = ?
                     """, id);
-            assertThat(((Timestamp) row.get("approved_at")).toLocalDateTime())
+            assertThat(localDateTime(row.get("approved_at")))
                     .isEqualTo(LocalDateTime.of(2045, 1, 1, 0, 0, 0, 123_000_000));
-            assertThat(((Timestamp) row.get("created_at")).toLocalDateTime().getNano())
+            assertThat(localDateTime(row.get("created_at")).getNano())
                     .isEqualTo(123_000_000);
-            assertThat(((Timestamp) row.get("updated_at")).toLocalDateTime().getNano())
+            assertThat(localDateTime(row.get("updated_at")).getNano())
                     .isEqualTo(123_000_000);
         } finally {
             jdbcTemplate.update("DELETE FROM veh_purchase_order WHERE id = ?", id);
@@ -622,12 +624,18 @@ class SchemaInitIntegrationTest {
         assertThat(upper).doesNotContain("AUTO_INCREMENT");
         assertThat(upper).doesNotContain("FOREIGN KEY");
         String[] tableBlocks = schema.split("(?m)^CREATE TABLE ");
-        assertThat(tableBlocks).hasSize(99);
+        assertThat(tableBlocks).hasSize(98);
         String createdAtPrefix = "created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间";
         String updatedAtLine = "updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间'";
         String extraJsonLine = "    extra_json JSON NULL COMMENT '预留扩展JSON（NULL表示未使用）',";
         assertThat(upper).doesNotContain(" TIMESTAMP ");
+        int auditedTables = 0;
         for (int i = 1; i < tableBlocks.length; i++) {
+            String tableName = tableBlocks[i].substring(0, tableBlocks[i].indexOf(' '));
+            if ("shedlock".equals(tableName)) {
+                continue;
+            }
+            auditedTables++;
             String block = tableBlocks[i].substring(0, tableBlocks[i].indexOf(") COMMENT="));
             assertThat(block).as("audit columns on table block %d", i)
                     .contains(createdAtPrefix).contains(updatedAtLine);
@@ -639,59 +647,28 @@ class SchemaInitIntegrationTest {
             assertThat(block.split(java.util.regex.Pattern.quote(extraJsonLine), -1))
                     .as("single extra_json on table block %d", i).hasSize(2);
         }
+        assertThat(auditedTables)
+                .as("business tables with audit columns (shedlock exempt)")
+                .isEqualTo(96);
     }
 
-    private List<String> schemaSnapshot(String url, String... locations) {
-        DriverManagerDataSource dataSource = new DriverManagerDataSource(url, "sa", "");
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations(locations)
-                .load()
-                .migrate();
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        List<String> snapshot = new ArrayList<>();
-        jdbc.query("""
-                SELECT table_name, remarks FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
-                ORDER BY table_name
-                """, rs -> {
-            snapshot.add("T|" + rs.getString("table_name") + "|" + rs.getString("remarks"));
-        });
-        jdbc.query("""
-                SELECT table_name, column_name, data_type, character_maximum_length,
-                       numeric_precision, numeric_scale, is_nullable, column_default, remarks
-                FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
-                ORDER BY table_name, ordinal_position
-                """, rs -> {
-            snapshot.add(String.join("|",
-                    "C",
-                    rs.getString("table_name"),
-                    rs.getString("column_name"),
-                    rs.getString("data_type"),
-                    String.valueOf(rs.getObject("character_maximum_length")),
-                    String.valueOf(rs.getObject("numeric_precision")),
-                    String.valueOf(rs.getObject("numeric_scale")),
-                    rs.getString("is_nullable"),
-                    String.valueOf(rs.getObject("column_default")),
-                    rs.getString("remarks")));
-        });
-        jdbc.query("""
-                SELECT i.table_name, i.index_name, i.index_type_name, c.column_name
-                FROM information_schema.indexes i
-                JOIN information_schema.index_columns c
-                  ON c.index_schema = i.index_schema
-                 AND c.table_name = i.table_name
-                 AND c.index_name = i.index_name
-                WHERE i.table_schema = 'public' AND i.table_name <> 'flyway_schema_history'
-                ORDER BY i.table_name, i.index_type_name, i.index_name, c.ordinal_position
-                """, rs -> {
-            String type = rs.getString("index_type_name");
-            String name = "PRIMARY KEY".equals(type) ? "PRIMARY KEY" : rs.getString("index_name");
-            snapshot.add("I|" + rs.getString("table_name") + "|" + name + "|" + type
-                    + "|" + rs.getString("column_name"));
-        });
-        return snapshot;
+    private List<String> ddlStatements(String sql) {
+        List<String> statements = new ArrayList<>();
+        Matcher matcher = CREATE_DDL.matcher(sql);
+        while (matcher.find()) {
+            statements.add(matcher.group().trim());
+        }
+        return statements;
+    }
+
+    private LocalDateTime localDateTime(Object value) {
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        throw new IllegalArgumentException("Unsupported datetime value: " + value);
     }
 
     private String resource(String path) throws IOException {

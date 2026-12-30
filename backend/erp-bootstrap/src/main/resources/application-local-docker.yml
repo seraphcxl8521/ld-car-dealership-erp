@@ -16,13 +16,14 @@ spring:
     locations: ${FLYWAY_LOCATIONS:classpath:db/init/demo,classpath:db/migration/common,classpath:db/migration/mysql,classpath:db/migration/demo}
 
 erp:
-  redis:
-    enabled: true
   # Local Docker Compose defaults only; production must inject APP_JWT_SECRET and APP_CRYPTO_MASTER_KEY.
-  jwt:
-    secret: ${APP_JWT_SECRET:local-dev-only-jwt-secret-32bytes-change-me}
   crypto:
     master-key: ${APP_CRYPTO_MASTER_KEY:local-dev-only-master-key-change-me-32b}
+
+cxl:
+  ai:
+    oauth:
+      jwt-secret: ${ERP_AGENT_OAUTH_JWT_SECRET:${APP_JWT_SECRET:local-dev-only-jwt-secret-32bytes-change-me}}
 
 demo:
   lock-minutes: 2

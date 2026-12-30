@@ -1,94 +1,52 @@
 package com.ld.cardealer.infra.security;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.redisson.api.RAtomicLong;
+import org.redisson.api.RBucket;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 @Component
-@ConditionalOnProperty(name = "erp.redis.enabled", havingValue = "true")
 public class RedisSecurityStateStore implements SecurityStateStore {
 
-    private static final DefaultRedisScript<Long> INCREMENT_SCRIPT = new DefaultRedisScript<>("""
-            local value = redis.call('INCR', KEYS[1])
-            redis.call('PEXPIRE', KEYS[1], ARGV[1])
-            return value
-            """, Long.class);
+    private final RedissonClient redissonClient;
 
-    private static final DefaultRedisScript<Long> REMAINING_PTTL_SCRIPT = new DefaultRedisScript<>(
-            "return redis.call('PTTL', KEYS[1])", Long.class);
-
-    private static final DefaultRedisScript<String> CONSUME_STATE_SCRIPT = new DefaultRedisScript<>("""
-            local value = redis.call('GET', KEYS[1])
-            if value then
-                redis.call('DEL', KEYS[1])
-            end
-            return value
-            """, String.class);
-
-    private final StringRedisTemplate redisTemplate;
-
-    public RedisSecurityStateStore(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
-    }
-
-    @Override
-    public void blacklistToken(String jti, Duration ttl) {
-        if (jti == null || jti.isBlank() || ttl.isNegative() || ttl.isZero()) {
-            return;
-        }
-        redisTemplate.opsForValue().set(blacklistKey(jti), "1", ttl);
-    }
-
-    @Override
-    public boolean isTokenBlacklisted(String jti) {
-        if (jti == null || jti.isBlank()) {
-            return false;
-        }
-        return Boolean.TRUE.equals(redisTemplate.hasKey(blacklistKey(jti)));
+    public RedisSecurityStateStore(RedissonClient redissonClient) {
+        this.redissonClient = redissonClient;
     }
 
     @Override
     public long incrementLoginFailure(String tenantId, String username, Duration ttl) {
-        Long count = redisTemplate.execute(INCREMENT_SCRIPT, List.of(loginKey(tenantId, username)),
-                String.valueOf(Math.max(1, ttl.toMillis())));
-        return count == null ? 0L : count;
+        RAtomicLong counter = redissonClient.getAtomicLong(loginKey(tenantId, username));
+        long count = counter.incrementAndGet();
+        counter.expire(Duration.ofMillis(Math.max(1, ttl.toMillis())));
+        return count;
     }
 
     @Override
     public long loginFailureCount(String tenantId, String username) {
-        String value = redisTemplate.opsForValue().get(loginKey(tenantId, username));
-        if (value == null) {
-            return 0L;
-        }
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException ex) {
-            return 0L;
-        }
+        return redissonClient.getAtomicLong(loginKey(tenantId, username)).get();
     }
 
     @Override
     public void clearLoginFailure(String tenantId, String username) {
-        redisTemplate.delete(loginKey(tenantId, username));
+        redissonClient.getAtomicLong(loginKey(tenantId, username)).delete();
     }
 
     @Override
     public boolean isLoginLocked(String tenantId, String username) {
-        return redisTemplate.hasKey(loginKey(tenantId, username));
+        return redissonClient.getAtomicLong(loginKey(tenantId, username)).isExists();
     }
 
     @Override
     public Duration loginLockRemaining(String tenantId, String username) {
-        Long pttl = redisTemplate.execute(REMAINING_PTTL_SCRIPT, List.of(loginKey(tenantId, username)));
-        if (pttl == null || pttl <= 0) {
+        long remaining = redissonClient.getAtomicLong(loginKey(tenantId, username)).remainTimeToLive();
+        if (remaining <= 0) {
             return Duration.ZERO;
         }
-        return Duration.ofMillis(pttl);
+        return Duration.ofMillis(remaining);
     }
 
     @Override
@@ -97,7 +55,7 @@ public class RedisSecurityStateStore implements SecurityStateStore {
                 || ttl.isNegative() || ttl.isZero()) {
             return;
         }
-        redisTemplate.opsForValue().set(stateKey(key), value, ttl);
+        redissonClient.<String>getBucket(stateKey(key), StringCodec.INSTANCE).set(value, ttl);
     }
 
     @Override
@@ -105,11 +63,8 @@ public class RedisSecurityStateStore implements SecurityStateStore {
         if (key == null || key.isBlank()) {
             return null;
         }
-        return redisTemplate.execute(CONSUME_STATE_SCRIPT, List.of(stateKey(key)));
-    }
-
-    private String blacklistKey(String jti) {
-        return "erp:blacklist:" + jti;
+        RBucket<String> bucket = redissonClient.getBucket(stateKey(key), StringCodec.INSTANCE);
+        return bucket.getAndDelete();
     }
 
     private String loginKey(String tenantId, String username) {

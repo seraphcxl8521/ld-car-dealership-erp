@@ -5,13 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ld.cardealer.iam.application.AuthService;
 import com.ld.cardealer.infra.privacy.PiiCryptoService;
 import com.ld.cardealer.infra.security.DistributedLock;
-import com.ld.cardealer.infra.security.JwtTokenProvider;
 import com.ld.cardealer.infra.security.RateLimiter;
 import com.ld.cardealer.infra.security.SecurityStateStore;
 import com.ld.cardealer.infra.tenant.TenantContext;
 import com.ld.cardealer.infra.web.ApiRateLimitInterceptor;
 import com.ld.cardealer.infra.port.IamRoleLookupQuery;
 import com.ld.cardealer.master.api.CustomerFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -40,6 +40,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("demo")
@@ -53,8 +54,6 @@ class Phase1BSecurityInfraIntegrationTest {
     private ObjectMapper objectMapper;
     @Autowired
     private JdbcTemplate jdbcTemplate;
-    @Autowired
-    private JwtTokenProvider jwtTokenProvider;
     @Autowired
     private SecurityStateStore securityStateStore;
     @Autowired
@@ -73,66 +72,26 @@ class Phase1BSecurityInfraIntegrationTest {
     private IamRoleLookupQuery iamRoleLookupQuery;
 
     @Test
-    void loginIssuesStandardJwtAndRefreshRotatesTokensAndLogoutBlacklistsJti() throws Exception {
+    void loginIssuesSaTokenAndLogoutInvalidatesSession() throws Exception {
         JsonNode login = body(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(loginPayload(1001, "sales-a1", PASSWORD)));
-        String accessToken = login.get("token").asText();
-        String refreshToken = login.get("refreshToken").asText();
+        String token = login.get("token").asText();
         assertThat(login.get("expiresInSeconds").asLong()).isEqualTo(7200L);
-        assertThat(accessToken.split("\\.")).hasSize(3);
-        assertThat(refreshToken.split("\\.")).hasSize(3);
+        assertThat(login.has("refreshToken")).isFalse();
+        assertThat(token).isNotBlank();
 
-        JwtTokenProvider.Claims accessClaims = jwtTokenProvider.parseAndVerify(accessToken);
-        JwtTokenProvider.Claims refreshClaims = jwtTokenProvider.parseAndVerify(refreshToken);
-        assertThat(accessClaims.act()).isEqualTo("ACCESS");
-        assertThat(refreshClaims.act()).isEqualTo("REFRESH");
-        assertThat(accessClaims.jti()).isNotBlank();
-        assertThat(accessClaims.userId()).isEqualTo(3002L);
-        assertThat(accessClaims.tenantId()).isEqualTo(1001L);
-        assertThat(accessClaims.sid()).isNotBlank();
-        assertThat(accessClaims.tokenVersion()).isEqualTo(1L);
-        assertThat(accessClaims.expiresAtEpochSeconds() - accessClaims.issuedAtEpochSeconds())
-                .isEqualTo(7200L);
-        assertThat(refreshClaims.expiresAtEpochSeconds() - refreshClaims.issuedAtEpochSeconds())
-                .isEqualTo(604800L);
-
-        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Trace-Id", org.hamcrest.Matchers.matchesPattern("[0-9a-f]{32}")));
         assertThat(org.slf4j.MDC.get("traceId")).isNull();
 
-        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + refreshToken))
-                .andExpect(status().isUnauthorized());
-
-        JsonNode refreshed = body(post("/api/auth/refresh")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))));
-        String nextAccess = refreshed.get("token").asText();
-        String nextRefresh = refreshed.get("refreshToken").asText();
-        assertThat(nextAccess).isNotEqualTo(accessToken);
-        assertThat(nextRefresh).isNotEqualTo(refreshToken);
-        assertThat(securityStateStore.isTokenBlacklisted(refreshClaims.jti())).isTrue();
-
-        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + nextAccess))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))))
-                .andExpect(status().isUnauthorized());
-
-        JwtTokenProvider.Claims nextAccessClaims = jwtTokenProvider.parseAndVerify(nextAccess);
         mockMvc.perform(post("/api/auth/logout")
-                        .header("Authorization", "Bearer " + nextAccess))
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
-        assertThat(securityStateStore.isTokenBlacklisted(nextAccessClaims.jti())).isTrue();
-        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + nextAccess))
-                .andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", nextRefresh))))
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -148,17 +107,12 @@ class Phase1BSecurityInfraIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(loginPayload(tenantId, "sales-a1", PASSWORD)));
             String accessToken = login.get("token").asText();
-            String refreshToken = login.get("refreshToken").asText();
             mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
                     .andExpect(status().isOk());
 
             long nextVersion = authService.revokeUserTokens(tenantId, userId);
             assertThat(nextVersion).isEqualTo(originalVersion + 1L);
             mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
-                    .andExpect(status().isUnauthorized());
-            mockMvc.perform(post("/api/auth/refresh")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))))
                     .andExpect(status().isUnauthorized());
         } finally {
             jdbcTemplate.update("UPDATE sys_user SET token_version = ? WHERE tenant_id = ? AND id = ?",
@@ -391,9 +345,23 @@ class Phase1BSecurityInfraIntegrationTest {
         String sales = login(1001, "sales-a1");
         String mobile = "1391111" + String.format("%04d", System.nanoTime() % 10000);
         String lockKey = "lock:pii:mobile:1001:" + piiCryptoService.hmacHash(mobile);
-        DistributedLock.LockHandle held = distributedLock.tryAcquire(lockKey, Duration.ofSeconds(10));
-        assertThat(held).isNotNull();
+        CountDownLatch acquired = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService holderPool = Executors.newSingleThreadExecutor();
+        Future<?> holder = holderPool.submit(() -> {
+            DistributedLock.LockHandle held = distributedLock.tryAcquire(lockKey, Duration.ofSeconds(10));
+            assertThat(held).isNotNull();
+            try {
+                acquired.countDown();
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } finally {
+                held.close();
+            }
+        });
         try {
+            assertThat(acquired.await(5, TimeUnit.SECONDS)).isTrue();
             mockMvc.perform(post("/api/crm/leads")
                             .header("Authorization", "Bearer " + gmStore2)
                             .header("X-Store-Id", "1102")
@@ -403,7 +371,9 @@ class Phase1BSecurityInfraIntegrationTest {
                                     """.formatted(mobile)))
                     .andExpect(status().isConflict());
         } finally {
-            held.close();
+            release.countDown();
+            holder.get(5, TimeUnit.SECONDS);
+            holderPool.shutdownNow();
         }
         JsonNode created = body(post("/api/crm/leads")
                 .header("Authorization", "Bearer " + sales)

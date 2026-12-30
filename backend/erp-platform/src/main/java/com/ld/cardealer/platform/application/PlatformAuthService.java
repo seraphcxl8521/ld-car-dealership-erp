@@ -4,15 +4,14 @@ import com.ld.cardealer.common.BizException;
 import com.ld.cardealer.infra.audit.AuditSanitizer;
 import com.ld.cardealer.infra.platform.PlatformContext;
 import com.ld.cardealer.infra.platform.PlatformSessionResolver;
+import com.ld.cardealer.infra.security.ErpStpKit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -31,7 +30,6 @@ public class PlatformAuthService implements PlatformSessionResolver {
     private final JdbcTemplate jdbcTemplate;
     private final PlatformAuditService auditService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-    private final SecureRandom random = new SecureRandom();
 
     public PlatformAuthService(JdbcTemplate jdbcTemplate, PlatformAuditService auditService) {
         this.jdbcTemplate = jdbcTemplate;
@@ -60,15 +58,9 @@ public class PlatformAuthService implements PlatformSessionResolver {
             recordLoginFailure(username, "Invalid credential or inactive account");
             throw BizException.badRequest("Invalid platform username or password");
         }
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        ErpStpKit.PLATFORM.login(user.id());
+        String token = ErpStpKit.PLATFORM.getTokenValue();
         LocalDateTime now = LocalDateTime.now();
-        jdbcTemplate.update("""
-                        INSERT INTO plt_platform_session (token, platform_user_id, expires_at, created_at)
-                        VALUES (?, ?, ?, ?)
-                        """,
-                token, user.id(), now.plusHours(12), now);
         jdbcTemplate.update("""
                         INSERT INTO plt_audit_log
                         (id, platform_user_id, platform_user_name, action, target_tenant_id,
@@ -101,22 +93,24 @@ public class PlatformAuthService implements PlatformSessionResolver {
         if (token == null || token.isBlank()) {
             return null;
         }
+        long platformUserId;
+        try {
+            Object loginId = ErpStpKit.PLATFORM.getLoginIdByToken(token);
+            if (loginId == null) {
+                return null;
+            }
+            platformUserId = Long.parseLong(loginId.toString());
+        } catch (RuntimeException ex) {
+            return null;
+        }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT s.expires_at, u.id, u.username, u.real_name, u.status
-                FROM plt_platform_session s
-                JOIN plt_platform_user u ON u.id = s.platform_user_id
-                WHERE s.token = ?
-                """, token);
-        if (rows.isEmpty()) {
+                SELECT id, username, real_name, status
+                FROM plt_platform_user WHERE id = ?
+                """, platformUserId);
+        if (rows.isEmpty() || !"ACTIVE".equals(String.valueOf(rows.getFirst().get("status")))) {
             return null;
         }
         Map<String, Object> row = rows.getFirst();
-        Object expires = row.get("expires_at");
-        LocalDateTime expiresAt = expires instanceof java.sql.Timestamp ts
-                ? ts.toLocalDateTime() : LocalDateTime.parse(expires.toString().replace(' ', 'T'));
-        if (expiresAt.isBefore(LocalDateTime.now()) || !"ACTIVE".equals(String.valueOf(row.get("status")))) {
-            return null;
-        }
         return new PlatformContext.PlatformUser(
                 ((Number) row.get("id")).longValue(),
                 String.valueOf(row.get("username")),
@@ -156,10 +150,7 @@ public class PlatformAuthService implements PlatformSessionResolver {
                         UPDATE plt_platform_user SET password_hash = ?, updated_at = ? WHERE id = ?
                         """,
                 encoder.encode(newPassword), now, user.id());
-        jdbcTemplate.update("""
-                        UPDATE plt_platform_session SET expires_at = ? WHERE platform_user_id = ?
-                        """,
-                now.minusSeconds(1), user.id());
+        ErpStpKit.PLATFORM.kickout(user.id());
         jdbcTemplate.update("""
                         INSERT INTO plt_audit_log
                         (id, platform_user_id, platform_user_name, action, target_tenant_id,

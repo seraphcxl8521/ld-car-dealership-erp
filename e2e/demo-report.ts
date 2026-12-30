@@ -169,7 +169,7 @@ export function writeStoryHtml(story: DemoStory, generatedAt: string): string {
 ${stepsHtml}
   </ol>
 </main>
-<footer>本页由 <code>make demo-verify</code> 在重置后的 H2 演示数据上实际运行生成；截图来自本次运行，内嵌于本文件，可离线打开。</footer>
+<footer>本页由 <code>make demo-verify</code> 在重置后的 <code>erp_demo</code> 演示数据（Docker MySQL 8.0 + Redis 7）上实际运行生成；截图来自本次运行，内嵌于本文件，可离线打开。</footer>
 </body>
 </html>
 `

@@ -1,6 +1,6 @@
 # Demo 操作手册
 
-> 适用版本：Demo 垂直切片（2026-12-24，15 个后端模块 / 96 张业务表）
+> 适用版本：Demo 垂直切片（2026-12-30，16 个后端模块 / 97 张表：96 张业务表 + 第三方框架表 `shedlock`）
 > 配套文档：[Demo 演示流程](demo-playbook.md)（5 个演示故事、话术、排练清单与 HTML 演示页入口）
 
 本手册回答“怎么启动、怎么点、看到什么、出错怎么办”。演示时讲什么、按什么顺序讲，见 [Demo 演示流程](demo-playbook.md)。
@@ -19,7 +19,7 @@ make demo-status
 make demo-up
 ```
 
-`make demo-up` 会先执行 `pnpm --dir frontend-admin install --silent`，再启动后端 `8080` 与前端 `5173`；离线环境需要 `frontend-admin/node_modules` 已安装，否则先联网安装依赖或配置可用镜像。启动成功后终端会打印：
+`make demo-up` 会先校验/构建知识包，通过 `docker-compose.demo.yml` 拉起 Docker MySQL 8.0 与 Redis 7（等待健康检查），再执行 `pnpm --dir frontend-admin install --silent` 并启动后端 `8080` 与前端 `5173`；本机需要 Docker，离线环境需要 `frontend-admin/node_modules` 已安装，否则先联网安装依赖或配置可用镜像。启动成功后终端会打印：
 
 ```text
 Demo ready: http://localhost:5173
@@ -28,14 +28,14 @@ Login: tenant 1001 / sales-a1 / demo1234
 
 浏览器打开 `http://localhost:5173`。建议使用 Chrome，窗口宽度不小于 1280px。
 
-如果启动日志出现 `Migration checksum mismatch for migration version 1`（通常是本地旧 H2 文件），先从固定种子重置再启动：
+如果启动日志出现 `Migration checksum mismatch for migration version 1`（通常是本地 `erp_demo` 中残留旧版 Flyway 迁移记录），先从固定种子重置再启动：
 
 ```bash
 make demo-reset
 make demo-up
 ```
 
-`make demo-reset` 只删除本地 H2 demo 数据库文件（`backend/erp-bootstrap/data/demo*.db`、`backend/data/demo*.db`），不会动仓库里的其他文件；下次启动时 Flyway 重新执行 `V1__demo_init.sql` 种子。详细排障见第 6 节。
+`make demo-reset` 会停止本地 Demo 前后端，并重置 Docker MySQL 中的 `erp_demo` 数据库、清空 Redis DB 0（见 `docker-compose.demo.yml`），不会动仓库里的其他文件；下次启动时 Flyway 重新执行 `V1__demo_init.sql` 种子。详细排障见第 6 节。
 
 需要一次性验证 5 个演示故事并刷新截图与 HTML 演示页时：
 
@@ -43,7 +43,7 @@ make demo-up
 make demo-verify
 ```
 
-`make demo-verify` 会先停止已有服务、清理 H2 文件，再由 Playwright 启动全新前后端串行跑 5 个故事，结束后服务自动退出；随后需要现场演示时再执行 `make demo-up`。该命令要求本机有 JDK 21、Maven、pnpm 和 Chrome，且能访问本地端口 8080/5173。演示脚本按运行时的当前月和未来预约时间执行，不依赖固定账期。
+`make demo-verify` 会先停止已有服务、重置 `erp_demo` 数据库并清空 Redis DB 0，再由 Playwright 启动全新前后端串行跑 5 个故事，结束后服务自动退出；随后需要现场演示时再执行 `make demo-up`。该命令要求本机有 Docker、JDK 21、Maven、pnpm 和 Chrome，且能访问本地端口 8080/5173。演示脚本按运行时的当前月和未来预约时间执行，不依赖固定账期。
 
 ## 2. 演示账号
 
@@ -95,7 +95,7 @@ make demo-verify
 - 平台入口：`http://localhost:5173/platform/login`，账号 `platform-admin`（密码同统一 demo 密码）。
 - 租户管理：`/platform/tenants` 可开通新租户（同时初始化首店、11 个内置角色与集团管理员）、暂停/恢复租户、查看租户详情（配额、授权、平台审计）。
 - 套餐管理：`/platform/plans` 新建/启停套餐。
-- 技术支持授权：租户管理员（如 `admin-a`，租户 1001）在 `/support-grants` 签发 `READ_ONLY` 授权；平台在 `/platform/support-grants` 点击“只读进入”后以 `IMPERSONATED` 身份只读访问该租户，所有操作写入租户审计；租户撤销后支持会话立即失效（403）。
+- 技术支持授权：租户管理员（如 `admin-a`，租户 1001）在 `/support-grants` 签发 `READ_ONLY` 授权；平台在 `/platform/support-grants` 点击“只读进入”后以 `IMPERSONATED` 身份只读访问该租户，所有操作写入租户审计；租户撤销后支持会话立即失效（下一次请求返回 401）。
 
 ## 3. 核心成交链路操作步骤
 
@@ -352,16 +352,16 @@ lsof -nP -iTCP:8080 -iTCP:5173 -sTCP:LISTEN
 
 订单缺少已签主合同或最新补充协议。检查 `ext_esign_contract` 对应订单记录。
 
-### H2 迁移校验失败
+### 数据库迁移校验失败
 
-本地 H2 文件保存了旧迁移校验和。执行：
+本地 `erp_demo` 数据库保存了旧迁移校验和。执行：
 
 ```bash
 make demo-reset
 make demo-up
 ```
 
-不要手工修改 H2 文件或跳过 Flyway 校验。
+不要手工修改数据库或跳过 Flyway 校验。
 
 ### `make demo-up` 或 `make demo-verify` 提示 `pnpm install` 失败（ENOTFOUND / fetch failed）
 
@@ -373,7 +373,7 @@ make demo-up
 
 ## 7. 最近一次验证记录
 
-2026-12-21 在金额输入改为“元”的当次工作区改动上完成：`make verify` 通过；`make demo-verify` 重置 H2 后串行跑通 5 个故事（5 passed，约 1 分钟），生成 5 个离线 HTML 演示页与 57 张故事截图（另有 `apple-style/` 4 张、`tenant-compare/` 2 张历史验收图，共 63 张 PNG）；`make verify-e2e` 22 条回归测试通过（23.1s）。详见 [Demo 演示流程 · 验证记录](demo-playbook.md#10-验证记录) 与 [QUALITY_SCORE.md](QUALITY_SCORE.md)。
+2026-12-21 在金额输入改为“元”的当次工作区改动上完成：`make verify` 通过；`make demo-verify` 重置 `erp_demo` 数据库与 Redis DB 0 后串行跑通 5 个故事（5 passed，约 1 分钟），生成 5 个离线 HTML 演示页与 57 张故事截图（另有 `apple-style/` 4 张、`tenant-compare/` 2 张历史验收图，共 63 张 PNG）；`make verify-e2e` 22 条回归测试通过（23.1s）。详见 [Demo 演示流程 · 验证记录](demo-playbook.md#10-验证记录) 与 [QUALITY_SCORE.md](QUALITY_SCORE.md)。
 
 > 说明：本次 `make demo-verify` 已按当前文档和日期逻辑重跑并通过；`risk` 与 `analytics` 故事运行期间 Vite 客户端有非阻塞的 `ResizeObserver loop completed with undelivered notifications` 告警，不影响通过结果。
 
@@ -383,8 +383,8 @@ make demo-up
 
 - 真实电子签章、支付、OCR、企微/钉钉、OSS、真实短信；当前均为 Demo 桩或模拟签章/支付/税控 provider。
 - 移动端页面；`frontend-mobile/` 只有边界说明。
-- 真实 Redis 7 实例路径（Demo 使用内存实现）与 Outbox 外部通道；最小 Outbox 仅用于内部事件分发。
+- Outbox 外部通道；当前最小 Outbox 仅用于内部事件分发（Redis 7 已用于 Sa-Token 会话、锁、限流与缓存，见 ADR-018）。
 - 完整 RBAC 管理界面、字段级 PII 加密回填、生产级审计归档；`crm_lead.mobile` 仍为明文。
-- 完整 MySQL 业务 E2E；压平后的 96 表单一 `V1` 尚未重跑 MySQL 8 空库验证（早先 MySQL 8.0.46 验证记录见 `docs/QUALITY_SCORE.md`，表数已变化）。
+- 完整 MySQL 业务 E2E 尚未全量重跑；当前 97 张表（96 张业务表 + 第三方框架表 `shedlock`）单一 `V1` 基线已由真实 Docker MySQL 8.0（`erp_test`）集成测试校验（见 `docs/QUALITY_SCORE.md`）。
 - 平台运营的 `LIMITED_WRITE` 支持写入、平台账号分角色/管理页面、配额全链路拦截（见 `docs/exec-plans/tech-debt-tracker.md` TD-011、TD-012）。
 - `demo-promo/scripts/capture-demo.mjs` 仍按旧权限（`sales-a1` 入库/PDI）与旧入库字段 `modelId` 编写，当前无法直接重跑；`demo-promo/out/demo-promo.mp4` 为既有宣传片产物，本次未重渲染。

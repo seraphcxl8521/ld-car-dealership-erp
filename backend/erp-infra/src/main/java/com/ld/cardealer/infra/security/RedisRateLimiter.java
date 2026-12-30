@@ -1,18 +1,18 @@
 package com.ld.cardealer.infra.security;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.redisson.api.RScript;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
 @Component
-@ConditionalOnProperty(name = "erp.redis.enabled", havingValue = "true")
 public class RedisRateLimiter implements RateLimiter {
 
-    private static final DefaultRedisScript<List> SLIDING_WINDOW_SCRIPT = new DefaultRedisScript<>("""
+    private static final String SLIDING_WINDOW_SCRIPT = """
             local key = KEYS[1]
             local now = tonumber(ARGV[1])
             local window = tonumber(ARGV[2])
@@ -28,15 +28,15 @@ public class RedisRateLimiter implements RateLimiter {
             local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
             local retry = window
             if oldest[2] then
-                retry = math.max(1, now - tonumber(oldest[2]) + window)
+                retry = math.max(1, tonumber(oldest[2]) + window - now)
             end
             return {0, 0, retry}
-            """, List.class);
+            """;
 
-    private final StringRedisTemplate redisTemplate;
+    private final RedissonClient redissonClient;
 
-    public RedisRateLimiter(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
+    public RedisRateLimiter(RedissonClient redissonClient) {
+        this.redissonClient = redissonClient;
     }
 
     @Override
@@ -44,18 +44,27 @@ public class RedisRateLimiter implements RateLimiter {
         long now = System.currentTimeMillis();
         long windowMillis = Math.max(1, windowSeconds) * 1000L;
         String rateKey = "erp:rate:" + key;
-        List<?> result = redisTemplate.execute(SLIDING_WINDOW_SCRIPT, List.of(rateKey),
+        List<?> result = redissonClient.getScript(StringCodec.INSTANCE).eval(
+                RScript.Mode.READ_WRITE, SLIDING_WINDOW_SCRIPT, RScript.ReturnType.MULTI,
+                Collections.singletonList(rateKey),
                 String.valueOf(now), String.valueOf(windowMillis), String.valueOf(limit),
                 UUID.randomUUID().toString());
         if (result == null || result.size() < 3) {
             return Decision.reject(windowSeconds);
         }
-        long allowed = ((Number) result.get(0)).longValue();
-        long remaining = ((Number) result.get(1)).longValue();
-        long retryMillis = ((Number) result.get(2)).longValue();
+        long allowed = toLong(result.get(0));
+        long remaining = toLong(result.get(1));
+        long retryMillis = toLong(result.get(2));
         if (allowed == 1L) {
             return Decision.allow(remaining);
         }
         return Decision.reject(Math.max(1, (retryMillis + 999) / 1000));
+    }
+
+    private long toLong(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        return value == null ? 0L : Long.parseLong(value.toString());
     }
 }
