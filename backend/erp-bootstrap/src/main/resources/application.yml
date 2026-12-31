@@ -38,6 +38,8 @@ erp:
 # 通用 AI 基础库配置（cxl-ai-copilot-kit）：对外环境变量 ERP_AI_* / ERP_AGENT_* 保持 100% 兼容
 cxl:
   ai:
+    runtime:
+      node-id: ${ERP_AI_NODE_ID:0}
     assistant:
       enabled: ${ERP_AI_ENABLED:true}
       app-name: 4S 店车行集团 ERP
@@ -67,6 +69,7 @@ cxl:
     oauth:
       enabled: ${ERP_AGENT_ENABLED:true}
       issuer: ${ERP_AGENT_OAUTH_ISSUER:http://localhost:8080}
+      trust-forwarded-headers: ${ERP_AGENT_TRUST_FORWARDED_HEADERS:false}
       dcr-enabled: ${ERP_AGENT_DCR_ENABLED:true}
       allowed-redirect-hosts: ${ERP_AGENT_ALLOWED_REDIRECT_HOSTS:}
       access-token-ttl-seconds: ${ERP_AGENT_OAUTH_ACCESS_TOKEN_TTL_SECONDS:3600}

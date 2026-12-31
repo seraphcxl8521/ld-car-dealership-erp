@@ -96,6 +96,11 @@
             </dependency>
             <dependency>
                 <groupId>com.cxl.ai</groupId>
+                <artifactId>ai-runtime-autoconfigure</artifactId>
+                <version>${cxl-ai-copilot-kit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cxl.ai</groupId>
                 <artifactId>ai-assistant-spring-boot-starter</artifactId>
                 <version>${cxl-ai-copilot-kit.version}</version>
             </dependency>

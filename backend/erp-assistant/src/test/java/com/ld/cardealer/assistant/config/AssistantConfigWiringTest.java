@@ -3,6 +3,7 @@ package com.ld.cardealer.assistant.config;
 import com.cxl.ai.copilot.assistant.api.AssistantController;
 import com.cxl.ai.copilot.assistant.application.AssistantChatService;
 import com.cxl.ai.copilot.assistant.autoconfigure.AiAssistantAutoConfiguration;
+import com.cxl.ai.copilot.runtime.autoconfigure.AiRuntimeAutoConfiguration;
 import com.cxl.ai.copilot.assistant.autoconfigure.AiAssistantProperties;
 import com.cxl.ai.copilot.assistant.knowledge.KnowledgeBundleLoader;
 import com.cxl.ai.copilot.assistant.knowledge.KnowledgeSearchService;
@@ -39,7 +40,7 @@ import static org.mockito.Mockito.mock;
 class AssistantConfigWiringTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, AiAssistantAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, AiRuntimeAutoConfiguration.class, AiAssistantAutoConfiguration.class))
             .withUserConfiguration(AssistantConfig.class)
             .withBean(ObjectMapper.class, ObjectMapper::new)
             .withBean(AssistantSessionMapper.class, () -> mock(AssistantSessionMapper.class))
