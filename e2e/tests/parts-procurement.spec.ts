@@ -17,7 +17,7 @@ test('parts stock links to purchase orders and purchase page renders', async ({ 
   await page.goto(`${BASE_URL}/aftersales/parts`)
   await page.getByRole('button', { name: '配件采购' }).click()
   await expect(page.getByRole('heading', { name: '配件采购', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '创建采购单' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '新建采购单' })).toBeVisible()
 })
 
 test('payables and invoices pages render for finance', async ({ page }) => {

@@ -474,14 +474,14 @@ class Phase2CoreClosureIntegrationTest {
 
         JsonNode brands = body(get("/api/iam/stores/1101/brands")
                 .header("Authorization", "Bearer " + admin));
-        assertThat(brands.get("brands").size()).isEqualTo(5);
+        assertThat(brands.get("brands").size()).isEqualTo(8);
         JsonNode savedBrands = body(put("/api/iam/stores/1101/brands")
                 .header("Authorization", "Bearer " + admin)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"grants":[{"brandId":3505,"status":"ACTIVE"},{"brandId":3504,"status":"INACTIVE"}]}
                         """));
-        assertThat(savedBrands.get("brands").size()).isEqualTo(5);
+        assertThat(savedBrands.get("brands").size()).isEqualTo(8);
         body(put("/api/iam/stores/1101/brands")
                 .header("Authorization", "Bearer " + admin)
                 .contentType(MediaType.APPLICATION_JSON)

@@ -244,10 +244,10 @@ class SchemaInitIntegrationTest {
                 .isEqualTo("VIN-LYNKCO-03-001");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM mst_brand WHERE tenant_id = 1001", Integer.class))
-                .isEqualTo(5);
+                .isEqualTo(8);
         assertThat(jdbcTemplate.queryForList(
                 "SELECT brand_name FROM mst_brand WHERE tenant_id = 1001 ORDER BY sort_order", String.class))
-                .containsExactly("领克", "极氪", "吉利", "宝马", "奔驰");
+                .containsExactly("领克", "极氪", "吉利", "宝马", "奔驰", "奥迪", "沃尔沃", "凯迪拉克");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name='sal_order' AND column_name IN ('order_mode','payment_method','finance_approval_file_id')",
                 Integer.class)).isEqualTo(3);
@@ -438,7 +438,7 @@ class SchemaInitIntegrationTest {
                 .containsEntry("max_stores", 5).containsEntry("max_users", 100);
         assertThat(jdbcTemplate.queryForMap(
                 "SELECT plan_id, max_stores, max_users FROM plt_tenant WHERE id = 1002"))
-                .containsEntry("max_stores", 1).containsEntry("max_users", 10);
+                .containsEntry("plan_id", 8102L).containsEntry("max_stores", 5).containsEntry("max_users", 100);
     }
 
     @Test
@@ -650,6 +650,94 @@ class SchemaInitIntegrationTest {
         assertThat(auditedTables)
                 .as("business tables with audit columns (shedlock exempt)")
                 .isEqualTo(96);
+    }
+
+    @Test
+    void demoSeedCoversEveryBusinessTableAndCoreStatuses() {
+        List<String> tables = jdbcTemplate.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name <> 'flyway_schema_history'
+                  AND table_name <> 'shedlock'
+                ORDER BY table_name
+                """, String.class);
+        assertThat(tables).hasSize(96);
+        List<String> empty = new ArrayList<>();
+        for (String table : tables) {
+            Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
+            if (count == null || count == 0) {
+                empty.add(table);
+            }
+        }
+        assertThat(empty).as("demo seed must cover every business table").isEmpty();
+
+        assertThat(distinctValues("sal_order", "status")).contains(
+                "DRAFT", "PENDING_APPROVAL", "SIGNED", "DEPOSIT_PAID", "FULL_PAID",
+                "DELIVERY_APPROVED", "DELIVERED", "REFUNDING", "CANCELLED");
+        assertThat(distinctValues("veh_vehicle_unit", "status")).contains(
+                "IN_TRANSIT", "IN_STOCK", "TRANSFER_LOCKED", "SALES_LOCKED", "PDI_PASSED", "DELIVERED");
+        assertThat(distinctValues("veh_vehicle_unit", "damage_status")).contains(
+                "NONE", "DAMAGED_LOCKED", "REPAIRED");
+        assertThat(distinctValues("veh_vehicle_unit", "pdi_status")).contains("PENDING", "PASSED", "FAILED");
+        assertThat(distinctValues("veh_vehicle_unit", "cert_status")).contains(
+                "NOT_ARRIVED", "IN_STORE", "PLEDGED", "REDEEMED", "HANDED_OVER");
+        assertThat(distinctValues("aft_work_order", "status")).contains(
+                "RECEPTION", "ESTIMATED", "DISPATCHED", "IN_REPAIR", "QC_PASSED", "SETTLED",
+                "CLOSED", "CANCELLED");
+        assertThat(distinctValues("aft_part_purchase_order", "status")).contains(
+                "DRAFT", "PENDING_APPROVAL", "APPROVED", "PARTIAL_RECEIVED", "COMPLETED", "CANCELLED");
+        assertThat(distinctValues("veh_purchase_order", "status")).contains(
+                "DRAFT", "PENDING_APPROVAL", "APPROVED", "PARTIAL_RECEIVED", "COMPLETED", "CANCELLED");
+        assertThat(distinctValues("veh_transfer_order", "status")).contains(
+                "DRAFT", "PENDING_APPROVAL", "APPROVED", "SHIPPED", "RECEIVED", "CANCELLED");
+        assertThat(distinctValues("aft_part_transfer_order", "status")).contains(
+                "DRAFT", "APPROVED", "SHIPPED", "RECEIVED", "CANCELLED");
+        assertThat(distinctValues("aft_part_stocktake_order", "status")).contains(
+                "IN_PROGRESS", "PENDING_APPROVAL", "COMPLETED", "CANCELLED");
+        assertThat(distinctValues("veh_stocktake_order", "status")).contains(
+                "IN_PROGRESS", "COMPLETED", "CANCELLED");
+        assertThat(distinctValues("fin_payment_order", "status")).contains(
+                "INIT", "PAYING", "PENDING_CASHIER_CONFIRM", "SUCCESS", "REJECTED", "FAILED", "CLOSED");
+        assertThat(distinctValues("fin_payable", "status")).contains(
+                "UNPAID", "PARTIAL_PAID", "PAID", "CLOSED");
+        assertThat(distinctValues("fin_refund_order", "status")).contains(
+                "PENDING_APPROVAL", "APPROVED", "PROCESSING", "SUCCESS", "FAILED", "REJECTED");
+        assertThat(distinctValues("fin_invoice_record", "status")).contains("ISSUED", "VOIDED", "RED_DASHED");
+        assertThat(distinctValues("fin_reconciliation_batch", "status")).contains(
+                "MATCHED", "HAS_DIFF", "RESOLVED");
+        assertThat(distinctValues("fin_reconciliation_diff", "handle_status")).contains(
+                "OPEN", "RESOLVED", "CLOSED");
+        assertThat(distinctValues("apr_instance", "status")).contains(
+                "PENDING", "APPROVED", "REJECTED", "CANCELLED");
+        assertThat(distinctValues("apr_task", "action")).contains("PENDING", "APPROVE", "REJECT", "TRANSFER");
+        assertThat(distinctValues("crm_touch_log", "send_status")).contains(
+                "QUEUED", "SENT", "DELIVERED", "FAILED", "BLOCKED_DND", "BLOCKED_FREQ");
+        assertThat(distinctValues("crm_care_task", "status")).contains(
+                "PENDING", "CONTACTED", "APPOINTED", "COMPLETED", "CLOSED", "SKIPPED");
+        assertThat(distinctValues("crm_service_appointment", "status")).contains(
+                "CONFIRMED", "ARRIVED", "CANCELLED", "NO_SHOW");
+        assertThat(distinctValues("sys_outbox_event", "status")).contains(
+                "PENDING", "PROCESSING", "SENT", "DEAD_LETTER");
+        assertThat(distinctValues("sys_audit_log", "category")).contains(
+                "WRITE", "SENSITIVE_READ", "AUTH", "APPROVAL");
+        assertThat(distinctValues("plt_support_grant", "status")).contains("ACTIVE", "REVOKED", "EXPIRED");
+        assertThat(distinctValues("hr_attendance_daily", "attendance_status")).contains(
+                "NORMAL", "LATE", "EARLY_LEAVE", "MISSING_CARD", "ABSENT", "LEAVE",
+                "BUSINESS_TRIP", "REST");
+        assertThat(distinctValues("hr_perf_review", "status")).contains(
+                "DRAFT", "SELF_EVAL", "MANAGER_EVAL", "PENDING_APPROVAL", "CONFIRMED");
+        assertThat(distinctValues("ai_assistant_message", "fallback_mode")).contains(
+                "LLM", "OFFLINE_SEARCH", "LLM_ERROR");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(DISTINCT period_month) FROM fin_accounting_period WHERE tenant_id = 1001 AND period_month LIKE '2026-%'",
+                Integer.class)).isEqualTo(12);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(DISTINCT accounting_period) FROM ana_monthly_finance_summary WHERE tenant_id = 1001",
+                Integer.class)).isEqualTo(12);
+    }
+
+    private List<String> distinctValues(String table, String column) {
+        return jdbcTemplate.queryForList(
+                "SELECT DISTINCT " + column + " FROM " + table + " WHERE " + column + " IS NOT NULL", String.class);
     }
 
     private List<String> ddlStatements(String sql) {
