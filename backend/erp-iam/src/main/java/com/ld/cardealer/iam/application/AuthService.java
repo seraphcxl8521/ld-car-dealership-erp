@@ -19,6 +19,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -37,7 +38,8 @@ public class AuthService {
     }
 
     public record SessionUser(long tenantId, long userId, String userName, long storeId,
-                              String storeName, List<Long> allowedStores, List<String> roles,
+                              String storeName, List<Long> allowedStores,
+                              Map<Long, String> storeNames, List<String> roles,
                               String tenantName, String tenantLogoUrl, String tenantThemeColor) {
     }
 
@@ -298,9 +300,16 @@ public class AuthService {
         if (storeName == null) {
             storeName = "";
         }
+        Map<Long, String> storeNames = new LinkedHashMap<>();
+        for (Map<String, Object> row : storeMapper.listStores(current.tenantId())) {
+            long id = ((Number) row.get("id")).longValue();
+            if (allowed.contains(id)) {
+                storeNames.put(id, String.valueOf(row.get("store_name")));
+            }
+        }
         TenantBrandingQuery.TenantBranding branding = tenantBrandingQuery.branding(current.tenantId());
         return new SessionUser(current.tenantId(), current.userId(), current.userName(),
-                current.currentStoreId(), storeName, allowed, current.roleCodes(),
+                current.currentStoreId(), storeName, allowed, storeNames, current.roleCodes(),
                 branding.tenantName(), branding.logoUrl(),
                 branding.themeColor() != null && THEME_COLOR.matcher(branding.themeColor()).matches()
                         ? branding.themeColor() : null);

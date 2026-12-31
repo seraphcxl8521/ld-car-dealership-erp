@@ -75,6 +75,8 @@ class TenantBrandingIntegrationTest {
                 .param("storeId", "1102")
                 .header("Authorization", "Bearer " + adminA));
         assertThat(switched.get("storeId").asLong()).isEqualTo(1102L);
+        assertThat(switched.get("storeNames").get("1101").asText()).isEqualTo("A1 旗舰店");
+        assertThat(switched.get("storeNames").get("1102").asText()).isEqualTo("A2 城东店");
         assertThat(switched.get("tenantName").asText()).isEqualTo("华东汽车集团");
         assertThat(switched.get("tenantThemeColor").asText()).isEqualTo("#1f6feb");
     }

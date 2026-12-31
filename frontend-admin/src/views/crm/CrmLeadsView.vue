@@ -389,9 +389,9 @@ onMounted(load)
       </template>
     </el-drawer>
 
-    <el-drawer v-model="drawerVisible" :size="480" title="线索详情">
+    <el-drawer v-model="drawerVisible" title="线索详情" direction="rtl" size="33%" class="detail-drawer">
       <template v-if="activeLead">
-        <el-descriptions :column="1" border size="small">
+        <el-descriptions :column="1" border size="small" class="detail-descriptions">
           <el-descriptions-item label="线索编号">{{ activeLead.lead.leadNo }}</el-descriptions-item>
           <el-descriptions-item label="客户">{{ activeLead.lead.customerName }}</el-descriptions-item>
           <el-descriptions-item label="手机号">

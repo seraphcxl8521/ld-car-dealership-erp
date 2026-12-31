@@ -42,9 +42,9 @@ async function openAccount(browser: Browser, tenantId: number, username: string)
 }
 
 async function switchStore(page: Page, storeId: string) {
-  await page.locator('.store-select').click()
-  await page.locator('.el-select-dropdown__item').filter({ hasText: storeId }).click()
   const names: Record<string, string> = { '1102': 'A2 城东店', '1103': 'A3 城西店' }
+  await page.locator('.store-select').click()
+  await page.locator('.el-select-dropdown__item').filter({ hasText: names[storeId] ?? storeId }).click()
   await expect(page.locator('.store-select')).toContainText(names[storeId] ?? storeId)
 }
 

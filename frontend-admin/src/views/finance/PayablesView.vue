@@ -269,7 +269,7 @@ onMounted(load)
       </div>
     </el-card>
 
-    <el-dialog v-model="detailVisible" title="应付详情" width="680px">
+    <el-drawer v-model="detailVisible" title="应付详情" direction="rtl" size="66%">
       <template v-if="selected">
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="应付单号">{{ selected.payable_no }}</el-descriptions-item>
@@ -298,7 +298,7 @@ onMounted(load)
           <el-table-column prop="created_at" label="登记时间" min-width="170" sortable />
         </el-table>
       </template>
-    </el-dialog>
+    </el-drawer>
 
     <el-dialog v-model="payVisible" title="登记对公付款" width="480px">
       <el-form label-width="110px">

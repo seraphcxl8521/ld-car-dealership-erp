@@ -12,6 +12,7 @@ import { useSessionStore } from '../../stores/session'
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
+const { id, embedded = false } = defineProps<{ id?: string; embedded?: boolean }>()
 const canMarkPdi = computed(() => {
   const roles = session.user?.roles ?? []
   return ['GROUP_ADMIN', 'AFTERSALES_MANAGER', 'QC_INSPECTOR', 'STORE_GM', 'SERVICE_ADVISOR'].some((role) => roles.includes(role))
@@ -24,7 +25,7 @@ const creating = ref(false)
 const pdiLoading = ref(false)
 const approvalLoading = ref(false)
 
-const orderId = route.params.id as string
+const orderId = id ?? (route.params.id as string)
 const receivable = computed(() =>
   detail.value?.receivables.find((ar) => ar.status !== 'PAID')
   ?? detail.value?.receivables[0])
@@ -162,10 +163,10 @@ onMounted(load)
         <h2>订单详情</h2>
         <p>{{ detail.order.orderNo }} · {{ detail.order.vin }}</p>
       </div>
-      <el-button @click="router.push('/sales-orders')">返回列表</el-button>
+      <el-button v-if="!embedded" @click="router.push('/sales-orders')">返回列表</el-button>
     </div>
 
-    <el-row :gutter="16">
+    <el-row :gutter="16" :class="{ 'is-embedded': embedded }">
       <el-col :xs="24" :md="15">
         <el-card>
           <template #header>订单与车辆</template>

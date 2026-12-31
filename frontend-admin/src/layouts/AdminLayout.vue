@@ -20,10 +20,15 @@ const router = useRouter()
 const route = useRoute()
 
 const storeOptions = computed(() =>
-  (session.user?.allowedStores ?? []).map((id) => ({
-    value: id,
-    label: id === session.user?.storeId ? `${session.user?.storeName}（当前）` : `门店 ${id}`,
-  })),
+  (session.user?.allowedStores ?? []).map((id) => {
+    const name = session.user?.storeNames?.[String(id)]
+      || (id === session.user?.storeId ? session.user?.storeName : '')
+      || `门店 ${id}`
+    return {
+      value: id,
+      label: id === session.user?.storeId ? `${name}（当前）` : name,
+    }
+  }),
 )
 
 const operatingTabs = computed(() => allowedOperatingTabs(session.user?.roles ?? []))

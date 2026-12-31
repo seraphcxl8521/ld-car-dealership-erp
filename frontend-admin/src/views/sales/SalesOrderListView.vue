@@ -10,6 +10,7 @@ import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import SalesOrderDetailView from './SalesOrderDetailView.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 import { useSessionStore } from '../../stores/session'
 import { createSummaryMethod } from '../../utils/tableSummary'
@@ -59,6 +60,8 @@ const loading = ref(false)
 const exporting = ref(false)
 const saving = ref(false)
 const createVisible = ref(false)
+const detailVisible = ref(false)
+const detailOrderId = ref('')
 
 const orderTableRef = ref<{ clearSort: () => void } | null>(null)
 const deliveryTableRef = ref<{ clearSort: () => void } | null>(null)
@@ -150,6 +153,11 @@ function restoreSnapshot(tab: ActiveTab, snapshot: Record<string, unknown>) {
   for (const [key, value] of Object.entries(snapshot)) {
     state[key] = value
   }
+}
+
+function openDetail(orderId: string) {
+  detailOrderId.value = orderId
+  detailVisible.value = true
 }
 
 async function loadOrders() {
@@ -468,7 +476,7 @@ watch(
         <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/sales-orders/${row.id}`)">
+            <el-button link type="primary" @click="openDetail(row.id)">
               详情
             </el-button>
           </template>
@@ -532,7 +540,7 @@ watch(
         <el-table-column prop="delivered_at" label="交车时间" min-width="170" sortable="custom" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/sales-orders/${row.order_id}`)">
+            <el-button link type="primary" @click="openDetail(row.order_id)">
               详情
             </el-button>
           </template>
@@ -549,6 +557,17 @@ watch(
         />
       </div>
     </el-card>
+
+    <el-drawer
+      v-model="detailVisible"
+      title="销售订单详情"
+      direction="rtl"
+      size="66%"
+      destroy-on-close
+      @closed="activeTab === 'orders' ? loadOrders() : loadDeliveries()"
+    >
+      <SalesOrderDetailView v-if="detailOrderId" :key="detailOrderId" :id="detailOrderId" embedded />
+    </el-drawer>
 
     <el-drawer v-model="createVisible" title="新建现车订单" size="520px">
       <el-form label-position="top" :model="form" @submit.prevent="submit">

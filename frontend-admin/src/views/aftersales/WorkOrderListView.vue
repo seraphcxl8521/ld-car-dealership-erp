@@ -9,6 +9,7 @@ import DocumentCountHint from '../../components/DocumentCountHint.vue'
 import DocumentPager from '../../components/DocumentPager.vue'
 import MoneyText from '../../components/MoneyText.vue'
 import StatusTag from '../../components/StatusTag.vue'
+import WorkOrderDetailView from './WorkOrderDetailView.vue'
 import { sortDefault, useDocumentQuery, type TableSortChange } from '../../composables/useDocumentQuery'
 import { createSummaryMethod } from '../../utils/tableSummary'
 
@@ -33,6 +34,8 @@ const loading = ref(false)
 const exporting = ref(false)
 const creating = ref(false)
 const createVisible = ref(false)
+const detailVisible = ref(false)
+const detailWoId = ref('')
 
 const workOrders = ref<AftWorkOrderRow[]>([])
 const workOrderCount = ref<number | null>(null)
@@ -149,6 +152,11 @@ const form = reactive({
   partSkuId: '4301',
   partQty: 1,
 })
+
+function openDetail(woId: string) {
+  detailWoId.value = woId
+  detailVisible.value = true
+}
 
 async function loadWorkOrders() {
   loading.value = true
@@ -483,7 +491,7 @@ onMounted(async () => {
         <el-table-column prop="createdAt" label="创建时间" min-width="170" sortable="custom" />
         <el-table-column label="操作" width="90">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/aftersales/work-orders/${row.id}`)">
+            <el-button link type="primary" @click="openDetail(row.id)">
               详情
             </el-button>
           </template>
@@ -550,6 +558,17 @@ onMounted(async () => {
         />
       </div>
     </el-card>
+
+    <el-drawer
+      v-model="detailVisible"
+      title="售后工单详情"
+      direction="rtl"
+      size="66%"
+      destroy-on-close
+      @closed="loadWorkOrders"
+    >
+      <WorkOrderDetailView v-if="detailWoId" :key="detailWoId" :id="detailWoId" embedded />
+    </el-drawer>
 
     <el-drawer v-model="createVisible" title="新建接车 / 开单" size="560px">
       <el-form label-width="100px" :model="form" @submit.prevent="createReceptionAndOrder">

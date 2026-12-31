@@ -261,7 +261,7 @@ onMounted(load)
       </div>
     </el-card>
 
-    <el-dialog v-model="detailVisible" title="审批详情" width="680px">
+    <el-drawer v-model="detailVisible" title="审批详情" direction="rtl" size="66%">
       <template v-if="selected">
         <el-descriptions :column="2" border>
           <el-descriptions-item label="标题">{{ selected.title }}</el-descriptions-item>
@@ -280,7 +280,7 @@ onMounted(load)
           <el-table-column prop="comment" label="意见" min-width="140" sortable />
         </el-table>
       </template>
-    </el-dialog>
+    </el-drawer>
 
     <el-dialog v-model="rulesVisible" title="审批规则（只读）" width="760px">
       <el-table :data="rules" size="small" empty-text="暂无规则">
