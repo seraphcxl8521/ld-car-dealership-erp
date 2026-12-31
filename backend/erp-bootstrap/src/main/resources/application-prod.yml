@@ -53,6 +53,7 @@ cxl:
     oauth:
       enabled: ${ERP_AGENT_ENABLED:true}
       issuer: ${ERP_AGENT_OAUTH_ISSUER}
+      trust-forwarded-headers: ${ERP_AGENT_TRUST_FORWARDED_HEADERS:true}
       dcr-enabled: ${ERP_AGENT_DCR_ENABLED:true}
       allowed-redirect-hosts: ${ERP_AGENT_ALLOWED_REDIRECT_HOSTS:}
       access-token-ttl-seconds: ${ERP_AGENT_OAUTH_ACCESS_TOKEN_TTL_SECONDS:3600}

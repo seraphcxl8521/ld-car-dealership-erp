@@ -86,9 +86,11 @@ packages:
 
   '@cxl-ai/ai-assistant-core@file:../../cxl-ai-copilot-kit/packages/ai-assistant-core':
     resolution: {directory: ../../cxl-ai-copilot-kit/packages/ai-assistant-core, type: directory}
+    engines: {node: '>=20'}
 
   '@cxl-ai/ai-assistant-vue@file:../../cxl-ai-copilot-kit/packages/ai-assistant-vue':
     resolution: {directory: ../../cxl-ai-copilot-kit/packages/ai-assistant-vue, type: directory}
+    engines: {node: '>=20'}
     peerDependencies:
       vue: ^3.4.0
 
