@@ -21,6 +21,8 @@ sa-token:
   token-prefix: Bearer
 
 erp:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   security:
     login-max-failures: 5
     login-lock-seconds: 900

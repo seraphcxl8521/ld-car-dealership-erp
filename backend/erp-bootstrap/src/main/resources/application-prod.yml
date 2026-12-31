@@ -18,8 +18,6 @@ spring:
     locations: classpath:db/init/common,classpath:db/migration/common,classpath:db/migration/mysql
 
 erp:
-  cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   crypto:
     master-key: ${APP_CRYPTO_MASTER_KEY}
 
