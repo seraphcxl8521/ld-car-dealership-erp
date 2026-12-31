@@ -5,6 +5,7 @@ export interface SessionUser {
   storeId: string
   storeName: string
   allowedStores: string[]
+  storeNames?: Record<string, string>
   roles: string[]
   tenantName?: string
   tenantLogoUrl?: string | null

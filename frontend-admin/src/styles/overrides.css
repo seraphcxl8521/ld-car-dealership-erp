@@ -566,3 +566,21 @@ a:focus-visible {
 .document-page .el-tabs.doc-tabs .el-tabs__content {
   display: none;
 }
+
+/* 窄抽屉详情：描述列表跟随抽屉宽度，长值换行不撑破抽屉 */
+.detail-drawer .el-descriptions__table {
+  min-width: 0;
+  width: 100%;
+}
+.detail-drawer .el-descriptions__content {
+  min-width: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* 详情抽屉内（嵌入式详情页）单栏展示，避免窄宽度下双栏表格被撑宽 */
+.is-embedded .el-col-md-15,
+.is-embedded .el-col-md-9 {
+  flex: 0 0 100%;
+  max-width: 100%;
+}

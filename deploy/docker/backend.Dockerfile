@@ -16,12 +16,16 @@ RUN node /build/repo/scripts/build-knowledge-bundle.mjs
 FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21 AS builder
 WORKDIR /build/repo
 COPY --from=cxl_kit /java/ /build/cxl-ai-copilot-kit/java/
-RUN cd /build/cxl-ai-copilot-kit/java \
-    && mvn -B -ntp -DskipTests clean install
+RUN --mount=type=secret,id=maven_settings,target=/tmp/maven-settings.xml \
+    --mount=type=cache,id=maven-repo,target=/root/.m2/repository \
+    cd /build/cxl-ai-copilot-kit/java \
+    && mvn -B -ntp -s /tmp/maven-settings.xml -Dmaven.test.skip=true clean install
 COPY backend/ /build/repo/backend/
 COPY --from=kb-builder /build/repo/backend/erp-assistant/src/main/resources/knowledge-bundle /build/repo/backend/erp-assistant/src/main/resources/knowledge-bundle
-RUN cd /build/repo/backend \
-    && mvn -B -ntp -DskipTests -pl erp-bootstrap -am package
+RUN --mount=type=secret,id=maven_settings,target=/tmp/maven-settings.xml \
+    --mount=type=cache,id=maven-repo,target=/root/.m2/repository \
+    cd /build/repo/backend \
+    && mvn -B -ntp -s /tmp/maven-settings.xml -Dmaven.test.skip=true -pl erp-bootstrap -am package
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 

@@ -17,11 +17,12 @@ import StatusTag from '../../components/StatusTag.vue'
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
+const { id, embedded = false } = defineProps<{ id?: string; embedded?: boolean }>()
 const detail = ref<AftWorkOrderDetail | null>(null)
 const laborCatalog = ref<AftLaborCatalogItem[]>([])
 const timeline = ref<AuditLogView[]>([])
 const busy = ref(false)
-const woId = route.params.id as string
+const woId = id ?? (route.params.id as string)
 const addendum = reactive({
   laborCode: 'BRAKE_REPLACE',
   laborName: '更换刹车片工时',
@@ -233,10 +234,10 @@ onMounted(async () => {
         <h2>售后工单详情</h2>
         <p>{{ wo.woNo }} · {{ wo.vin }} · {{ wo.plateNo ?? '-' }}</p>
       </div>
-      <el-button @click="router.push('/aftersales/work-orders')">返回列表</el-button>
+      <el-button v-if="!embedded" @click="router.push('/aftersales/work-orders')">返回列表</el-button>
     </div>
 
-    <el-row :gutter="16">
+    <el-row :gutter="16" :class="{ 'is-embedded': embedded }">
       <el-col :xs="24" :md="15">
         <el-card>
           <template #header>工单信息</template>

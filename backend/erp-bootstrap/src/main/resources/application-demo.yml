@@ -36,3 +36,14 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     enabled: true
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true

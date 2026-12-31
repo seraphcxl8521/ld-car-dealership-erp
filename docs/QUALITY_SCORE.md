@@ -20,7 +20,7 @@
 
 ```text
 Date: 2026-12-30
-Environment: local dev (Docker Colima MySQL 8.0 ld-car-dealer-erp-mysql 8.0.46 + Redis 7 ld-car-dealer-erp-redis 7.4.12; frontend-admin; Chrome headless; OpenJDK 21.0.13.1; Maven 3.10.3; Node v24.16.0; pnpm 11.22.0; Playwright 1.66.1)
+Environment: local dev (Docker Kiri MySQL 8.0 ld-car-dealer-erp-mysql + Redis 7 ld-car-dealer-erp-redis; frontend-admin; Chrome headless; OpenJDK 21.0.13.1; Maven 3.10.3; Node v24.16.0; pnpm 11.22.0; Playwright 1.66.1)
 Commit: 9d3e345 (Issue #50 验收缺陷修复独立集成验收 V01~V05；相对验收基线 984a344 仅多 1 个仅含验收计划/Spec 的 docs 提交，业务源码一致)
 Checks:
 - V01 静态与文档独立复核（只读核对 git diff 53e5750..984a344、git show、rg 与源码逐项比对，未运行 Maven/Docker/E2E）：DEF-01~DEF-12 与归档/文档 9 个核对项全部 Pass，0 Fail、无阻塞缺陷；发现 3 处 P3 文档不一致（已由 V05 修正）与 3 项观察/范围外债务（详见 /tmp/issue50-bugfix-acceptance/V01-report.md）

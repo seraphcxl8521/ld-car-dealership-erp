@@ -612,7 +612,7 @@ onMounted(loadAll)
       </el-tabs>
     </template>
 
-    <el-drawer v-model="drawer.visible" :title="drawer.title" size="60%">
+    <el-drawer v-model="drawer.visible" :title="drawer.title" size="66%">
       <el-table v-loading="drawer.loading" :data="drawer.rows" size="small" empty-text="暂无下钻明细">
         <el-table-column
           v-for="column in drawerColumns"

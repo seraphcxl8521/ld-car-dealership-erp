@@ -31,7 +31,7 @@ MCP 入口地址必须对应实际部署的入口，且 OAuth issuer（`ERP_AGEN
 
 注意：
 
-- `make demo-up` 启动的是本机 Demo（Docker MySQL 8.0 `erp_demo` + Redis 7 DB 0，后端 8080、前端 5173）；`deploy/local/docker-compose.yml` 启动的是 Docker 仿真（Web 入口默认 `http://localhost:8080`，后端容器映射 18080）。两者入口地址不同，客户端配置和 `ERP_AGENT_OAUTH_ISSUER` 必须按实际入口填写。
+- `make demo-up` 启动的是本机 Demo（Docker MySQL 8.0 `erp_demo` + Redis 7 DB 0，后端 8080、前端 5173）；`deploy/local/docker-compose.yml` 启动的是 Docker 仿真（Web 入口默认 `http://localhost:8080`，后端容器映射 18080，MySQL/Redis 默认映射 3307/6380 以避免与 Demo 冲突）。两者入口地址不同，客户端配置和 `ERP_AGENT_OAUTH_ISSUER` 必须按实际入口填写。
 - 生产环境必须通过 Nginx 暴露 `/mcp` 与 OAuth 端点；`/mcp` 需关闭代理缓冲并放宽超时（`proxy_buffering off`、`proxy_cache off`、`proxy_read_timeout 300s`），否则 Streamable HTTP / SSE 长连接会被缓冲或截断。Nginx 片段见 `deploy/docker/nginx/default.conf.template` 与 `deploy/prod/ecs-app/nginx/erp-https.conf.template`。
 
 ### 2.2 环境变量

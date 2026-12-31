@@ -298,9 +298,9 @@ onMounted(load)
       </el-tab-pane>
     </el-tabs>
 
-    <el-drawer v-model="drawerVisible" title="审计详情 / 字段对比" size="46%">
+    <el-drawer v-model="drawerVisible" title="审计详情 / 字段对比" direction="rtl" size="33%" class="detail-drawer">
       <template v-if="selected">
-        <el-descriptions :column="2" border>
+        <el-descriptions :column="2" border class="detail-descriptions">
           <el-descriptions-item label="时间">{{ selected.createdAt }}</el-descriptions-item>
           <el-descriptions-item label="操作人">{{ selected.operatorName }}（{{ selected.operatorId }}）</el-descriptions-item>
           <el-descriptions-item label="分类">{{ categoryLabels[selected.category] ?? selected.category }}</el-descriptions-item>

@@ -18,7 +18,7 @@
 
 ## 3. 决策
 
-1. **构建与切换分离**：发布脚本 `scripts/release-local.sh <tag>` 先在停机窗口外完成 `docker compose build`，镜像打不可变 tag（Git commit SHA），切换阶段使用 `up -d --no-build`；同一 tag 重复执行不会触发无意义重建。
+1. **构建与切换分离**：发布脚本 `scripts/release-local.sh <tag>` 先在停机窗口外完成 `docker compose build`（默认复用 `deploy/prod/ecs-app/docker-compose.yml` 与同目录 `.env`，可用 `COMPOSE_FILE` / `ENV_FILE` 覆盖），镜像打不可变 tag（Git commit SHA），切换阶段使用 `up -d --no-build`；同一 tag 重复执行不会触发无意义重建。
 2. **优雅停机**：后端开启 `server.shutdown=graceful`（`timeout-per-shutdown-phase: 15s`），容器 `stop_grace_period: 25s`；前端 Nginx 使用 `SIGQUIT` 优雅退出，`stop_grace_period: 10s`。写请求和短请求在窗口内收尾，SSE 流最长等待 15 秒。
 3. **缩短健康检查响应延迟**：`erp-backend`、`erp-web` healthcheck 调整为 `interval: 3s`、`timeout: 2s`、`start_interval: 2s`，让 `depends_on: service_healthy` 在后端 ready 后尽快放行前端。
 4. **自动化校验与回滚**：切换后检查后端 readiness 与公网入口；失败自动回退到上一 tag，同时记录 `.last_release_tag` 供手动回滚；镜像保留最近 3 个 tag。

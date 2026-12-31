@@ -12,7 +12,7 @@
 - **库与 Redis 物理隔离**：演示与 Playwright E2E 使用 `erp_demo` + Redis DB 0；集成测试使用独立 `erp_test` + Redis DB 1。`make demo-infra-reset` 重建 `erp_demo` 并清空 Redis DB 0；`make verify-integration` 重建 `erp_test` 并清空 Redis DB 1；`e2e/playwright*.config.ts` 在启动后端前执行 `make demo-infra-reset` 拉起/确认容器健康并重置演示库。
 - **快速重置入口**：`make demo-up`、`make demo-reset`、`make demo-infra-reset`、`make verify-integration`、`make verify-e2e`；不再使用 H2 文件库或内存降级。
 
-生产与完整本地仿真在 `deploy/` 下维护标准 `docker-compose.yml`，一键拉起完整依赖：
+共享数据服务定义在 `deploy/compose/base.yml`（`mysql:8.0` + `redis:7-alpine`），由根目录 `docker-compose.demo.yml`、`deploy/local/docker-compose.yml` 和 `deploy/prod/ecs-data/docker-compose.yml` 通过 `include` 复用；各层只覆盖端口、凭据、数据卷和部署差异。本地完整仿真 `deploy/local/docker-compose.yml` 一键拉起完整依赖：
 
 - `erp-backend`：Spring Boot 3.x（Java 21）模块化单体容器
 - `erp-nginx`：托管 Vue PC 后台与移动端 H5 静态资源，反向代理 `/api/**` 至后端

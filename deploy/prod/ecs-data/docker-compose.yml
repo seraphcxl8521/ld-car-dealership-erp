@@ -1,16 +1,17 @@
+# ECS-Data node: MySQL 8.0 + Redis 7 on a dedicated data disk.
+# Shared service definitions live in deploy/compose/base.yml; this overlay
+# applies production credentials, bind addresses, storage paths and tuning.
 name: erp-prod-data
-
+include:
+  - ../../compose/base.yml
 services:
   mysql:
-    image: mysql:8.0
-    restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD}"
       MYSQL_DATABASE: "${MYSQL_DATABASE:-erp}"
-      TZ: Asia/Shanghai
-    ports:
+    ports: !override
       - "${MYSQL_BIND_ADDRESS:-0.0.0.0}:${MYSQL_PORT:-3306}:3306"
-    volumes:
+    volumes: !override
       - /data/mysql:/var/lib/mysql
       - ./mysql/my.cnf:/etc/mysql/conf.d/erp.cnf:ro
     healthcheck:
@@ -27,8 +28,6 @@ services:
         max-file: "5"
 
   redis:
-    image: redis:7-alpine
-    restart: unless-stopped
     environment:
       REDIS_PASSWORD: "${REDIS_PASSWORD}"
     command:
@@ -41,9 +40,9 @@ services:
       - "${REDIS_MAXMEMORY:-1gb}"
       - --maxmemory-policy
       - volatile-lru
-    ports:
+    ports: !override
       - "${REDIS_BIND_ADDRESS:-0.0.0.0}:${REDIS_PORT:-6379}:6379"
-    volumes:
+    volumes: !override
       - /data/redis:/data
     healthcheck:
       test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]

@@ -18,7 +18,7 @@
 - Maven 3.10.3
 - Node.js 24.16.0
 - pnpm 11.22.0
-- Docker（本地 Demo 通过 `docker-compose.demo.yml` 启动 MySQL 8.0 与 Redis 7）
+- Docker（本地 Demo 通过 `docker-compose.demo.yml` 复用 `deploy/compose/base.yml` 启动 MySQL 8.0 与 Redis 7）
 
 首次使用：
 

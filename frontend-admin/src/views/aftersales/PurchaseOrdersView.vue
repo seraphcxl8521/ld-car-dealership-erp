@@ -469,7 +469,7 @@ onMounted(load)
       </el-form>
     </el-drawer>
 
-    <el-dialog v-model="detailVisible" title="采购单详情" width="760px">
+    <el-drawer v-model="detailVisible" title="采购单详情" direction="rtl" size="66%">
       <template v-if="selected">
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="采购单号">{{ selected.order.po_no }}</el-descriptions-item>
@@ -491,7 +491,7 @@ onMounted(load)
           </el-table-column>
         </el-table>
       </template>
-    </el-dialog>
+    </el-drawer>
 
     <el-dialog v-model="receiveVisible" title="分批收货" width="620px">
       <el-table :data="receiveItems" size="small">
