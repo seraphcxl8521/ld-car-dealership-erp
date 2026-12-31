@@ -13,12 +13,31 @@ LOG_DIR := $(ROOT)/.run
 BACKEND_LOG := $(LOG_DIR)/backend.log
 FRONTEND_LOG := $(LOG_DIR)/frontend.log
 DEMO_COMPOSE_FILE := docker-compose.demo.yml
+LOCAL_COMPOSE_FILE := deploy/local/docker-compose.yml
+# Docker builds reuse the host Maven/npm mirror config when present, else repo defaults.
+MAVEN_SETTINGS_FILE ?= $(shell test -f $$HOME/.m2/settings.xml && echo $$HOME/.m2/settings.xml || echo $(ROOT)/deploy/docker/maven-settings.xml)
+NPMRC_FILE ?= $(shell test -f $$HOME/.npmrc && echo $$HOME/.npmrc || echo $(ROOT)/deploy/docker/npmrc)
+export MAVEN_SETTINGS_FILE NPMRC_FILE
 DEMO_MYSQL_PORT ?= 3306
 DEMO_REDIS_PORT ?= 6379
 DEMO_MYSQL_ROOT_PASSWORD ?= erp_demo_root_password
 DEMO_REDIS_PASSWORD ?=
 TEST_CLASS ?=
 export DEMO_MYSQL_PORT DEMO_REDIS_PORT DEMO_MYSQL_ROOT_PASSWORD DEMO_REDIS_PASSWORD
+export DEMO_DB_HOST = 127.0.0.1
+export DEMO_DB_PORT = $(DEMO_MYSQL_PORT)
+export DEMO_DB_NAME = erp_demo
+export DEMO_DB_PASSWORD = $(DEMO_MYSQL_ROOT_PASSWORD)
+export DEMO_REDIS_HOST = 127.0.0.1
+export DEMO_REDIS_PASSWORD
+export TEST_DB_PORT = $(DEMO_MYSQL_PORT)
+export TEST_DB_PASSWORD = $(DEMO_MYSQL_ROOT_PASSWORD)
+export TEST_REDIS_PORT = $(DEMO_REDIS_PORT)
+export TEST_REDIS_PASSWORD = $(DEMO_REDIS_PASSWORD)
+# Map generic compose variable names onto the demo defaults.
+DEMO_COMPOSE_ENV := MYSQL_PORT="$(DEMO_MYSQL_PORT)" MYSQL_ROOT_PASSWORD="$(DEMO_MYSQL_ROOT_PASSWORD)" REDIS_PORT="$(DEMO_REDIS_PORT)" REDIS_PASSWORD="$(DEMO_REDIS_PASSWORD)"
+DEMO_COMPOSE := $(DEMO_COMPOSE_ENV) $(DOCKER) compose -f $(DEMO_COMPOSE_FILE)
+LOCAL_COMPOSE := $(DOCKER) compose -f $(LOCAL_COMPOSE_FILE)
 
 .PHONY: check-env check-cxl-kit demo-up demo-down demo-reset demo-infra-reset demo-status demo-verify verify verify-backend verify-integration verify-frontend verify-e2e \
 	local-up local-down docker-build docker-push generate-db-init generate-db-schema build-knowledge
@@ -32,9 +51,9 @@ check-env:
 demo-up: check-env build-knowledge
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to start MySQL/Redis" && exit 1)
 	@mkdir -p "$(LOG_DIR)"
-	@$(PNPM) --dir frontend-admin install --silent
-	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) up -d --wait
-	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "CREATE DATABASE IF NOT EXISTS erp_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
+	@CI=true $(PNPM) --dir frontend-admin install --silent
+	@$(DEMO_COMPOSE) up -d --wait
+	@$(DEMO_COMPOSE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "CREATE DATABASE IF NOT EXISTS erp_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
 	@if curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1; then \
 		echo "Backend already running on 8080"; \
 	else \
@@ -76,9 +95,9 @@ demo-down:
 
 demo-infra-reset:
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to reset erp_demo/Redis" && exit 1)
-	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) up -d --wait
-	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS erp_demo; CREATE DATABASE erp_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
-	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T redis sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" -n 0 FLUSHDB; else redis-cli -n 0 FLUSHDB; fi'
+	@$(DEMO_COMPOSE) up -d --wait
+	@$(DEMO_COMPOSE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS erp_demo; CREATE DATABASE erp_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
+	@$(DEMO_COMPOSE) exec -T redis sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" -n 0 FLUSHDB; else redis-cli -n 0 FLUSHDB; fi'
 
 demo-reset: demo-down
 	@$(MAKE) --no-print-directory demo-infra-reset
@@ -94,26 +113,28 @@ verify-backend: check-env build-knowledge
 
 verify-integration: check-env build-knowledge
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to run MySQL/Redis integration tests" && exit 1)
-	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) up -d --wait
-	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS erp_test; CREATE DATABASE erp_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
-	@$(DOCKER) compose -f $(DEMO_COMPOSE_FILE) exec -T redis sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" -n 1 FLUSHDB; else redis-cli -n 1 FLUSHDB; fi'
+	@$(DEMO_COMPOSE) up -d --wait
+	@$(DEMO_COMPOSE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS erp_test; CREATE DATABASE erp_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"'
+	@$(DEMO_COMPOSE) exec -T redis sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" -n 1 FLUSHDB; else redis-cli -n 1 FLUSHDB; fi'
 	@set -euo pipefail; \
 		cd backend; \
-		test_args=(); \
-		if [ -n "$(TEST_CLASS)" ]; then test_args+=("-Dtest=$(TEST_CLASS)" "-Dsurefire.failIfNoSpecifiedTests=false"); fi; \
-		JAVA_HOME="$(JAVA_HOME)" $(MVN) -q -pl erp-bootstrap -am test -Dgroups=integration -Derp.test.excludedGroups=none "$${test_args[@]}"
+		if [ -n "$(TEST_CLASS)" ]; then \
+			JAVA_HOME="$(JAVA_HOME)" $(MVN) -q -pl erp-bootstrap -am test -Dgroups=integration -Derp.test.excludedGroups=none -Dtest="$(TEST_CLASS)" -Dsurefire.failIfNoSpecifiedTests=false; \
+		else \
+			JAVA_HOME="$(JAVA_HOME)" $(MVN) -q -pl erp-bootstrap -am test -Dgroups=integration -Derp.test.excludedGroups=none; \
+		fi
 
 verify-frontend: check-env
 	cd frontend-admin && $(PNPM) run typecheck && $(PNPM) run build
 
 verify-e2e: check-env
 	@$(MAKE) --no-print-directory demo-infra-reset
-	cd e2e && $(PNPM) install --silent && $(PNPM) exec playwright test
+	cd e2e && CI=true $(PNPM) install --silent && $(PNPM) exec playwright test
 
 demo-verify: check-env
 	@$(MAKE) --no-print-directory demo-down
 	@$(MAKE) --no-print-directory demo-infra-reset
-	cd e2e && $(PNPM) install --silent && $(PNPM) exec playwright test --config=playwright-demo.config.ts
+	cd e2e && CI=true $(PNPM) install --silent && $(PNPM) exec playwright test --config=playwright-demo.config.ts
 
 verify: build-knowledge verify-backend verify-frontend
 	@echo "Backend tests and frontend checks passed. E2E: make verify-e2e"
@@ -132,17 +153,17 @@ check-cxl-kit:
 
 local-up: check-cxl-kit
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to start local stack" && exit 1)
-	CXL_AI_COPILOT_KIT_DIR="$(CXL_AI_COPILOT_KIT_DIR)" $(DOCKER) compose -f deploy/local/docker-compose.yml up -d --build
+	CXL_AI_COPILOT_KIT_DIR="$(CXL_AI_COPILOT_KIT_DIR)" $(LOCAL_COMPOSE) up -d --build
 
 local-down:
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to stop local stack" && exit 1)
-	$(DOCKER) compose -f deploy/local/docker-compose.yml down
+	$(LOCAL_COMPOSE) down
 
 docker-build: check-cxl-kit build-knowledge
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker with buildx to build images" && exit 1)
 	@test -n "$(TAG)" || (echo "TAG is required (defaults to git short sha)" && exit 1)
-	$(DOCKER) buildx build --platform "$(PLATFORM)" --build-context cxl_kit="$(CXL_AI_COPILOT_KIT_DIR)" -f deploy/docker/backend.Dockerfile -t "erp-backend:$(TAG)" --load .
-	$(DOCKER) buildx build --platform "$(PLATFORM)" --build-context cxl_kit="$(CXL_AI_COPILOT_KIT_DIR)" -f deploy/docker/web.Dockerfile -t "erp-web:$(TAG)" --load .
+	$(DOCKER) buildx build --platform "$(PLATFORM)" --build-context cxl_kit="$(CXL_AI_COPILOT_KIT_DIR)" --secret id=maven_settings,src="$(MAVEN_SETTINGS_FILE)" -f deploy/docker/backend.Dockerfile -t "erp-backend:$(TAG)" --load .
+	$(DOCKER) buildx build --platform "$(PLATFORM)" --build-context cxl_kit="$(CXL_AI_COPILOT_KIT_DIR)" --secret id=npmrc,src="$(NPMRC_FILE)" -f deploy/docker/web.Dockerfile -t "erp-web:$(TAG)" --load .
 
 docker-push:
 	@command -v "$(DOCKER)" >/dev/null 2>&1 || (echo "Need Docker to push images" && exit 1)

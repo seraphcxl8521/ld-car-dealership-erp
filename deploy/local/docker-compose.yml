@@ -1,58 +1,32 @@
+# Local full-stack Docker simulation: MySQL 8.0 + Redis 7 + MinIO + built
+# erp-backend / erp-web images. Shared data services come from
+# deploy/compose/base.yml; this overlay adds local ports and the app stack.
 name: erp-local
-
+include:
+  - ../compose/base.yml
 services:
   mysql:
-    image: mysql:8.0
-    restart: unless-stopped
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_0900_ai_ci
-      - --default-time-zone=+08:00
     environment:
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-local1234}"
       MYSQL_DATABASE: "${MYSQL_DATABASE:-erp_local}"
-      TZ: Asia/Shanghai
-    ports:
-      - "127.0.0.1:${LOCAL_MYSQL_PORT:-3306}:3306"
-    volumes:
+    ports: !override
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+    volumes: !override
       - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
 
   redis:
-    image: redis:7-alpine
-    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-local_dev_redis_password}"
     command:
       - redis-server
       - --appendonly
       - "yes"
       - --requirepass
       - "${REDIS_PASSWORD:-local_dev_redis_password}"
-    environment:
-      REDIS_PASSWORD: "${REDIS_PASSWORD:-local_dev_redis_password}"
-    ports:
-      - "127.0.0.1:${LOCAL_REDIS_PORT:-6379}:6379"
-    volumes:
+    ports: !override
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    volumes: !override
       - redis_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
 
   minio:
     image: chainguard/minio:latest
@@ -83,6 +57,8 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       additional_contexts:
         cxl_kit: ${CXL_AI_COPILOT_KIT_DIR:-../../../cxl-ai-copilot-kit}
+      secrets:
+        - maven_settings
     image: erp-backend:local
     restart: unless-stopped
     environment:
@@ -125,6 +101,8 @@ services:
       dockerfile: deploy/docker/web.Dockerfile
       additional_contexts:
         cxl_kit: ${CXL_AI_COPILOT_KIT_DIR:-../../../cxl-ai-copilot-kit}
+      secrets:
+        - npmrc
     image: erp-web:local
     restart: unless-stopped
     environment:
@@ -141,6 +119,12 @@ services:
         max-file: "3"
 
 volumes:
-  mysql_data:
-  redis_data:
   minio_data:
+
+secrets:
+  # Build-only mirrors: host ~/.m2/settings.xml and ~/.npmrc take precedence,
+  # otherwise the repository defaults in deploy/docker are used.
+  maven_settings:
+    file: ${MAVEN_SETTINGS_FILE:-../../deploy/docker/maven-settings.xml}
+  npmrc:
+    file: ${NPMRC_FILE:-../../deploy/docker/npmrc}

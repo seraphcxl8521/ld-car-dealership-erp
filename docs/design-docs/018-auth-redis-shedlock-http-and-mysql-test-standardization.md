@@ -92,7 +92,7 @@
 1. **移除 H2 与生产态内存降级**：
    - 移除 `com.h2database:h2` 依赖，移除 `erp.redis.enabled=false` 对应的生产态 `InMemoryDistributedLock`、`InMemoryRateLimiter`、`InMemorySecurityStateStore`、`InMemoryAnalyticsCacheStore` 降级分支，消除生产与测试两套实现漂移（仅纯单元测试按需使用内存替身，如 `SaTokenDaoDefaultImpl` + `SaTokenContextForThreadLocal`）。
 2. **轻量 Docker 基础设施与库/Redis 隔离**：
-   - 新增轻量 `docker-compose.demo.yml`（仅 `mysql:8.0` + `redis:7-alpine`），供本地开发、演示与集成测试秒启。
+   - 新增轻量 `docker-compose.demo.yml`（仅 `mysql:8.0` + `redis:7-alpine`），供本地开发、演示与集成测试秒启；2026-12-31 起其服务定义与 `deploy/local`、`deploy/prod/ecs-data` 共享 `deploy/compose/base.yml`。
    - **演示与测试物理隔离**：`make demo-up` / `make verify-e2e` 使用 `erp_demo` 库 + Redis DB `0`；`make verify-integration` 使用独立 `erp_test` 库 + Redis DB `1`，跑前自动重建干净 `erp_test` 库并清空 Redis DB `1`，确保 34 个 `@Tag("integration")` 的 `@SpringBootTest` 跑在真实 MySQL 8.0 + Redis 7 上且无限次幂等重跑。
 3. **测试分层与 Schema 文档生成**：
    - `make verify-backend`（`mvn test`，默认 `excludedGroups=integration`）：仅跑纯单测与架构/SQL 静态门禁，免 DB/Redis 秒级完成；

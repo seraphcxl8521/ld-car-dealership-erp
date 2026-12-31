@@ -19,7 +19,7 @@ make demo-status
 make demo-up
 ```
 
-`make demo-up` 会先校验/构建知识包，通过 `docker-compose.demo.yml` 拉起 Docker MySQL 8.0 与 Redis 7（等待健康检查），再执行 `pnpm --dir frontend-admin install --silent` 并启动后端 `8080` 与前端 `5173`；本机需要 Docker，离线环境需要 `frontend-admin/node_modules` 已安装，否则先联网安装依赖或配置可用镜像。启动成功后终端会打印：
+`make demo-up` 会先校验/构建知识包，通过 `docker-compose.demo.yml`（复用 `deploy/compose/base.yml`）拉起 Docker MySQL 8.0 与 Redis 7（等待健康检查），再执行 `pnpm --dir frontend-admin install --silent` 并启动后端 `8080` 与前端 `5173`；本机需要 Docker，离线环境需要 `frontend-admin/node_modules` 已安装，否则先联网安装依赖或配置可用镜像。启动成功后终端会打印：
 
 ```text
 Demo ready: http://localhost:5173
