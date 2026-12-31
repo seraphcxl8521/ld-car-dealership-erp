@@ -48,7 +48,8 @@ class DemoFlowIntegrationTest {
                 && node.hasNonNull("certStatus"));
 
         JsonNode tenantBStock = body(get("/api/vehicles").header("Authorization", "Bearer " + tenantB));
-        assertThat(tenantBStock).allMatch(node -> node.get("vin").asText().startsWith("VIN-LYNKCO-08"));
+        assertThat(tenantBStock).allMatch(node -> node.get("vin").asText().startsWith("VIN-LYNKCO-08")
+                || node.get("vin").asText().startsWith("VIN-B1-"));
 
         JsonNode order = body(post("/api/sales-orders")
                 .header("Authorization", "Bearer " + sales)

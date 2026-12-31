@@ -307,8 +307,8 @@ class FinanceDocumentQueryIntegrationTest {
 
         JsonNode otherReceivables = body(get("/api/finance/receivables")
                 .header("Authorization", "Bearer " + otherTenant));
-        assertThat(otherReceivables.get("total").asLong()).isEqualTo(0);
-        assertThat(otherReceivables.get("summary").get("totalReceivableCents").asLong()).isEqualTo(0);
+        assertThat(otherReceivables.get("items").findValuesAsText("storeId"))
+                .allMatch(storeId -> storeId.equals("1201") || storeId.equals("1202"));
 
         JsonNode allForGroup = body(get("/api/finance/receivables")
                 .header("Authorization", "Bearer " + gfinance));

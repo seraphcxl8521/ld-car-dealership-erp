@@ -234,13 +234,13 @@ class DemoDesignAlignmentIntegrationTest {
                         """.formatted(arId)));
         jdbcTemplate.update("UPDATE veh_vehicle_unit SET lock_expire_at = ? WHERE id = ?",
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(5)), vehicleId);
-        vehicleLockScheduler.releaseExpiredLocks();
+        releaseExpiredLocks();
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM veh_vehicle_unit WHERE id = ?", String.class, vehicleId))
                 .isEqualTo("SALES_LOCKED");
 
         jdbcTemplate.update("UPDATE fin_payment_order SET status = 'REJECTED' WHERE biz_id = ?", orderId);
-        vehicleLockScheduler.releaseExpiredLocks();
+        releaseExpiredLocks();
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM veh_vehicle_unit WHERE id = ?", String.class, vehicleId))
                 .isEqualTo("IN_STOCK");
@@ -292,5 +292,10 @@ class DemoDesignAlignmentIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(json).get("data");
+    }
+
+    private void releaseExpiredLocks() {
+        Object target = org.springframework.aop.framework.AopProxyUtils.getSingletonTarget(vehicleLockScheduler);
+        ((VehicleLockScheduler) (target != null ? target : vehicleLockScheduler)).releaseExpiredLocks();
     }
 }

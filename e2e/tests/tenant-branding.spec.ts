@@ -38,7 +38,8 @@ test('each tenant sees its own name, logo and theme color after login', async ({
   await expect.poll(() => primaryColor(pageB)).toBe('#0f766e')
   await expect(pageB).toHaveTitle('北方汽车集团 · ERP')
 
-  await pageA.getByRole('button', { name: '退出' }).click()
+  await pageA.locator('.account-btn').click()
+  await pageA.getByText('退出登录').click()
   await expect(pageA).toHaveTitle('LD Car Dealer ERP Demo')
   const colorAfterLogout = await pageA.evaluate(() =>
     document.documentElement.style.getPropertyValue('--el-color-primary'),

@@ -89,7 +89,7 @@ make generate-db-init
 make generate-db-schema   # 更新 docs/generated/db-schema.md
 ```
 
-**迁移基线分界**：首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成（放入 `db/migration/common/` 或 `db/migration/mysql/`）。生产 Profile 不加载 demo 数据。当前 Demo 种子品牌为领克、极氪、吉利、宝马、奔驰（共 5 个）。
+**迁移基线分界**：首次生产发布前可将迁移压平回单一 `V1` 基线；一旦发布生产环境，严禁修改既有 `V1` 及任何已发布迁移脚本，所有变更必须通过追加 `V2+` 增量迁移完成（放入 `db/migration/common/` 或 `db/migration/mysql/`）。生产 Profile 不加载 demo 数据。当前 Demo 种子覆盖全部 96 张业务表（约 5,000 行，2026-01 ~ 2026-12 全年），由 `db/seed/demo/parts/` 分域片段经 `scripts/generate-demo-seed.py` 生成并拼接为 `demo_seed.sql`；两个租户均有全年业务数据（租户 1001 品牌 8 个：领克、极氪、吉利、宝马、奔驰、奥迪、沃尔沃、凯迪拉克；租户 1002 品牌 3 个：领克、吉利、宝马）。
 
 租户品牌：`plt_tenant` 含 `logo_url`、`theme_color`，两个 demo 租户已配置各自的集团标志与主题色（1001 华东汽车集团 蓝色 `#1f6feb`，1002 北方汽车集团 青绿 `#0f766e`）；登录后侧栏、页头、`document.title` 与 Element Plus 主色按当前租户生效。
 
